@@ -52,7 +52,7 @@ begin
     end if;
 
     if v_approval.status <> 'pending' then
-        raise exception 'Approval request is no longer pending' using errcode = '40001';
+        raise exception 'Approval request is no longer pending' using errcode = 'PT409';
     end if;
 
     if v_approval.expires_at <= v_now then
