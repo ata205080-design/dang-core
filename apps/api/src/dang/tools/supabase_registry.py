@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from typing import Any
 from uuid import UUID
 
 from dang.integrations.supabase_rest import SupabaseRestClient
@@ -30,7 +29,7 @@ class SupabaseToolRegistry(ToolRegistry):
 
         config = row.get("config") or {}
         if not isinstance(config, dict):
-            raise ValueError("Tool registry config must be a JSON object")
+            raise TypeError("Tool registry config must be a JSON object")
         workflow_key = config.get("workflow_key")
         if not isinstance(workflow_key, str) or not workflow_key:
             raise ValueError("Tool config must define workflow_key")
@@ -55,7 +54,7 @@ class SupabaseToolRegistry(ToolRegistry):
 
         input_schema = config.get("input_schema")
         if not isinstance(input_schema, dict):
-            raise ValueError("Tool config must define input_schema")
+            raise TypeError("Tool config must define input_schema")
 
         roles = row.get("required_roles") or []
         if not isinstance(roles, list) or not roles:
