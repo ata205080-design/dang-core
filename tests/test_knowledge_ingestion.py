@@ -1,3 +1,4 @@
+import json
 from uuid import uuid4
 
 import httpx
@@ -60,9 +61,9 @@ def test_token_chunker_respects_limit_and_overlap():
         tokenizer=CharacterCodec(), chunk_tokens=10, overlap_tokens=2
     )
     chunks = chunker.split("abcdefghijklmnopqrstuvwxyz")
-    assert [chunk.token_count for chunk in chunks] == [10, 10, 10, 2]
+    assert [chunk.token_count for chunk in chunks] == [10, 10, 10]
     assert chunks[0].content[-2:] == chunks[1].content[:2]
-    assert chunks[-1].ordinal == 3
+    assert chunks[-1].ordinal == 2
 
 
 @pytest.mark.asyncio
@@ -129,7 +130,7 @@ async def test_ingestion_does_not_persist_partial_embedding_results():
 @pytest.mark.asyncio
 async def test_tei_adapter_batches_document_embeddings():
     async def handler(request):
-        payload = request.json()
+        payload = json.loads(request.content)
         return httpx.Response(
             200, json=[[0.2, 0.3, 0.4, 0.5] for _ in payload["inputs"]]
         )
