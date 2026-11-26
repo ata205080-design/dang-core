@@ -271,7 +271,7 @@ class ToolDispatcher:
         response = final.model_dump(mode="json")
         if self._execution_persistence is not None:
             if final.status in {ExecutionStatus.SUCCEEDED, ExecutionStatus.FAILED}:
-                await self._execution_persistence.complete_idempotency(
+                persisted = await self._execution_persistence.complete_idempotency(
                     organization_id=context.organization_id,
                     idempotency_key=request.idempotency_key,
                     payload_fingerprint=fingerprint,
@@ -279,6 +279,13 @@ class ToolDispatcher:
                     status=final.status.value,
                     response=response,
                 )
+                if not persisted:
+                    return ToolExecutionResult(
+                        request_id=context.request_id,
+                        status=ExecutionStatus.ACCEPTED,
+                        error_code="IDEMPOTENCY_LEASE_LOST",
+                        message="The execution lease was reclaimed; this worker cannot publish a final result",
+                    )
         else:
             await self._idempotency.complete(request.idempotency_key, response)
         return final
