@@ -5,7 +5,10 @@ import pytest
 
 from dang.conversations.contracts import ConversationContext, ConversationMessage
 from dang.conversations.service import ConversationMemoryService
-from dang.conversations.store import SupabaseConversationStore
+from dang.conversations.store import (
+    ConversationAccessError,
+    SupabaseConversationStore,
+)
 
 
 class RpcClientFake:
@@ -140,7 +143,7 @@ async def test_store_uses_compare_and_swap_for_summary_updates():
 @pytest.mark.asyncio
 async def test_store_rejects_empty_or_invalid_rpc_context():
     store = SupabaseConversationStore(RpcClientFake([[], [{"memory_version": "bad"}]]))
-    with pytest.raises(Exception, match="unavailable"):
+    with pytest.raises(ConversationAccessError, match="unavailable"):
         await store.load_context(
             conversation_id=uuid4(),
             organization_id=uuid4(),
