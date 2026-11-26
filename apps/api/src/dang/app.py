@@ -10,6 +10,7 @@ from fastapi import FastAPI, Header, HTTPException
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.api import router as knowledge_router
 from dang.knowledge.runtime import KnowledgeRuntime
+from dang.knowledge.runtime_factory import build_knowledge_runtime
 from dang.tools.adapters.n8n_observer import N8nExecutionObserver
 from dang.tools.approval_api import router as approval_router
 from dang.tools.recovery_batch import RecoveryBatchRunner
@@ -69,6 +70,10 @@ def create_app(
     if recovery_batch_runner is None and recovery_enabled:
         recovery_batch_runner, configured_key = _configured_recovery_runner(supabase_client)
         recovery_webhook_key = recovery_webhook_key or configured_key
+
+    knowledge_enabled = os.getenv("DANG_KNOWLEDGE_ENABLED", "").lower() == "true"
+    if knowledge_runtime is None and knowledge_enabled:
+        knowledge_runtime = build_knowledge_runtime(supabase_client=supabase_client)
 
     application = FastAPI(
         title="DANG Core API",
