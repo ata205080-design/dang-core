@@ -190,10 +190,16 @@ class Planner:
         raw_steps = payload["steps"]
         if len(raw_steps) > self._max_steps:
             raise PlanningError("Model plan exceeds the configured step limit")
+        response_steps = [
+            index for index, step in enumerate(raw_steps) if step["kind"] == "respond"
+        ]
+        if len(response_steps) > 1:
+            raise PlanningError("Plan can contain at most one respond step")
+        if response_steps and response_steps[0] != len(raw_steps) - 1:
+            raise PlanningError("Respond step must be the final step")
 
         planned: list[PlannedStep] = []
         seen: set[str] = set()
-        respond_seen = False
         for raw in raw_steps:
             step_id = raw["step_id"]
             if step_id in seen:
@@ -204,11 +210,6 @@ class Planner:
             if raw["kind"] == "respond":
                 if raw["tool_id"] is not None or raw["arguments"]:
                     raise PlanningError("Respond steps cannot contain tool IDs or arguments")
-                if respond_seen:
-                    raise PlanningError("Plan can contain at most one respond step")
-                respond_seen = True
-                if raw is not raw_steps[-1]:
-                    raise PlanningError("Respond step must be the final step")
                 planned.append(
                     PlannedStep(
                         step_id=step_id,
@@ -222,8 +223,6 @@ class Planner:
                     )
                 )
             else:
-                if respond_seen:
-                    raise PlanningError("No tool step may follow a respond step")
                 tool_id = raw["tool_id"]
                 tool = available.get(tool_id)
                 if tool is None:
