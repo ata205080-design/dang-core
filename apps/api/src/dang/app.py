@@ -12,6 +12,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
 from dang.core.agent import AgentCore
+from dang.core.runtime_factory import build_agent_core_runtime
 from dang.integrations.supabase_identity import (
     AuthenticatedOrganizationUser,
     IdentityAuthenticationError,
@@ -100,6 +101,17 @@ def create_app(
     knowledge_enabled = os.getenv("DANG_KNOWLEDGE_ENABLED", "").lower() == "true"
     if knowledge_runtime is None and knowledge_enabled:
         knowledge_runtime = build_knowledge_runtime(supabase_client=supabase_client)
+
+    agent_core_enabled = os.getenv("DANG_AGENT_CORE_ENABLED", "").lower() == "true"
+    if agent_core is None and agent_core_enabled:
+        if knowledge_runtime is None:
+            raise RuntimeError(
+                "DANG_AGENT_CORE_ENABLED requires DANG_KNOWLEDGE_ENABLED and a configured knowledge runtime"
+            )
+        agent_core = build_agent_core_runtime(
+            supabase_client=supabase_client,
+            knowledge_runtime=knowledge_runtime,
+        )
 
     if identity_provider is None:
         identity_provider = SupabaseIdentityProvider(supabase_client)
