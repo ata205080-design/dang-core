@@ -3,7 +3,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 from dang.app import create_app
-from dang.knowledge.contracts import KnowledgeHit, KnowledgeSearchResult
+from dang.knowledge.contracts import KnowledgeSearchResult
 from dang.knowledge.ingestion import IngestionResult
 from dang.knowledge.runtime import KnowledgeRuntime
 
@@ -147,8 +147,10 @@ def test_search_rejects_unauthenticated_request():
 
 def test_search_returns_provider_failure_as_gateway_error():
     client, _, _, runtime = build_client()
+
     async def fail_search(**kwargs):
         raise RuntimeError("provider details must not leak")
+
     runtime.search.search = fail_search
     response = client.post(
         "/v1/knowledge/search",
