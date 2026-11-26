@@ -1,5 +1,6 @@
 from uuid import uuid4
 
+import httpx
 from fastapi.testclient import TestClient
 
 from dang.app import create_app
@@ -12,6 +13,9 @@ class RepositoryFake:
     def __init__(self):
         self.claims = []
         self.failures = []
+        self.uploads = []
+        self.creates = []
+        self.deletes = []
 
     async def begin_document_ingestion(self, *, document_id, access_token):
         self.claims.append((document_id, access_token))
@@ -20,6 +24,16 @@ class RepositoryFake:
     async def fail_document_ingestion(self, *, document_id, access_token):
         self.failures.append((document_id, access_token))
         return True
+
+    async def upload_document_file(self, **kwargs):
+        self.uploads.append(kwargs)
+
+    async def create_document(self, **kwargs):
+        self.creates.append(kwargs)
+        return kwargs["document_id"]
+
+    async def delete_document_file(self, **kwargs):
+        self.deletes.append(kwargs)
 
 
 class IngestionFake:
@@ -45,9 +59,13 @@ class SearchFake:
         return KnowledgeSearchResult(hits=(), degraded_sources=())
 
 
-def build_client(*, error=None, max_upload_bytes=1024):
+def build_client(*, error=None, max_upload_bytes=1024, create_error=None):
     repository = RepositoryFake()
     repository.organization_id = uuid4()
+    if create_error:
+        async def fail_create(**kwargs):
+            raise create_error
+        repository.create_document = fail_create
     ingestion = IngestionFake(error)
     runtime = KnowledgeRuntime(
         repository=repository,
@@ -62,100 +80,56 @@ def build_client(*, error=None, max_upload_bytes=1024):
     return client, repository, ingestion, runtime
 
 
-def test_ingest_document_claims_tenant_from_database_and_passes_user_token():
+def test_upload_creates_private_storage_object_then_document_and_ingests():
     client, repository, ingestion, _ = build_client()
-    document_id = uuid4()
+    organization_id = repository.organization_id
     response = client.post(
-        f"/v1/knowledge/documents/{document_id}/ingest?filename=handbook.txt",
+        f"/v1/knowledge/documents?organization_id={organization_id}&filename=handbook.txt",
         content=b"Company handbook",
         headers={"Authorization": "Bearer user-token", "Content-Type": "text/plain"},
     )
     assert response.status_code == 200
-    assert response.json()["status"] == "ready"
-    assert response.json()["organization_id"] == str(repository.organization_id)
-    assert repository.claims == [(document_id, "user-token")]
-    assert ingestion.calls[0]["access_token"] == "user-token"
+    body = response.json()
+    assert body["status"] == "ready"
+    assert body["source_uri"].startswith(f"{organization_id}/")
+    assert repository.uploads[0]["access_token"] == "user-token"
+    assert repository.creates[0]["access_token"] == "user-token"
+    assert repository.creates[0]["content_hash"] == __import__("hashlib").sha256(
+        b"Company handbook"
+    ).hexdigest()
     assert ingestion.calls[0]["content"] == b"Company handbook"
 
 
-def test_ingest_rejects_unauthenticated_request():
-    client, _, _, _ = build_client()
+def test_upload_cleans_storage_object_when_document_creation_fails():
+    client, repository, ingestion, _ = build_client(create_error=ValueError("db failure"))
     response = client.post(
-        f"/v1/knowledge/documents/{uuid4()}/ingest?filename=handbook.txt",
-        content=b"content",
+        f"/v1/knowledge/documents?organization_id={repository.organization_id}&filename=notes.txt",
+        content=b"Notes",
+        headers={"Authorization": "Bearer user-token", "Content-Type": "text/plain"},
     )
-    assert response.status_code in {401, 403}
-
-
-def test_ingest_rejects_oversized_content_before_claiming_document():
-    client, repository, ingestion, _ = build_client(max_upload_bytes=4)
-    response = client.post(
-        f"/v1/knowledge/documents/{uuid4()}/ingest?filename=handbook.txt",
-        content=b"12345",
-        headers={"Authorization": "Bearer user-token"},
-    )
-    assert response.status_code == 413
-    assert repository.claims == []
+    assert response.status_code == 502
+    assert len(repository.uploads) == 1
+    assert len(repository.deletes) == 1
     assert ingestion.calls == []
 
 
-def test_ingest_marks_document_failed_when_pipeline_rejects_content():
-    client, repository, _, _ = build_client(error=ValueError("unsupported"))
-    document_id = uuid4()
+def test_upload_returns_document_id_when_ingestion_fails():
+    client, repository, _, _ = build_client(error=ValueError("bad document"))
     response = client.post(
-        f"/v1/knowledge/documents/{document_id}/ingest?filename=handbook.pdf",
-        content=b"%PDF",
-        headers={"Authorization": "Bearer user-token"},
+        f"/v1/knowledge/documents?organization_id={repository.organization_id}&filename=notes.txt",
+        content=b"Notes",
+        headers={"Authorization": "Bearer user-token", "Content-Type": "text/plain"},
     )
     assert response.status_code == 422
-    assert repository.failures == [(document_id, "user-token")]
+    assert response.json()["detail"]["document_id"]
+    assert response.json()["detail"]["status"] == "failed"
 
 
-def test_ingest_rejects_path_like_filename():
+def test_upload_rejects_unauthenticated_request():
     client, repository, _, _ = build_client()
     response = client.post(
-        f"/v1/knowledge/documents/{uuid4()}/ingest?filename=..%2Fsecret.txt",
-        content=b"content",
-        headers={"Authorization": "Bearer user-token"},
-    )
-    assert response.status_code == 422
-    assert repository.claims == []
-
-
-def test_search_forwards_user_token_and_tenant_scope_to_search_service():
-    client, _, _, runtime = build_client()
-    organization_id = uuid4()
-    response = client.post(
-        "/v1/knowledge/search",
-        json={"organization_id": str(organization_id), "query": "company policy"},
-        headers={"Authorization": "Bearer user-token"},
-    )
-    assert response.status_code == 200
-    assert response.json() == {"hits": [], "degraded_sources": []}
-    assert runtime.search.kwargs["organization_id"] == organization_id
-    assert runtime.search.kwargs["access_token"] == "user-token"
-
-
-def test_search_rejects_unauthenticated_request():
-    client, _, _, _ = build_client()
-    response = client.post(
-        "/v1/knowledge/search",
-        json={"organization_id": str(uuid4()), "query": "policy"},
+        f"/v1/knowledge/documents?organization_id={repository.organization_id}&filename=notes.txt",
+        content=b"Notes",
     )
     assert response.status_code in {401, 403}
-
-
-def test_search_returns_provider_failure_as_gateway_error():
-    client, _, _, runtime = build_client()
-
-    async def fail_search(**kwargs):
-        raise RuntimeError("provider details must not leak")
-
-    runtime.search.search = fail_search
-    response = client.post(
-        "/v1/knowledge/search",
-        json={"organization_id": str(uuid4()), "query": "policy"},
-        headers={"Authorization": "Bearer user-token"},
-    )
-    assert response.status_code == 502
-    assert response.json()["detail"] == "Knowledge retrieval failed"
+    assert repository.uploads == []

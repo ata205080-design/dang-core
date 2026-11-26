@@ -2,17 +2,16 @@ from __future__ import annotations
 
 import re
 from typing import Any
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 
 import httpx
 
 
 class SupabaseRestClient:
-    """Trusted server-side PostgREST client.
+    """Trusted server-side PostgREST and Storage client.
 
-    The service key is used only as the API key. For user-authorized RPC calls,
-    the caller's verified Supabase access token replaces the Authorization
-    bearer so auth.uid() and database role checks execute as that user.
+    The service key is used only as the API key. User-scoped operations replace
+    the Authorization bearer with the verified caller token so RLS remains active.
     """
 
     def __init__(
@@ -84,3 +83,79 @@ class SupabaseRestClient:
             response = await client.post(url, json=payload, headers=headers)
             response.raise_for_status()
         return response.json()
+
+    @staticmethod
+    def _storage_url(base_url: str, bucket: str, object_path: str) -> str:
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{1,62}", bucket):
+            raise ValueError("Invalid storage bucket")
+        parts = object_path.split("/")
+        if (
+            not parts
+            or any(part in {"", ".", ".."} for part in parts)
+            or "\\" in object_path
+            or "\x00" in object_path
+        ):
+            raise ValueError("Invalid storage object path")
+        encoded_path = "/".join(quote(part, safe="") for part in parts)
+        return urljoin(
+            base_url,
+            f"storage/v1/object/{quote(bucket, safe='')}/{encoded_path}",
+        )
+
+    @staticmethod
+    def _user_headers(
+        base_headers: dict[str, str],
+        *,
+        access_token: str,
+        content_type: str | None = None,
+    ) -> dict[str, str]:
+        if not access_token or any(char.isspace() for char in access_token):
+            raise ValueError("A verified user access token is required")
+        headers = {**base_headers, "Authorization": f"Bearer {access_token}"}
+        if content_type is not None:
+            headers["Content-Type"] = content_type
+        return headers
+
+    async def upload_storage_object(
+        self,
+        *,
+        bucket: str,
+        object_path: str,
+        content: bytes,
+        content_type: str,
+        access_token: str,
+    ) -> Any:
+        if not content:
+            raise ValueError("Storage object cannot be empty")
+        url = self._storage_url(self._base_url, bucket, object_path)
+        headers = self._user_headers(
+            self._headers,
+            access_token=access_token,
+            content_type=content_type,
+        )
+        headers["x-upsert"] = "false"
+        async with httpx.AsyncClient(
+            timeout=self._timeout,
+            transport=self._transport,
+            follow_redirects=False,
+        ) as client:
+            response = await client.post(url, content=content, headers=headers)
+            response.raise_for_status()
+        return response.json()
+
+    async def delete_storage_object(
+        self,
+        *,
+        bucket: str,
+        object_path: str,
+        access_token: str,
+    ) -> None:
+        url = self._storage_url(self._base_url, bucket, object_path)
+        headers = self._user_headers(self._headers, access_token=access_token)
+        async with httpx.AsyncClient(
+            timeout=self._timeout,
+            transport=self._transport,
+            follow_redirects=False,
+        ) as client:
+            response = await client.delete(url, headers=headers)
+            response.raise_for_status()

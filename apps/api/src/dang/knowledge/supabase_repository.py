@@ -9,9 +9,11 @@ import httpx
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.contracts import KnowledgeHit, KnowledgeRetrievalError
 
+KNOWLEDGE_BUCKET = "dang-knowledge"
+
 
 class SupabaseKnowledgeRepository:
-    """Authenticated, tenant-scoped adapter for DANG knowledge RPCs."""
+    """Authenticated, tenant-scoped adapter for DANG knowledge RPCs and Storage."""
 
     def __init__(self, client: SupabaseRestClient) -> None:
         self._client = client
@@ -44,6 +46,65 @@ class SupabaseKnowledgeRepository:
                 score=float(row.get("similarity") or 0.0),
             ))
         return hits
+
+    async def create_document(
+        self,
+        *,
+        organization_id: UUID,
+        document_id: UUID,
+        title: str,
+        source_uri: str,
+        content_hash: str,
+        metadata: dict[str, Any],
+        access_token: str,
+    ) -> UUID:
+        result = await self._client.rpc(
+            "create_knowledge_document",
+            {
+                "p_organization_id": str(organization_id),
+                "p_document_id": str(document_id),
+                "p_title": title,
+                "p_source_uri": source_uri,
+                "p_content_hash": content_hash,
+                "p_metadata": metadata,
+            },
+            access_token=self._require_token(access_token),
+        )
+        try:
+            created_id = UUID(str(result))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Supabase did not return a valid document ID") from exc
+        if created_id != document_id:
+            raise ValueError("Supabase returned an unexpected document ID")
+        return created_id
+
+    async def upload_document_file(
+        self,
+        *,
+        object_path: str,
+        content: bytes,
+        content_type: str,
+        access_token: str,
+    ) -> None:
+        await self._client.upload_storage_object(
+            bucket=KNOWLEDGE_BUCKET,
+            object_path=object_path,
+            content=content,
+            content_type=content_type,
+            access_token=self._require_token(access_token),
+        )
+
+    async def delete_document_file(
+        self,
+        *,
+        object_path: str,
+        access_token: str,
+    ) -> None:
+        await self._client.delete_storage_object(
+            bucket=KNOWLEDGE_BUCKET,
+            object_path=object_path,
+            access_token=self._require_token(access_token),
+        )
 
     async def begin_document_ingestion(self, *, document_id: UUID, access_token: str) -> UUID:
         result = await self._client.rpc(

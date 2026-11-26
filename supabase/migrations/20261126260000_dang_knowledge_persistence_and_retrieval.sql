@@ -1,5 +1,120 @@
 begin;
 
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+    'dang-knowledge',
+    'dang-knowledge',
+    false,
+    104857600,
+    array[
+        'text/plain', 'text/markdown', 'text/x-markdown', 'text/html',
+        'text/csv', 'application/csv', 'application/pdf',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/octet-stream'
+    ]::text[]
+)
+on conflict (id) do update
+set public = false,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+create policy dang_knowledge_objects_insert
+on storage.objects
+for insert
+to authenticated
+with check (
+    bucket_id = 'dang-knowledge'
+    and case
+        when name ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[^/]+$'
+        then private.has_org_role(
+            split_part(name, '/', 1)::uuid,
+            array['owner','admin','manager','operator']::text[]
+        )
+        else false
+    end
+);
+
+create policy dang_knowledge_objects_select
+on storage.objects
+for select
+to authenticated
+using (
+    bucket_id = 'dang-knowledge'
+    and case
+        when name ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[^/]+$'
+        then private.is_org_member(split_part(name, '/', 1)::uuid)
+        else false
+    end
+);
+
+create policy dang_knowledge_objects_delete
+on storage.objects
+for delete
+to authenticated
+using (
+    bucket_id = 'dang-knowledge'
+    and case
+        when name ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[^/]+$'
+        then private.has_org_role(
+            split_part(name, '/', 1)::uuid,
+            array['owner','admin','manager','operator']::text[]
+        )
+        else false
+    end
+);
+
+create or replace function public.create_knowledge_document(
+    p_organization_id uuid,
+    p_document_id uuid,
+    p_title text,
+    p_source_uri text,
+    p_content_hash text,
+    p_metadata jsonb
+)
+returns uuid
+language plpgsql
+security invoker
+set search_path = pg_catalog, public, private
+as $function$
+begin
+    if not private.has_org_role(
+        p_organization_id,
+        array['owner','admin','manager','operator']::text[]
+    ) then
+        raise exception 'Knowledge document permission denied' using errcode = '42501';
+    end if;
+
+    if p_document_id is null
+       or p_title is null
+       or length(btrim(p_title)) < 1
+       or length(btrim(p_title)) > 300
+       or p_content_hash !~ '^[0-9a-f]{64}$'
+       or jsonb_typeof(p_metadata) <> 'object'
+       or octet_length(p_metadata::text) > 8192 then
+        raise exception 'Invalid knowledge document metadata';
+    end if;
+
+    if split_part(p_source_uri, '/', 1) <> p_organization_id::text
+       or split_part(p_source_uri, '/', 2) <> p_document_id::text
+       or split_part(p_source_uri, '/', 3) = ''
+       or split_part(p_source_uri, '/', 4) <> '' then
+        raise exception 'Invalid knowledge storage object path';
+    end if;
+
+    insert into public.knowledge_documents (
+        id, organization_id, title, source_type, source_uri, content_hash,
+        status, metadata, created_by
+    )
+    values (
+        p_document_id, p_organization_id, btrim(p_title), 'file',
+        p_source_uri, p_content_hash, 'pending', p_metadata, auth.uid()
+    );
+
+    return p_document_id;
+end;
+$function$;
+
 create or replace function public.begin_knowledge_document_ingestion(p_document_id uuid)
 returns uuid
 language plpgsql
@@ -179,12 +294,14 @@ as $function$
      limit greatest(1, least(coalesce(p_match_count, 8), 200));
 $function$;
 
+revoke all on function public.create_knowledge_document(uuid, uuid, text, text, text, jsonb) from public, anon;
 revoke all on function public.begin_knowledge_document_ingestion(uuid) from public, anon;
 revoke all on function public.replace_knowledge_document_chunks(uuid, uuid, jsonb) from public, anon;
 revoke all on function public.fail_knowledge_document_ingestion(uuid) from public, anon;
 revoke all on function public.search_knowledge_chunks_v2(uuid, extensions.vector, integer, uuid) from public, anon;
 revoke all on function public.search_knowledge_chunks_lexical(uuid, text, integer, uuid) from public, anon;
 
+grant execute on function public.create_knowledge_document(uuid, uuid, text, text, text, jsonb) to authenticated;
 grant execute on function public.begin_knowledge_document_ingestion(uuid) to authenticated;
 grant execute on function public.replace_knowledge_document_chunks(uuid, uuid, jsonb) to authenticated;
 grant execute on function public.fail_knowledge_document_ingestion(uuid) to authenticated;

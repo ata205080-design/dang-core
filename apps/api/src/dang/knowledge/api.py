@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import hashlib
 import logging
-from uuid import UUID
+import mimetypes
+from uuid import UUID, uuid4
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -77,19 +79,15 @@ async def _mark_failed(runtime: KnowledgeRuntime, document_id: UUID, access_toke
         logger.exception("Failed to mark knowledge document as failed")
 
 
-@router.post("/documents/{document_id}/ingest")
-async def ingest_knowledge_document(
+async def _process_document(
+    runtime: KnowledgeRuntime,
+    *,
     document_id: UUID,
-    request: Request,
-    filename: str = Query(min_length=1, max_length=255),
-    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
-    runtime: KnowledgeRuntime = Depends(get_knowledge_runtime),  # noqa: B008
+    filename: str,
+    content: bytes,
+    content_type: str,
+    access_token: str,
 ) -> dict:
-    safe_filename = _validate_filename(filename)
-    content = await _read_limited_body(request, runtime.max_upload_bytes)
-    access_token = credentials.credentials
-    content_type = request.headers.get("content-type")
-
     try:
         organization_id = await runtime.repository.begin_document_ingestion(
             document_id=document_id,
@@ -110,7 +108,7 @@ async def ingest_knowledge_document(
         result = await runtime.ingestion.ingest(
             organization_id=organization_id,
             document_id=document_id,
-            filename=safe_filename,
+            filename=filename,
             content=content,
             content_type=content_type,
             access_token=access_token,
@@ -132,6 +130,112 @@ async def ingest_knowledge_document(
         await _mark_failed(runtime, document_id, access_token)
         logger.exception("Knowledge ingestion failed")
         raise HTTPException(status_code=502, detail="Knowledge ingestion failed") from exc
+
+
+@router.post("/documents")
+async def create_and_ingest_knowledge_document(
+    request: Request,
+    organization_id: UUID = Query(),
+    filename: str = Query(min_length=1, max_length=255),
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
+    runtime: KnowledgeRuntime = Depends(get_knowledge_runtime),  # noqa: B008
+) -> dict:
+    safe_filename = _validate_filename(filename)
+    content = await _read_limited_body(request, runtime.max_upload_bytes)
+    access_token = credentials.credentials
+    content_type = (
+        request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        or mimetypes.guess_type(safe_filename)[0]
+        or "application/octet-stream"
+    )
+    document_id = uuid4()
+    object_path = f"{organization_id}/{document_id}/{safe_filename}"
+
+    try:
+        await runtime.repository.upload_document_file(
+            object_path=object_path,
+            content=content,
+            content_type=content_type,
+            access_token=access_token,
+        )
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in {401, 403}:
+            raise HTTPException(status_code=403, detail="Knowledge storage permission denied") from exc
+        raise HTTPException(status_code=502, detail="Knowledge storage upload failed") from exc
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Knowledge storage upload failed") from exc
+
+    try:
+        await runtime.repository.create_document(
+            organization_id=organization_id,
+            document_id=document_id,
+            title=safe_filename,
+            source_uri=object_path,
+            content_hash=hashlib.sha256(content).hexdigest(),
+            metadata={
+                "filename": safe_filename,
+                "content_type": content_type,
+                "size_bytes": len(content),
+            },
+            access_token=access_token,
+        )
+    except Exception as exc:
+        try:
+            await runtime.repository.delete_document_file(
+                object_path=object_path,
+                access_token=access_token,
+            )
+        except (httpx.HTTPError, ValueError):
+            logger.exception("Failed to remove orphaned knowledge object")
+        if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 403:
+            raise HTTPException(status_code=403, detail="Knowledge document permission denied") from exc
+        raise HTTPException(status_code=502, detail="Knowledge document creation failed") from exc
+
+    try:
+        result = await _process_document(
+            runtime,
+            document_id=document_id,
+            filename=safe_filename,
+            content=content,
+            content_type=content_type,
+            access_token=access_token,
+        )
+    except HTTPException as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={
+                "message": exc.detail,
+                "document_id": str(document_id),
+                "status": "failed",
+            },
+        ) from exc
+    result["source_uri"] = object_path
+    return result
+
+
+@router.post("/documents/{document_id}/ingest")
+async def ingest_knowledge_document(
+    document_id: UUID,
+    request: Request,
+    filename: str = Query(min_length=1, max_length=255),
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
+    runtime: KnowledgeRuntime = Depends(get_knowledge_runtime),  # noqa: B008
+) -> dict:
+    safe_filename = _validate_filename(filename)
+    content = await _read_limited_body(request, runtime.max_upload_bytes)
+    content_type = (
+        request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        or mimetypes.guess_type(safe_filename)[0]
+        or "application/octet-stream"
+    )
+    return await _process_document(
+        runtime,
+        document_id=document_id,
+        filename=safe_filename,
+        content=content,
+        content_type=content_type,
+        access_token=credentials.credentials,
+    )
 
 
 @router.post("/search")
