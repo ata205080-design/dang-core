@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from uuid import UUID
 
@@ -56,10 +57,10 @@ class SupabaseExecutionPersistence:
         except (KeyError, ValueError) as exc:
             raise ValueError("Idempotency RPC returned an unknown outcome") from exc
         record_id = UUID(response["record_id"]) if response.get("record_id") else None
-        result = response.get("response")
-        if result is not None and not isinstance(result, dict):
+        replay = response.get("response")
+        if replay is not None and not isinstance(replay, dict):
             raise ValueError("Idempotency replay payload must be an object")
-        return ReservationResult(outcome=outcome, record_id=record_id, response=result)
+        return ReservationResult(outcome=outcome, record_id=record_id, response=replay)
 
     async def complete_idempotency(
         self,
@@ -105,10 +106,9 @@ class SupabaseExecutionPersistence:
                 "limit": "1",
             },
         )
-        if row is None:
+        if row is None or row.get("approver_id") is None:
             return None
-        if row.get("approver_id") is None:
-            return None
+        expires_at = datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00"))
         return ApprovalRecord(
             approval_id=UUID(row["id"]),
             organization_id=UUID(row["organization_id"]),
@@ -119,5 +119,5 @@ class SupabaseExecutionPersistence:
             tool_id=row["tool_key"],
             tool_version=row["tool_version"],
             approved=row["status"] == "approved",
-            expires_at=row["expires_at"],
+            expires_at=expires_at,
         )

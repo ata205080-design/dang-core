@@ -2,7 +2,6 @@ from uuid import uuid4
 
 import httpx
 import pytest
-
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.tools.supabase_execution_persistence import (
     ReservationOutcome,
