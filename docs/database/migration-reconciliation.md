@@ -24,7 +24,7 @@ The live database inspection also confirmed that `agent_runs` has a unique const
 
 ## Repository state
 
-The inspected branch is `feature/tool-execution-core`. It contains nine execution-persistence migration files:
+The inspected branch is `feature/tool-execution-core`. It contains ten execution-persistence migration files:
 
 1. `20261126180000_dang_tool_execution_persistence.sql`
 2. `20261126183000_dang_approval_request_creation.sql`
@@ -35,18 +35,19 @@ The inspected branch is `feature/tool-execution-core`. It contains nine executio
 7. `20261126230000_dang_run_step_recovery.sql`
 8. `20261126233000_dang_run_step_workflow_reference.sql`
 9. `20261126240000_dang_atomic_run_leases.sql`
+10. `20261126250000_dang_recovery_candidate_source.sql`
 
 The repository does not contain the SQL source files for the seven already-applied baseline migrations. The live database confirms their recorded names and versions, but that history table does not contain their original SQL bodies.
 
 ## Deployment decision
 
-**Blocked: do not apply the nine execution migrations to the canonical database yet.**
+**Blocked: do not apply the ten execution migrations to the canonical database yet.**
 
 Reasons:
 
 - The repository cannot currently reconstruct the complete database from an empty project.
 - The baseline SQL bodies must be recovered from their original authoritative source or exported from a verified schema snapshot.
-- The nine new migrations need a clean-database replay and a staging replay against the exact seven-migration baseline.
+- The ten new migrations need a clean-database replay and a staging replay against the exact seven-migration baseline.
 - Function signatures, grants, RLS policies, trigger behavior, and migration ordering must be validated before deployment.
 
 Do not synthesize replacement baseline migrations from the current schema. A schema snapshot is not equivalent to the original migration history and may omit historical intent, grants, policies, or function behavior.
@@ -56,7 +57,7 @@ Do not synthesize replacement baseline migrations from the current schema. A sch
 1. Recover the exact seven baseline SQL files from the original migration source or a trusted backup.
 2. Verify that each recovered file matches the recorded version and the live schema.
 3. Store the baseline files in this repository without changing the live database.
-4. Replay all 16 migrations on a disposable Supabase project.
+4. Replay all 17 migrations on a disposable Supabase project.
 5. Run security, RLS, approval, idempotency, lease-fencing, and recovery integration tests.
 6. Only after explicit deployment approval, plan and execute the canonical database migration.
 
