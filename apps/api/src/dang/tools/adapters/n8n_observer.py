@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 from urllib.parse import quote
 
 import httpx
@@ -11,16 +11,18 @@ from dang.tools.recovery import ExternalExecutionState
 class N8nExecutionObserver:
     """Read-only observer for n8n execution metadata and persisted node output."""
 
-    _SUPPORTED_STATUSES = {
-        "new",
-        "running",
-        "waiting",
-        "success",
-        "error",
-        "crashed",
-        "canceled",
-        "unknown",
-    }
+    _SUPPORTED_STATUSES: ClassVar[frozenset[str]] = frozenset(
+        {
+            "new",
+            "running",
+            "waiting",
+            "success",
+            "error",
+            "crashed",
+            "canceled",
+            "unknown",
+        }
+    )
 
     def __init__(
         self,
@@ -69,7 +71,7 @@ class N8nExecutionObserver:
             payload: Any = response.json()
 
         if not isinstance(payload, dict):
-            raise ValueError("n8n execution response must be an object")
+            raise TypeError("n8n execution response must be an object")
 
         returned_workflow_id = payload.get("workflowId")
         if returned_workflow_id != workflow_id:
