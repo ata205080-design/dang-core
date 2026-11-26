@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 from urllib.parse import urljoin
 
@@ -52,3 +53,17 @@ class SupabaseRestClient:
         if not isinstance(rows, list) or len(rows) > 1:
             raise ValueError("Expected zero or one database row")
         return rows[0] if rows else None
+
+    async def rpc(self, function_name: str, payload: dict[str, Any]) -> Any:
+        if not re.fullmatch(r"[a-z][a-z0-9_]{1,62}", function_name):
+            raise ValueError("Invalid RPC function name")
+        url = urljoin(self._base_url, f"rest/v1/rpc/{function_name}")
+        headers = {**self._headers, "Content-Type": "application/json"}
+        async with httpx.AsyncClient(
+            timeout=self._timeout,
+            transport=self._transport,
+            follow_redirects=False,
+        ) as client:
+            response = await client.post(url, json=payload, headers=headers)
+            response.raise_for_status()
+        return response.json()

@@ -1,0 +1,123 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+from uuid import UUID
+
+from dang.integrations.supabase_rest import SupabaseRestClient
+from dang.tools.approvals import ApprovalRecord
+
+
+class ReservationOutcome(StrEnum):
+    ACQUIRED = "acquired"
+    IN_PROGRESS = "in_progress"
+    REPLAYED = "replayed"
+    CONFLICT = "conflict"
+
+
+@dataclass(frozen=True)
+class ReservationResult:
+    outcome: ReservationOutcome
+    record_id: UUID | None = None
+    response: dict | None = None
+
+
+class SupabaseExecutionPersistence:
+    """Durable approval lookup and atomic idempotency RPC adapter.
+
+    This adapter requires the reviewed persistence migration to be applied.
+    It must only be instantiated inside the trusted DANG Core backend.
+    """
+
+    def __init__(self, client: SupabaseRestClient) -> None:
+        self._client = client
+
+    async def reserve_idempotency(
+        self,
+        *,
+        organization_id: UUID,
+        idempotency_key: str,
+        request_id: str,
+        payload_fingerprint: str,
+    ) -> ReservationResult:
+        response = await self._client.rpc(
+            "reserve_execution_idempotency",
+            {
+                "p_organization_id": str(organization_id),
+                "p_idempotency_key": idempotency_key,
+                "p_request_id": request_id,
+                "p_payload_fingerprint": payload_fingerprint,
+            },
+        )
+        if not isinstance(response, dict):
+            raise ValueError("Idempotency RPC returned an invalid response")
+        try:
+            outcome = ReservationOutcome(response["outcome"])
+        except (KeyError, ValueError) as exc:
+            raise ValueError("Idempotency RPC returned an unknown outcome") from exc
+        record_id = UUID(response["record_id"]) if response.get("record_id") else None
+        result = response.get("response")
+        if result is not None and not isinstance(result, dict):
+            raise ValueError("Idempotency replay payload must be an object")
+        return ReservationResult(outcome=outcome, record_id=record_id, response=result)
+
+    async def complete_idempotency(
+        self,
+        *,
+        organization_id: UUID,
+        idempotency_key: str,
+        payload_fingerprint: str,
+        status: str,
+        response: dict,
+    ) -> bool:
+        if status not in {"succeeded", "failed"}:
+            raise ValueError("Only terminal execution states can be persisted")
+        result = await self._client.rpc(
+            "complete_execution_idempotency",
+            {
+                "p_organization_id": str(organization_id),
+                "p_idempotency_key": idempotency_key,
+                "p_payload_fingerprint": payload_fingerprint,
+                "p_status": status,
+                "p_response": response,
+            },
+        )
+        if not isinstance(result, bool):
+            raise ValueError("Idempotency completion RPC returned a non-boolean result")
+        return result
+
+    async def get_approval(
+        self,
+        *,
+        organization_id: UUID,
+        approval_id: UUID,
+    ) -> ApprovalRecord | None:
+        row = await self._client.select_one(
+            "approval_requests",
+            {
+                "select": (
+                    "id,organization_id,request_id,requester_id,approver_id,"
+                    "payload_fingerprint,tool_key,tool_version,status,expires_at"
+                ),
+                "organization_id": f"eq.{organization_id}",
+                "id": f"eq.{approval_id}",
+                "status": "eq.approved",
+                "limit": "1",
+            },
+        )
+        if row is None:
+            return None
+        if row.get("approver_id") is None:
+            return None
+        return ApprovalRecord(
+            approval_id=UUID(row["id"]),
+            organization_id=UUID(row["organization_id"]),
+            request_id=UUID(row["request_id"]),
+            requester_id=UUID(row["requester_id"]),
+            approver_id=UUID(row["approver_id"]),
+            payload_fingerprint=row["payload_fingerprint"],
+            tool_id=row["tool_key"],
+            tool_version=row["tool_version"],
+            approved=row["status"] == "approved",
+            expires_at=row["expires_at"],
+        )
