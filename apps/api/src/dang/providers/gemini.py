@@ -1,0 +1,84 @@
+from __future__ import annotations
+
+from dang.providers.contracts import (
+    GenerationRequest,
+    GenerationResponse,
+    ProviderCapabilities,
+    ProviderResponseInvalidError,
+)
+from dang.providers.http_base import _HTTPProvider
+
+
+class GeminiProvider(_HTTPProvider):
+    """Google Gemini generateContent adapter."""
+
+    def __init__(
+        self,
+        *,
+        model: str,
+        api_key: str,
+        capabilities: ProviderCapabilities,
+        base_url: str = "https://generativelanguage.googleapis.com/v1beta",
+        timeout_seconds: float = 60.0,
+        client=None,
+    ) -> None:
+        if not api_key.strip():
+            raise ValueError("Gemini API key is required")
+        if not base_url.startswith("https://"):
+            raise ValueError("Gemini API endpoint must use HTTPS")
+        if capabilities.provider_id != "gemini" or capabilities.model_id != model:
+            raise ValueError("Gemini capability identity does not match adapter configuration")
+        super().__init__(capabilities=capabilities, timeout_seconds=timeout_seconds, client=client)
+        self._url = f"{base_url.rstrip('/')}/models/{model}:generateContent"
+        self._api_key = api_key
+
+    async def generate(self, request: GenerationRequest) -> GenerationResponse:
+        system_parts = [item.content for item in request.messages if item.role == "system"]
+        contents = [
+            {
+                "role": "model" if item.role == "assistant" else "user",
+                "parts": [{"text": item.content}],
+            }
+            for item in request.messages
+            if item.role != "system"
+        ]
+        payload = {
+            "contents": contents,
+            "generationConfig": {
+                "temperature": request.temperature,
+                "maxOutputTokens": request.max_output_tokens,
+            },
+        }
+        if system_parts:
+            payload["systemInstruction"] = {
+                "parts": [{"text": "\n\n".join(system_parts)}]
+            }
+        if request.response_schema is not None:
+            payload["generationConfig"]["responseMimeType"] = "application/json"
+            payload["generationConfig"]["responseJsonSchema"] = dict(request.response_schema)
+        body = await self._post(
+            self._url,
+            headers={"Content-Type": "application/json", "x-goog-api-key": self._api_key},
+            payload=payload,
+        )
+        try:
+            candidate = body["candidates"][0]
+            content = "".join(
+                part["text"] for part in candidate["content"]["parts"]
+                if isinstance(part.get("text"), str)
+            )
+            if not content.strip():
+                raise ValueError
+            usage = body.get("usageMetadata")
+            return GenerationResponse(
+                content=content,
+                provider_id=self.capabilities.provider_id,
+                model_id=self.capabilities.model_id,
+                input_tokens=self._usage(usage, "promptTokenCount"),
+                output_tokens=self._usage(usage, "candidatesTokenCount"),
+                finish_reason=candidate.get("finishReason"),
+            )
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            raise ProviderResponseInvalidError(
+                "Gemini response did not match the expected contract"
+            ) from exc
