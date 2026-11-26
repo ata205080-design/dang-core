@@ -44,7 +44,7 @@ values
         '11111111-1111-4111-8111-111111111111',
         '33333333-3333-4333-8333-333333333333',
         1,
-        'اداره الموارد البشريه',
+        E'إِدارة الموارد البشريَّة',
         '{}'::jsonb
     ),
     (
@@ -77,7 +77,7 @@ begin
     end if;
 
     normalized := public.normalize_knowledge_search_text(
-        E'إدارة الموارد البشرية'
+        E'إِدارة الموارد البشريَّة'
     );
     if normalized <> 'اداره الموارد البشریه' then
         raise exception 'Arabic normalization mismatch: %', normalized;
@@ -86,8 +86,8 @@ begin
     normalized := public.normalize_knowledge_search_text(
         E'  كِتاب\tيوني\nمي رود  '
     );
-    if normalized <> 'کِتاب یونی می رود' then
-        raise exception 'Whitespace or Arabic letter normalization mismatch: %', normalized;
+    if normalized <> 'کتاب یونی می رود' then
+        raise exception 'Diacritic or whitespace normalization mismatch: %', normalized;
     end if;
 
     select count(*), (array_agg(chunk_id))[1]

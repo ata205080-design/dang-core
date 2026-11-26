@@ -11,7 +11,7 @@ as $function$
         regexp_replace(
             translate(
                 lower(coalesce(p_value, '')),
-                'كيىأإآة',
+                'كيىأإآةـًٌٍَُِّْٰۖۗۘۙۚۛۜ۝۞ۣ۟۠ۡۢۤۥۦۧۨ۩۪ۭ۫۬',
                 'کییاااه'
             ),
             '[[:space:]]+',
@@ -22,7 +22,7 @@ as $function$
 $function$;
 
 comment on function public.normalize_knowledge_search_text(text) is
-    'Normalizes common Arabic/Persian search variants for lexical retrieval; not a linguistic transliteration.';
+    'Normalizes common Arabic/Persian letter variants and diacritics for lexical retrieval; not transliteration.';
 
 create index if not exists knowledge_chunks_lexical_search_idx
     on public.knowledge_chunks
