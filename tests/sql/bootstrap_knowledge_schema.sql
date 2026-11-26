@@ -4,6 +4,11 @@ create role service_role nologin bypassrls;
 
 create schema private;
 create schema auth;
+create table auth.users (id uuid primary key);
+
+grant usage on schema auth, private to authenticated;
+grant execute on function auth.uid() to authenticated;
+grant execute on function private.is_org_member(uuid) to authenticated;
 
 create or replace function auth.uid()
 returns uuid
@@ -101,7 +106,8 @@ for update to authenticated using (
         where c.id = messages.conversation_id
           and c.user_id = (select auth.uid())
           and ((c.organization_id is null) or private.is_org_member(c.organization_id))
-    ) with check (
+    )
+) with check (
     user_id = (select auth.uid())
     and exists (
         select 1 from public.conversations c

@@ -1,5 +1,8 @@
 begin;
 
+insert into public.organizations (id)
+values ('11111111-1111-4111-8111-111111111111');
+
 set local role authenticated;
 select set_config(
     'request.jwt.claim.sub',
@@ -18,8 +21,6 @@ declare
     v_context record;
     v_message_count integer;
 begin
-    insert into public.organizations (id) values (v_organization_id);
-
     v_conversation_id := public.create_agent_conversation(
         v_organization_id,
         'Enterprise assistant'
