@@ -1,0 +1,121 @@
+begin;
+
+set local role authenticated;
+select set_config(
+    'request.jwt.claim.sub',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    true
+);
+
+do $test$
+declare
+    v_organization_id constant uuid := '11111111-1111-4111-8111-111111111111';
+    v_conversation_id uuid;
+    v_user_message_id uuid;
+    v_duplicate_message_id uuid;
+    v_memory_version bigint;
+    v_stale_version bigint;
+    v_context record;
+    v_message_count integer;
+begin
+    insert into public.organizations (id) values (v_organization_id);
+
+    v_conversation_id := public.create_agent_conversation(
+        v_organization_id,
+        'Enterprise assistant'
+    );
+
+    v_user_message_id := public.append_agent_message(
+        v_conversation_id,
+        v_organization_id,
+        'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        'user',
+        'Summarize our leave policy'
+    );
+
+    v_duplicate_message_id := public.append_agent_message(
+        v_conversation_id,
+        v_organization_id,
+        'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        'user',
+        'This duplicate must not be stored'
+    );
+
+    if v_user_message_id <> v_duplicate_message_id then
+        raise exception 'Idempotent message append returned a different message ID';
+    end if;
+
+    select count(*) into v_message_count
+      from public.messages
+     where conversation_id = v_conversation_id;
+
+    if v_message_count <> 1 then
+        raise exception 'Duplicate message was persisted: %', v_message_count;
+    end if;
+
+    v_memory_version := public.save_agent_conversation_memory(
+        v_conversation_id,
+        v_organization_id,
+        'The employee leave policy provides 20 days.',
+        0,
+        now()
+    );
+
+    if v_memory_version <> 1 then
+        raise exception 'Initial memory version was not 1: %', v_memory_version;
+    end if;
+
+    v_stale_version := public.save_agent_conversation_memory(
+        v_conversation_id,
+        v_organization_id,
+        'Stale summary must not overwrite current memory.',
+        0,
+        now()
+    );
+
+    if v_stale_version is not null then
+        raise exception 'Stale initial memory write was not rejected';
+    end if;
+
+    v_memory_version := public.save_agent_conversation_memory(
+        v_conversation_id,
+        v_organization_id,
+        'The employee leave policy provides 20 days and manager approval.',
+        1,
+        now()
+    );
+
+    if v_memory_version <> 2 then
+        raise exception 'Memory compare-and-swap did not increment version: %', v_memory_version;
+    end if;
+
+    select *
+      into v_context
+      from public.get_agent_conversation_context(v_conversation_id, v_organization_id, 16)
+     limit 1;
+
+    if v_context.memory_version <> 2
+       or v_context.memory_summary not like '%manager approval%'
+       or v_context.message_id <> v_user_message_id then
+        raise exception 'Conversation context did not return the expected memory and message';
+    end if;
+
+    perform public.append_agent_message(
+        v_conversation_id,
+        v_organization_id,
+        'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        'assistant',
+        'The leave policy provides 20 days.'
+    );
+
+    select count(*) into v_message_count
+      from public.messages
+     where conversation_id = v_conversation_id;
+
+    if v_message_count <> 2 then
+        raise exception 'Assistant message was not persisted';
+    end if;
+end;
+$test$;
+
+rollback;

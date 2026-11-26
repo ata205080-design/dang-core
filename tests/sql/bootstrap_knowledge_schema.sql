@@ -3,6 +3,15 @@ create role anon nologin;
 create role service_role nologin bypassrls;
 
 create schema private;
+create schema auth;
+
+create or replace function auth.uid()
+returns uuid
+language sql
+stable
+as $function$
+    select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
+$function$;
 
 create or replace function private.is_org_member(p_org_id uuid)
 returns boolean
@@ -11,6 +20,106 @@ stable
 as $function$
     select p_org_id is not null;
 $function$;
+
+create table public.organizations (
+    id uuid primary key
+);
+
+create table public.conversations (
+    id uuid primary key default gen_random_uuid(),
+    user_id uuid not null,
+    title text not null default 'New conversation',
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    organization_id uuid references public.organizations(id),
+    agent_id uuid
+);
+
+create table public.messages (
+    id uuid primary key default gen_random_uuid(),
+    conversation_id uuid not null references public.conversations(id) on delete cascade,
+    user_id uuid not null,
+    role text not null,
+    content text not null,
+    created_at timestamptz not null default now()
+);
+
+alter table public.conversations enable row level security;
+alter table public.messages enable row level security;
+grant select, insert, update, delete on public.conversations to authenticated;
+grant select, insert, update, delete on public.messages to authenticated;
+
+create policy conversations_select_scoped on public.conversations
+for select to authenticated using (
+    user_id = (select auth.uid())
+    and ((organization_id is null) or private.is_org_member(organization_id))
+);
+create policy conversations_insert_scoped on public.conversations
+for insert to authenticated with check (
+    user_id = (select auth.uid())
+    and ((organization_id is null) or private.is_org_member(organization_id))
+);
+create policy conversations_update_scoped on public.conversations
+for update to authenticated using (
+    user_id = (select auth.uid())
+    and ((organization_id is null) or private.is_org_member(organization_id))
+) with check (
+    user_id = (select auth.uid())
+    and ((organization_id is null) or private.is_org_member(organization_id))
+);
+create policy conversations_delete_scoped on public.conversations
+for delete to authenticated using (
+    user_id = (select auth.uid())
+    and ((organization_id is null) or private.is_org_member(organization_id))
+);
+
+create policy messages_select_scoped on public.messages
+for select to authenticated using (
+    user_id = (select auth.uid())
+    and exists (
+        select 1 from public.conversations c
+        where c.id = messages.conversation_id
+          and c.user_id = (select auth.uid())
+          and ((c.organization_id is null) or private.is_org_member(c.organization_id))
+    )
+);
+create policy messages_insert_scoped on public.messages
+for insert to authenticated with check (
+    user_id = (select auth.uid())
+    and exists (
+        select 1 from public.conversations c
+        where c.id = messages.conversation_id
+          and c.user_id = (select auth.uid())
+          and ((c.organization_id is null) or private.is_org_member(c.organization_id))
+    )
+);
+create policy messages_update_scoped on public.messages
+for update to authenticated using (
+    user_id = (select auth.uid())
+    and exists (
+        select 1 from public.conversations c
+        where c.id = messages.conversation_id
+          and c.user_id = (select auth.uid())
+          and ((c.organization_id is null) or private.is_org_member(c.organization_id))
+    ) with check (
+    user_id = (select auth.uid())
+    and exists (
+        select 1 from public.conversations c
+        where c.id = messages.conversation_id
+          and c.user_id = (select auth.uid())
+          and ((c.organization_id is null) or private.is_org_member(c.organization_id))
+    )
+);
+create policy messages_delete_scoped on public.messages
+for delete to authenticated using (
+    user_id = (select auth.uid())
+    and exists (
+        select 1 from public.conversations c
+        where c.id = messages.conversation_id
+          and c.user_id = (select auth.uid())
+          and ((c.organization_id is null) or private.is_org_member(c.organization_id))
+    )
+);
 
 create table public.knowledge_documents (
     id uuid primary key,
