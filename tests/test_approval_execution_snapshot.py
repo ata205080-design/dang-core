@@ -1,3 +1,5 @@
+import json
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import httpx
@@ -36,26 +38,24 @@ async def test_create_approval_persists_exact_execution_snapshot():
         tool_id="inventory.adjust",
         tool_version="1.2.0",
         payload_fingerprint="a" * 64,
-        expires_at=__import__("datetime").datetime.now(
-            __import__("datetime").UTC
-        ) + __import__("datetime").timedelta(minutes=15),
+        expires_at=datetime.now(UTC) + timedelta(minutes=15),
         execution_snapshot=snapshot,
     )
 
     assert result == approval_id
     assert len(observed) == 1
     assert observed[0].url.path.endswith("/rpc/create_approval_request")
-    import json
-
     sent = json.loads(observed[0].read())
     assert sent["p_execution_snapshot"] == snapshot
     assert sent["p_tool_key"] == "inventory.adjust"
 
 
 @pytest.mark.asyncio
-async def test_get_approval_snapshot_reads_private_service_payload():
-    approval_id = uuid4()
+async def test_snapshot_rpc_checks_approved_requester_and_tool_binding():
+    observed = []
     organization_id = uuid4()
+    approval_id = uuid4()
+    requester_id = uuid4()
     snapshot = {
         "tool_id": "inventory.adjust",
         "tool_version": "1.2.0",
@@ -64,12 +64,8 @@ async def test_get_approval_snapshot_reads_private_service_payload():
     }
 
     def handler(request):
-        assert request.url.path.endswith("/approval_execution_payloads")
-        assert request.headers["apikey"] == "service-secret"
-        return httpx.Response(
-            200,
-            json=[{"execution_snapshot": snapshot}],
-        )
+        observed.append(request)
+        return httpx.Response(200, json=snapshot)
 
     persistence = SupabaseExecutionPersistence(
         SupabaseRestClient(
@@ -81,5 +77,42 @@ async def test_get_approval_snapshot_reads_private_service_payload():
     result = await persistence.get_approval_execution_snapshot(
         organization_id=organization_id,
         approval_id=approval_id,
+        requester_id=requester_id,
+        tool_id="inventory.adjust",
+        tool_version="1.2.0",
+        payload_fingerprint="b" * 64,
     )
+
     assert result == snapshot
+    assert len(observed) == 1
+    assert observed[0].url.path.endswith(
+        "/rpc/get_approved_approval_execution_snapshot"
+    )
+    assert observed[0].headers["apikey"] == "service-secret"
+    sent = json.loads(observed[0].read())
+    assert sent["p_organization_id"] == str(organization_id)
+    assert sent["p_approval_id"] == str(approval_id)
+    assert sent["p_requester_id"] == str(requester_id)
+    assert sent["p_payload_fingerprint"] == "b" * 64
+
+
+@pytest.mark.asyncio
+async def test_snapshot_rpc_returns_none_when_approval_is_not_valid():
+    persistence = SupabaseExecutionPersistence(
+        SupabaseRestClient(
+            project_url="https://project.supabase.co",
+            secret_key="service-secret",
+            transport=httpx.MockTransport(
+                lambda request: httpx.Response(200, json=None)
+            ),
+        )
+    )
+    result = await persistence.get_approval_execution_snapshot(
+        organization_id=uuid4(),
+        approval_id=uuid4(),
+        requester_id=uuid4(),
+        tool_id="inventory.adjust",
+        tool_version="1.2.0",
+        payload_fingerprint="c" * 64,
+    )
+    assert result is None
