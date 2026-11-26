@@ -81,7 +81,7 @@ async def test_observer_rejects_non_object_payload():
     def handle(request):
         return httpx.Response(200, content=json.dumps(["invalid"]).encode())
 
-    with pytest.raises(ValueError, match="must be an object"):
+    with pytest.raises(TypeError, match="must be an object"):
         await observer(handle).get_execution_state(
             workflow_id="wf-1",
             execution_id="exec-42",
