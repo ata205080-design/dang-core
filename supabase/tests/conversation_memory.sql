@@ -26,7 +26,7 @@ declare
     v_memory_version bigint;
     v_stale_version bigint;
     v_context record;
-    v_message_count integer;
+    v_row_count integer;
 begin
     v_conversation_id := public.create_agent_conversation(
         v_organization_id,
@@ -56,11 +56,12 @@ begin
             null;
     end;
 
-    select count(*) into v_message_count
+    select count(*) into v_row_count
       from public.conversations
-     where id = v_conversation_id;
+     where organization_id = v_organization_id
+       and user_id = auth.uid();
 
-    if v_message_count <> 1 then
+    if v_row_count <> 1 then
         raise exception 'Conversation creation retry created duplicate conversations';
     end if;
 
@@ -98,12 +99,12 @@ begin
             null;
     end;
 
-    select count(*) into v_message_count
+    select count(*) into v_row_count
       from public.messages
      where conversation_id = v_conversation_id;
 
-    if v_message_count <> 1 then
-        raise exception 'Duplicate message was persisted: %', v_message_count;
+    if v_row_count <> 1 then
+        raise exception 'Duplicate message was persisted: %', v_row_count;
     end if;
 
     v_memory_version := public.save_agent_conversation_memory(
@@ -162,11 +163,11 @@ begin
         'The leave policy provides 20 days.'
     );
 
-    select count(*) into v_message_count
+    select count(*) into v_row_count
       from public.messages
      where conversation_id = v_conversation_id;
 
-    if v_message_count <> 2 then
+    if v_row_count <> 2 then
         raise exception 'Assistant message was not persisted';
     end if;
 end;

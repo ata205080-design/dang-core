@@ -4,6 +4,8 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
+import httpx
+
 from dang.conversations.contracts import ConversationContext, ConversationMessage
 from dang.integrations.supabase_rest import SupabaseRestClient
 
@@ -22,6 +24,20 @@ class SupabaseConversationStore:
     def __init__(self, client: SupabaseRestClient) -> None:
         self._client = client
 
+    async def _rpc(self, function_name: str, payload: dict, access_token: str):
+        try:
+            return await self._client.rpc(
+                function_name,
+                payload,
+                access_token=access_token,
+            )
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in {403, 404}:
+                raise ConversationAccessError(
+                    "Conversation is unavailable to the authenticated user"
+                ) from exc
+            raise
+
     async def create_conversation(
         self,
         *,
@@ -30,14 +46,14 @@ class SupabaseConversationStore:
         title: str,
         access_token: str,
     ) -> UUID:
-        result = await self._client.rpc(
+        result = await self._rpc(
             "create_agent_conversation",
             {
                 "p_organization_id": str(organization_id),
                 "p_request_id": str(request_id),
                 "p_title": title[:160],
             },
-            access_token=access_token,
+            access_token,
         )
         return _uuid_result(result, "conversation")
 
@@ -51,7 +67,7 @@ class SupabaseConversationStore:
         content: str,
         access_token: str,
     ) -> UUID:
-        result = await self._client.rpc(
+        result = await self._rpc(
             "append_agent_message",
             {
                 "p_conversation_id": str(conversation_id),
@@ -60,7 +76,7 @@ class SupabaseConversationStore:
                 "p_role": role,
                 "p_content": content,
             },
-            access_token=access_token,
+            access_token,
         )
         return _uuid_result(result, "message")
 
@@ -74,14 +90,14 @@ class SupabaseConversationStore:
     ) -> ConversationContext:
         if not 1 <= limit <= 40:
             raise ValueError("Conversation history limit must be between 1 and 40")
-        result = await self._client.rpc(
+        result = await self._rpc(
             "get_agent_conversation_context",
             {
                 "p_conversation_id": str(conversation_id),
                 "p_organization_id": str(organization_id),
                 "p_limit": limit,
             },
-            access_token=access_token,
+            access_token,
         )
         if not isinstance(result, list) or not result:
             raise ConversationAccessError("Conversation is unavailable")
@@ -142,7 +158,7 @@ class SupabaseConversationStore:
     ) -> int | None:
         if expected_version < 0:
             raise ValueError("Expected memory version cannot be negative")
-        result = await self._client.rpc(
+        result = await self._rpc(
             "save_agent_conversation_memory",
             {
                 "p_conversation_id": str(conversation_id),
@@ -153,7 +169,7 @@ class SupabaseConversationStore:
                     last_message_at.isoformat() if last_message_at else None
                 ),
             },
-            access_token=access_token,
+            access_token,
         )
         if result is None:
             return None
