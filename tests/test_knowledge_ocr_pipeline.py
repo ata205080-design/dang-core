@@ -2,7 +2,6 @@ from uuid import uuid4
 
 import pytest
 
-from dang.knowledge.contracts import KnowledgeSearchResult
 from dang.knowledge.ingestion import KnowledgeIngestionPipeline, TokenAwareChunker
 
 
