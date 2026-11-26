@@ -219,3 +219,7 @@ create policy knowledge_chunks_delete_manage on public.knowledge_chunks
 for delete to authenticated using (
     private.has_org_role(organization_id, array['owner', 'admin', 'manager', 'operator'])
 );
+
+grant select, insert, update, delete
+    on public.knowledge_documents, public.knowledge_chunks
+    to service_role;
