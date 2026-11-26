@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -129,11 +128,11 @@ class SupabaseExecutionPersistence:
             access_token=access_token,
         )
         if not isinstance(result, dict):
-            raise ValueError("Approval inbox RPC returned an invalid response")
+            raise TypeError("Approval inbox RPC returned an invalid response")
         items = result.get("items")
         total = result.get("total")
         if not isinstance(items, list) or not isinstance(total, int):
-            raise ValueError("Approval inbox RPC returned an invalid page")
+            raise TypeError("Approval inbox RPC returned an invalid page")
         return result
 
     async def decide_approval_request(
