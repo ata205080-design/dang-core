@@ -1,13 +1,15 @@
-# Multilingual lexical search normalization
+# Multilingual lexical retrieval
 
-The lexical search path normalizes common Arabic/Persian orthographic variants before PostgreSQL full-text tokenization:
+The lexical RAG path uses PostgreSQL full-text search with the \`simple\` configuration and a GIN expression index over normalized content.
 
-- Arabic kaf \`ك\` to Persian kaf \`ک\`
-- Arabic yeh \`ي\` and alef maksura \`ى\` to Persian yeh \`ی\`
-- Alef forms \`أ\`, \`إ\`, and \`آ\` to plain alef \`ا\`
-- Taa marbuta \`ة\` to Persian heh \`ه\`
-- Repeated whitespace to one space, with leading/trailing whitespace removed
+Normalization is search-only; original chunk text is preserved:
 
-The \`ة\` to \`ه\` mapping is a search-recall normalization for mixed Persian/Arabic content, not a claim that the characters are linguistically identical. Original document content is preserved; normalization applies only to the search representation.
+- Arabic kaf \`ك\` becomes Persian kaf \`ک\`
+- Arabic yeh \`ي\` and alef maksura \`ى\` become Persian yeh \`ی\`
+- Alef forms \`أ\`, \`إ\`, and \`آ\` become plain alef \`ا\`
+- Taa marbuta \`ة\` becomes Persian heh \`ه\`
+- Repeated whitespace is collapsed
 
-The SQL test exercises Persian and Arabic examples and whitespace normalization inside a rollback-only transaction.
+The lexical RPC is SECURITY INVOKER, requires an active organization membership, restricts documents to \`ready\`, enforces organization and optional document filters, and caps result count at 100. The API repository consumes the stable \`chunk_id\`, \`document_id\`, \`content\`, \`metadata\`, and \`similarity\` result contract.
+
+The PostgreSQL integration test verifies Persian search, Arabic search, common letter normalization and tenant isolation against seeded rows. It runs in a rollback-only transaction.

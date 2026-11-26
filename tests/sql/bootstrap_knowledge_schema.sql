@@ -130,7 +130,16 @@ for delete to authenticated using (
 create table public.knowledge_documents (
     id uuid primary key,
     organization_id uuid not null,
+    agent_id uuid,
+    title text not null,
+    source_type text not null,
+    source_uri text,
+    content_hash text,
     status text not null,
+    metadata jsonb not null default '{}'::jsonb,
+    created_by uuid,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
     unique (organization_id, id)
 );
 
@@ -138,6 +147,23 @@ create table public.knowledge_chunks (
     id uuid primary key default gen_random_uuid(),
     organization_id uuid not null,
     document_id uuid not null,
+    chunk_index integer not null,
     content text not null,
-    metadata jsonb not null default '{}'::jsonb
+    embedding vector(1024),
+    token_count integer,
+    metadata jsonb not null default '{}'::jsonb,
+    created_at timestamptz not null default now()
+);
+
+alter table public.knowledge_documents enable row level security;
+alter table public.knowledge_chunks enable row level security;
+grant select on public.knowledge_documents, public.knowledge_chunks to authenticated;
+
+create policy knowledge_documents_select_scoped on public.knowledge_documents
+for select to authenticated using (
+    private.is_org_member(organization_id)
+);
+create policy knowledge_chunks_select_scoped on public.knowledge_chunks
+for select to authenticated using (
+    private.is_org_member(organization_id)
 );
