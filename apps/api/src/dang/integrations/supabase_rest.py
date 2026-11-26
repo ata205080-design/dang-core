@@ -228,25 +228,27 @@ class SupabaseRestClient:
             raise ValueError("Storage download limit must be between 1 byte and 100 MiB")
         url = self._storage_url(self._base_url, bucket, object_path)
         content = bytearray()
-        async with httpx.AsyncClient(
-            timeout=self._storage_timeout,
-            transport=self._transport,
-            follow_redirects=False,
-        ) as client:
-            async with client.stream("GET", url, headers=self._headers) as response:
-                response.raise_for_status()
-                declared_length = response.headers.get("content-length")
-                if declared_length is not None:
-                    try:
-                        parsed_length = int(declared_length)
-                    except ValueError as exc:
-                        raise ValueError("Storage returned an invalid Content-Length") from exc
-                    if parsed_length < 0 or parsed_length > max_bytes:
-                        raise ValueError("Storage object exceeds the configured download limit")
-                async for chunk in response.aiter_bytes():
-                    if len(content) + len(chunk) > max_bytes:
-                        raise ValueError("Storage object exceeds the configured download limit")
-                    content.extend(chunk)
+        async with (
+            httpx.AsyncClient(
+                timeout=self._storage_timeout,
+                transport=self._transport,
+                follow_redirects=False,
+            ) as client,
+            client.stream("GET", url, headers=self._headers) as response,
+        ):
+            response.raise_for_status()
+            declared_length = response.headers.get("content-length")
+            if declared_length is not None:
+                try:
+                    parsed_length = int(declared_length)
+                except ValueError as exc:
+                    raise ValueError("Storage returned an invalid Content-Length") from exc
+                if parsed_length < 0 or parsed_length > max_bytes:
+                    raise ValueError("Storage object exceeds the configured download limit")
+            async for chunk in response.aiter_bytes():
+                if len(content) + len(chunk) > max_bytes:
+                    raise ValueError("Storage object exceeds the configured download limit")
+                content.extend(chunk)
         if not content:
             raise ValueError("Storage object cannot be empty")
         return bytes(content)
