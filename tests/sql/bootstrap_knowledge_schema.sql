@@ -223,3 +223,14 @@ for delete to authenticated using (
 grant select, insert, update, delete
     on public.knowledge_documents, public.knowledge_chunks
     to service_role;
+
+
+create or replace function auth.role()
+returns text
+language sql
+stable
+as $function$
+    select nullif(current_setting('request.jwt.claim.role', true), '');
+$function$;
+
+grant execute on function auth.role() to authenticated, service_role;
