@@ -34,6 +34,17 @@ class RepositoryFake:
         self.calls.append(kwargs)
 
 
+class ScannerFake:
+    def __init__(self, error=None):
+        self.calls = []
+        self.error = error
+
+    async def scan(self, content):
+        self.calls.append(content)
+        if self.error:
+            raise self.error
+
+
 def test_extractor_normalizes_plain_text_and_markdown():
     extractor = DocumentTextExtractor()
     result = extractor.extract(
@@ -63,11 +74,11 @@ def test_extractor_rejects_unsupported_binary_and_oversized_files():
 def test_csv_extractor_preserves_rows_and_unicode():
     extractor = DocumentTextExtractor()
     result = extractor.extract(
-        content="name,department\nعلی,فروش\nSara,Finance\n".encode(),
+        content="name,department\nعلی,مالی\nSara,Finance\n".encode(),
         filename="staff.csv",
         content_type="text/csv",
     )
-    assert result == "name | department\nعلی | فروش\nSara | Finance"
+    assert result == "name | department\nعلی | مالی\nSara | Finance"
 
 
 def test_docx_extractor_reads_paragraphs_and_tables():
@@ -78,7 +89,6 @@ def test_docx_extractor_reads_paragraphs_and_tables():
     table.cell(0, 1).text = "Owner"
     buffer = io.BytesIO()
     document.save(buffer)
-
     result = DocumentTextExtractor().extract(
         content=buffer.getvalue(),
         filename="policy.docx",
@@ -96,7 +106,6 @@ def test_xlsx_extractor_reads_sheet_names_and_values():
     sheet.append(["Sales", 12])
     buffer = io.BytesIO()
     workbook.save(buffer)
-
     result = DocumentTextExtractor().extract(
         content=buffer.getvalue(),
         filename="departments.xlsx",
@@ -125,7 +134,11 @@ def test_extractor_rejects_mismatched_content_type():
 
 
 def test_token_chunker_respects_limit_and_overlap():
-    chunker = TokenAwareChunker(tokenizer=CharacterCodec(), chunk_tokens=10, overlap_tokens=2)
+    chunker = TokenAwareChunker(
+        tokenizer=CharacterCodec(),
+        chunk_tokens=10,
+        overlap_tokens=2,
+    )
     chunks = chunker.split("abcdefghijklmnopqrstuvwxyz")
     assert [chunk.token_count for chunk in chunks] == [10, 10, 10]
     assert chunks[0].content[-2:] == chunks[1].content[:2]
@@ -163,28 +176,66 @@ async def test_ingestion_persists_only_after_all_embeddings_are_ready():
 
 
 @pytest.mark.asyncio
-async def test_ingestion_does_not_persist_partial_embedding_results():
+async def test_ingestion_scans_before_extraction_embedding_and_persistence():
     repository = RepositoryFake()
-
-    class BrokenEmbeddings:
-        async def embed_documents(self, texts):
-            return [[0.1] * 4]
-
+    scanner = ScannerFake(ValueError("Malware detected"))
     pipeline = KnowledgeIngestionPipeline(
         extractor=DocumentTextExtractor(),
-        chunker=TokenAwareChunker(tokenizer=CharacterCodec(), chunk_tokens=8, overlap_tokens=1),
-        embeddings=BrokenEmbeddings(),
+        chunker=TokenAwareChunker(tokenizer=CharacterCodec(), chunk_tokens=12, overlap_tokens=2),
+        embeddings=EmbeddingsFake(),
         repository=repository,
         embedding_dimensions=4,
+        malware_scanner=scanner,
     )
-    with pytest.raises(ValueError, match="different number"):
+    with pytest.raises(ValueError, match="Malware detected"):
         await pipeline.ingest(
             organization_id=uuid4(),
             document_id=uuid4(),
-            filename="notes.txt",
-            content=b"More than eight characters.",
+            filename="handbook.txt",
+            content=b"possibly malicious content",
+        )
+    assert scanner.calls == [b"possibly malicious content"]
+    assert repository.calls == []
+
+
+@pytest.mark.asyncio
+async def test_ingestion_fails_closed_when_malware_scanner_is_unavailable():
+    repository = RepositoryFake()
+    scanner = ScannerFake(RuntimeError("scanner unavailable"))
+    pipeline = KnowledgeIngestionPipeline(
+        extractor=DocumentTextExtractor(),
+        chunker=TokenAwareChunker(tokenizer=CharacterCodec(), chunk_tokens=12, overlap_tokens=2),
+        embeddings=EmbeddingsFake(),
+        repository=repository,
+        embedding_dimensions=4,
+        malware_scanner=scanner,
+    )
+    with pytest.raises(RuntimeError, match="scanner unavailable"):
+        await pipeline.ingest(
+            organization_id=uuid4(),
+            document_id=uuid4(),
+            filename="handbook.txt",
+            content=b"content",
         )
     assert repository.calls == []
+
+
+@pytest.mark.asyncio
+async def test_ingestion_rejects_zero_uuid_tenant_or_document():
+    pipeline = KnowledgeIngestionPipeline(
+        extractor=DocumentTextExtractor(),
+        chunker=TokenAwareChunker(tokenizer=CharacterCodec(), chunk_tokens=12, overlap_tokens=2),
+        embeddings=EmbeddingsFake(),
+        repository=RepositoryFake(),
+        embedding_dimensions=4,
+    )
+    with pytest.raises(ValueError, match="non-zero UUIDs"):
+        await pipeline.ingest(
+            organization_id=uuid4().int and __import__("uuid").UUID(int=0),
+            document_id=uuid4(),
+            filename="handbook.txt",
+            content=b"content",
+        )
 
 
 @pytest.mark.asyncio

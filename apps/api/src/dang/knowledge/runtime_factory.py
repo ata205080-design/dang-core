@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from dang.integrations.clamav import ClamAVScanner
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.embeddings import TextEmbeddingInferenceProvider
 from dang.knowledge.extractors import DocumentTextExtractor
@@ -28,13 +29,16 @@ def build_knowledge_runtime(
     *,
     supabase_client: SupabaseRestClient,
 ) -> KnowledgeRuntime:
-    """Build the knowledge runtime from explicit local tokenizer and embedding settings."""
+    """Build the knowledge runtime with mandatory malware scanning."""
     embedding_url = os.getenv("DANG_EMBEDDING_BASE_URL", "").strip()
     tokenizer_path = os.getenv("DANG_TOKENIZER_JSON", "").strip()
+    clamav_host = os.getenv("DANG_CLAMAV_HOST", "").strip()
     if not embedding_url:
         raise RuntimeError("DANG_EMBEDDING_BASE_URL must be configured")
     if not tokenizer_path:
         raise RuntimeError("DANG_TOKENIZER_JSON must point to a local tokenizer.json file")
+    if not clamav_host:
+        raise RuntimeError("DANG_CLAMAV_HOST must be configured when knowledge ingestion is enabled")
 
     dimensions = _integer_setting(
         "DANG_EMBEDDING_DIMENSIONS", 1024, minimum=1, maximum=4096
@@ -57,6 +61,14 @@ def build_knowledge_runtime(
         50 * 1024 * 1024,
         minimum=1024,
         maximum=500 * 1024 * 1024,
+    )
+    scanner_port = _integer_setting("DANG_CLAMAV_PORT", 3310, minimum=1, maximum=65535)
+    scanner_timeout = float(os.getenv("DANG_CLAMAV_TIMEOUT_SECONDS", "15"))
+    scanner = ClamAVScanner(
+        host=clamav_host,
+        port=scanner_port,
+        timeout_seconds=scanner_timeout,
+        max_scan_bytes=max_upload_bytes,
     )
 
     tokenizer = LocalTokenizerCodec(Path(tokenizer_path))
@@ -82,6 +94,7 @@ def build_knowledge_runtime(
         embeddings=embeddings,
         repository=repository,
         embedding_dimensions=dimensions,
+        malware_scanner=scanner,
     )
     search = HybridKnowledgeSearch(
         repository=repository,

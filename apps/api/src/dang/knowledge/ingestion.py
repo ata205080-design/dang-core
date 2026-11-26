@@ -7,6 +7,7 @@ from typing import Protocol
 from uuid import UUID
 
 from dang.knowledge.extractors import DocumentTextExtractor
+from dang.knowledge.malware import MalwareScanner
 
 
 class TokenCodec(Protocol):
@@ -80,7 +81,7 @@ class KnowledgeIngestionPipeline:
     def __init__(
         self, *, extractor: DocumentTextExtractor, chunker: TokenAwareChunker,
         embeddings: DocumentEmbeddingProvider, repository: KnowledgeIngestionRepository,
-        embedding_dimensions: int = 1024,
+        embedding_dimensions: int = 1024, malware_scanner: MalwareScanner | None = None,
     ) -> None:
         if embedding_dimensions < 1:
             raise ValueError("Embedding dimensions must be positive")
@@ -89,6 +90,7 @@ class KnowledgeIngestionPipeline:
         self._embeddings = embeddings
         self._repository = repository
         self._embedding_dimensions = embedding_dimensions
+        self._malware_scanner = malware_scanner
 
     async def ingest(
         self, *, organization_id: UUID, document_id: UUID, filename: str, content: bytes,
@@ -98,6 +100,8 @@ class KnowledgeIngestionPipeline:
             raise ValueError("Organization and document IDs must be non-zero UUIDs")
         if not filename.strip():
             raise ValueError("Document filename is required")
+        if self._malware_scanner is not None:
+            await self._malware_scanner.scan(content)
         text = self._extractor.extract(content=content, filename=filename, content_type=content_type)
         chunks = self._chunker.split(text)
         vectors = await self._embeddings.embed_documents([chunk.content for chunk in chunks])
