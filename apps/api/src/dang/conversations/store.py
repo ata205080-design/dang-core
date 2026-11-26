@@ -1,0 +1,179 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from dang.conversations.contracts import ConversationContext, ConversationMessage
+from dang.integrations.supabase_rest import SupabaseRestClient
+
+
+class ConversationAccessError(RuntimeError):
+    """The conversation does not belong to the authenticated user and tenant."""
+
+
+class ConversationMemoryConflict(RuntimeError):
+    """A concurrent memory update changed the expected version."""
+
+
+class SupabaseConversationStore:
+    """User-token-only persistence for conversation history and versioned memory."""
+
+    def __init__(self, client: SupabaseRestClient) -> None:
+        self._client = client
+
+    async def create_conversation(
+        self,
+        *,
+        organization_id: UUID,
+        title: str,
+        access_token: str,
+    ) -> UUID:
+        result = await self._client.rpc(
+            "create_agent_conversation",
+            {
+                "p_organization_id": str(organization_id),
+                "p_title": title[:160],
+            },
+            access_token=access_token,
+        )
+        return _uuid_result(result, "conversation")
+
+    async def append_message(
+        self,
+        *,
+        conversation_id: UUID,
+        organization_id: UUID,
+        request_id: UUID,
+        role: Literal["user", "assistant"],
+        content: str,
+        access_token: str,
+    ) -> UUID:
+        result = await self._client.rpc(
+            "append_agent_message",
+            {
+                "p_conversation_id": str(conversation_id),
+                "p_organization_id": str(organization_id),
+                "p_request_id": str(request_id),
+                "p_role": role,
+                "p_content": content,
+            },
+            access_token=access_token,
+        )
+        return _uuid_result(result, "message")
+
+    async def load_context(
+        self,
+        *,
+        conversation_id: UUID,
+        organization_id: UUID,
+        access_token: str,
+        limit: int = 16,
+    ) -> ConversationContext:
+        if not 1 <= limit <= 40:
+            raise ValueError("Conversation history limit must be between 1 and 40")
+        result = await self._client.rpc(
+            "get_agent_conversation_context",
+            {
+                "p_conversation_id": str(conversation_id),
+                "p_organization_id": str(organization_id),
+                "p_limit": limit,
+            },
+            access_token=access_token,
+        )
+        if not isinstance(result, list) or not result:
+            raise ConversationAccessError("Conversation is unavailable")
+        first = result[0]
+        if not isinstance(first, dict):
+            raise ValueError("Conversation context RPC returned an invalid row")
+        summary = first.get("memory_summary") or ""
+        version = first.get("memory_version", 0)
+        if not isinstance(summary, str) or not isinstance(version, int):
+            raise ValueError("Conversation memory fields are invalid")
+
+        messages = []
+        for row in result:
+            if not isinstance(row, dict):
+                raise ValueError("Conversation context RPC returned an invalid row")
+            message_id = row.get("message_id")
+            if message_id is None:
+                continue
+            try:
+                created_at = datetime.fromisoformat(
+                    str(row["message_created_at"]).replace("Z", "+00:00")
+                )
+                messages.append(
+                    ConversationMessage(
+                        message_id=UUID(str(message_id)),
+                        role=str(row["message_role"]),
+                        content=str(row["message_content"]),
+                        created_at=created_at,
+                    )
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError("Conversation message row is invalid") from exc
+
+        return ConversationContext(
+            conversation_id=conversation_id,
+            organization_id=organization_id,
+            summary=summary,
+            version=version,
+            messages=tuple(messages),
+        )
+
+    async def save_summary(
+        self,
+        *,
+        conversation_id: UUID,
+        organization_id: UUID,
+        summary: str,
+        expected_version: int,
+        last_message_at: datetime | None,
+        access_token: str,
+    ) -> int | None:
+        if expected_version < 0:
+            raise ValueError("Expected memory version cannot be negative")
+        result = await self._client.rpc(
+            "save_agent_conversation_memory",
+            {
+                "p_conversation_id": str(conversation_id),
+                "p_organization_id": str(organization_id),
+                "p_summary": summary,
+                "p_expected_version": expected_version,
+                "p_last_message_at": (
+                    last_message_at.isoformat() if last_message_at else None
+                ),
+            },
+            access_token=access_token,
+        )
+        if result is None:
+            return None
+        if isinstance(result, int) and not isinstance(result, bool):
+            return result
+        if isinstance(result, list) and len(result) == 1:
+            value = result[0]
+            if isinstance(value, int):
+                return value
+            if isinstance(value, dict):
+                value = next(iter(value.values()), None)
+                if isinstance(value, int):
+                    return value
+        raise ValueError("Conversation memory RPC returned an invalid version")
+
+
+def _uuid_result(result: object, kind: str) -> UUID:
+    if isinstance(result, str):
+        try:
+            return UUID(result)
+        except ValueError as exc:
+            raise ValueError(f"Conversation {kind} RPC returned an invalid ID") from exc
+    if isinstance(result, list) and len(result) == 1:
+        row = result[0]
+        if isinstance(row, dict):
+            value = next(iter(row.values()), None)
+            if isinstance(value, str):
+                try:
+                    return UUID(value)
+                except ValueError as exc:
+                    raise ValueError(f"Conversation {kind} RPC returned an invalid ID") from exc
+    raise ValueError(f"Conversation {kind} RPC returned an invalid ID")
