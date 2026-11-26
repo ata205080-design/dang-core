@@ -27,7 +27,9 @@ async def test_storage_upload_uses_user_token_and_encodes_path_segments():
 
     request = observed[0]
     assert request.method == "POST"
-    assert request.url.path.endswith("/storage/v1/object/dang-knowledge/org-id/doc-id/handbook%20v1.txt")
+    assert request.url.raw_path.endswith(
+        b"/storage/v1/object/dang-knowledge/org-id/doc-id/handbook%20v1.txt"
+    )
     assert request.headers["Authorization"] == "Bearer user-token"
     assert request.headers["apikey"] == "service-secret"
     assert request.headers["x-upsert"] == "false"
