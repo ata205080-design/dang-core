@@ -16,6 +16,7 @@ def test_default_ocrmypdf_engine_returns_base_extractor_and_async_processor():
         max_expanded_bytes=4 * 1024 * 1024,
     )
     assert type(extractor).__name__ == "DocumentTextExtractor"
+    assert extractor._max_bytes == 2 * 1024 * 1024
     assert isinstance(processor, OCRmyPDFProcessor)
 
 
@@ -33,6 +34,7 @@ def test_tesseract_engine_returns_page_ocr_extractor_without_second_pdf_processo
     assert isinstance(extractor, OCRDocumentTextExtractor)
     assert processor is None
     assert isinstance(extractor._ocr_provider, TesseractPdfOCRProvider)
+    assert extractor._ocr_provider._max_output_bytes == 2 * 1024 * 1024
 
 
 def test_unknown_ocr_engine_is_rejected():

@@ -9,7 +9,7 @@ from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.embeddings import TextEmbeddingInferenceProvider
 from dang.knowledge.extractors import DocumentTextExtractor
 from dang.knowledge.ingestion import KnowledgeIngestionPipeline, TokenAwareChunker
-from dang.knowledge.ocr import OCRDocumentTextExtractor, PdfOCRProvider, TesseractPdfOCRProvider
+from dang.knowledge.ocr import OCRDocumentTextExtractor, TesseractPdfOCRProvider
 from dang.knowledge.retrieval import HybridKnowledgeSearch
 from dang.knowledge.runtime import KnowledgeRuntime
 from dang.knowledge.supabase_repository import SupabaseKnowledgeRepository
@@ -43,7 +43,7 @@ def build_pdf_ocr_components(
     normalized_engine = engine.strip().lower()
     if normalized_engine == "ocrmypdf":
         extractor = DocumentTextExtractor(
-            max_bytes=max_input_bytes,
+            max_bytes=max(max_input_bytes, max_output_bytes),
             max_expanded_bytes=max_expanded_bytes,
         )
         processor = OCRmyPDFProcessor(
@@ -63,7 +63,7 @@ def build_pdf_ocr_components(
                 binary=tesseract_binary,
                 timeout_seconds=timeout_seconds,
                 dpi=tesseract_dpi,
-                max_output_bytes=max_output_bytes,
+                max_output_bytes=min(max_output_bytes, 2_000_000),
             ),
             ocr_languages=languages,
             max_ocr_pages=max_pages,
