@@ -3,6 +3,11 @@ begin;
 insert into public.organizations (id)
 values ('11111111-1111-4111-8111-111111111111');
 
+insert into auth.users (id)
+values
+    ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+    ('dddddddd-dddd-4ddd-8ddd-dddddddddddd');
+
 set local role authenticated;
 select set_config(
     'request.jwt.claim.sub',
@@ -116,6 +121,24 @@ begin
     if v_message_count <> 2 then
         raise exception 'Assistant message was not persisted';
     end if;
+
+    perform set_config(
+        'request.jwt.claim.sub',
+        'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+        true
+    );
+
+    begin
+        perform public.get_agent_conversation_context(
+            v_conversation_id,
+            v_organization_id,
+            16
+        );
+        raise exception 'Cross-user conversation access unexpectedly succeeded';
+    exception
+        when insufficient_privilege then
+            null;
+    end;
 end;
 $test$;
 
