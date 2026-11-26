@@ -37,7 +37,7 @@ begin
         raise exception 'Status test job was not enqueued';
     end if;
 
-    select status, job_status, attempts
+    select document_status, job_status, attempts
       into v_document_status, v_job_status, v_attempts
       from public.get_knowledge_document_status(v_organization_id, v_document_id);
 
