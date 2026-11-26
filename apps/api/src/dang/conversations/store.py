@@ -26,6 +26,7 @@ class SupabaseConversationStore:
         self,
         *,
         organization_id: UUID,
+        request_id: UUID,
         title: str,
         access_token: str,
     ) -> UUID:
@@ -33,6 +34,7 @@ class SupabaseConversationStore:
             "create_agent_conversation",
             {
                 "p_organization_id": str(organization_id),
+                "p_request_id": str(request_id),
                 "p_title": title[:160],
             },
             access_token=access_token,

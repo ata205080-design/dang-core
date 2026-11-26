@@ -18,7 +18,9 @@ select set_config(
 do $test$
 declare
     v_organization_id constant uuid := '11111111-1111-4111-8111-111111111111';
+    v_request_id constant uuid := '99999999-9999-4999-8999-999999999999';
     v_conversation_id uuid;
+    v_retry_conversation_id uuid;
     v_user_message_id uuid;
     v_duplicate_message_id uuid;
     v_memory_version bigint;
@@ -28,9 +30,39 @@ declare
 begin
     v_conversation_id := public.create_agent_conversation(
         v_organization_id,
+        v_request_id,
         'Enterprise assistant'
     );
     perform set_config('dang.test_conversation_id', v_conversation_id::text, true);
+
+    v_retry_conversation_id := public.create_agent_conversation(
+        v_organization_id,
+        v_request_id,
+        'Enterprise assistant'
+    );
+    if v_retry_conversation_id <> v_conversation_id then
+        raise exception 'Conversation creation retry returned a different conversation';
+    end if;
+
+    begin
+        perform public.create_agent_conversation(
+            v_organization_id,
+            v_request_id,
+            'Different title must not reuse the request ID'
+        );
+        raise exception 'Conversation request ID reuse with a different title unexpectedly succeeded';
+    exception
+        when unique_violation then
+            null;
+    end;
+
+    select count(*) into v_message_count
+      from public.conversations
+     where id = v_conversation_id;
+
+    if v_message_count <> 1 then
+        raise exception 'Conversation creation retry created duplicate conversations';
+    end if;
 
     v_user_message_id := public.append_agent_message(
         v_conversation_id,

@@ -208,6 +208,7 @@ def create_app(
                 if conversation_id is None:
                     conversation_id = await conversation_store.create_conversation(
                         organization_id=identity.organization_id,
+                        request_id=request_id,
                         title=body.message[:160],
                         access_token=access_token,
                     )

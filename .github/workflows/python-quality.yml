@@ -59,5 +59,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_search_normalization.sql
       - name: Apply conversation memory migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126280000_dang_conversation_memory.sql
+      - name: Apply conversation creation idempotency migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126290000_dang_conversation_create_idempotency.sql
       - name: Test conversation memory isolation, idempotency and versioning
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/conversation_memory.sql
