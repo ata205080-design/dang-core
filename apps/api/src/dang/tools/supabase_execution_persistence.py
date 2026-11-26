@@ -24,11 +24,7 @@ class ReservationResult:
 
 
 class SupabaseExecutionPersistence:
-    """Durable approval lookup and atomic idempotency RPC adapter.
-
-    This adapter requires the reviewed persistence migration to be applied.
-    It must only be instantiated inside the trusted DANG Core backend.
-    """
+    """Durable approval lookup and atomic idempotency RPC adapter."""
 
     def __init__(self, client: SupabaseRestClient) -> None:
         self._client = client
@@ -51,7 +47,7 @@ class SupabaseExecutionPersistence:
             },
         )
         if not isinstance(response, dict):
-            raise ValueError("Idempotency RPC returned an invalid response")
+            raise TypeError("Idempotency RPC returned an invalid response")
         try:
             outcome = ReservationOutcome(response["outcome"])
         except (KeyError, ValueError) as exc:
@@ -59,7 +55,7 @@ class SupabaseExecutionPersistence:
         record_id = UUID(response["record_id"]) if response.get("record_id") else None
         replay = response.get("response")
         if replay is not None and not isinstance(replay, dict):
-            raise ValueError("Idempotency replay payload must be an object")
+            raise TypeError("Idempotency replay payload must be an object")
         return ReservationResult(outcome=outcome, record_id=record_id, response=replay)
 
     async def complete_idempotency(
@@ -84,7 +80,7 @@ class SupabaseExecutionPersistence:
             },
         )
         if not isinstance(result, bool):
-            raise ValueError("Idempotency completion RPC returned a non-boolean result")
+            raise TypeError("Idempotency completion RPC returned a non-boolean result")
         return result
 
     async def get_approval(
@@ -108,7 +104,7 @@ class SupabaseExecutionPersistence:
         )
         if row is None or row.get("approver_id") is None:
             return None
-        expires_at = datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00"))
+        expires_at = datetime.fromisoformat(row["expires_at"])
         return ApprovalRecord(
             approval_id=UUID(row["id"]),
             organization_id=UUID(row["organization_id"]),

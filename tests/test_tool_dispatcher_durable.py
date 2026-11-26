@@ -14,8 +14,10 @@ from dang.tools.contracts import (
 from dang.tools.dispatcher import ToolDispatcher
 from dang.tools.idempotency import InMemoryIdempotencyStore
 from dang.tools.registry import InMemoryToolRegistry
-from dang.tools.supabase_execution_persistence import ReservationOutcome, ReservationResult
-
+from dang.tools.supabase_execution_persistence import (
+    ReservationOutcome,
+    ReservationResult,
+)
 
 class DurablePersistenceFake:
     def __init__(self, outcome=ReservationOutcome.ACQUIRED, replay=None, approval=None):
@@ -116,9 +118,7 @@ def make_dispatcher(durable_setup, persistence):
 async def test_durable_reservation_is_scoped_and_completed_after_execution(durable_setup):
     persistence = DurablePersistenceFake()
     context, dispatcher, request, executor = make_dispatcher(durable_setup, persistence)
-
     result = await dispatcher.dispatch(request, context)
-
     assert result.status == ExecutionStatus.SUCCEEDED
     assert len(persistence.reservations) == 1
     assert persistence.reservations[0]["organization_id"] == context.organization_id
@@ -132,9 +132,7 @@ async def test_durable_reservation_is_scoped_and_completed_after_execution(durab
 async def test_durable_in_progress_reservation_never_calls_executor(durable_setup):
     persistence = DurablePersistenceFake(outcome=ReservationOutcome.IN_PROGRESS)
     context, dispatcher, request, executor = make_dispatcher(durable_setup, persistence)
-
     result = await dispatcher.dispatch(request, context)
-
     assert result.status == ExecutionStatus.ACCEPTED
     assert executor.calls == 0
     assert persistence.completions == []
@@ -144,9 +142,7 @@ async def test_durable_in_progress_reservation_never_calls_executor(durable_setu
 async def test_durable_payload_conflict_is_rejected(durable_setup):
     persistence = DurablePersistenceFake(outcome=ReservationOutcome.CONFLICT)
     context, dispatcher, request, executor = make_dispatcher(durable_setup, persistence)
-
     result = await dispatcher.dispatch(request, context)
-
     assert result.status == ExecutionStatus.REJECTED
     assert result.error_code == "IDEMPOTENCY_CONFLICT"
     assert executor.calls == 0
@@ -167,9 +163,7 @@ async def test_durable_replay_returns_saved_result_without_execution(durable_set
         replay=replay,
     )
     context, dispatcher, request, executor = make_dispatcher(durable_setup, persistence)
-
     result = await dispatcher.dispatch(request, context)
-
     assert result.result == {"count": 8}
     assert result.workflow_execution_id == "exec-saved"
     assert executor.calls == 0
@@ -178,7 +172,10 @@ async def test_durable_replay_returns_saved_result_without_execution(durable_set
 
 @pytest.mark.asyncio
 async def test_durable_approval_is_bound_to_same_request_and_different_approver(durable_setup):
-    context, registry, idempotency, approvals, request, executor = durable_setup
+    import hashlib
+    import json
+
+    context, _, idempotency, approvals, request, executor = durable_setup
     tool = ToolDefinition(
         tool_id="inventory.read",
         version="1.0.0",
@@ -196,9 +193,6 @@ async def test_durable_approval_is_bound_to_same_request_and_different_approver(
         },
     )
     registry = InMemoryToolRegistry([tool])
-    import hashlib
-    import json
-
     canonical = json.dumps(
         {
             "tool_id": tool.tool_id,
@@ -230,8 +224,6 @@ async def test_durable_approval_is_bound_to_same_request_and_different_approver(
         executor=executor,
         execution_persistence=persistence,
     )
-
     result = await dispatcher.dispatch(request, context)
-
     assert result.status == ExecutionStatus.SUCCEEDED
     assert executor.calls == 1
