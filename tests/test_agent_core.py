@@ -4,7 +4,7 @@ import pytest
 
 from dang.core.agent import AgentCore
 from dang.guardrails.engine import GuardrailDecision, GuardedStep
-from dang.planner.planner import ExecutionPlan, PlannedStep
+from dang.planner.planner import ArgumentBinding, ExecutionPlan, PlannedStep
 from dang.tools.contracts import (
     ExecutionStatus,
     RiskLevel,
@@ -168,6 +168,135 @@ async def test_core_plans_authorizes_executes_and_synthesizes_final_answer():
     assert responder.calls[0]["execution_results"][0]["status"] == "succeeded"
     assert planner.calls[0]["knowledge_context"] == "Company HR policy"
     assert dispatcher.calls[0][0].idempotency_key
+
+
+@pytest.mark.asyncio
+async def test_core_resolves_dependent_step_arguments_from_verified_prior_result():
+    definition = make_tool()
+    plan = ExecutionPlan(
+        plan_id=uuid4(),
+        goal="Look up employee data",
+        steps=(
+            PlannedStep(
+                step_id="step_1",
+                kind="tool",
+                purpose="Find employee",
+                arguments={"employee_id": "E-100"},
+                depends_on=(),
+                tool=definition,
+                risk_level=RiskLevel.LOW,
+                approval_required=False,
+            ),
+            PlannedStep(
+                step_id="step_2",
+                kind="tool",
+                purpose="Use the returned employee ID",
+                arguments={"employee_id": "placeholder"},
+                depends_on=("step_1",),
+                tool=definition,
+                risk_level=RiskLevel.LOW,
+                approval_required=False,
+                bindings=(
+                    ArgumentBinding(
+                        target_pointer="/employee_id",
+                        source_step_id="step_1",
+                        source_pointer="/employee_id",
+                    ),
+                ),
+            ),
+        ),
+        final_response_instructions="Summarize results",
+    )
+    context = make_context()
+    dispatcher = DispatcherFake([
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.SUCCEEDED,
+            result={"employee_id": "E-999"},
+        ),
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.SUCCEEDED,
+            result={"employee_id": "E-999", "department": "Finance"},
+        ),
+    ])
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+    )
+    result = await core.handle(
+        user_request="Find employee and look up their record",
+        context=context,
+        language="en",
+    )
+    assert result.status == "completed"
+    assert dispatcher.calls[1][0].arguments["employee_id"] == "E-999"
+    assert dispatcher.calls[0][0].idempotency_key != dispatcher.calls[1][0].idempotency_key
+
+
+@pytest.mark.asyncio
+async def test_core_stops_when_binding_source_value_is_missing():
+    definition = make_tool()
+    plan = ExecutionPlan(
+        plan_id=uuid4(),
+        goal="Look up employee data",
+        steps=(
+            PlannedStep(
+                step_id="step_1",
+                kind="tool",
+                purpose="Find employee",
+                arguments={"employee_id": "E-100"},
+                depends_on=(),
+                tool=definition,
+                risk_level=RiskLevel.LOW,
+                approval_required=False,
+            ),
+            PlannedStep(
+                step_id="step_2",
+                kind="tool",
+                purpose="Use the returned employee ID",
+                arguments={"employee_id": "placeholder"},
+                depends_on=("step_1",),
+                tool=definition,
+                risk_level=RiskLevel.LOW,
+                approval_required=False,
+                bindings=(
+                    ArgumentBinding(
+                        target_pointer="/employee_id",
+                        source_step_id="step_1",
+                        source_pointer="/employee_id",
+                    ),
+                ),
+            ),
+        ),
+        final_response_instructions="Summarize results",
+    )
+    context = make_context()
+    dispatcher = DispatcherFake([
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.SUCCEEDED,
+            result={"department": "Finance"},
+        )
+    ])
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+    )
+    result = await core.handle(
+        user_request="Find employee and look up their record",
+        context=context,
+        language="en",
+    )
+    assert result.status == "failed"
+    assert result.error_code == "ARGUMENT_BINDING_FAILED"
+    assert len(dispatcher.calls) == 1
 
 
 @pytest.mark.asyncio

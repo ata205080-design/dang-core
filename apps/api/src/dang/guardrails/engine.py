@@ -6,6 +6,7 @@ from uuid import UUID
 
 from jsonschema import Draft202012Validator, SchemaError, ValidationError
 
+from dang.planner.bindings import ArgumentBindingError, get_json_pointer
 from dang.planner.planner import ExecutionPlan
 from dang.tools.contracts import RiskLevel, TrustedExecutionContext
 from dang.tools.policy import PolicyDenied, authorize_tool
@@ -53,6 +54,7 @@ class GuardrailEngine:
         guarded_steps: list[GuardedStep] = []
         approval_required = False
         seen_step_ids: set[str] = set()
+        prior_tool_steps: set[str] = set()
         for step in plan.steps:
             if step.step_id in seen_step_ids:
                 raise GuardrailDenied("Plan contains duplicate step IDs")
@@ -61,7 +63,7 @@ class GuardrailEngine:
             seen_step_ids.add(step.step_id)
 
             if step.kind == "respond":
-                if step.tool is not None or step.arguments:
+                if step.tool is not None or step.arguments or step.bindings:
                     raise GuardrailDenied("Response-only step contains executable data")
                 guarded_steps.append(
                     GuardedStep(step.step_id, None, False)
@@ -70,6 +72,17 @@ class GuardrailEngine:
 
             if step.tool is None:
                 raise GuardrailDenied("Tool step is missing its registered tool definition")
+            for binding in step.bindings:
+                if (
+                    binding.source_step_id not in step.depends_on
+                    or binding.source_step_id not in prior_tool_steps
+                ):
+                    raise GuardrailDenied("Argument binding source is not a prior tool dependency")
+                try:
+                    get_json_pointer(step.arguments, binding.target_pointer)
+                except ArgumentBindingError as exc:
+                    raise GuardrailDenied("Argument binding target is invalid") from exc
+
             try:
                 current_tool = await self._tool_registry.get(
                     context.organization_id,
@@ -101,6 +114,7 @@ class GuardrailEngine:
             guarded_steps.append(
                 GuardedStep(step.step_id, current_tool.tool_id, requires_approval)
             )
+            prior_tool_steps.add(step.step_id)
 
         return GuardrailDecision(
             plan_id=plan.plan_id,

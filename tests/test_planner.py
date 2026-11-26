@@ -104,7 +104,7 @@ async def test_planner_rejects_model_invented_tool_ids():
 async def test_planner_rejects_arguments_outside_registered_json_schema():
     router = RouterFake(json.dumps(payload(arguments={"employee_id": "E-100", "admin": True})))
     planner = Planner(model_router=router, routing_policy=ModelRoutingPolicy())
-    with pytest.raises(PlanningError, match="registered tool schema"):
+    with pytest.raises(PlanningError, match="arguments or bindings"):
         await planner.plan(
             user_request="Look up policy",
             tools=[tool_definition()],
@@ -179,3 +179,57 @@ async def test_planner_supports_a_safe_response_without_tools():
     )
     assert plan.steps[0].kind == "respond"
     assert plan.steps[0].tool is None
+
+
+@pytest.mark.asyncio
+async def test_planner_accepts_only_explicit_prior_step_bindings():
+    two_steps = payload()
+    two_steps["steps"].append({
+        "step_id": "step_2",
+        "kind": "tool",
+        "purpose": "Use the employee ID returned by step one",
+        "tool_id": "hr.lookup",
+        "arguments": {"employee_id": "placeholder"},
+        "depends_on": ["step_1"],
+        "bindings": [{
+            "target_pointer": "/employee_id",
+            "source_step_id": "step_1",
+            "source_pointer": "/employee_id",
+        }],
+    })
+    router = RouterFake(json.dumps(two_steps))
+    planner = Planner(model_router=router, routing_policy=ModelRoutingPolicy())
+    plan = await planner.plan(
+        user_request="Find the employee and then look up their HR record",
+        tools=[tool_definition()],
+        role="manager",
+        language="en",
+    )
+    assert plan.steps[1].bindings[0].source_step_id == "step_1"
+
+
+@pytest.mark.asyncio
+async def test_planner_rejects_bindings_without_dependency_or_valid_target():
+    two_steps = payload()
+    two_steps["steps"].append({
+        "step_id": "step_2",
+        "kind": "tool",
+        "purpose": "Use previous output",
+        "tool_id": "hr.lookup",
+        "arguments": {"employee_id": "placeholder"},
+        "depends_on": [],
+        "bindings": [{
+            "target_pointer": "/employee_id",
+            "source_step_id": "step_1",
+            "source_pointer": "/employee_id",
+        }],
+    })
+    router = RouterFake(json.dumps(two_steps))
+    planner = Planner(model_router=router, routing_policy=ModelRoutingPolicy())
+    with pytest.raises(PlanningError, match="explicit step dependency"):
+        await planner.plan(
+            user_request="Chain two steps",
+            tools=[tool_definition()],
+            role="manager",
+            language="en",
+        )
