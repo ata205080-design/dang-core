@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import asyncio
 import math
-import re
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
@@ -12,154 +10,135 @@ from uuid import UUID
 from dang.knowledge.contracts import KnowledgeSearchResult
 
 
-class KnowledgeSearchService(Protocol):
+class KnowledgeSearch(Protocol):
     async def search(
-        self, *, organization_id: UUID, query: str, limit: int,
-        document_id: UUID | None = None, access_token: str | None = None,
+        self,
+        *,
+        organization_id: UUID,
+        query: str,
+        limit: int,
+        access_token: str | None = None,
     ) -> KnowledgeSearchResult: ...
 
 
 @dataclass(frozen=True)
-class KnowledgeEvaluationCase:
-    case_id: str
-    language: str
+class RetrievalEvaluationCase:
+    organization_id: UUID
     query: str
-    relevance: Mapping[UUID, int]
-    document_id: UUID | None = None
-
-    def __post_init__(self) -> None:
-        if not self.case_id.strip() or len(self.case_id) > 128:
-            raise ValueError("Evaluation case ID is required and must be at most 128 characters")
-        if not re.fullmatch(r"[a-z]{2,3}", self.language):
-            raise ValueError("Evaluation language must be a lowercase ISO 639 code")
-        if not self.query.strip() or len(self.query) > 4000:
-            raise ValueError("Evaluation query must contain between 1 and 4000 characters")
-        if not self.relevance:
-            raise ValueError("Evaluation case must include at least one relevant chunk")
-        if any(not isinstance(grade, int) or not 0 <= grade <= 3 for grade in self.relevance.values()):
-            raise ValueError("Relevance grades must be integers between 0 and 3")
-        if not any(grade > 0 for grade in self.relevance.values()):
-            raise ValueError("Evaluation case must include a positive relevance grade")
+    language: str
+    relevant_chunk_ids: frozenset[UUID]
 
 
 @dataclass(frozen=True)
 class RetrievalMetrics:
+    query_count: int
     recall_at_k: float
     precision_at_k: float
-    reciprocal_rank: float
-    ndcg_at_k: float
+    mean_reciprocal_rank: float
+    normalized_discounted_cumulative_gain: float
+    degraded_query_count: int
 
 
 @dataclass(frozen=True)
-class CaseEvaluation:
-    case_id: str
-    language: str
-    metrics: RetrievalMetrics
-    retrieved_chunk_ids: tuple[UUID, ...]
-
-
-@dataclass(frozen=True)
-class KnowledgeEvaluationReport:
+class RetrievalEvaluationReport:
     k: int
-    evaluated_cases: int
     overall: RetrievalMetrics
-    by_language: Mapping[str, RetrievalMetrics]
-    cases: tuple[CaseEvaluation, ...]
+    by_language: dict[str, RetrievalMetrics]
 
 
-def _metrics(
-    ranked_ids: Sequence[UUID],
-    relevance: Mapping[UUID, int],
-    *,
-    k: int,
-) -> RetrievalMetrics:
-    top_ids = list(ranked_ids[:k])
-    relevant_ids = {chunk_id for chunk_id, grade in relevance.items() if grade > 0}
-    found_ids = set(top_ids)
-    recall = len(relevant_ids & found_ids) / len(relevant_ids)
-    precision = len(relevant_ids & found_ids) / k
-    reciprocal_rank = next(
-        (1.0 / rank for rank, chunk_id in enumerate(top_ids, start=1) if chunk_id in relevant_ids),
-        0.0,
-    )
+class KnowledgeRetrievalEvaluator:
+    """Offline relevance evaluator for the production hybrid retrieval interface."""
 
-    def dcg(grades: Sequence[int]) -> float:
-        return sum(
-            (2**grade - 1) / math.log2(rank + 1)
-            for rank, grade in enumerate(grades, start=1)
-        )
+    def __init__(self, search: KnowledgeSearch) -> None:
+        self._search = search
 
-    actual_grades = [relevance.get(chunk_id, 0) for chunk_id in top_ids]
-    ideal_grades = sorted(relevance.values(), reverse=True)[:k]
-    ideal_dcg = dcg(ideal_grades)
-    ndcg = dcg(actual_grades) / ideal_dcg if ideal_dcg else 0.0
-    return RetrievalMetrics(recall, precision, reciprocal_rank, ndcg)
+    async def evaluate(
+        self,
+        cases: Sequence[RetrievalEvaluationCase],
+        *,
+        k: int = 5,
+        access_token: str | None = None,
+    ) -> RetrievalEvaluationReport:
+        if not cases:
+            raise ValueError("Retrieval evaluation requires at least one case")
+        if not 1 <= k <= 50:
+            raise ValueError("Retrieval evaluation k must be between 1 and 50")
+        for case in cases:
+            if not case.query.strip():
+                raise ValueError("Evaluation query cannot be empty")
+            if not case.language.strip():
+                raise ValueError("Evaluation language cannot be empty")
+            if not case.relevant_chunk_ids:
+                raise ValueError("Every evaluation case must include relevant chunk IDs")
 
-
-def _mean_metrics(items: Sequence[RetrievalMetrics]) -> RetrievalMetrics:
-    if not items:
-        raise ValueError("Cannot calculate aggregate metrics without evaluation cases")
-    count = len(items)
-    return RetrievalMetrics(
-        recall_at_k=sum(item.recall_at_k for item in items) / count,
-        precision_at_k=sum(item.precision_at_k for item in items) / count,
-        reciprocal_rank=sum(item.reciprocal_rank for item in items) / count,
-        ndcg_at_k=sum(item.ndcg_at_k for item in items) / count,
-    )
-
-
-async def evaluate_knowledge_retrieval(
-    *,
-    cases: Sequence[KnowledgeEvaluationCase],
-    search: KnowledgeSearchService,
-    organization_id: UUID,
-    k: int = 10,
-    concurrency: int = 4,
-    access_token: str | None = None,
-) -> KnowledgeEvaluationReport:
-    """Evaluate ranked retrieval using judged chunk IDs and graded relevance."""
-    if not cases:
-        raise ValueError("At least one evaluation case is required")
-    if organization_id.int == 0:
-        raise ValueError("Organization ID must be a non-zero UUID")
-    if not 1 <= k <= 50:
-        raise ValueError("Evaluation k must be between 1 and 50")
-    if not 1 <= concurrency <= 32:
-        raise ValueError("Evaluation concurrency must be between 1 and 32")
-    case_ids = [case.case_id for case in cases]
-    if len(set(case_ids)) != len(case_ids):
-        raise ValueError("Evaluation case IDs must be unique")
-
-    semaphore = asyncio.Semaphore(concurrency)
-
-    async def evaluate_case(case: KnowledgeEvaluationCase) -> CaseEvaluation:
-        async with semaphore:
-            result = await search.search(
-                organization_id=organization_id,
+        scores: list[tuple[str, tuple[float, float, float, float, int]]] = []
+        for case in cases:
+            result = await self._search.search(
+                organization_id=case.organization_id,
                 query=case.query,
                 limit=k,
-                document_id=case.document_id,
                 access_token=access_token,
             )
-        ranked_ids = tuple(hit.chunk_id for hit in result.hits)
-        return CaseEvaluation(
-            case_id=case.case_id,
-            language=case.language,
-            metrics=_metrics(ranked_ids, case.relevance, k=k),
-            retrieved_chunk_ids=ranked_ids,
-        )
+            ranked_ids: list[UUID] = []
+            seen: set[UUID] = set()
+            for hit in result.hits:
+                if hit.chunk_id not in seen:
+                    seen.add(hit.chunk_id)
+                    ranked_ids.append(hit.chunk_id)
+                if len(ranked_ids) == k:
+                    break
 
-    evaluated = tuple(await asyncio.gather(*(evaluate_case(case) for case in cases)))
-    grouped: dict[str, list[RetrievalMetrics]] = defaultdict(list)
-    for item in evaluated:
-        grouped[item.language].append(item.metrics)
-    return KnowledgeEvaluationReport(
-        k=k,
-        evaluated_cases=len(evaluated),
-        overall=_mean_metrics([item.metrics for item in evaluated]),
-        by_language={
-            language: _mean_metrics(metrics)
-            for language, metrics in sorted(grouped.items())
-        },
-        cases=evaluated,
+            relevant = case.relevant_chunk_ids
+            relevant_ranks = [
+                rank
+                for rank, chunk_id in enumerate(ranked_ids, start=1)
+                if chunk_id in relevant
+            ]
+            found_count = len(relevant_ranks)
+            recall = found_count / len(relevant)
+            precision = found_count / k
+            reciprocal_rank = 1 / relevant_ranks[0] if relevant_ranks else 0.0
+            dcg = sum(
+                1 / math.log2(rank + 1)
+                for rank in relevant_ranks
+            )
+            ideal_count = min(len(relevant), k)
+            idcg = sum(
+                1 / math.log2(rank + 1)
+                for rank in range(1, ideal_count + 1)
+            )
+            ndcg = dcg / idcg if idcg else 0.0
+            scores.append(
+                (
+                    case.language.strip().lower(),
+                    (recall, precision, reciprocal_rank, ndcg, int(bool(result.degraded_sources))),
+                )
+            )
+
+        overall = _aggregate([score for _, score in scores])
+        language_scores: dict[str, list[tuple[float, float, float, float, int]]] = defaultdict(list)
+        for language, score in scores:
+            language_scores[language].append(score)
+        by_language = {
+            language: _aggregate(language_scores[language])
+            for language in sorted(language_scores)
+        }
+        return RetrievalEvaluationReport(k=k, overall=overall, by_language=by_language)
+
+
+def _aggregate(
+    scores: Sequence[tuple[float, float, float, float, int]],
+) -> RetrievalMetrics:
+    if not scores:
+        raise ValueError("Cannot aggregate an empty evaluation set")
+    count = len(scores)
+    return RetrievalMetrics(
+        query_count=count,
+        recall_at_k=sum(score[0] for score in scores) / count,
+        precision_at_k=sum(score[1] for score in scores) / count,
+        mean_reciprocal_rank=sum(score[2] for score in scores) / count,
+        normalized_discounted_cumulative_gain=sum(
+            score[3] for score in scores
+        ) / count,
+        degraded_query_count=sum(score[4] for score in scores),
     )
