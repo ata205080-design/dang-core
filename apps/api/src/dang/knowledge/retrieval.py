@@ -8,8 +8,8 @@ from uuid import UUID
 from dang.knowledge.contracts import (
     KnowledgeHit,
     KnowledgeRepository,
-    KnowledgeRetrievalError,
     KnowledgeReranker,
+    KnowledgeRetrievalError,
     KnowledgeSearchResult,
     QueryEmbeddingProvider,
 )
