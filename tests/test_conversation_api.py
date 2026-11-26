@@ -119,6 +119,7 @@ async def test_agent_api_persists_conversation_and_passes_history_separately():
     assert core.calls[0]["context"].request_id == request_id
     assert "Earlier conversation summary" in core.calls[0]["conversation_context"]
     assert store.calls[0][0] == "create"
+    assert store.calls[0][1]["request_id"] == request_id
     assert store.calls[1][0] == "append"
     assert store.calls[1][1]["role"] == "user"
     assert store.calls[1][1]["request_id"] == request_id

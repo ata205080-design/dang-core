@@ -59,6 +59,7 @@ async def test_store_creates_conversation_and_appends_messages_with_user_token()
 
     created = await store.create_conversation(
         organization_id=organization_id,
+        request_id=request_id,
         title="A" * 200,
         access_token="user-token",
     )
@@ -75,6 +76,7 @@ async def test_store_creates_conversation_and_appends_messages_with_user_token()
     assert appended == message_id
     assert client.calls[0][0] == "create_agent_conversation"
     assert len(client.calls[0][1]["p_title"]) == 160
+    assert client.calls[0][1]["p_request_id"] == str(request_id)
     assert client.calls[0][2] == "user-token"
     assert client.calls[1][0] == "append_agent_message"
     assert client.calls[1][1]["p_request_id"] == str(request_id)
