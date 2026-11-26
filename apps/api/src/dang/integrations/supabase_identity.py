@@ -16,6 +16,10 @@ class IdentityAuthorizationError(RuntimeError):
     """The authenticated user has no active membership in the requested tenant."""
 
 
+class IdentityProviderUnavailableError(RuntimeError):
+    """Supabase Auth or membership verification is temporarily unavailable."""
+
+
 @dataclass(frozen=True)
 class AuthenticatedOrganizationUser:
     user_id: UUID
@@ -44,9 +48,9 @@ class SupabaseIdentityProvider:
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code in {400, 401, 403}:
                 raise IdentityAuthenticationError("Access token is invalid or expired") from exc
-            raise
+            raise IdentityProviderUnavailableError("Supabase Auth is unavailable") from exc
         except (httpx.HTTPError, ValueError) as exc:
-            raise IdentityAuthenticationError("Access token could not be verified") from exc
+            raise IdentityProviderUnavailableError("Supabase Auth is unavailable") from exc
 
         try:
             user_id = UUID(user["id"])
@@ -68,9 +72,9 @@ class SupabaseIdentityProvider:
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code in {401, 403}:
                 raise IdentityAuthorizationError("Organization membership could not be verified") from exc
-            raise
+            raise IdentityProviderUnavailableError("Membership service is unavailable") from exc
         except (httpx.HTTPError, ValueError) as exc:
-            raise IdentityAuthorizationError("Organization membership could not be verified") from exc
+            raise IdentityProviderUnavailableError("Membership service is unavailable") from exc
 
         if membership is None:
             raise IdentityAuthorizationError("Active organization membership is required")
@@ -80,7 +84,7 @@ class SupabaseIdentityProvider:
             role = membership["role"]
             status = membership["status"]
         except (KeyError, TypeError, ValueError) as exc:
-            raise IdentityAuthorizationError("Organization membership record is invalid") from exc
+            raise IdentityProviderUnavailableError("Membership record is invalid") from exc
         if (
             member_org_id != organization_id
             or member_user_id != user_id

@@ -4,20 +4,19 @@ import logging
 import os
 from dataclasses import asdict
 from hmac import compare_digest
-from typing import Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
-from uuid import UUID
 
 from dang.core.agent import AgentCore
 from dang.integrations.supabase_identity import (
     AuthenticatedOrganizationUser,
     IdentityAuthenticationError,
     IdentityAuthorizationError,
+    IdentityProviderUnavailableError,
     SupabaseIdentityProvider,
 )
 from dang.integrations.supabase_rest import SupabaseRestClient
@@ -148,7 +147,7 @@ def create_app(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Active organization membership is required",
             ) from exc
-        except httpx.HTTPError as exc:
+        except IdentityProviderUnavailableError as exc:
             logger.exception("Supabase identity verification failed")
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
