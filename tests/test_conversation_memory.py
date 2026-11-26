@@ -21,7 +21,13 @@ class RpcClientFake:
         return self.results.pop(0)
 
 
-def make_context(*, count=3, summary="Previous summary", version=2):
+def make_context(
+    *,
+    count=3,
+    summary="Previous summary",
+    version=2,
+    memory_last_message_at=None,
+):
     now = datetime.now(UTC)
     messages = tuple(
         ConversationMessage(
@@ -38,6 +44,7 @@ def make_context(*, count=3, summary="Previous summary", version=2):
         summary=summary,
         version=version,
         messages=messages,
+        memory_last_message_at=memory_last_message_at,
     )
 
 
@@ -75,7 +82,7 @@ async def test_store_creates_conversation_and_appends_messages_with_user_token()
 
 
 @pytest.mark.asyncio
-async def test_store_loads_summary_version_and_recent_messages():
+async def test_store_loads_summary_version_timestamp_and_recent_messages():
     conversation_id, organization_id = uuid4(), uuid4()
     message_id = uuid4()
     created_at = datetime.now(UTC).isoformat()
@@ -83,6 +90,7 @@ async def test_store_loads_summary_version_and_recent_messages():
         {
             "memory_summary": "Approved policy is 20 days.",
             "memory_version": 4,
+            "memory_last_message_at": created_at,
             "message_id": str(message_id),
             "message_role": "assistant",
             "message_content": "The leave policy is 20 days.",
@@ -91,6 +99,7 @@ async def test_store_loads_summary_version_and_recent_messages():
         {
             "memory_summary": "Approved policy is 20 days.",
             "memory_version": 4,
+            "memory_last_message_at": created_at,
             "message_id": None,
             "message_role": None,
             "message_content": None,
@@ -107,6 +116,7 @@ async def test_store_loads_summary_version_and_recent_messages():
     assert context.organization_id == organization_id
     assert context.version == 4
     assert context.summary == "Approved policy is 20 days."
+    assert context.memory_last_message_at == datetime.fromisoformat(created_at)
     assert len(context.messages) == 1
     assert context.messages[0].message_id == message_id
     assert client.calls[0][1]["p_limit"] == 12
@@ -150,7 +160,7 @@ async def test_store_rejects_empty_or_invalid_rpc_context():
             access_token="token",
         )
 
-    with pytest.raises(TypeError, match="invalid row"):
+    with pytest.raises(TypeError, match="memory fields"):
         await store.load_context(
             conversation_id=uuid4(),
             organization_id=uuid4(),
@@ -207,10 +217,39 @@ async def test_memory_service_summarizes_after_threshold_and_saves_expected_vers
 
 
 @pytest.mark.asyncio
-async def test_memory_service_skips_summary_before_threshold_and_surfaces_cas_conflict():
-    context = make_context(count=8)
-    store = StoreFake(saved_version=None)
+async def test_memory_service_skips_summary_when_no_new_messages_are_uncovered():
+    context = make_context(count=24)
+    context = ConversationContext(
+        conversation_id=context.conversation_id,
+        organization_id=context.organization_id,
+        summary=context.summary,
+        version=context.version,
+        messages=context.messages,
+        memory_last_message_at=context.messages[-1].created_at,
+    )
+    store = StoreFake()
     summarizer = SummarizerFake()
+    service = ConversationMemoryService(
+        store=store,
+        summarizer=summarizer,
+        summarize_after_messages=24,
+    )
+    result = await service.refresh_summary(
+        context=context,
+        language="en",
+        data_classification="internal",
+        access_token="user-token",
+    )
+    assert result is None
+    assert summarizer.calls == []
+    assert store.calls == []
+
+
+@pytest.mark.asyncio
+async def test_memory_service_skips_short_history_and_redacts_summarizer_output():
+    context = make_context(count=8)
+    store = StoreFake(saved_version=5)
+    summarizer = SummarizerFake(output="API_KEY=sk-123456789012345678901234")
     service = ConversationMemoryService(
         store=store,
         summarizer=summarizer,
@@ -233,8 +272,31 @@ async def test_memory_service_skips_summary_before_threshold_and_surfaces_cas_co
         data_classification="internal",
         access_token="user-token",
     )
-    assert result is None
-    assert store.calls[0][0] == "save"
+    assert result == 5
+    assert "123456789012345678901234" not in store.calls[0][1]["summary"]
+
+
+def test_conversation_context_redacts_credentials_and_keeps_recent_history():
+    context = make_context(count=2, summary="access_token=very-secret-value")
+    context = ConversationContext(
+        conversation_id=context.conversation_id,
+        organization_id=context.organization_id,
+        summary=context.summary,
+        version=context.version,
+        messages=(
+            ConversationMessage(
+                message_id=uuid4(),
+                role="user",
+                content="Use Bearer abcdefghijklmnopqrstuvwxyz. API_KEY=sk-12345678901234567890",
+                created_at=datetime.now(UTC),
+            ),
+        ),
+    )
+    rendered = context.render(max_chars=5000)
+    assert "very-secret-value" not in rendered
+    assert "abcdefghijklmnopqrstuvwxyz" not in rendered
+    assert "sk-12345678901234567890" not in rendered
+    assert "untrusted historical context" in rendered
 
 
 def test_conversation_context_renders_memory_and_history_as_distinct_untrusted_sections():
