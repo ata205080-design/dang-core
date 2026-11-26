@@ -4,7 +4,7 @@ import copy
 import hashlib
 import json
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, Protocol
 
 from dang.core.responder import FinalResponseGenerator
 from dang.guardrails.engine import GuardrailDecision, GuardrailEngine
@@ -12,6 +12,7 @@ from dang.planner.bindings import ArgumentBindingError, get_json_pointer, set_js
 from dang.planner.planner import ExecutionPlan, Planner
 from dang.tools.contracts import (
     ExecutionStatus,
+    KnowledgeSearchResult,
     ToolExecutionRequest,
     ToolExecutionResult,
     TrustedExecutionContext,
@@ -29,6 +30,18 @@ AgentRunStatus = Literal[
 ]
 
 
+class KnowledgeSearchService(Protocol):
+    async def search(
+        self,
+        *,
+        organization_id,
+        query: str,
+        limit: int,
+        document_id=None,
+        access_token: str | None = None,
+    ) -> KnowledgeSearchResult: ...
+
+
 @dataclass(frozen=True)
 class AgentRunResult:
     status: AgentRunStatus
@@ -40,7 +53,7 @@ class AgentRunResult:
 
 
 class AgentCore:
-    """Coordinates planning, live guardrails, tool dispatch and final synthesis."""
+    """Coordinates tenant context, RAG, planning, guardrails, dispatch and synthesis."""
 
     def __init__(
         self,
@@ -50,12 +63,22 @@ class AgentCore:
         guardrails: GuardrailEngine,
         dispatcher: ToolDispatcher,
         responder: FinalResponseGenerator,
+        knowledge_search: KnowledgeSearchService | None = None,
+        max_knowledge_hits: int = 8,
+        max_knowledge_context_chars: int = 16000,
     ) -> None:
+        if not 1 <= max_knowledge_hits <= 20:
+            raise ValueError("Knowledge hit limit must be between 1 and 20")
+        if not 1000 <= max_knowledge_context_chars <= 32000:
+            raise ValueError("Knowledge context limit must be between 1000 and 32000 characters")
         self._tool_registry = tool_registry
         self._planner = planner
         self._guardrails = guardrails
         self._dispatcher = dispatcher
         self._responder = responder
+        self._knowledge_search = knowledge_search
+        self._max_knowledge_hits = max_knowledge_hits
+        self._max_knowledge_context_chars = max_knowledge_context_chars
 
     async def handle(
         self,
@@ -67,19 +90,49 @@ class AgentCore:
             "public", "internal", "confidential", "restricted"
         ] = "internal",
         knowledge_context: str = "",
+        access_token: str | None = None,
     ) -> AgentRunResult:
         tools = await self._tool_registry.list_available(context.organization_id)
+        effective_permissions = set(context.permissions)
+        effective_permissions.update(
+            f"tool:{tool.tool_id}:execute"
+            for tool in tools
+            if context.role in tool.allowed_roles
+        )
+        trusted_context = context.model_copy(
+            update={"permissions": effective_permissions}
+        )
+
+        if self._knowledge_search is not None:
+            search_result = await self._knowledge_search.search(
+                organization_id=trusted_context.organization_id,
+                query=user_request,
+                limit=self._max_knowledge_hits,
+                access_token=access_token,
+            )
+            retrieved_context = "\n\n".join(
+                f"[Document {hit.document_id}]\n{hit.content}"
+                for hit in search_result.hits
+            )
+            if retrieved_context:
+                knowledge_context = (
+                    f"{knowledge_context}\n\n{retrieved_context}".strip()
+                    if knowledge_context
+                    else retrieved_context
+                )
+            knowledge_context = knowledge_context[: self._max_knowledge_context_chars]
+
         plan = await self._planner.plan(
             user_request=user_request,
             tools=tools,
-            role=context.role,
+            role=trusted_context.role,
             language=language,
             data_classification=data_classification,
             knowledge_context=knowledge_context,
         )
         guardrail_decision = await self._guardrails.evaluate_plan(
             plan=plan,
-            context=context,
+            context=trusted_context,
         )
 
         results: list[tuple[str, ToolExecutionResult]] = []
@@ -131,8 +184,8 @@ class AgentCore:
 
             canonical_input = json.dumps(
                 {
-                    "organization_id": str(context.organization_id),
-                    "request_id": str(context.request_id),
+                    "organization_id": str(trusted_context.organization_id),
+                    "request_id": str(trusted_context.request_id),
                     "tool_id": step.tool.tool_id,
                     "tool_version": step.tool.version,
                     "arguments": resolved_arguments,
@@ -148,7 +201,7 @@ class AgentCore:
                 arguments=resolved_arguments,
                 idempotency_key=idempotency_key,
             )
-            result = await self._dispatcher.dispatch(execution_request, context)
+            result = await self._dispatcher.dispatch(execution_request, trusted_context)
             results.append((step.step_id, result))
 
             if result.status == ExecutionStatus.SUCCEEDED:
