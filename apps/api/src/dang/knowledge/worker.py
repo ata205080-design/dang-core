@@ -1,0 +1,154 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+from dataclasses import dataclass
+
+import httpx
+
+from dang.integrations.supabase_rest import SupabaseRestClient
+from dang.knowledge.contracts import KnowledgeWorkerLease
+from dang.knowledge.ingestion import KnowledgeIngestionPipeline
+from dang.knowledge.queue import KnowledgeIngestionJob, SupabaseKnowledgeIngestionQueue
+from dang.knowledge.supabase_repository import KNOWLEDGE_BUCKET
+
+logger = logging.getLogger(__name__)
+
+
+class KnowledgeWorkerLeaseLost(RuntimeError):
+    """Raised when a worker no longer owns the ingestion job lease."""
+
+
+@dataclass(frozen=True)
+class KnowledgeWorkerBatchResult:
+    claimed: int
+    completed: int
+    failed: int
+    deferred: int
+
+
+class KnowledgeIngestionWorker:
+    def __init__(
+        self,
+        *,
+        queue: SupabaseKnowledgeIngestionQueue,
+        client: SupabaseRestClient,
+        ingestion: KnowledgeIngestionPipeline,
+        worker_id: str,
+        max_file_bytes: int,
+        lease_seconds: int = 600,
+        heartbeat_interval_seconds: float = 120,
+    ) -> None:
+        if not worker_id.strip() or len(worker_id) > 128:
+            raise ValueError("Worker ID must contain between 1 and 128 characters")
+        if not 1 <= max_file_bytes <= 100 * 1024 * 1024:
+            raise ValueError("Worker file limit must be between 1 byte and 100 MiB")
+        if not 30 <= lease_seconds <= 1800:
+            raise ValueError("Worker lease must be between 30 and 1800 seconds")
+        if not 0 < heartbeat_interval_seconds < lease_seconds:
+            raise ValueError("Heartbeat interval must be shorter than the worker lease")
+        self._queue = queue
+        self._client = client
+        self._ingestion = ingestion
+        self._worker_id = worker_id
+        self._max_file_bytes = max_file_bytes
+        self._lease_seconds = lease_seconds
+        self._heartbeat_interval_seconds = heartbeat_interval_seconds
+
+    async def run_batch(self, *, limit: int = 10) -> KnowledgeWorkerBatchResult:
+        jobs = await self._queue.claim(
+            worker_id=self._worker_id,
+            limit=limit,
+            lease_seconds=self._lease_seconds,
+        )
+        completed = failed = deferred = 0
+        for job in jobs:
+            try:
+                await self._process_job(job)
+                completed += 1
+            except asyncio.CancelledError:
+                raise
+            except KnowledgeWorkerLeaseLost:
+                deferred += 1
+            except Exception as exc:
+                retryable = self._is_retryable(exc)
+                try:
+                    recorded = await self._queue.fail(
+                        job_id=job.job_id,
+                        lease_token=job.lease_token,
+                        error_code=self._error_code(exc),
+                        retryable=retryable,
+                    )
+                except Exception:
+                    logger.exception("Failed to persist knowledge ingestion failure")
+                    deferred += 1
+                else:
+                    if recorded:
+                        failed += 1
+                    else:
+                        deferred += 1
+        return KnowledgeWorkerBatchResult(len(jobs), completed, failed, deferred)
+
+    async def _process_job(self, job: KnowledgeIngestionJob) -> None:
+        filename = job.metadata.get("filename")
+        content_type = job.metadata.get("content_type")
+        if not isinstance(filename, str) or not filename.strip():
+            raise ValueError("Knowledge job filename metadata is invalid")
+        if content_type is not None and not isinstance(content_type, str):
+            raise ValueError("Knowledge job content type metadata is invalid")
+        content = await self._client.download_storage_object(
+            bucket=KNOWLEDGE_BUCKET,
+            object_path=job.source_uri,
+            max_bytes=self._max_file_bytes,
+        )
+        lease = KnowledgeWorkerLease(job.job_id, job.lease_token)
+        ingestion_task = asyncio.create_task(
+            self._ingestion.ingest(
+                organization_id=job.organization_id,
+                document_id=job.document_id,
+                filename=filename,
+                content=content,
+                content_type=content_type,
+                worker_lease=lease,
+            )
+        )
+        heartbeat_task = asyncio.create_task(self._heartbeat(job))
+        try:
+            done, _ = await asyncio.wait(
+                {ingestion_task, heartbeat_task},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if heartbeat_task in done:
+                await heartbeat_task
+                raise KnowledgeWorkerLeaseLost("Knowledge worker lease was lost")
+            ingestion_task.result()
+        finally:
+            for task in (ingestion_task, heartbeat_task):
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(ingestion_task, heartbeat_task, return_exceptions=True)
+
+    async def _heartbeat(self, job: KnowledgeIngestionJob) -> None:
+        while True:
+            await asyncio.sleep(self._heartbeat_interval_seconds)
+            active = await self._queue.heartbeat(
+                job_id=job.job_id,
+                lease_token=job.lease_token,
+                lease_seconds=self._lease_seconds,
+            )
+            if not active:
+                raise KnowledgeWorkerLeaseLost("Knowledge worker lease was lost")
+
+    @staticmethod
+    def _is_retryable(error: Exception) -> bool:
+        if isinstance(error, (httpx.TransportError, TimeoutError)):
+            return True
+        if isinstance(error, httpx.HTTPStatusError):
+            return error.response.status_code == 429 or error.response.status_code >= 500
+        return False
+
+    @staticmethod
+    def _error_code(error: Exception) -> str:
+        name = re.sub(r"(?<!^)(?=[A-Z])", "_", type(error).__name__).lower()
+        return name if re.fullmatch(r"[a-z][a-z0-9_]{0,63}", name) else "ingestion_error"

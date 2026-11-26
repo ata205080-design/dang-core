@@ -7,7 +7,11 @@ from uuid import UUID
 import httpx
 
 from dang.integrations.supabase_rest import SupabaseRestClient
-from dang.knowledge.contracts import KnowledgeHit, KnowledgeRetrievalError
+from dang.knowledge.contracts import (
+    KnowledgeHit,
+    KnowledgeRetrievalError,
+    KnowledgeWorkerLease,
+)
 
 KNOWLEDGE_BUCKET = "dang-knowledge"
 
@@ -128,9 +132,24 @@ class SupabaseKnowledgeRepository:
     async def replace_document_chunks(
         self, *, organization_id: UUID, document_id: UUID, chunks: Sequence[dict],
         access_token: str | None = None,
+        worker_lease: KnowledgeWorkerLease | None = None,
     ) -> None:
         if not 1 <= len(chunks) <= 5000:
             raise ValueError("Knowledge chunk batch must contain between 1 and 5000 items")
+        if worker_lease is not None:
+            if access_token is not None:
+                raise ValueError("Worker chunk replacement must not use a user access token")
+            result = await self._client.rpc(
+                "replace_knowledge_document_chunks_from_worker",
+                {
+                    "p_job_id": str(worker_lease.job_id),
+                    "p_lease_token": str(worker_lease.lease_token),
+                    "p_chunks": list(chunks),
+                },
+            )
+            if result is not True:
+                raise RuntimeError("Knowledge worker lease is no longer valid")
+            return
         await self._client.rpc(
             "replace_knowledge_document_chunks",
             {

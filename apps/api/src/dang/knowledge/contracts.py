@@ -11,6 +11,16 @@ class KnowledgeRetrievalError(RuntimeError):
 
 
 @dataclass(frozen=True)
+class KnowledgeWorkerLease:
+    job_id: UUID
+    lease_token: UUID
+
+    def __post_init__(self) -> None:
+        if self.job_id.int == 0 or self.lease_token.int == 0:
+            raise ValueError("Knowledge worker lease identifiers must be non-zero UUIDs")
+
+
+@dataclass(frozen=True)
 class KnowledgeHit:
     organization_id: UUID
     chunk_id: UUID

@@ -7,6 +7,7 @@ from math import isfinite
 from typing import Protocol
 from uuid import UUID
 
+from dang.knowledge.contracts import KnowledgeWorkerLease
 from dang.knowledge.extractors import DocumentTextExtractor
 from dang.knowledge.malware import MalwareScanner
 from dang.knowledge.ocr import PDFOCRProcessor
@@ -25,6 +26,7 @@ class KnowledgeIngestionRepository(Protocol):
     async def replace_document_chunks(
         self, *, organization_id: UUID, document_id: UUID, chunks: Sequence[dict],
         access_token: str | None = None,
+        worker_lease: KnowledgeWorkerLease | None = None,
     ) -> None:
         """Atomically replace chunks and mark the document ready in one transaction."""
         ...
@@ -99,11 +101,14 @@ class KnowledgeIngestionPipeline:
     async def ingest(
         self, *, organization_id: UUID, document_id: UUID, filename: str, content: bytes,
         content_type: str | None = None, access_token: str | None = None,
+        worker_lease: KnowledgeWorkerLease | None = None,
     ) -> IngestionResult:
         if organization_id.int == 0 or document_id.int == 0:
             raise ValueError("Organization and document IDs must be non-zero UUIDs")
         if not filename.strip():
             raise ValueError("Document filename is required")
+        if worker_lease is not None and access_token is not None:
+            raise ValueError("Worker ingestion must not use a user access token")
         if self._malware_scanner is not None:
             await self._malware_scanner.scan(content)
         extraction_content = content
@@ -135,8 +140,14 @@ class KnowledgeIngestionPipeline:
             }
             for chunk, vector in zip(chunks, vectors, strict=True)
         ]
-        await self._repository.replace_document_chunks(
-            organization_id=organization_id, document_id=document_id,
-            chunks=persisted_chunks, access_token=access_token,
-        )
+        repository_arguments = {
+            "organization_id": organization_id,
+            "document_id": document_id,
+            "chunks": persisted_chunks,
+        }
+        if worker_lease is not None:
+            repository_arguments["worker_lease"] = worker_lease
+        else:
+            repository_arguments["access_token"] = access_token
+        await self._repository.replace_document_chunks(**repository_arguments)
         return IngestionResult(organization_id, document_id, len(chunks), self._embedding_dimensions)
