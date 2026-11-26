@@ -41,10 +41,32 @@ class SupabaseRestClient:
         if not table.replace("_", "").isalnum():
             raise ValueError("Invalid table identifier")
 
+    def _headers_for_token(self, access_token: str | None) -> dict[str, str]:
+        if access_token is None:
+            return dict(self._headers)
+        return self._user_headers(self._headers, access_token=access_token)
+
+    async def get_auth_user(self, access_token: str) -> dict[str, Any]:
+        headers = self._user_headers(self._headers, access_token=access_token)
+        url = urljoin(self._base_url, "auth/v1/user")
+        async with httpx.AsyncClient(
+            timeout=self._timeout,
+            transport=self._transport,
+            follow_redirects=False,
+        ) as client:
+            response = await client.get(url, headers=headers)
+            response.raise_for_status()
+        body = response.json()
+        if not isinstance(body, dict) or not isinstance(body.get("id"), str):
+            raise ValueError("Supabase Auth returned an invalid user identity")
+        return body
+
     async def select_one(
         self,
         table: str,
         params: dict[str, str],
+        *,
+        access_token: str | None = None,
     ) -> dict[str, Any] | None:
         self._validate_table_identifier(table)
         if "organization_id" not in params:
@@ -55,7 +77,11 @@ class SupabaseRestClient:
             transport=self._transport,
             follow_redirects=False,
         ) as client:
-            response = await client.get(url, params=params, headers=self._headers)
+            response = await client.get(
+                url,
+                params=params,
+                headers=self._headers_for_token(access_token),
+            )
             response.raise_for_status()
         rows = response.json()
         if not isinstance(rows, list) or len(rows) > 1:
@@ -68,6 +94,7 @@ class SupabaseRestClient:
         params: dict[str, str],
         *,
         max_rows: int = 100,
+        access_token: str | None = None,
     ) -> list[dict[str, Any]]:
         self._validate_table_identifier(table)
         if "organization_id" not in params:
@@ -92,7 +119,11 @@ class SupabaseRestClient:
             transport=self._transport,
             follow_redirects=False,
         ) as client:
-            response = await client.get(url, params=query, headers=self._headers)
+            response = await client.get(
+                url,
+                params=query,
+                headers=self._headers_for_token(access_token),
+            )
             response.raise_for_status()
         rows = response.json()
         if (
@@ -114,13 +145,9 @@ class SupabaseRestClient:
             raise ValueError("Invalid RPC function name")
         url = urljoin(self._base_url, f"rest/v1/rpc/{function_name}")
         headers = {
-            **self._headers,
+            **self._headers_for_token(access_token),
             "Content-Type": "application/json",
         }
-        if access_token is not None:
-            if not access_token or any(char.isspace() for char in access_token):
-                raise ValueError("Invalid user access token")
-            headers["Authorization"] = f"Bearer {access_token}"
         async with httpx.AsyncClient(
             timeout=self._timeout,
             transport=self._transport,
