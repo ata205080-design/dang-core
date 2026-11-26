@@ -15,6 +15,7 @@ from dang.conversations.runtime_factory import build_conversation_memory_service
 from dang.conversations.service import ConversationMemoryService
 from dang.conversations.store import (
     ConversationAccessError,
+    ConversationIdempotencyConflict,
     SupabaseConversationStore,
 )
 from dang.core.agent import AgentCore
@@ -240,6 +241,11 @@ def create_app(
                         access_token=access_token,
                     )
                 conversation_context = loaded_context.render()
+            except ConversationIdempotencyConflict as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Request ID was reused with different conversation data",
+                ) from exc
             except ConversationAccessError as exc:
                 raise HTTPException(
                     status_code=status.HTTP_404_NOT_FOUND,

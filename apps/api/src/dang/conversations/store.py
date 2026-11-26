@@ -14,6 +14,10 @@ class ConversationAccessError(RuntimeError):
     """The conversation does not belong to the authenticated user and tenant."""
 
 
+class ConversationIdempotencyConflict(RuntimeError):
+    """A request ID was reused with a different conversation or message payload."""
+
+
 class ConversationMemoryConflict(RuntimeError):
     """A concurrent memory update changed the expected version."""
 
@@ -35,6 +39,10 @@ class SupabaseConversationStore:
             if exc.response.status_code in {403, 404}:
                 raise ConversationAccessError(
                     "Conversation is unavailable to the authenticated user"
+                ) from exc
+            if exc.response.status_code == 409:
+                raise ConversationIdempotencyConflict(
+                    "Request ID was reused with different conversation data"
                 ) from exc
             raise
 

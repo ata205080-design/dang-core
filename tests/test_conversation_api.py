@@ -4,7 +4,10 @@ import httpx
 import pytest
 from dang.app import create_app
 from dang.conversations.contracts import ConversationContext
-from dang.conversations.store import ConversationAccessError
+from dang.conversations.store import (
+    ConversationAccessError,
+    ConversationIdempotencyConflict,
+)
 from dang.integrations.supabase_identity import AuthenticatedOrganizationUser
 from fastapi import FastAPI
 
@@ -27,6 +30,8 @@ class ConversationStoreFake:
 
     async def create_conversation(self, **kwargs):
         self.calls.append(("create", kwargs))
+        if self.error:
+            raise self.error
         return self.context.conversation_id
 
     async def append_message(self, **kwargs):
@@ -127,6 +132,44 @@ async def test_agent_api_persists_conversation_and_passes_history_separately():
     assert store.calls[3][0] == "append"
     assert store.calls[3][1]["role"] == "assistant"
     assert store.calls[3][1]["request_id"] == request_id
+
+
+@pytest.mark.asyncio
+async def test_agent_api_returns_conflict_when_request_id_payload_changes():
+    organization_id, user_id = uuid4(), uuid4()
+    request_id = uuid4()
+    identity = IdentityFake(
+        AuthenticatedOrganizationUser(
+            user_id=user_id,
+            organization_id=organization_id,
+            role="manager",
+        )
+    )
+    store = ConversationStoreFake(
+        error=ConversationIdempotencyConflict("request payload changed")
+    )
+    core = AgentCoreFake()
+    app = create_app(
+        supabase_client=object(),
+        agent_core=core,
+        identity_provider=identity,
+        conversation_store=store,
+    )
+
+    async with await make_client(app) as client:
+        response = await client.post(
+            "/v1/agent/run",
+            headers={"Authorization": "Bearer user-token"},
+            json={
+                "organization_id": str(organization_id),
+                "message": "Changed payload",
+                "request_id": str(request_id),
+            },
+        )
+
+    assert response.status_code == 409
+    assert core.calls == []
+    assert store.calls[0][0] == "create"
 
 
 @pytest.mark.asyncio

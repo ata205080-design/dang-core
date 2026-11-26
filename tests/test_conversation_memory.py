@@ -1,12 +1,13 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+import httpx
 import pytest
-
 from dang.conversations.contracts import ConversationContext, ConversationMessage
 from dang.conversations.service import ConversationMemoryService
 from dang.conversations.store import (
     ConversationAccessError,
+    ConversationIdempotencyConflict,
     SupabaseConversationStore,
 )
 
@@ -18,7 +19,10 @@ class RpcClientFake:
 
     async def rpc(self, function_name, payload, *, access_token=None):
         self.calls.append((function_name, payload, access_token))
-        return self.results.pop(0)
+        result = self.results.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        return result
 
 
 def make_context(
@@ -81,6 +85,25 @@ async def test_store_creates_conversation_and_appends_messages_with_user_token()
     assert client.calls[1][0] == "append_agent_message"
     assert client.calls[1][1]["p_request_id"] == str(request_id)
     assert client.calls[1][2] == "user-token"
+
+
+@pytest.mark.asyncio
+async def test_store_maps_postgrest_idempotency_conflict_to_domain_error():
+    request = httpx.Request("POST", "https://project.supabase.co/rest/v1/rpc/append_agent_message")
+    response = httpx.Response(409, request=request)
+    conflict = httpx.HTTPStatusError(
+        "Request ID payload conflict",
+        request=request,
+        response=response,
+    )
+    store = SupabaseConversationStore(RpcClientFake([conflict]))
+    with pytest.raises(ConversationIdempotencyConflict, match="Request ID"):
+        await store.create_conversation(
+            organization_id=uuid4(),
+            request_id=uuid4(),
+            title="New conversation",
+            access_token="user-token",
+        )
 
 
 @pytest.mark.asyncio
