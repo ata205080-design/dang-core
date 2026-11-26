@@ -34,7 +34,7 @@ class SupabaseKnowledgeRepository:
         for row in rows:
             metadata = row.get("metadata") or {}
             if not isinstance(metadata, dict):
-                raise ValueError("Knowledge metadata must be an object")
+                raise TypeError("Knowledge metadata must be an object")
             hits.append(KnowledgeHit(
                 organization_id=organization_id,
                 chunk_id=UUID(str(row["chunk_id"])),
@@ -65,11 +65,7 @@ class SupabaseKnowledgeRepository:
         return result is True
 
     async def replace_document_chunks(
-        self,
-        *,
-        organization_id: UUID,
-        document_id: UUID,
-        chunks: Sequence[dict],
+        self, *, organization_id: UUID, document_id: UUID, chunks: Sequence[dict],
         access_token: str | None = None,
     ) -> None:
         if not 1 <= len(chunks) <= 5000:
@@ -85,13 +81,8 @@ class SupabaseKnowledgeRepository:
         )
 
     async def search_dense(
-        self,
-        *,
-        organization_id: UUID,
-        embedding: Sequence[float],
-        limit: int,
-        document_id: UUID | None = None,
-        access_token: str | None = None,
+        self, *, organization_id: UUID, embedding: Sequence[float], limit: int,
+        document_id: UUID | None = None, access_token: str | None = None,
     ) -> Sequence[KnowledgeHit]:
         try:
             result = await self._client.rpc(
@@ -109,13 +100,8 @@ class SupabaseKnowledgeRepository:
             raise KnowledgeRetrievalError("Dense knowledge retrieval failed") from exc
 
     async def search_lexical(
-        self,
-        *,
-        organization_id: UUID,
-        query: str,
-        limit: int,
-        document_id: UUID | None = None,
-        access_token: str | None = None,
+        self, *, organization_id: UUID, query: str, limit: int,
+        document_id: UUID | None = None, access_token: str | None = None,
     ) -> Sequence[KnowledgeHit]:
         try:
             result = await self._client.rpc(

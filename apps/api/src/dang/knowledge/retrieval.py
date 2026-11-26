@@ -6,8 +6,12 @@ from collections.abc import Sequence
 from uuid import UUID
 
 from dang.knowledge.contracts import (
-    KnowledgeHit, KnowledgeRepository, KnowledgeReranker, KnowledgeRetrievalError,
-    KnowledgeSearchResult, QueryEmbeddingProvider,
+    KnowledgeHit,
+    KnowledgeRepository,
+    KnowledgeReranker,
+    KnowledgeRetrievalError,
+    KnowledgeSearchResult,
+    QueryEmbeddingProvider,
 )
 
 
