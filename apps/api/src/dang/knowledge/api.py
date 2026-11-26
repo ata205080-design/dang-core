@@ -1,0 +1,163 @@
+from __future__ import annotations
+
+import logging
+from uuid import UUID
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, ConfigDict, Field
+
+from dang.knowledge.runtime import KnowledgeRuntime
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/v1/knowledge", tags=["knowledge"])
+bearer = HTTPBearer(auto_error=True)
+
+
+class KnowledgeSearchBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    organization_id: UUID
+    query: str = Field(min_length=1, max_length=4000)
+    limit: int = Field(default=8, ge=1, le=50)
+    document_id: UUID | None = None
+
+
+def get_knowledge_runtime(request: Request) -> KnowledgeRuntime:
+    runtime = getattr(request.app.state, "knowledge_runtime", None)
+    if not isinstance(runtime, KnowledgeRuntime):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Knowledge service is not configured",
+        )
+    return runtime
+
+
+def _validate_filename(filename: str) -> str:
+    if (
+        not filename
+        or filename in {".", ".."}
+        or len(filename) > 255
+        or "/" in filename
+        or "\\" in filename
+        or "\x00" in filename
+    ):
+        raise HTTPException(status_code=422, detail="Invalid document filename")
+    return filename
+
+
+async def _read_limited_body(request: Request, maximum: int) -> bytes:
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            declared_length = int(content_length)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid content length") from exc
+        if declared_length < 0 or declared_length > maximum:
+            raise HTTPException(status_code=413, detail="Document exceeds upload size limit")
+
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > maximum:
+            raise HTTPException(status_code=413, detail="Document exceeds upload size limit")
+    if not body:
+        raise HTTPException(status_code=422, detail="Document content cannot be empty")
+    return bytes(body)
+
+
+@router.post("/documents/{document_id}/ingest")
+async def ingest_knowledge_document(
+    document_id: UUID,
+    request: Request,
+    filename: str = Query(min_length=1, max_length=255),
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
+    runtime: KnowledgeRuntime = Depends(get_knowledge_runtime),  # noqa: B008
+) -> dict:
+    safe_filename = _validate_filename(filename)
+    content = await _read_limited_body(request, runtime.max_upload_bytes)
+    access_token = credentials.credentials
+    content_type = request.headers.get("content-type")
+
+    try:
+        organization_id = await runtime.repository.begin_document_ingestion(
+            document_id=document_id,
+            access_token=access_token,
+        )
+        result = await runtime.ingestion.ingest(
+            organization_id=organization_id,
+            document_id=document_id,
+            filename=safe_filename,
+            content=content,
+            content_type=content_type,
+            access_token=access_token,
+        )
+        return {
+            "organization_id": str(result.organization_id),
+            "document_id": str(result.document_id),
+            "chunk_count": result.chunk_count,
+            "embedding_dimensions": result.embedding_dimensions,
+            "status": "ready",
+        }
+    except ValueError as exc:
+        try:
+            await runtime.repository.fail_document_ingestion(
+                document_id=document_id,
+                access_token=access_token,
+            )
+        except (httpx.HTTPError, ValueError):
+            logger.exception("Failed to mark knowledge document as failed")
+        raise HTTPException(status_code=422, detail="Document could not be processed") from exc
+    except httpx.HTTPError as exc:
+        try:
+            await runtime.repository.fail_document_ingestion(
+                document_id=document_id,
+                access_token=access_token,
+            )
+        except (httpx.HTTPError, ValueError):
+            logger.exception("Failed to mark knowledge document as failed")
+        raise HTTPException(status_code=502, detail="Knowledge provider request failed") from exc
+    except Exception as exc:
+        try:
+            await runtime.repository.fail_document_ingestion(
+                document_id=document_id,
+                access_token=access_token,
+            )
+        except (httpx.HTTPError, ValueError):
+            logger.exception("Failed to mark knowledge document as failed")
+        logger.exception("Knowledge ingestion failed")
+        raise HTTPException(status_code=502, detail="Knowledge ingestion failed") from exc
+
+
+@router.post("/search")
+async def search_knowledge(
+    body: KnowledgeSearchBody,
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
+    runtime: KnowledgeRuntime = Depends(get_knowledge_runtime),  # noqa: B008
+) -> dict:
+    try:
+        result = await runtime.search.search(
+            organization_id=body.organization_id,
+            query=body.query,
+            limit=body.limit,
+            document_id=body.document_id,
+            access_token=credentials.credentials,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid knowledge search request") from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail="Knowledge retrieval failed") from exc
+    return {
+        "hits": [
+            {
+                "chunk_id": str(hit.chunk_id),
+                "document_id": str(hit.document_id),
+                "content": hit.content,
+                "metadata": hit.metadata,
+                "score": hit.score,
+            }
+            for hit in result.hits
+        ],
+        "degraded_sources": list(result.degraded_sources),
+    }
