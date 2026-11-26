@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import ClassVar, Protocol
 from uuid import UUID
 
 from dang.tools.recovery import RecoveryAction, RecoveryPlan, RunRecoveryCoordinator
@@ -28,11 +28,13 @@ class RecoveryWorkerResult:
 class RecoveryWorker:
     """Claims one run, plans recovery, and delegates only explicitly supported actions."""
 
-    _DELEGATABLE_ACTIONS = {
-        RecoveryAction.START_PENDING_STEP,
-        RecoveryAction.VERIFY_EXTERNAL_RESULT,
-        RecoveryAction.CONTINUE_AFTER_COMPLETED,
-    }
+    _DELEGATABLE_ACTIONS: ClassVar[frozenset[RecoveryAction]] = frozenset(
+        {
+            RecoveryAction.START_PENDING_STEP,
+            RecoveryAction.VERIFY_EXTERNAL_RESULT,
+            RecoveryAction.CONTINUE_AFTER_COMPLETED,
+        }
+    )
 
     def __init__(
         self,
