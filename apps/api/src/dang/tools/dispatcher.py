@@ -180,6 +180,7 @@ class ToolDispatcher:
                         error_code="APPROVAL_SNAPSHOT_MISMATCH",
                     )
 
+        lease_token = None
         if self._execution_persistence is not None:
             reservation = await self._execution_persistence.reserve_idempotency(
                 organization_id=context.organization_id,
@@ -201,6 +202,14 @@ class ToolDispatcher:
                         error_code="IDEMPOTENCY_REPLAY_INVALID",
                     )
                 return ToolExecutionResult.model_validate(reservation.response)
+            if reservation.outcome == ReservationOutcome.ACQUIRED:
+                lease_token = reservation.lease_token
+                if lease_token is None:
+                    return ToolExecutionResult(
+                        request_id=context.request_id,
+                        status=ExecutionStatus.FAILED,
+                        error_code="IDEMPOTENCY_LEASE_INVALID",
+                    )
             if reservation.outcome == ReservationOutcome.IN_PROGRESS:
                 return ToolExecutionResult(
                     request_id=context.request_id,
@@ -266,6 +275,7 @@ class ToolDispatcher:
                     organization_id=context.organization_id,
                     idempotency_key=request.idempotency_key,
                     payload_fingerprint=fingerprint,
+                    lease_token=lease_token,
                     status=final.status.value,
                     response=response,
                 )
