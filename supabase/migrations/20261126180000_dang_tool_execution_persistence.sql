@@ -97,6 +97,9 @@ revoke all on public.execution_idempotency from anon, authenticated;
 
 grant select on public.approval_requests to authenticated;
 grant select on public.agent_run_steps to authenticated;
+grant all on public.approval_requests to service_role;
+grant all on public.agent_run_steps to service_role;
+grant all on public.execution_idempotency to service_role;
 
 create policy approval_requests_select_own_or_manager
 on public.approval_requests for select to authenticated
@@ -132,7 +135,6 @@ set search_path = ''
 as $$
 declare
     v_row public.execution_idempotency%rowtype;
-    v_inserted boolean := false;
 begin
     insert into public.execution_idempotency (
         organization_id, idempotency_key, request_id, payload_fingerprint

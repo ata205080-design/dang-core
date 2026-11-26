@@ -16,5 +16,5 @@ def authorize_tool(tool: ToolDefinition, context: TrustedExecutionContext) -> No
         raise PolicyDenied("The current role is not allowed to use this tool")
     if f"tool:{tool.tool_id}:execute" not in context.permissions:
         raise PolicyDenied("The required execution permission is missing")
-    if tool.risk_level == RiskLevel.HIGH and not tool.approval_required:
-        raise PolicyDenied("High-risk tools must require human approval")
+    if tool.risk_level in {RiskLevel.HIGH, RiskLevel.CRITICAL} and not tool.approval_required:
+        raise PolicyDenied("High-risk and critical tools must require human approval")

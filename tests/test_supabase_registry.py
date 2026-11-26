@@ -2,6 +2,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
+
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.tools.contracts import RiskLevel
 from dang.tools.supabase_registry import SupabaseToolRegistry
@@ -24,7 +25,7 @@ async def test_registry_loads_tool_and_organization_workflow():
                     "description": "Read inventory",
                     "is_enabled": True,
                     "risk_level": "low",
-                    "required_roles": ["operator"],
+                    "required_roles": ["operator", "manager"],
                     "config": {
                         "workflow_key": "inventory.read",
                         "version": "1.2.0",
@@ -46,6 +47,7 @@ async def test_registry_loads_tool_and_organization_workflow():
                 "n8n_workflow_id": "wf-123",
                 "is_enabled": True,
                 "risk_level": "low",
+                "required_roles": ["operator"],
             }],
         )
 
@@ -61,6 +63,7 @@ async def test_registry_loads_tool_and_organization_workflow():
     assert tool.workflow_id == "wf-123"
     assert tool.version == "1.2.0"
     assert tool.risk_level == RiskLevel.LOW
+    assert tool.allowed_roles == {"operator"}
     assert len(requests) == 2
 
 

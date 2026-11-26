@@ -37,7 +37,7 @@ class SupabaseToolRegistry(ToolRegistry):
         workflow = await self._client.select_one(
             "workflow_registry",
             {
-                "select": "workflow_key,n8n_workflow_id,is_enabled,risk_level",
+                "select": "workflow_key,n8n_workflow_id,is_enabled,risk_level,required_roles",
                 "organization_id": f"eq.{organization_id}",
                 "workflow_key": f"eq.{workflow_key}",
                 "is_enabled": "eq.true",
@@ -56,9 +56,15 @@ class SupabaseToolRegistry(ToolRegistry):
         if not isinstance(input_schema, dict):
             raise TypeError("Tool config must define input_schema")
 
-        roles = row.get("required_roles") or []
-        if not isinstance(roles, list) or not roles:
+        tool_roles = row.get("required_roles") or []
+        workflow_roles = workflow.get("required_roles") or []
+        if not isinstance(tool_roles, list) or not tool_roles:
             raise ValueError("Tool registry required_roles must be a non-empty array")
+        if not isinstance(workflow_roles, list) or not workflow_roles:
+            raise ValueError("Workflow registry required_roles must be a non-empty array")
+        effective_roles = set(tool_roles).intersection(workflow_roles)
+        if not effective_roles:
+            return None
 
         return ToolDefinition(
             tool_id=row["tool_key"],
@@ -66,9 +72,14 @@ class SupabaseToolRegistry(ToolRegistry):
             description=row.get("description") or row["tool_key"],
             organization_id=organization_id,
             enabled=bool(row["is_enabled"]),
-            allowed_roles=set(roles),
+            allowed_roles=effective_roles,
             risk_level=tool_risk,
-            approval_required=bool(config.get("approval_required", tool_risk == RiskLevel.HIGH)),
+            approval_required=bool(
+                config.get(
+                    "approval_required",
+                    tool_risk in {RiskLevel.HIGH, RiskLevel.CRITICAL},
+                )
+            ),
             workflow_id=workflow["n8n_workflow_id"],
             input_schema=input_schema,
             output_schema=config.get("output_schema") or {},
@@ -81,4 +92,5 @@ def _risk_rank(level: RiskLevel) -> int:
         RiskLevel.LOW: 1,
         RiskLevel.MEDIUM: 2,
         RiskLevel.HIGH: 3,
+        RiskLevel.CRITICAL: 4,
     }[level]
