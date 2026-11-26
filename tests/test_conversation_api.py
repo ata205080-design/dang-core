@@ -1,14 +1,12 @@
-from datetime import UTC, datetime
 from uuid import uuid4
 
 import httpx
 import pytest
-from fastapi import FastAPI
-
 from dang.app import create_app
 from dang.conversations.contracts import ConversationContext
 from dang.conversations.store import ConversationAccessError
 from dang.integrations.supabase_identity import AuthenticatedOrganizationUser
+from fastapi import FastAPI
 
 
 class IdentityFake:
