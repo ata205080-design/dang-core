@@ -6,12 +6,8 @@ from collections.abc import Sequence
 from uuid import UUID
 
 from dang.knowledge.contracts import (
-    KnowledgeHit,
-    KnowledgeRepository,
-    KnowledgeReranker,
-    KnowledgeRetrievalError,
-    KnowledgeSearchResult,
-    QueryEmbeddingProvider,
+    KnowledgeHit, KnowledgeRepository, KnowledgeReranker, KnowledgeRetrievalError,
+    KnowledgeSearchResult, QueryEmbeddingProvider,
 )
 
 
@@ -19,14 +15,9 @@ class HybridKnowledgeSearch:
     """Tenant-scoped dense + lexical retrieval with reciprocal-rank fusion."""
 
     def __init__(
-        self,
-        *,
-        repository: KnowledgeRepository,
-        embeddings: QueryEmbeddingProvider,
-        reranker: KnowledgeReranker | None = None,
-        candidate_multiplier: int = 4,
-        rrf_constant: int = 60,
-        embedding_dimensions: int = 1024,
+        self, *, repository: KnowledgeRepository, embeddings: QueryEmbeddingProvider,
+        reranker: KnowledgeReranker | None = None, candidate_multiplier: int = 4,
+        rrf_constant: int = 60, embedding_dimensions: int = 1024,
     ) -> None:
         if not 1 <= candidate_multiplier <= 10:
             raise ValueError("Candidate multiplier must be between 1 and 10")
@@ -42,12 +33,8 @@ class HybridKnowledgeSearch:
         self._embedding_dimensions = embedding_dimensions
 
     async def search(
-        self,
-        *,
-        organization_id: UUID,
-        query: str,
-        limit: int = 8,
-        document_id: UUID | None = None,
+        self, *, organization_id: UUID, query: str, limit: int = 8,
+        document_id: UUID | None = None, access_token: str | None = None,
     ) -> KnowledgeSearchResult:
         normalized_query = query.strip()
         if not normalized_query:
@@ -56,56 +43,38 @@ class HybridKnowledgeSearch:
             raise ValueError("Knowledge query exceeds 4000 characters")
         if not 1 <= limit <= 50:
             raise ValueError("Knowledge result limit must be between 1 and 50")
-
         embedding = await self._embeddings.embed_query(normalized_query)
         if len(embedding) != self._embedding_dimensions:
             raise ValueError(
-                f"Expected {self._embedding_dimensions} embedding dimensions, "
-                f"got {len(embedding)}"
+                f"Expected {self._embedding_dimensions} embedding dimensions, got {len(embedding)}"
             )
-
         candidate_limit = min(200, limit * self._candidate_multiplier)
         dense_result, lexical_result = await asyncio.gather(
             self._safe_dense(
-                organization_id=organization_id,
-                embedding=embedding,
-                limit=candidate_limit,
-                document_id=document_id,
+                organization_id=organization_id, embedding=embedding, limit=candidate_limit,
+                document_id=document_id, access_token=access_token,
             ),
             self._safe_lexical(
-                organization_id=organization_id,
-                query=normalized_query,
-                limit=candidate_limit,
-                document_id=document_id,
+                organization_id=organization_id, query=normalized_query, limit=candidate_limit,
+                document_id=document_id, access_token=access_token,
             ),
         )
         dense_hits, dense_error = dense_result
         lexical_hits, lexical_error = lexical_result
-
-        degraded: list[str] = []
+        degraded = []
         if dense_error:
             degraded.append("dense")
         if lexical_error:
             degraded.append("lexical")
         if dense_error and lexical_error:
             raise RuntimeError("Both dense and lexical knowledge retrieval failed")
-
         fused = self._fuse(
-            organization_id=organization_id,
-            dense_hits=dense_hits,
-            lexical_hits=lexical_hits,
+            organization_id=organization_id, dense_hits=dense_hits, lexical_hits=lexical_hits,
         )
         if self._reranker is not None and fused:
-            reranked = await self._reranker.rerank(
-                query=normalized_query,
-                hits=fused,
-                limit=limit,
-            )
+            reranked = await self._reranker.rerank(query=normalized_query, hits=fused, limit=limit)
             fused = self._validate_reranked(fused, reranked)
-        return KnowledgeSearchResult(
-            hits=tuple(fused[:limit]),
-            degraded_sources=tuple(degraded),
-        )
+        return KnowledgeSearchResult(tuple(fused[:limit]), tuple(degraded))
 
     async def _safe_dense(self, **kwargs):
         try:
@@ -120,10 +89,7 @@ class HybridKnowledgeSearch:
             return (), True
 
     def _fuse(
-        self,
-        *,
-        organization_id: UUID,
-        dense_hits: Sequence[KnowledgeHit],
+        self, *, organization_id: UUID, dense_hits: Sequence[KnowledgeHit],
         lexical_hits: Sequence[KnowledgeHit],
     ) -> list[KnowledgeHit]:
         scores: dict[UUID, float] = defaultdict(float)
@@ -137,24 +103,20 @@ class HybridKnowledgeSearch:
         ordered_ids = sorted(scores, key=lambda chunk_id: scores[chunk_id], reverse=True)
         return [
             KnowledgeHit(
-                organization_id=canonical[chunk_id].organization_id,
-                chunk_id=chunk_id,
-                document_id=canonical[chunk_id].document_id,
-                content=canonical[chunk_id].content,
-                metadata=canonical[chunk_id].metadata,
-                score=scores[chunk_id],
+                organization_id=canonical[item].organization_id, chunk_id=item,
+                document_id=canonical[item].document_id, content=canonical[item].content,
+                metadata=canonical[item].metadata, score=scores[item],
             )
-            for chunk_id in ordered_ids
+            for item in ordered_ids
         ]
 
     @staticmethod
     def _validate_reranked(
-        original: Sequence[KnowledgeHit],
-        reranked: Sequence[KnowledgeHit],
+        original: Sequence[KnowledgeHit], reranked: Sequence[KnowledgeHit],
     ) -> list[KnowledgeHit]:
         allowed = {hit.chunk_id: hit for hit in original}
         seen: set[UUID] = set()
-        validated: list[KnowledgeHit] = []
+        validated = []
         for hit in reranked:
             source = allowed.get(hit.chunk_id)
             if source is None or hit.chunk_id in seen:

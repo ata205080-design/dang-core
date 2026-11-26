@@ -1,0 +1,133 @@
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import Any
+from uuid import UUID
+
+import httpx
+
+from dang.integrations.supabase_rest import SupabaseRestClient
+from dang.knowledge.contracts import KnowledgeHit, KnowledgeRetrievalError
+
+
+class SupabaseKnowledgeRepository:
+    """Authenticated, tenant-scoped adapter for DANG knowledge RPCs."""
+
+    def __init__(self, client: SupabaseRestClient) -> None:
+        self._client = client
+
+    @staticmethod
+    def _require_token(access_token: str | None) -> str:
+        if not access_token or any(char.isspace() for char in access_token):
+            raise ValueError("A verified user access token is required")
+        return access_token
+
+    @staticmethod
+    def _rows(payload: Any) -> list[dict[str, Any]]:
+        if not isinstance(payload, list) or any(not isinstance(row, dict) for row in payload):
+            raise ValueError("Supabase knowledge RPC returned an invalid row set")
+        return payload
+
+    @staticmethod
+    def _hits(organization_id: UUID, rows: Sequence[dict[str, Any]]) -> list[KnowledgeHit]:
+        hits: list[KnowledgeHit] = []
+        for row in rows:
+            metadata = row.get("metadata") or {}
+            if not isinstance(metadata, dict):
+                raise ValueError("Knowledge metadata must be an object")
+            hits.append(KnowledgeHit(
+                organization_id=organization_id,
+                chunk_id=UUID(str(row["chunk_id"])),
+                document_id=UUID(str(row["document_id"])),
+                content=str(row["content"]),
+                metadata=metadata,
+                score=float(row.get("similarity") or 0.0),
+            ))
+        return hits
+
+    async def begin_document_ingestion(self, *, document_id: UUID, access_token: str) -> UUID:
+        result = await self._client.rpc(
+            "begin_knowledge_document_ingestion",
+            {"p_document_id": str(document_id)},
+            access_token=self._require_token(access_token),
+        )
+        try:
+            return UUID(str(result))
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Supabase did not return a valid organization ID") from exc
+
+    async def fail_document_ingestion(self, *, document_id: UUID, access_token: str) -> bool:
+        result = await self._client.rpc(
+            "fail_knowledge_document_ingestion",
+            {"p_document_id": str(document_id)},
+            access_token=self._require_token(access_token),
+        )
+        return result is True
+
+    async def replace_document_chunks(
+        self,
+        *,
+        organization_id: UUID,
+        document_id: UUID,
+        chunks: Sequence[dict],
+        access_token: str | None = None,
+    ) -> None:
+        if not 1 <= len(chunks) <= 5000:
+            raise ValueError("Knowledge chunk batch must contain between 1 and 5000 items")
+        await self._client.rpc(
+            "replace_knowledge_document_chunks",
+            {
+                "p_organization_id": str(organization_id),
+                "p_document_id": str(document_id),
+                "p_chunks": list(chunks),
+            },
+            access_token=self._require_token(access_token),
+        )
+
+    async def search_dense(
+        self,
+        *,
+        organization_id: UUID,
+        embedding: Sequence[float],
+        limit: int,
+        document_id: UUID | None = None,
+        access_token: str | None = None,
+    ) -> Sequence[KnowledgeHit]:
+        try:
+            result = await self._client.rpc(
+                "search_knowledge_chunks_v2",
+                {
+                    "p_organization_id": str(organization_id),
+                    "p_query_embedding": list(embedding),
+                    "p_match_count": limit,
+                    "p_document_id": str(document_id) if document_id else None,
+                },
+                access_token=self._require_token(access_token),
+            )
+            return self._hits(organization_id, self._rows(result))
+        except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+            raise KnowledgeRetrievalError("Dense knowledge retrieval failed") from exc
+
+    async def search_lexical(
+        self,
+        *,
+        organization_id: UUID,
+        query: str,
+        limit: int,
+        document_id: UUID | None = None,
+        access_token: str | None = None,
+    ) -> Sequence[KnowledgeHit]:
+        try:
+            result = await self._client.rpc(
+                "search_knowledge_chunks_lexical",
+                {
+                    "p_organization_id": str(organization_id),
+                    "p_query": query,
+                    "p_match_count": limit,
+                    "p_document_id": str(document_id) if document_id else None,
+                },
+                access_token=self._require_token(access_token),
+            )
+            return self._hits(organization_id, self._rows(result))
+        except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+            raise KnowledgeRetrievalError("Lexical knowledge retrieval failed") from exc

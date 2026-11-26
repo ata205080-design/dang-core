@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from math import isfinite
 from typing import Protocol
 from uuid import UUID
 
@@ -10,23 +11,17 @@ from dang.knowledge.extractors import DocumentTextExtractor
 
 class TokenCodec(Protocol):
     def encode(self, text: str) -> Sequence[int]: ...
-
     def decode(self, tokens: Sequence[int]) -> str: ...
 
 
 class DocumentEmbeddingProvider(Protocol):
-    async def embed_documents(
-        self, texts: Sequence[str]
-    ) -> Sequence[Sequence[float]]: ...
+    async def embed_documents(self, texts: Sequence[str]) -> Sequence[Sequence[float]]: ...
 
 
 class KnowledgeIngestionRepository(Protocol):
     async def replace_document_chunks(
-        self,
-        *,
-        organization_id: UUID,
-        document_id: UUID,
-        chunks: Sequence[dict],
+        self, *, organization_id: UUID, document_id: UUID, chunks: Sequence[dict],
+        access_token: str | None = None,
     ) -> None:
         """Atomically replace chunks and mark the document ready in one transaction."""
         ...
@@ -49,11 +44,7 @@ class IngestionResult:
 
 class TokenAwareChunker:
     def __init__(
-        self,
-        *,
-        tokenizer: TokenCodec,
-        chunk_tokens: int = 700,
-        overlap_tokens: int = 120,
+        self, *, tokenizer: TokenCodec, chunk_tokens: int = 700, overlap_tokens: int = 120,
     ) -> None:
         if chunk_tokens < 1:
             raise ValueError("Chunk token size must be positive")
@@ -67,20 +58,13 @@ class TokenAwareChunker:
         tokens = list(self._tokenizer.encode(text))
         if not tokens:
             raise ValueError("Cannot chunk empty token sequence")
-
         chunks: list[ChunkDraft] = []
         start = 0
         while start < len(tokens):
             end = min(start + self._chunk_tokens, len(tokens))
             piece = self._tokenizer.decode(tokens[start:end]).strip()
             if piece:
-                chunks.append(
-                    ChunkDraft(
-                        ordinal=len(chunks),
-                        content=piece,
-                        token_count=end - start,
-                    )
-                )
+                chunks.append(ChunkDraft(len(chunks), piece, end - start))
             if end == len(tokens):
                 break
             next_start = end - self._overlap_tokens
@@ -94,12 +78,8 @@ class TokenAwareChunker:
 
 class KnowledgeIngestionPipeline:
     def __init__(
-        self,
-        *,
-        extractor: DocumentTextExtractor,
-        chunker: TokenAwareChunker,
-        embeddings: DocumentEmbeddingProvider,
-        repository: KnowledgeIngestionRepository,
+        self, *, extractor: DocumentTextExtractor, chunker: TokenAwareChunker,
+        embeddings: DocumentEmbeddingProvider, repository: KnowledgeIngestionRepository,
         embedding_dimensions: int = 1024,
     ) -> None:
         if embedding_dimensions < 1:
@@ -111,36 +91,25 @@ class KnowledgeIngestionPipeline:
         self._embedding_dimensions = embedding_dimensions
 
     async def ingest(
-        self,
-        *,
-        organization_id: UUID,
-        document_id: UUID,
-        filename: str,
-        content: bytes,
-        content_type: str | None = None,
+        self, *, organization_id: UUID, document_id: UUID, filename: str, content: bytes,
+        content_type: str | None = None, access_token: str | None = None,
     ) -> IngestionResult:
+        if organization_id.int == 0 or document_id.int == 0:
+            raise ValueError("Organization and document IDs must be non-zero UUIDs")
         if not filename.strip():
             raise ValueError("Document filename is required")
-        text = self._extractor.extract(
-            content=content,
-            filename=filename,
-            content_type=content_type,
-        )
+        text = self._extractor.extract(content=content, filename=filename, content_type=content_type)
         chunks = self._chunker.split(text)
-        vectors = await self._embeddings.embed_documents(
-            [chunk.content for chunk in chunks]
-        )
+        vectors = await self._embeddings.embed_documents([chunk.content for chunk in chunks])
         if len(vectors) != len(chunks):
             raise ValueError("Embedding provider returned a different number of vectors")
         if any(len(vector) != self._embedding_dimensions for vector in vectors):
             raise ValueError("Embedding provider returned an unexpected vector dimension")
         if any(
-            not isinstance(value, (int, float))
-            for vector in vectors
-            for value in vector
+            not isinstance(value, (int, float)) or not isfinite(value)
+            for vector in vectors for value in vector
         ):
-            raise TypeError("Embedding provider returned a non-numeric vector value")
-
+            raise TypeError("Embedding provider returned an invalid numeric vector value")
         persisted_chunks = [
             {
                 "ordinal": chunk.ordinal,
@@ -151,13 +120,7 @@ class KnowledgeIngestionPipeline:
             for chunk, vector in zip(chunks, vectors, strict=True)
         ]
         await self._repository.replace_document_chunks(
-            organization_id=organization_id,
-            document_id=document_id,
-            chunks=persisted_chunks,
+            organization_id=organization_id, document_id=document_id,
+            chunks=persisted_chunks, access_token=access_token,
         )
-        return IngestionResult(
-            organization_id=organization_id,
-            document_id=document_id,
-            chunk_count=len(chunks),
-            embedding_dimensions=self._embedding_dimensions,
-        )
+        return IngestionResult(organization_id, document_id, len(chunks), self._embedding_dimensions)

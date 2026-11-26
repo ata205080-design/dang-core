@@ -22,21 +22,13 @@ class KnowledgeHit:
 
 class KnowledgeRepository(Protocol):
     async def search_dense(
-        self,
-        *,
-        organization_id: UUID,
-        embedding: Sequence[float],
-        limit: int,
-        document_id: UUID | None = None,
+        self, *, organization_id: UUID, embedding: Sequence[float], limit: int,
+        document_id: UUID | None = None, access_token: str | None = None,
     ) -> Sequence[KnowledgeHit]: ...
 
     async def search_lexical(
-        self,
-        *,
-        organization_id: UUID,
-        query: str,
-        limit: int,
-        document_id: UUID | None = None,
+        self, *, organization_id: UUID, query: str, limit: int,
+        document_id: UUID | None = None, access_token: str | None = None,
     ) -> Sequence[KnowledgeHit]: ...
 
 
@@ -46,11 +38,7 @@ class QueryEmbeddingProvider(Protocol):
 
 class KnowledgeReranker(Protocol):
     async def rerank(
-        self,
-        *,
-        query: str,
-        hits: Sequence[KnowledgeHit],
-        limit: int,
+        self, *, query: str, hits: Sequence[KnowledgeHit], limit: int,
     ) -> Sequence[KnowledgeHit]: ...
 
 
