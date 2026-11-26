@@ -3,12 +3,49 @@ from __future__ import annotations
 import os
 from dataclasses import asdict
 from hmac import compare_digest
+from uuid import uuid4
 
 from fastapi import FastAPI, Header, HTTPException
 
 from dang.integrations.supabase_rest import SupabaseRestClient
+from dang.tools.adapters.n8n_observer import N8nExecutionObserver
 from dang.tools.approval_api import router as approval_router
 from dang.tools.recovery_batch import RecoveryBatchRunner
+from dang.tools.recovery_runtime import build_recovery_batch_runner
+from dang.tools.recovery_verifiers import ToolEffectVerifierRegistry
+
+
+def _configured_recovery_runner(
+    supabase_client: SupabaseRestClient,
+) -> tuple[RecoveryBatchRunner, str]:
+    n8n_base_url = os.getenv("N8N_API_BASE_URL", "").strip()
+    n8n_api_key = os.getenv("N8N_API_KEY", "")
+    webhook_key = os.getenv("DANG_RECOVERY_WEBHOOK_KEY", "")
+    if not n8n_base_url or not n8n_api_key or not webhook_key:
+        raise RuntimeError(
+            "DANG_RECOVERY_ENABLED requires N8N_API_BASE_URL, N8N_API_KEY, "
+            "and DANG_RECOVERY_WEBHOOK_KEY"
+        )
+
+    try:
+        batch_limit = int(os.getenv("DANG_RECOVERY_BATCH_LIMIT", "25"))
+        max_concurrency = int(os.getenv("DANG_RECOVERY_MAX_CONCURRENCY", "4"))
+    except ValueError as exc:
+        raise RuntimeError("Recovery batch settings must be integers") from exc
+
+    observer = N8nExecutionObserver(
+        base_url=n8n_base_url,
+        api_key=n8n_api_key,
+    )
+    runner = build_recovery_batch_runner(
+        supabase_client=supabase_client,
+        n8n_observer=observer,
+        effect_verifier=ToolEffectVerifierRegistry(),
+        worker_id=os.getenv("DANG_RECOVERY_WORKER_ID", f"recovery-{uuid4()}"),
+        max_concurrency=max_concurrency,
+        batch_limit=batch_limit,
+    )
+    return runner, webhook_key
 
 
 def create_app(
@@ -17,7 +54,7 @@ def create_app(
     recovery_batch_runner: RecoveryBatchRunner | None = None,
     recovery_webhook_key: str | None = None,
 ) -> FastAPI:
-    """Create the DANG API application with an injected or environment client."""
+    """Create the DANG API application with explicit optional recovery wiring."""
     if supabase_client is None:
         project_url = os.getenv("SUPABASE_URL", "")
         secret_key = os.getenv("SUPABASE_SECRET_KEY", "")
@@ -27,6 +64,16 @@ def create_app(
             project_url=project_url,
             secret_key=secret_key,
         )
+
+    if recovery_webhook_key is None:
+        recovery_webhook_key = os.getenv("DANG_RECOVERY_WEBHOOK_KEY")
+
+    recovery_enabled = os.getenv("DANG_RECOVERY_ENABLED", "").lower() == "true"
+    if recovery_batch_runner is None and recovery_enabled:
+        recovery_batch_runner, configured_key = _configured_recovery_runner(
+            supabase_client
+        )
+        recovery_webhook_key = recovery_webhook_key or configured_key
 
     application = FastAPI(
         title="DANG Core API",
