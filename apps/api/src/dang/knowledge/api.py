@@ -133,7 +133,7 @@ async def _process_document(
         raise HTTPException(status_code=502, detail="Knowledge ingestion failed") from exc
 
 
-@router.post("/documents")
+@router.post("/documents", status_code=202)
 async def create_and_ingest_knowledge_document(
     request: Request,
     organization_id: Annotated[UUID, Query()],
@@ -192,26 +192,44 @@ async def create_and_ingest_knowledge_document(
             raise HTTPException(status_code=403, detail="Knowledge document permission denied") from exc
         raise HTTPException(status_code=502, detail="Knowledge document creation failed") from exc
 
+    if runtime.queue is None:
+        raise HTTPException(status_code=503, detail="Knowledge ingestion queue is unavailable")
     try:
-        result = await _process_document(
-            runtime,
+        job_id = await runtime.queue.enqueue(
+            organization_id=organization_id,
             document_id=document_id,
-            filename=safe_filename,
-            content=content,
-            content_type=content_type,
             access_token=access_token,
         )
-    except HTTPException as exc:
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in {401, 403}:
+            raise HTTPException(status_code=403, detail="Knowledge document permission denied") from exc
+        if exc.response.status_code == 404:
+            raise HTTPException(status_code=404, detail="Knowledge document not found") from exc
         raise HTTPException(
-            status_code=exc.status_code,
+            status_code=502,
             detail={
-                "message": exc.detail,
+                "message": "Knowledge ingestion queue request failed",
                 "document_id": str(document_id),
-                "status": "failed",
+                "status": "pending",
             },
         ) from exc
-    result["source_uri"] = object_path
-    return result
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "message": "Knowledge ingestion queue request failed",
+                "document_id": str(document_id),
+                "status": "pending",
+            },
+        ) from exc
+    return {
+        "organization_id": str(organization_id),
+        "document_id": str(document_id),
+        "job_id": str(job_id),
+        "status": "queued",
+        "source_uri": object_path,
+        "size_bytes": len(content),
+    }
 
 
 @router.post("/documents/{document_id}/ingest")
