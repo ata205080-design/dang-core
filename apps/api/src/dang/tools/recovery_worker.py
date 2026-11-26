@@ -14,9 +14,7 @@ from dang.tools.supabase_execution_persistence import (
 
 
 class RecoveryActionHandler(Protocol):
-    async def handle(
-        self, *, plan: RecoveryPlan, lease: RunLease
-    ) -> str: ...
+    async def handle(self, *, plan: RecoveryPlan, lease: RunLease) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -27,7 +25,15 @@ class RecoveryWorkerResult:
 
 
 class LeaseRenewalError(RuntimeError):
-    """Raised when a worker can no longer prove ownership of its run lease."""
+    """Base error for a recovery worker that cannot confirm lease ownership."""
+
+
+class LeaseOwnershipLost(LeaseRenewalError):
+    """The database explicitly rejected renewal of the current fencing token."""
+
+
+class LeaseRenewalUnconfirmed(LeaseRenewalError):
+    """The worker could not reach a conclusive lease-renewal result."""
 
 
 class RecoveryWorker:
@@ -98,20 +104,31 @@ class RecoveryWorker:
         operation: asyncio.Task[RecoveryWorkerResult],
     ) -> None:
         if lease.lease_token is None:
-            raise LeaseRenewalError("Lease fencing token is unavailable")
+            raise LeaseRenewalUnconfirmed("Lease fencing token is unavailable")
 
         while True:
             await asyncio.sleep(self._heartbeat_interval)
-            renewed = await self._persistence.renew_run_lease(
-                organization_id=organization_id,
-                run_id=run_id,
-                worker_id=self._worker_id,
-                lease_token=lease.lease_token,
-                lease_seconds=self._lease_seconds,
-            )
+            try:
+                renewed = await self._persistence.renew_run_lease(
+                    organization_id=organization_id,
+                    run_id=run_id,
+                    worker_id=self._worker_id,
+                    lease_token=lease.lease_token,
+                    lease_seconds=self._lease_seconds,
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                operation.cancel()
+                raise LeaseRenewalUnconfirmed(
+                    "Run lease renewal could not be confirmed"
+                ) from exc
+
             if renewed.outcome != RunLeaseOutcome.ACQUIRED:
                 operation.cancel()
-                raise LeaseRenewalError("Run lease ownership could not be renewed")
+                raise LeaseOwnershipLost(
+                    "Database rejected renewal of the current run lease"
+                )
 
     async def _run_with_heartbeat(
         self, *, organization_id: UUID, run_id: UUID, lease: RunLease
@@ -138,11 +155,15 @@ class RecoveryWorker:
             )
             if heartbeat in done:
                 error = heartbeat.exception()
+                if isinstance(error, LeaseRenewalError):
+                    raise error
                 if error is not None:
-                    raise LeaseRenewalError(
-                        "Run lease renewal failed; recovery action was stopped"
+                    raise LeaseRenewalUnconfirmed(
+                        "Run lease heartbeat failed unexpectedly"
                     ) from error
-                raise LeaseRenewalError("Run lease heartbeat stopped unexpectedly")
+                raise LeaseRenewalUnconfirmed(
+                    "Run lease heartbeat stopped unexpectedly"
+                )
             return await operation
         finally:
             for task in (operation, heartbeat):
@@ -173,12 +194,20 @@ class RecoveryWorker:
                 run_id=run_id,
                 lease=lease,
             )
-        except LeaseRenewalError:
+        except LeaseOwnershipLost:
             return RecoveryWorkerResult(
                 outcome="lease_lost",
                 detail=(
-                    "Lease renewal could not be confirmed; automatic recovery stopped. "
-                    "The external execution must be observed before any retry."
+                    "Database rejected lease renewal; recovery stopped. "
+                    "Observe the external execution before considering a retry."
+                ),
+            )
+        except LeaseRenewalUnconfirmed:
+            return RecoveryWorkerResult(
+                outcome="lease_unconfirmed",
+                detail=(
+                    "Lease renewal could not be confirmed; recovery stopped. "
+                    "Observe the external execution before considering a retry."
                 ),
             )
         finally:

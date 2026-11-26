@@ -2,13 +2,13 @@
 
 ## Behavior
 
-The recovery worker now renews its database lease while it inspects the run and while its recovery handler is active. The default renewal cadence is one third of the lease duration.
+The recovery worker renews its database lease while it inspects a run and while its recovery handler is active. The default renewal cadence is one third of the lease duration.
 
-If renewal returns anything other than `acquired`, or the renewal request fails, the worker cancels its local recovery task, reports `lease_lost`, and does not start another action. The release operation remains fenced by organization, run, worker ID, and lease token.
+If the database rejects the current fencing token, the worker reports `lease_lost`. If the renewal request fails or times out before a conclusive response, it reports `lease_unconfirmed`. Both cases stop the local recovery task and prevent the worker from starting another action.
 
 ## External side-effect safety
 
-Cancelling the local task does not prove that an external n8n execution was cancelled. A timeout or lost lease after dispatch is therefore an ambiguous external outcome. The next recovery attempt must inspect the persisted external execution ID and obtain evidence before considering a retry. The worker must not blindly replay a side-effecting operation.
+Cancelling the local task does not prove that an external n8n execution was cancelled. A timeout or lost lease after dispatch is an ambiguous external outcome. The next recovery attempt must inspect the persisted external execution ID and obtain evidence before considering a retry. The worker must not blindly replay a side-effecting operation.
 
 ## Limits
 
