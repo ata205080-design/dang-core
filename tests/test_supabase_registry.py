@@ -1,0 +1,118 @@
+from uuid import uuid4
+
+import httpx
+import pytest
+
+from dang.integrations.supabase_rest import SupabaseRestClient
+from dang.tools.contracts import RiskLevel
+from dang.tools.supabase_registry import SupabaseToolRegistry
+
+
+@pytest.mark.asyncio
+async def test_registry_loads_tool_and_organization_workflow():
+    organization_id = uuid4()
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        if request.url.path.endswith("/tool_registry"):
+            assert request.url.params["organization_id"] == f"eq.{organization_id}"
+            return httpx.Response(
+                200,
+                json=[{
+                    "organization_id": str(organization_id),
+                    "tool_key": "inventory.read",
+                    "description": "Read inventory",
+                    "is_enabled": True,
+                    "risk_level": "low",
+                    "required_roles": ["operator"],
+                    "config": {
+                        "workflow_key": "inventory.read",
+                        "version": "1.2.0",
+                        "input_schema": {
+                            "type": "object",
+                            "properties": {"warehouse_id": {"type": "string"}},
+                            "required": ["warehouse_id"],
+                            "additionalProperties": False,
+                        },
+                    },
+                }],
+            )
+        assert request.url.path.endswith("/workflow_registry")
+        assert request.url.params["organization_id"] == f"eq.{organization_id}"
+        return httpx.Response(
+            200,
+            json=[{
+                "workflow_key": "inventory.read",
+                "n8n_workflow_id": "wf-123",
+                "is_enabled": True,
+                "risk_level": "low",
+            }],
+        )
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    tool = await SupabaseToolRegistry(client).get(organization_id, "inventory.read")
+
+    assert tool is not None
+    assert tool.tool_id == "inventory.read"
+    assert tool.workflow_id == "wf-123"
+    assert tool.version == "1.2.0"
+    assert tool.risk_level == RiskLevel.LOW
+    assert len(requests) == 2
+
+
+@pytest.mark.asyncio
+async def test_registry_returns_none_when_workflow_is_disabled():
+    organization_id = uuid4()
+
+    def handler(request):
+        if request.url.path.endswith("/tool_registry"):
+            return httpx.Response(200, json=[{
+                "organization_id": str(organization_id),
+                "tool_key": "inventory.read",
+                "description": "Read inventory",
+                "is_enabled": True,
+                "risk_level": "low",
+                "required_roles": ["operator"],
+                "config": {
+                    "workflow_key": "inventory.read",
+                    "input_schema": {"type": "object", "additionalProperties": False},
+                },
+            }])
+        return httpx.Response(200, json=[])
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    assert await SupabaseToolRegistry(client).get(organization_id, "inventory.read") is None
+
+
+@pytest.mark.asyncio
+async def test_registry_does_not_return_tools_from_other_organizations():
+    organization_id = uuid4()
+    requested_orgs = []
+
+    def handler(request):
+        requested_orgs.append(request.url.params.get("organization_id"))
+        return httpx.Response(200, json=[])
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    assert await SupabaseToolRegistry(client).get(organization_id, "inventory.read") is None
+    assert requested_orgs == [f"eq.{organization_id}"]
+
+
+@pytest.mark.asyncio
+async def test_supabase_client_rejects_queries_without_tenant_filter():
+    client = SupabaseRestClient(project_url="https://project.supabase.co", secret_key="test-secret")
+    with pytest.raises(ValueError, match="organization_id"):
+        await client.select_one("tool_registry", {"select": "*"})
