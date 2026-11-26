@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
 import httpx
@@ -133,10 +134,22 @@ class ToolDispatcher:
                 tool_id=tool.tool_id,
                 tool_version=tool.version,
             ):
+                approval_id = None
+                if self._execution_persistence is not None and request.approval_id is None:
+                    approval_id = await self._execution_persistence.create_approval_request(
+                        organization_id=context.organization_id,
+                        request_id=context.request_id,
+                        requester_id=context.user_id,
+                        tool_id=tool.tool_id,
+                        tool_version=tool.version,
+                        payload_fingerprint=fingerprint,
+                        expires_at=datetime.now(UTC) + timedelta(minutes=15),
+                    )
                 return ToolExecutionResult(
                     request_id=context.request_id,
                     status=ExecutionStatus.AWAITING_APPROVAL,
                     error_code="APPROVAL_REQUIRED",
+                    approval_id=approval_id,
                 )
 
         if self._execution_persistence is not None:
