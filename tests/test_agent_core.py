@@ -1,0 +1,287 @@
+import json
+from uuid import uuid4
+
+import pytest
+
+from dang.core.agent import AgentCore
+from dang.guardrails.engine import GuardrailDecision, GuardedStep
+from dang.planner.planner import ExecutionPlan, PlannedStep
+from dang.tools.contracts import (
+    ExecutionStatus,
+    RiskLevel,
+    ToolDefinition,
+    ToolExecutionResult,
+    TrustedExecutionContext,
+)
+
+
+class CatalogFake:
+    def __init__(self, tools):
+        self.tools = tools
+        self.calls = []
+
+    async def list_available(self, organization_id):
+        self.calls.append(organization_id)
+        return self.tools
+
+
+class PlannerFake:
+    def __init__(self, plan):
+        self.plan_result = plan
+        self.calls = []
+
+    async def plan(self, **kwargs):
+        self.calls.append(kwargs)
+        return self.plan_result
+
+
+class GuardrailsFake:
+    def __init__(self, decision=None, error=None):
+        self.decision = decision
+        self.error = error
+        self.calls = []
+
+    async def evaluate_plan(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.error:
+            raise self.error
+        return self.decision
+
+
+class DispatcherFake:
+    def __init__(self, results):
+        self.results = list(results)
+        self.calls = []
+
+    async def dispatch(self, request, context):
+        self.calls.append((request, context))
+        return self.results.pop(0)
+
+
+class ResponderFake:
+    def __init__(self):
+        self.calls = []
+
+    async def generate(self, **kwargs):
+        self.calls.append(kwargs)
+        return "پاسخ نهایی"
+
+
+def make_tool():
+    return ToolDefinition(
+        tool_id="hr.lookup",
+        version="1.0.0",
+        description="Look up HR information",
+        organization_id=None,
+        enabled=True,
+        allowed_roles={"owner", "manager"},
+        risk_level=RiskLevel.LOW,
+        approval_required=False,
+        workflow_id="workflow-1",
+        input_schema={
+            "type": "object",
+            "properties": {"employee_id": {"type": "string"}},
+            "required": ["employee_id"],
+            "additionalProperties": False,
+        },
+    )
+
+
+def make_context():
+    return TrustedExecutionContext(
+        request_id=uuid4(),
+        trace_id=uuid4(),
+        organization_id=uuid4(),
+        user_id=uuid4(),
+        role="manager",
+        permissions={"tool:hr.lookup:execute"},
+    )
+
+
+def make_plan(tool=None, *, step_count=1):
+    steps = tuple(
+        PlannedStep(
+            step_id=f"step_{index + 1}",
+            kind="tool",
+            purpose="Look up employee record",
+            arguments={"employee_id": f"E-{index + 1}"},
+            depends_on=(f"step_{index}",) if index else (),
+            tool=tool,
+            risk_level=RiskLevel.LOW,
+            approval_required=False,
+        )
+        for index in range(step_count)
+    )
+    return ExecutionPlan(
+        plan_id=uuid4(),
+        goal="Look up HR records",
+        steps=steps,
+        final_response_instructions="Summarize verified records",
+    )
+
+
+def allowed_decision(plan):
+    return GuardrailDecision(
+        plan_id=plan.plan_id,
+        status="allowed",
+        steps=tuple(
+            GuardedStep(step.step_id, step.tool.tool_id if step.tool else None, False)
+            for step in plan.steps
+        ),
+    )
+
+
+@pytest.mark.asyncio
+async def test_core_plans_authorizes_executes_and_synthesizes_final_answer():
+    definition = make_tool()
+    plan = make_plan(definition)
+    context = make_context()
+    catalog = CatalogFake([definition])
+    planner = PlannerFake(plan)
+    guardrails = GuardrailsFake(allowed_decision(plan))
+    dispatcher = DispatcherFake([
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.SUCCEEDED,
+            result={"employee_id": "E-1", "department": "Finance"},
+        )
+    ])
+    responder = ResponderFake()
+    core = AgentCore(
+        tool_registry=catalog,
+        planner=planner,
+        guardrails=guardrails,
+        dispatcher=dispatcher,
+        responder=responder,
+    )
+
+    result = await core.handle(
+        user_request="Find employee E-1",
+        context=context,
+        language="fa",
+        knowledge_context="Company HR policy",
+    )
+
+    assert result.status == "completed"
+    assert result.response == "پاسخ نهایی"
+    assert len(dispatcher.calls) == 1
+    assert len(responder.calls) == 1
+    assert responder.calls[0]["execution_results"][0]["status"] == "succeeded"
+    assert planner.calls[0]["knowledge_context"] == "Company HR policy"
+    assert dispatcher.calls[0][0].idempotency_key
+
+
+@pytest.mark.asyncio
+async def test_core_stops_on_approval_and_does_not_execute_later_steps():
+    definition = make_tool()
+    plan = make_plan(definition, step_count=2)
+    context = make_context()
+    dispatcher = DispatcherFake([
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.AWAITING_APPROVAL,
+            error_code="APPROVAL_REQUIRED",
+        )
+    ])
+    responder = ResponderFake()
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=responder,
+    )
+    result = await core.handle(
+        user_request="Perform HR actions",
+        context=context,
+        language="en",
+    )
+    assert result.status == "awaiting_approval"
+    assert len(dispatcher.calls) == 1
+    assert responder.calls == []
+
+
+@pytest.mark.asyncio
+async def test_core_stops_on_executor_failure_and_never_runs_dependents():
+    definition = make_tool()
+    plan = make_plan(definition, step_count=2)
+    context = make_context()
+    dispatcher = DispatcherFake([
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.FAILED,
+            error_code="EXECUTOR_FAILURE",
+        )
+    ])
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+    )
+    result = await core.handle(
+        user_request="Perform HR actions",
+        context=context,
+        language="en",
+    )
+    assert result.status == "failed"
+    assert len(dispatcher.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_core_does_not_dispatch_when_guardrails_deny():
+    definition = make_tool()
+    plan = make_plan(definition)
+    context = make_context()
+    dispatcher = DispatcherFake([])
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(error=RuntimeError("denied")),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+    )
+    with pytest.raises(RuntimeError, match="denied"):
+        await core.handle(
+            user_request="Do something",
+            context=context,
+            language="en",
+        )
+    assert dispatcher.calls == []
+
+
+@pytest.mark.asyncio
+async def test_core_can_answer_without_executing_tools():
+    response_step = PlannedStep(
+        step_id="step_1",
+        kind="respond",
+        purpose="Explain RAG",
+        arguments={},
+        depends_on=(),
+        tool=None,
+        risk_level=RiskLevel.LOW,
+        approval_required=False,
+    )
+    plan = ExecutionPlan(
+        plan_id=uuid4(),
+        goal="Explain RAG",
+        steps=(response_step,),
+        final_response_instructions="Explain clearly",
+    )
+    responder = ResponderFake()
+    core = AgentCore(
+        tool_registry=CatalogFake([]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=DispatcherFake([]),
+        responder=responder,
+    )
+    result = await core.handle(
+        user_request="What is RAG?",
+        context=make_context(),
+        language="en",
+    )
+    assert result.status == "completed"
+    assert result.response == "پاسخ نهایی"
+    assert responder.calls[0]["execution_results"] == []
