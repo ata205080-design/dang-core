@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import httpx
@@ -40,7 +40,7 @@ async def test_claim_run_sends_tenant_scope_and_bounded_lease():
     )
     assert lease.outcome == RunLeaseOutcome.ACQUIRED
     assert lease.lease_token == token
-    assert lease.expires_at == datetime(2026, 11, 26, 18, 30, tzinfo=timezone.utc)
+    assert lease.expires_at == datetime(2026, 11, 26, 18, 30, tzinfo=UTC)
 
 
 @pytest.mark.asyncio

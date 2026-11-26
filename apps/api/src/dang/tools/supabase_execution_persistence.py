@@ -58,7 +58,7 @@ class SupabaseExecutionPersistence:
         token = UUID(payload["lease_token"]) if payload.get("lease_token") else None
         worker_id = payload.get("worker_id")
         expires_at = (
-            datetime.fromisoformat(payload["expires_at"].replace("Z", "+00:00"))
+            datetime.fromisoformat(payload["expires_at"])
             if payload.get("expires_at")
             else None
         )
