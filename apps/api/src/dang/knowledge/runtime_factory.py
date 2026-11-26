@@ -10,10 +10,12 @@ from dang.knowledge.embeddings import TextEmbeddingInferenceProvider
 from dang.knowledge.extractors import DocumentTextExtractor
 from dang.knowledge.ingestion import KnowledgeIngestionPipeline, TokenAwareChunker
 from dang.knowledge.ocr import OCRDocumentTextExtractor, TesseractPdfOCRProvider
+from dang.knowledge.queue import SupabaseKnowledgeIngestionQueue
 from dang.knowledge.retrieval import HybridKnowledgeSearch
 from dang.knowledge.runtime import KnowledgeRuntime
 from dang.knowledge.supabase_repository import SupabaseKnowledgeRepository
 from dang.knowledge.tokenizer import LocalTokenizerCodec
+from dang.knowledge.worker import KnowledgeIngestionWorker
 
 
 def _integer_setting(name: str, default: int, *, minimum: int, maximum: int) -> int:
@@ -173,9 +175,28 @@ def build_knowledge_runtime(
         embeddings=embeddings,
         embedding_dimensions=dimensions,
     )
+    queue = SupabaseKnowledgeIngestionQueue(supabase_client)
+    worker = KnowledgeIngestionWorker(
+        queue=queue,
+        client=supabase_client,
+        ingestion=ingestion,
+        worker_id=os.getenv("DANG_KNOWLEDGE_WORKER_ID", "dang-knowledge-worker").strip(),
+        max_file_bytes=max_upload_bytes,
+        lease_seconds=_integer_setting(
+            "DANG_KNOWLEDGE_WORKER_LEASE_SECONDS", 600, minimum=30, maximum=1800
+        ),
+        heartbeat_interval_seconds=float(
+            os.getenv("DANG_KNOWLEDGE_WORKER_HEARTBEAT_SECONDS", "120")
+        ),
+        max_concurrency=_integer_setting(
+            "DANG_KNOWLEDGE_WORKER_CONCURRENCY", 4, minimum=1, maximum=10
+        ),
+    )
     return KnowledgeRuntime(
         repository=repository,
         ingestion=ingestion,
         search=search,
+        queue=queue,
+        worker=worker,
         max_upload_bytes=max_upload_bytes,
     )
