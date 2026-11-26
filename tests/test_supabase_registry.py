@@ -2,7 +2,6 @@ from uuid import uuid4
 
 import httpx
 import pytest
-
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.tools.contracts import RiskLevel
 from dang.tools.supabase_registry import SupabaseToolRegistry
