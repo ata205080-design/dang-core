@@ -1,7 +1,173 @@
 from __future__ import annotations
 
+import io
+import re
+import shutil
+import subprocess
 from typing import Protocol
 
+from pypdf import PdfReader
 
-class PDFOCRProcessor(Protocol):
-    async def process(self, content: bytes) -> bytes: ...
+from dang.knowledge.extractors import DocumentTextExtractor
+
+
+class OCRProviderUnavailableError(RuntimeError):
+    """The local OCR engine could not complete a recognition request."""
+
+
+class PdfOCRProvider(Protocol):
+    def extract_pdf_page(
+        self,
+        content: bytes,
+        page_index: int,
+        *,
+        languages: str,
+    ) -> str: ...
+
+
+class TesseractPdfOCRProvider:
+    """Offline PDF page OCR using PyMuPDF rendering and the Tesseract CLI."""
+
+    def __init__(
+        self,
+        *,
+        binary: str = "tesseract",
+        timeout_seconds: float = 30.0,
+        dpi: int = 200,
+        max_pixels: int = 20_000_000,
+        max_output_bytes: int = 2_000_000,
+    ) -> None:
+        if not binary.strip():
+            raise ValueError("Tesseract binary path is required")
+        if not 1 <= timeout_seconds <= 180:
+            raise ValueError("OCR timeout must be between 1 and 180 seconds")
+        if not 100 <= dpi <= 300:
+            raise ValueError("OCR rendering DPI must be between 100 and 300")
+        if max_pixels < 1_000_000:
+            raise ValueError("OCR pixel limit is too small")
+        if max_output_bytes < 1024:
+            raise ValueError("OCR output limit is too small")
+        self._binary = binary
+        self._timeout = timeout_seconds
+        self._dpi = dpi
+        self._max_pixels = max_pixels
+        self._max_output_bytes = max_output_bytes
+
+    def extract_pdf_page(
+        self,
+        content: bytes,
+        page_index: int,
+        *,
+        languages: str,
+    ) -> str:
+        if not re.fullmatch(r"[A-Za-z0-9_+-]{2,64}", languages):
+            raise ValueError("OCR language configuration is invalid")
+        executable = shutil.which(self._binary)
+        if executable is None:
+            raise OCRProviderUnavailableError("Tesseract OCR binary is unavailable")
+
+        try:
+            import fitz
+
+            with fitz.open(stream=content, filetype="pdf") as document:
+                if document.is_encrypted:
+                    raise ValueError("Encrypted PDF documents cannot be OCR processed")
+                if not 0 <= page_index < len(document):
+                    raise ValueError("OCR page index is outside the PDF")
+                page = document.load_page(page_index)
+                scale = self._dpi / 72
+                pixmap = page.get_pixmap(
+                    matrix=fitz.Matrix(scale, scale),
+                    alpha=False,
+                )
+                if pixmap.width * pixmap.height > self._max_pixels:
+                    raise ValueError("Rendered PDF page exceeds the OCR pixel limit")
+                image_bytes = pixmap.tobytes("png")
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError("PDF page could not be rendered for OCR") from exc
+
+        try:
+            result = subprocess.run(
+                [
+                    executable,
+                    "stdin",
+                    "stdout",
+                    "-l",
+                    languages,
+                    "--psm",
+                    "3",
+                ],
+                input=image_bytes,
+                capture_output=True,
+                timeout=self._timeout,
+                check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise OCRProviderUnavailableError("Tesseract OCR timed out") from exc
+        except OSError as exc:
+            raise OCRProviderUnavailableError("Tesseract OCR could not be started") from exc
+
+        if result.returncode != 0:
+            raise OCRProviderUnavailableError("Tesseract OCR returned an error")
+        if len(result.stdout) > self._max_output_bytes:
+            raise ValueError("OCR output exceeds the configured page limit")
+        try:
+            return result.stdout.decode("utf-8", errors="strict").strip()
+        except UnicodeDecodeError as exc:
+            raise OCRProviderUnavailableError("Tesseract OCR returned invalid UTF-8") from exc
+
+
+class OCRDocumentTextExtractor(DocumentTextExtractor):
+    """Document extractor that OCRs PDF pages with no embedded text layer."""
+
+    def __init__(
+        self,
+        *,
+        ocr_provider: PdfOCRProvider,
+        ocr_languages: str = "eng+fas+ara",
+        max_ocr_pages: int = 50,
+        **limits: int,
+    ) -> None:
+        super().__init__(**limits)
+        if not ocr_languages.strip():
+            raise ValueError("OCR language configuration is required")
+        if not 1 <= max_ocr_pages <= 500:
+            raise ValueError("Maximum OCR page count must be between 1 and 500")
+        self._ocr_provider = ocr_provider
+        self._ocr_languages = ocr_languages
+        self._max_ocr_pages = max_ocr_pages
+
+    def _extract_pdf(self, content: bytes) -> str:
+        if not content.startswith(b"%PDF-"):
+            raise ValueError("Unsupported or invalid PDF document")
+        try:
+            reader = PdfReader(io.BytesIO(content), strict=True)
+            if reader.is_encrypted:
+                raise ValueError("Encrypted PDF documents are not supported")
+            if len(reader.pages) > 500:
+                raise ValueError("PDF exceeds the maximum page count")
+            pages: list[str] = []
+            output_chars = 0
+            ocr_page_count = 0
+            for page_index, page in enumerate(reader.pages):
+                page_text = page.extract_text() or ""
+                if not page_text.strip():
+                    ocr_page_count += 1
+                    if ocr_page_count > self._max_ocr_pages:
+                        raise ValueError("PDF exceeds the configured OCR page limit")
+                    page_text = self._ocr_provider.extract_pdf_page(
+                        content,
+                        page_index,
+                        languages=self._ocr_languages,
+                    )
+                output_chars += len(page_text)
+                if output_chars > self._max_output_chars:
+                    raise ValueError("PDF text exceeds the configured output limit")
+                pages.append(page_text)
+            return "\n".join(pages)
+        except (ValueError, OCRProviderUnavailableError):
+            raise
+        except Exception as exc:
+            raise ValueError("PDF document is malformed or unreadable") from exc
