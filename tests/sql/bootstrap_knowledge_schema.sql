@@ -4,6 +4,9 @@ create role service_role nologin bypassrls;
 
 create schema extensions;
 create extension if not exists vector with schema extensions;
+grant usage on schema extensions to authenticated, service_role;
+grant usage on type extensions.vector to authenticated, service_role;
+grant execute on all functions in schema extensions to authenticated, service_role;
 
 create schema private;
 create schema auth;
