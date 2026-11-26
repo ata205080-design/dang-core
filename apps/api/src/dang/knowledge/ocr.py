@@ -11,6 +11,10 @@ from pypdf import PdfReader
 from dang.knowledge.extractors import DocumentTextExtractor
 
 
+class PDFOCRProcessor(Protocol):
+    async def process(self, content: bytes) -> bytes: ...
+
+
 class OCRProviderUnavailableError(RuntimeError):
     """The local OCR engine could not complete a recognition request."""
 
