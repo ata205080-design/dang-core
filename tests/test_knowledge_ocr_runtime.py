@@ -1,8 +1,7 @@
 import pytest
-
+from dang.integrations.ocrmypdf import OCRmyPDFProcessor
 from dang.knowledge.ocr import OCRDocumentTextExtractor, TesseractPdfOCRProvider
 from dang.knowledge.runtime_factory import build_pdf_ocr_components
-from dang.integrations.ocrmypdf import OCRmyPDFProcessor
 
 
 def test_default_ocrmypdf_engine_returns_base_extractor_and_async_processor():
