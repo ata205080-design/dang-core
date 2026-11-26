@@ -48,7 +48,7 @@ def _bool_setting(name: str, default: bool) -> bool:
 
 def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPolicy]:
     languages = _csv_setting("DANG_LLM_LANGUAGES")
-    tasks = frozenset({"planning", "response"})
+    tasks = frozenset({"planning", "response", "summarization"})
     max_output_tokens = int(os.getenv("DANG_LLM_MAX_OUTPUT_TOKENS", "8192"))
     if not 1 <= max_output_tokens <= 65536:
         raise RuntimeError("DANG_LLM_MAX_OUTPUT_TOKENS is outside the supported range")

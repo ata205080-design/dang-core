@@ -11,6 +11,12 @@ from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
+from dang.conversations.runtime_factory import build_conversation_memory_service
+from dang.conversations.service import ConversationMemoryService
+from dang.conversations.store import (
+    ConversationAccessError,
+    SupabaseConversationStore,
+)
 from dang.core.agent import AgentCore
 from dang.core.runtime_factory import build_agent_core_runtime
 from dang.integrations.supabase_identity import (
@@ -41,6 +47,8 @@ class AgentRunBody(BaseModel):
     organization_id: UUID
     message: str = Field(min_length=1, max_length=8000)
     language: str = Field(default="en", min_length=2, max_length=20)
+    conversation_id: UUID | None = None
+    request_id: UUID | None = None
 
 
 def _configured_recovery_runner(
@@ -81,6 +89,8 @@ def create_app(
     knowledge_runtime: KnowledgeRuntime | None = None,
     agent_core: AgentCore | None = None,
     identity_provider: SupabaseIdentityProvider | None = None,
+    conversation_store: SupabaseConversationStore | None = None,
+    conversation_memory_service: ConversationMemoryService | None = None,
 ) -> FastAPI:
     """Create the DANG API application with explicit optional runtime wiring."""
     if supabase_client is None:
@@ -113,6 +123,21 @@ def create_app(
             knowledge_runtime=knowledge_runtime,
         )
 
+    conversation_enabled = (
+        os.getenv("DANG_CONVERSATION_MEMORY_ENABLED", "").lower() == "true"
+    )
+    if conversation_enabled:
+        if not agent_core_enabled and agent_core is None:
+            raise RuntimeError(
+                "DANG_CONVERSATION_MEMORY_ENABLED requires the Agent Core runtime"
+            )
+        if conversation_store is None:
+            conversation_store = SupabaseConversationStore(supabase_client)
+        if conversation_memory_service is None:
+            conversation_memory_service = build_conversation_memory_service(
+                supabase_client=supabase_client,
+            )
+
     if identity_provider is None:
         identity_provider = SupabaseIdentityProvider(supabase_client)
 
@@ -126,6 +151,8 @@ def create_app(
     application.state.recovery_batch_runner = recovery_batch_runner
     application.state.knowledge_runtime = knowledge_runtime
     application.state.agent_core = agent_core
+    application.state.conversation_store = conversation_store
+    application.state.conversation_memory_service = conversation_memory_service
     application.include_router(approval_router)
     application.include_router(knowledge_router)
 
@@ -166,8 +193,66 @@ def create_app(
                 detail="Identity verification service is unavailable",
             ) from exc
 
+        request_id = body.request_id or uuid4()
+        conversation_id = body.conversation_id
+        conversation_context = ""
+        access_token = credentials.credentials
+
+        if conversation_store is not None:
+            try:
+                if conversation_id is None:
+                    conversation_id = await conversation_store.create_conversation(
+                        organization_id=identity.organization_id,
+                        title=body.message[:160],
+                        access_token=access_token,
+                    )
+                else:
+                    await conversation_store.load_context(
+                        conversation_id=conversation_id,
+                        organization_id=identity.organization_id,
+                        access_token=access_token,
+                    )
+
+                await conversation_store.append_message(
+                    conversation_id=conversation_id,
+                    organization_id=identity.organization_id,
+                    request_id=request_id,
+                    role="user",
+                    content=body.message,
+                    access_token=access_token,
+                )
+                if conversation_memory_service is not None:
+                    loaded_context = await conversation_memory_service.load(
+                        conversation_id=conversation_id,
+                        organization_id=identity.organization_id,
+                        access_token=access_token,
+                    )
+                else:
+                    loaded_context = await conversation_store.load_context(
+                        conversation_id=conversation_id,
+                        organization_id=identity.organization_id,
+                        access_token=access_token,
+                    )
+                conversation_context = loaded_context.render()
+            except ConversationAccessError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Conversation is unavailable",
+                ) from exc
+            except httpx.HTTPError as exc:
+                logger.exception("Conversation persistence failed")
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="Conversation service is unavailable",
+                ) from exc
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Conversation request is invalid",
+                ) from exc
+
         context = TrustedExecutionContext(
-            request_id=uuid4(),
+            request_id=request_id,
             trace_id=uuid4(),
             organization_id=identity.organization_id,
             user_id=identity.user_id,
@@ -180,7 +265,8 @@ def create_app(
                 context=context,
                 language=body.language,
                 data_classification="internal",
-                access_token=credentials.credentials,
+                conversation_context=conversation_context,
+                access_token=access_token,
             )
         except httpx.HTTPError as exc:
             logger.exception("Agent Core dependency failed")
@@ -200,9 +286,39 @@ def create_app(
                 detail="Agent request failed",
             ) from exc
 
+        if conversation_store is not None and conversation_id is not None and result.response:
+            try:
+                await conversation_store.append_message(
+                    conversation_id=conversation_id,
+                    organization_id=identity.organization_id,
+                    request_id=request_id,
+                    role="assistant",
+                    content=result.response,
+                    access_token=access_token,
+                )
+                if conversation_memory_service is not None:
+                    updated_context = await conversation_memory_service.load(
+                        conversation_id=conversation_id,
+                        organization_id=identity.organization_id,
+                        access_token=access_token,
+                    )
+                    try:
+                        await conversation_memory_service.refresh_summary(
+                            context=updated_context,
+                            language=body.language,
+                            data_classification="internal",
+                            access_token=access_token,
+                        )
+                    except Exception:
+                        logger.warning("Conversation summary refresh failed", exc_info=True)
+            except httpx.HTTPError:
+                logger.exception("Assistant response could not be persisted")
+
         return {
             "status": result.status,
             "plan_id": str(result.plan.plan_id),
+            "conversation_id": str(conversation_id) if conversation_id else None,
+            "request_id": str(request_id),
             "response": result.response,
             "error_code": result.error_code,
             "approval_required": result.guardrails.status == "approval_required",
