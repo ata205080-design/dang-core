@@ -8,6 +8,7 @@ from uuid import UUID
 from dang.knowledge.contracts import (
     KnowledgeHit,
     KnowledgeRepository,
+    KnowledgeRetrievalError,
     KnowledgeReranker,
     KnowledgeSearchResult,
     QueryEmbeddingProvider,
@@ -109,13 +110,13 @@ class HybridKnowledgeSearch:
     async def _safe_dense(self, **kwargs):
         try:
             return await self._repository.search_dense(**kwargs), False
-        except Exception:
+        except KnowledgeRetrievalError:
             return (), True
 
     async def _safe_lexical(self, **kwargs):
         try:
             return await self._repository.search_lexical(**kwargs), False
-        except Exception:
+        except KnowledgeRetrievalError:
             return (), True
 
     def _fuse(

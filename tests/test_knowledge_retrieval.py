@@ -2,7 +2,7 @@ from uuid import uuid4
 
 import pytest
 
-from dang.knowledge.contracts import KnowledgeHit
+from dang.knowledge.contracts import KnowledgeHit, KnowledgeRetrievalError
 from dang.knowledge.retrieval import HybridKnowledgeSearch
 
 
@@ -23,13 +23,13 @@ class RepositoryFake:
     async def search_dense(self, **kwargs):
         self.calls.append(("dense", kwargs))
         if self.dense_error:
-            raise RuntimeError("dense unavailable")
+            raise KnowledgeRetrievalError("dense unavailable")
         return self.dense
 
     async def search_lexical(self, **kwargs):
         self.calls.append(("lexical", kwargs))
         if self.lexical_error:
-            raise RuntimeError("lexical unavailable")
+            raise KnowledgeRetrievalError("lexical unavailable")
         return self.lexical
 
 

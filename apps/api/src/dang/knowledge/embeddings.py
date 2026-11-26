@@ -18,10 +18,8 @@ class TextEmbeddingInferenceProvider:
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         normalized_url = base_url.rstrip("/")
-        if not (
-            normalized_url.startswith("https://")
-            or normalized_url.startswith("http://localhost")
-            or normalized_url.startswith("http://127.0.0.1")
+        if not normalized_url.startswith(
+            ("https://", "http://localhost", "http://127.0.0.1")
         ):
             raise ValueError("Embedding endpoint must use HTTPS or loopback HTTP")
         if dimensions < 1:
