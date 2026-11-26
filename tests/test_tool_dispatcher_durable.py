@@ -1,12 +1,19 @@
 from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 
 from dang.tools.approvals import ApprovalRecord
-from dang.tools.contracts import ExecutionStatus
+from dang.tools.contracts import (
+    ExecutionStatus,
+    RiskLevel,
+    ToolDefinition,
+    ToolExecutionRequest,
+    TrustedExecutionContext,
+)
 from dang.tools.dispatcher import ToolDispatcher
+from dang.tools.idempotency import InMemoryIdempotencyStore
+from dang.tools.registry import InMemoryToolRegistry
 from dang.tools.supabase_execution_persistence import ReservationOutcome, ReservationResult
 
 
@@ -23,22 +30,82 @@ class DurablePersistenceFake:
 
     async def reserve_idempotency(self, **kwargs):
         self.reservations.append(kwargs)
-        return ReservationResult(
-            outcome=self.outcome,
-            response=self.replay,
-        )
+        return ReservationResult(outcome=self.outcome, response=self.replay)
 
     async def complete_idempotency(self, **kwargs):
         self.completions.append(kwargs)
         return True
 
 
-def make_durable_dispatcher(setup, persistence):
-    context, base_dispatcher, request, executor = setup
+class ApprovalRepo:
+    async def get_valid(self, approval_id):
+        return None
+
+
+class FakeExecutor:
+    def __init__(self):
+        self.calls = 0
+
+    async def execute(self, payload):
+        self.calls += 1
+        return type(
+            "ExecutorResult",
+            (),
+            {
+                "status": "succeeded",
+                "result": {"count": 3},
+                "error_code": None,
+                "message": None,
+                "execution_id": "exec-123",
+            },
+        )()
+
+
+@pytest.fixture
+def durable_setup():
+    organization_id, user_id = uuid4(), uuid4()
+    context = TrustedExecutionContext(
+        request_id=uuid4(),
+        trace_id=uuid4(),
+        organization_id=organization_id,
+        user_id=user_id,
+        role="operator",
+        permissions={"tool:inventory.read:execute"},
+    )
+    tool = ToolDefinition(
+        tool_id="inventory.read",
+        version="1.0.0",
+        description="Read inventory",
+        organization_id=organization_id,
+        allowed_roles={"operator"},
+        risk_level=RiskLevel.LOW,
+        workflow_id="wf-inventory-read",
+        input_schema={
+            "type": "object",
+            "properties": {"warehouse_id": {"type": "string"}},
+            "required": ["warehouse_id"],
+            "additionalProperties": False,
+        },
+    )
+    registry = InMemoryToolRegistry([tool])
+    idempotency = InMemoryIdempotencyStore()
+    approvals = ApprovalRepo()
+    executor = FakeExecutor()
+    request = ToolExecutionRequest(
+        tool_id="inventory.read",
+        tool_version="1.0.0",
+        arguments={"warehouse_id": "WH-1"},
+        idempotency_key="idempotency-key-0001",
+    )
+    return context, registry, idempotency, approvals, request, executor
+
+
+def make_dispatcher(durable_setup, persistence):
+    context, registry, idempotency, approvals, request, executor = durable_setup
     dispatcher = ToolDispatcher(
-        registry=base_dispatcher._registry,
-        idempotency=base_dispatcher._idempotency,
-        approvals=base_dispatcher._approvals,
+        registry=registry,
+        idempotency=idempotency,
+        approvals=approvals,
         executor=executor,
         execution_persistence=persistence,
     )
@@ -46,9 +113,9 @@ def make_durable_dispatcher(setup, persistence):
 
 
 @pytest.mark.asyncio
-async def test_durable_reservation_is_scoped_and_completed_after_execution(setup):
+async def test_durable_reservation_is_scoped_and_completed_after_execution(durable_setup):
     persistence = DurablePersistenceFake()
-    context, dispatcher, request, executor = make_durable_dispatcher(setup, persistence)
+    context, dispatcher, request, executor = make_dispatcher(durable_setup, persistence)
 
     result = await dispatcher.dispatch(request, context)
 
@@ -62,9 +129,9 @@ async def test_durable_reservation_is_scoped_and_completed_after_execution(setup
 
 
 @pytest.mark.asyncio
-async def test_durable_in_progress_reservation_never_calls_executor(setup):
+async def test_durable_in_progress_reservation_never_calls_executor(durable_setup):
     persistence = DurablePersistenceFake(outcome=ReservationOutcome.IN_PROGRESS)
-    context, dispatcher, request, executor = make_durable_dispatcher(setup, persistence)
+    context, dispatcher, request, executor = make_dispatcher(durable_setup, persistence)
 
     result = await dispatcher.dispatch(request, context)
 
@@ -74,9 +141,9 @@ async def test_durable_in_progress_reservation_never_calls_executor(setup):
 
 
 @pytest.mark.asyncio
-async def test_durable_payload_conflict_is_rejected(setup):
+async def test_durable_payload_conflict_is_rejected(durable_setup):
     persistence = DurablePersistenceFake(outcome=ReservationOutcome.CONFLICT)
-    context, dispatcher, request, executor = make_durable_dispatcher(setup, persistence)
+    context, dispatcher, request, executor = make_dispatcher(durable_setup, persistence)
 
     result = await dispatcher.dispatch(request, context)
 
@@ -86,7 +153,7 @@ async def test_durable_payload_conflict_is_rejected(setup):
 
 
 @pytest.mark.asyncio
-async def test_durable_replay_returns_saved_result_without_execution(setup):
+async def test_durable_replay_returns_saved_result_without_execution(durable_setup):
     replay = {
         "request_id": str(uuid4()),
         "status": "succeeded",
@@ -99,7 +166,7 @@ async def test_durable_replay_returns_saved_result_without_execution(setup):
         outcome=ReservationOutcome.REPLAYED,
         replay=replay,
     )
-    context, dispatcher, request, executor = make_durable_dispatcher(setup, persistence)
+    context, dispatcher, request, executor = make_dispatcher(durable_setup, persistence)
 
     result = await dispatcher.dispatch(request, context)
 
@@ -110,11 +177,8 @@ async def test_durable_replay_returns_saved_result_without_execution(setup):
 
 
 @pytest.mark.asyncio
-async def test_durable_approval_is_bound_to_same_request_and_different_approver(setup):
-    context, base_dispatcher, request, executor = setup
-    from dang.tools.contracts import RiskLevel, ToolDefinition
-    from dang.tools.registry import InMemoryToolRegistry
-
+async def test_durable_approval_is_bound_to_same_request_and_different_approver(durable_setup):
+    context, registry, idempotency, approvals, request, executor = durable_setup
     tool = ToolDefinition(
         tool_id="inventory.read",
         version="1.0.0",
@@ -131,26 +195,27 @@ async def test_durable_approval_is_bound_to_same_request_and_different_approver(
             "additionalProperties": False,
         },
     )
-    base_dispatcher._registry = InMemoryToolRegistry([tool])
-    fingerprint = __import__("hashlib").sha256(
-        __import__("json").dumps(
-            {
-                "tool_id": tool.tool_id,
-                "version": tool.version,
-                "organization_id": str(context.organization_id),
-                "arguments": request.arguments,
-            },
-            sort_keys=True,
-            separators=(",", ":"),
-        ).encode()
-    ).hexdigest()
+    registry = InMemoryToolRegistry([tool])
+    import hashlib
+    import json
+
+    canonical = json.dumps(
+        {
+            "tool_id": tool.tool_id,
+            "version": tool.version,
+            "organization_id": str(context.organization_id),
+            "arguments": request.arguments,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
     approval = ApprovalRecord(
         approval_id=uuid4(),
         organization_id=context.organization_id,
         request_id=context.request_id,
         requester_id=context.user_id,
         approver_id=uuid4(),
-        payload_fingerprint=fingerprint,
+        payload_fingerprint=hashlib.sha256(canonical.encode()).hexdigest(),
         tool_id=tool.tool_id,
         tool_version=tool.version,
         approved=True,
@@ -159,9 +224,9 @@ async def test_durable_approval_is_bound_to_same_request_and_different_approver(
     persistence = DurablePersistenceFake(approval=approval)
     request = request.model_copy(update={"approval_id": approval.approval_id})
     dispatcher = ToolDispatcher(
-        registry=base_dispatcher._registry,
-        idempotency=base_dispatcher._idempotency,
-        approvals=base_dispatcher._approvals,
+        registry=registry,
+        idempotency=idempotency,
+        approvals=approvals,
         executor=executor,
         execution_persistence=persistence,
     )
