@@ -1,11 +1,7 @@
-# Knowledge API
+# Knowledge file storage and upload API
 
-The authenticated API exposes document ingestion and hybrid retrieval under /v1/knowledge.
+Uploaded files are stored in the private Supabase Storage bucket dang-knowledge. Object paths follow the exact tenant/document/file shape: organization UUID / document UUID / filename. Storage policies permit upload and deletion only to active organization roles that can manage knowledge; read access is restricted to organization members. There is no public bucket policy and no upsert permission.
 
-Document ingestion accepts a raw request body and a filename query parameter. It enforces a configured maximum upload size before claiming a document, rejects path-like filenames, and requires a valid bearer token. The database claims a pending or failed document and returns its organization ID; the API never accepts a tenant ID from the upload payload. Extraction, chunking, embedding, and atomic persistence then run through the injected KnowledgeRuntime.
+The API first uploads the object using the verified user access token, then creates the knowledge_documents row through a tenant-checked RPC. If row creation fails, the API attempts to delete the orphaned object. The document row stores a private object key, SHA-256 content hash, and bounded metadata. The ingestion pipeline then extracts and indexes the same uploaded bytes; the original file remains available for future retry or review.
 
-If processing fails after the claim, the API attempts to mark the document failed. Provider and processing details are not returned to the caller. The document must be created separately and be in pending or failed state before ingestion.
-
-Search accepts an organization ID, query, optional document ID, and bounded result count. The database validates membership using the forwarded user token. The API returns chunk references, text, metadata, scores, and degraded retrieval channels.
-
-Runtime construction is explicit. No model endpoint, tokenizer path, or provider credentials are silently guessed; deployments must inject a configured KnowledgeRuntime.
+The source migration provisions the bucket, policies, and document creation RPC. It has not been applied to the canonical Supabase project. The API uses the user token for both Storage and PostgREST so RLS and organization role checks remain effective.

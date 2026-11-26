@@ -33,6 +33,7 @@ class SupabaseRestClient:
             "Accept": "application/json",
         }
         self._timeout = httpx.Timeout(timeout_seconds, connect=min(timeout_seconds, 5.0))
+        self._storage_timeout = httpx.Timeout(120.0, connect=5.0)
         self._transport = transport
 
     async def select_one(
@@ -135,7 +136,7 @@ class SupabaseRestClient:
         )
         headers["x-upsert"] = "false"
         async with httpx.AsyncClient(
-            timeout=self._timeout,
+            timeout=self._storage_timeout,
             transport=self._transport,
             follow_redirects=False,
         ) as client:
@@ -153,7 +154,7 @@ class SupabaseRestClient:
         url = self._storage_url(self._base_url, bucket, object_path)
         headers = self._user_headers(self._headers, access_token=access_token)
         async with httpx.AsyncClient(
-            timeout=self._timeout,
+            timeout=self._storage_timeout,
             transport=self._transport,
             follow_redirects=False,
         ) as client:

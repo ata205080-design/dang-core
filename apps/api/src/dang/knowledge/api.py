@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import mimetypes
+from typing import Annotated
 from uuid import UUID, uuid4
 
 import httpx
@@ -135,8 +136,8 @@ async def _process_document(
 @router.post("/documents")
 async def create_and_ingest_knowledge_document(
     request: Request,
-    organization_id: UUID = Query(),
-    filename: str = Query(min_length=1, max_length=255),
+    organization_id: Annotated[UUID, Query()],
+    filename: Annotated[str, Query(min_length=1, max_length=255)],
     credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
     runtime: KnowledgeRuntime = Depends(get_knowledge_runtime),  # noqa: B008
 ) -> dict:

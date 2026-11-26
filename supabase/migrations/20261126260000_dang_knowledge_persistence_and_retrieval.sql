@@ -89,7 +89,10 @@ begin
        or p_title is null
        or length(btrim(p_title)) < 1
        or length(btrim(p_title)) > 300
+       or p_source_uri is null
+       or p_content_hash is null
        or p_content_hash !~ '^[0-9a-f]{64}$'
+       or p_metadata is null
        or jsonb_typeof(p_metadata) <> 'object'
        or octet_length(p_metadata::text) > 8192 then
         raise exception 'Invalid knowledge document metadata';

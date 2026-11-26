@@ -1,6 +1,6 @@
+import hashlib
 from uuid import uuid4
 
-import httpx
 from fastapi.testclient import TestClient
 
 from dang.app import create_app
@@ -94,7 +94,7 @@ def test_upload_creates_private_storage_object_then_document_and_ingests():
     assert body["source_uri"].startswith(f"{organization_id}/")
     assert repository.uploads[0]["access_token"] == "user-token"
     assert repository.creates[0]["access_token"] == "user-token"
-    assert repository.creates[0]["content_hash"] == __import__("hashlib").sha256(
+    assert repository.creates[0]["content_hash"] == hashlib.sha256(
         b"Company handbook"
     ).hexdigest()
     assert ingestion.calls[0]["content"] == b"Company handbook"
