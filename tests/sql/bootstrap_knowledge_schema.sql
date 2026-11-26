@@ -2,6 +2,8 @@ create role authenticated nologin;
 create role anon nologin;
 create role service_role nologin bypassrls;
 
+create extension if not exists vector;
+
 create schema private;
 create schema auth;
 create table auth.users (id uuid primary key);
@@ -22,9 +24,18 @@ as $function$
     select p_org_id is not null;
 $function$;
 
+create or replace function private.has_org_role(p_org_id uuid, p_roles text[])
+returns boolean
+language sql
+stable
+as $function$
+    select p_org_id is not null and cardinality(p_roles) > 0;
+$function$;
+
 grant usage on schema auth, private to authenticated;
 grant execute on function auth.uid() to authenticated;
 grant execute on function private.is_org_member(uuid) to authenticated;
+grant execute on function private.has_org_role(uuid, text[]) to authenticated;
 
 create table public.organizations (
     id uuid primary key
@@ -129,15 +140,16 @@ for delete to authenticated using (
 
 create table public.knowledge_documents (
     id uuid primary key,
-    organization_id uuid not null,
+    organization_id uuid not null references public.organizations(id) on delete cascade,
     agent_id uuid,
-    title text not null,
-    source_type text not null,
+    title text not null check (char_length(btrim(title)) between 1 and 300),
+    source_type text not null check (source_type in ('text', 'file', 'url', 'integration')),
     source_uri text,
     content_hash text,
-    status text not null,
+    status text not null default 'pending'
+        check (status in ('pending', 'processing', 'ready', 'failed', 'archived')),
     metadata jsonb not null default '{}'::jsonb,
-    created_by uuid,
+    created_by uuid references auth.users(id) on delete set null,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     unique (organization_id, id)
@@ -145,24 +157,61 @@ create table public.knowledge_documents (
 
 create table public.knowledge_chunks (
     id uuid primary key default gen_random_uuid(),
-    organization_id uuid not null,
+    organization_id uuid not null references public.organizations(id) on delete cascade,
     document_id uuid not null,
-    chunk_index integer not null,
+    chunk_index integer not null check (chunk_index >= 0),
     content text not null,
-    token_count integer,
+    embedding vector(4),
+    token_count integer check (token_count is null or token_count >= 0),
     metadata jsonb not null default '{}'::jsonb,
-    created_at timestamptz not null default now()
+    created_at timestamptz not null default now(),
+    unique (document_id, chunk_index),
+    foreign key (organization_id, document_id)
+        references public.knowledge_documents(organization_id, id) on delete cascade
 );
+
+create index knowledge_chunks_embedding_hnsw_idx
+    on public.knowledge_chunks using hnsw (embedding vector_cosine_ops);
 
 alter table public.knowledge_documents enable row level security;
 alter table public.knowledge_chunks enable row level security;
-grant select on public.knowledge_documents, public.knowledge_chunks to authenticated;
+grant select, insert, update, delete
+    on public.knowledge_documents, public.knowledge_chunks to authenticated;
 
 create policy knowledge_documents_select_scoped on public.knowledge_documents
 for select to authenticated using (
     private.is_org_member(organization_id)
 );
+create policy knowledge_documents_insert_manage on public.knowledge_documents
+for insert to authenticated with check (
+    private.has_org_role(organization_id, array['owner', 'admin', 'manager', 'operator'])
+);
+create policy knowledge_documents_update_manage on public.knowledge_documents
+for update to authenticated using (
+    private.has_org_role(organization_id, array['owner', 'admin', 'manager', 'operator'])
+) with check (
+    private.has_org_role(organization_id, array['owner', 'admin', 'manager', 'operator'])
+);
+create policy knowledge_documents_delete_manage on public.knowledge_documents
+for delete to authenticated using (
+    private.has_org_role(organization_id, array['owner', 'admin', 'manager', 'operator'])
+);
+
 create policy knowledge_chunks_select_scoped on public.knowledge_chunks
 for select to authenticated using (
     private.is_org_member(organization_id)
+);
+create policy knowledge_chunks_insert_manage on public.knowledge_chunks
+for insert to authenticated with check (
+    private.has_org_role(organization_id, array['owner', 'admin', 'manager', 'operator'])
+);
+create policy knowledge_chunks_update_manage on public.knowledge_chunks
+for update to authenticated using (
+    private.has_org_role(organization_id, array['owner', 'admin', 'manager', 'operator'])
+) with check (
+    private.has_org_role(organization_id, array['owner', 'admin', 'manager', 'operator'])
+);
+create policy knowledge_chunks_delete_manage on public.knowledge_chunks
+for delete to authenticated using (
+    private.has_org_role(organization_id, array['owner', 'admin', 'manager', 'operator'])
 );
