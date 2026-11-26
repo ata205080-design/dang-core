@@ -36,8 +36,8 @@ def get_supabase_client(request: Request) -> SupabaseRestClient:
 async def decide_approval(
     approval_id: UUID,
     body: ApprovalDecisionBody,
-    credentials: HTTPAuthorizationCredentials = Depends(bearer),
-    client: SupabaseRestClient = Depends(get_supabase_client),
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
+    client: SupabaseRestClient = Depends(get_supabase_client),  # noqa: B008
 ) -> dict:
     persistence = SupabaseExecutionPersistence(client)
     try:
