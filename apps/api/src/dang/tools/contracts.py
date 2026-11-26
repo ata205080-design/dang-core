@@ -5,7 +5,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class RiskLevel(StrEnum):
@@ -36,9 +36,18 @@ class ToolDefinition(StrictModel):
     risk_level: RiskLevel
     approval_required: bool = False
     workflow_id: str = Field(min_length=1, max_length=128)
-    input_schema: dict[str, Any] = Field(default_factory=dict)
+    input_schema: dict[str, Any]
     output_schema: dict[str, Any] = Field(default_factory=dict)
     timeout_seconds: int = Field(default=30, ge=1, le=300)
+
+    @field_validator("input_schema")
+    @classmethod
+    def validate_input_schema(cls, value: dict[str, Any]) -> dict[str, Any]:
+        if value.get("type") != "object":
+            raise ValueError("Tool input_schema must define a JSON object")
+        if value.get("additionalProperties") is not False:
+            raise ValueError("Tool input_schema must set additionalProperties to false")
+        return value
 
 
 class TrustedExecutionContext(StrictModel):

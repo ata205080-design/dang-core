@@ -2,9 +2,16 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
+from pydantic import ValidationError
 
 from dang.tools.approvals import ApprovalRecord
-from dang.tools.contracts import ExecutionStatus, RiskLevel, ToolDefinition, ToolExecutionRequest, TrustedExecutionContext
+from dang.tools.contracts import (
+    ExecutionStatus,
+    RiskLevel,
+    ToolDefinition,
+    ToolExecutionRequest,
+    TrustedExecutionContext,
+)
 from dang.tools.dispatcher import ToolDispatcher
 from dang.tools.idempotency import InMemoryIdempotencyStore
 from dang.tools.registry import InMemoryToolRegistry
@@ -38,19 +45,42 @@ class FakeExecutor:
 @pytest.fixture
 def setup():
     org, user = uuid4(), uuid4()
-    context = TrustedExecutionContext(request_id=uuid4(), trace_id=uuid4(), organization_id=org,
-                                      user_id=user, role="operator",
-                                      permissions={"tool:inventory.read:execute"})
-    tool = ToolDefinition(tool_id="inventory.read", version="1.0.0", description="Read inventory",
-                          organization_id=org, allowed_roles={"operator"}, risk_level=RiskLevel.LOW,
-                          workflow_id="wf-inventory-read")
+    context = TrustedExecutionContext(
+        request_id=uuid4(),
+        trace_id=uuid4(),
+        organization_id=org,
+        user_id=user,
+        role="operator",
+        permissions={"tool:inventory.read:execute"},
+    )
+    tool = ToolDefinition(
+        tool_id="inventory.read",
+        version="1.0.0",
+        description="Read inventory",
+        organization_id=org,
+        allowed_roles={"operator"},
+        risk_level=RiskLevel.LOW,
+        workflow_id="wf-inventory-read",
+        input_schema={
+            "type": "object",
+            "properties": {"warehouse_id": {"type": "string"}},
+            "required": ["warehouse_id"],
+            "additionalProperties": False,
+        },
+    )
     executor = FakeExecutor()
-    dispatcher = ToolDispatcher(registry=InMemoryToolRegistry([tool]),
-                                idempotency=InMemoryIdempotencyStore(), approvals=ApprovalRepo(),
-                                executor=executor)
-    request = ToolExecutionRequest(tool_id="inventory.read", tool_version="1.0.0",
-                                   arguments={"warehouse_id": "WH-1"},
-                                   idempotency_key="idempotency-key-0001")
+    dispatcher = ToolDispatcher(
+        registry=InMemoryToolRegistry([tool]),
+        idempotency=InMemoryIdempotencyStore(),
+        approvals=ApprovalRepo(),
+        executor=executor,
+    )
+    request = ToolExecutionRequest(
+        tool_id="inventory.read",
+        tool_version="1.0.0",
+        arguments={"warehouse_id": "WH-1"},
+        idempotency_key="idempotency-key-0001",
+    )
     return context, dispatcher, request, executor
 
 
@@ -94,11 +124,19 @@ async def test_idempotency_key_cannot_be_reused_for_different_payload(setup):
 @pytest.mark.asyncio
 async def test_high_risk_tool_cannot_skip_approval(setup):
     context, dispatcher, request, _ = setup
-    tool = ToolDefinition(tool_id="inventory.delete", version="1.0.0", description="Delete inventory",
-                          organization_id=context.organization_id, allowed_roles={"operator"},
-                          risk_level=RiskLevel.HIGH, approval_required=False, workflow_id="wf-delete")
+    tool = ToolDefinition(
+        tool_id="inventory.delete",
+        version="1.0.0",
+        description="Delete inventory",
+        organization_id=context.organization_id,
+        allowed_roles={"operator"},
+        risk_level=RiskLevel.HIGH,
+        approval_required=False,
+        workflow_id="wf-delete",
+        input_schema={"type": "object", "additionalProperties": False},
+    )
     dispatcher._registry = InMemoryToolRegistry([tool])
-    request = request.model_copy(update={"tool_id": "inventory.delete"})
+    request = request.model_copy(update={"tool_id": "inventory.delete", "arguments": {}})
     result = await dispatcher.dispatch(request, context)
     assert result.error_code == "POLICY_DENIED"
 
@@ -106,15 +144,49 @@ async def test_high_risk_tool_cannot_skip_approval(setup):
 @pytest.mark.asyncio
 async def test_approval_must_match_request_and_be_from_another_user(setup):
     context, dispatcher, request, _ = setup
-    tool = ToolDefinition(tool_id="inventory.read", version="1.0.0", description="Read inventory",
-                          organization_id=context.organization_id, allowed_roles={"operator"},
-                          risk_level=RiskLevel.MEDIUM, approval_required=True, workflow_id="wf-read")
+    tool = ToolDefinition(
+        tool_id="inventory.read",
+        version="1.0.0",
+        description="Read inventory",
+        organization_id=context.organization_id,
+        allowed_roles={"operator"},
+        risk_level=RiskLevel.MEDIUM,
+        approval_required=True,
+        workflow_id="wf-read",
+        input_schema={
+            "type": "object",
+            "properties": {"warehouse_id": {"type": "string"}},
+            "required": ["warehouse_id"],
+            "additionalProperties": False,
+        },
+    )
     dispatcher._registry = InMemoryToolRegistry([tool])
-    approval = ApprovalRecord(approval_id=uuid4(), organization_id=context.organization_id,
-                              request_id=uuid4(), requester_id=context.user_id, approver_id=context.user_id,
-                              payload_fingerprint="wrong", tool_id=tool.tool_id, tool_version=tool.version,
-                              approved=True, expires_at=datetime.now(timezone.utc)+timedelta(minutes=5))
+    approval = ApprovalRecord(
+        approval_id=uuid4(),
+        organization_id=context.organization_id,
+        request_id=uuid4(),
+        requester_id=context.user_id,
+        approver_id=context.user_id,
+        payload_fingerprint="wrong",
+        tool_id=tool.tool_id,
+        tool_version=tool.version,
+        approved=True,
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+    )
     dispatcher._approvals = ApprovalRepo(approval)
     request = request.model_copy(update={"approval_id": approval.approval_id})
     result = await dispatcher.dispatch(request, context)
     assert result.status == ExecutionStatus.AWAITING_APPROVAL
+
+
+def test_tool_input_schema_must_reject_unknown_properties():
+    with pytest.raises(ValidationError):
+        ToolDefinition(
+            tool_id="inventory.read",
+            version="1.0.0",
+            description="Read inventory",
+            allowed_roles={"operator"},
+            risk_level=RiskLevel.LOW,
+            workflow_id="wf-read",
+            input_schema={"type": "object"},
+        )
