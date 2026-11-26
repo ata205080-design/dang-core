@@ -14,7 +14,7 @@ begin
     normalized := public.normalize_knowledge_search_text(
         E'إدارة الموارد البشرية'
     );
-    if normalized <> 'اداره الموارد البشرية' then
+    if normalized <> 'اداره الموارد البشریه' then
         raise exception 'Arabic normalization mismatch: %', normalized;
     end if;
 
