@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-from urllib.parse import urlsplit
-
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
 from dang.providers.contracts import (
-    GenerationRequest,
-    GenerationResponse,
     ProviderCapabilities,
     ProviderRejectedError,
     ProviderResponseInvalidError,

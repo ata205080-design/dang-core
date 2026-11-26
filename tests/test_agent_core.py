@@ -4,6 +4,7 @@ import pytest
 
 from dang.core.agent import AgentCore
 from dang.guardrails.engine import GuardrailDecision, GuardedStep
+from dang.knowledge.contracts import KnowledgeHit, KnowledgeSearchResult
 from dang.planner.planner import ArgumentBinding, ExecutionPlan, PlannedStep
 from dang.tools.contracts import (
     ExecutionStatus,
@@ -22,6 +23,16 @@ class CatalogFake:
     async def list_available(self, organization_id):
         self.calls.append(organization_id)
         return self.tools
+
+
+class KnowledgeSearchFake:
+    def __init__(self, result):
+        self.result = result
+        self.calls = []
+
+    async def search(self, **kwargs):
+        self.calls.append(kwargs)
+        return self.result
 
 
 class PlannerFake:
@@ -86,14 +97,16 @@ def make_tool():
     )
 
 
-def make_context():
+def make_context(*, permissions=None):
     return TrustedExecutionContext(
         request_id=uuid4(),
         trace_id=uuid4(),
         organization_id=uuid4(),
         user_id=uuid4(),
         role="manager",
-        permissions={"tool:hr.lookup:execute"},
+        permissions=(
+            {"tool:hr.lookup:execute"} if permissions is None else permissions
+        ),
     )
 
 
@@ -168,6 +181,53 @@ async def test_core_plans_authorizes_executes_and_synthesizes_final_answer():
     assert responder.calls[0]["execution_results"][0]["status"] == "succeeded"
     assert planner.calls[0]["knowledge_context"] == "Company HR policy"
     assert dispatcher.calls[0][0].idempotency_key
+
+
+@pytest.mark.asyncio
+async def test_core_retrieves_tenant_knowledge_and_derives_tool_permission_from_role():
+    definition = make_tool()
+    plan = make_plan(definition)
+    context = make_context(permissions=set())
+    knowledge = KnowledgeSearchFake(
+        KnowledgeSearchResult(
+            hits=(
+                KnowledgeHit(
+                    chunk_id=uuid4(),
+                    document_id=uuid4(),
+                    content="Leave policy: 20 days.",
+                    score=0.92,
+                    metadata={},
+                ),
+            ),
+            degraded_sources=(),
+        )
+    )
+    dispatcher = DispatcherFake([
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.SUCCEEDED,
+            result={"employee_id": "E-1"},
+        )
+    ])
+    planner = PlannerFake(plan)
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=planner,
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+        knowledge_search=knowledge,
+    )
+    await core.handle(
+        user_request="Find leave policy",
+        context=context,
+        language="en",
+        access_token="user-token",
+    )
+    assert knowledge.calls[0]["organization_id"] == context.organization_id
+    assert knowledge.calls[0]["access_token"] == "user-token"
+    assert "20 days" in planner.calls[0]["knowledge_context"]
+    assert "tool:hr.lookup:execute" in dispatcher.calls[0][1].permissions
 
 
 @pytest.mark.asyncio
