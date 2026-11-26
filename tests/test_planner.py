@@ -155,6 +155,7 @@ async def test_planner_rejects_invalid_dependencies_and_non_final_respond_step()
     two_steps["steps"][0]["tool_id"] = None
     two_steps["steps"][0]["arguments"] = {}
     router = RouterFake(json.dumps(two_steps))
+    planner = Planner(model_router=router, routing_policy=ModelRoutingPolicy())
     with pytest.raises(PlanningError, match="final step"):
         await planner.plan(
             user_request="Look up policy",
