@@ -192,6 +192,7 @@ async def test_core_retrieves_tenant_knowledge_and_derives_tool_permission_from_
         KnowledgeSearchResult(
             hits=(
                 KnowledgeHit(
+                    organization_id=context.organization_id,
                     chunk_id=uuid4(),
                     document_id=uuid4(),
                     content="Leave policy: 20 days.",
