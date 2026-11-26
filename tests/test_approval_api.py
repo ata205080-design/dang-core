@@ -7,6 +7,16 @@ from dang.app import create_app
 from dang.integrations.supabase_rest import SupabaseRestClient
 
 
+def build_client() -> SupabaseRestClient:
+    return SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="service-secret",
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={"outcome": "approved"})
+        ),
+    )
+
+
 def test_approval_router_forwards_user_token_to_database_authorization():
     observed = []
 
@@ -38,11 +48,7 @@ def test_approval_router_forwards_user_token_to_database_authorization():
 
 
 def test_approval_router_requires_bearer_token():
-    client = SupabaseRestClient(
-        project_url="https://project.supabase.co",
-        secret_key="service-secret",
-    )
-    response = TestClient(create_app(client)).post(
+    response = TestClient(create_app(build_client())).post(
         f"/v1/approvals/{uuid4()}/decision",
         json={"decision": "approved"},
     )
@@ -50,11 +56,7 @@ def test_approval_router_requires_bearer_token():
 
 
 def test_approval_router_rejects_extra_request_fields():
-    client = SupabaseRestClient(
-        project_url="https://project.supabase.co",
-        secret_key="service-secret",
-    )
-    response = TestClient(create_app(client)).post(
+    response = TestClient(create_app(build_client())).post(
         f"/v1/approvals/{uuid4()}/decision",
         headers={"Authorization": "Bearer user-access-token"},
         json={"decision": "approved", "organization_id": str(uuid4())},
@@ -63,10 +65,6 @@ def test_approval_router_rejects_extra_request_fields():
 
 
 def test_health_endpoint_is_available():
-    client = SupabaseRestClient(
-        project_url="https://project.supabase.co",
-        secret_key="service-secret",
-    )
-    response = TestClient(create_app(client)).get("/health")
+    response = TestClient(create_app(build_client())).get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "service": "dang-core-api"}
