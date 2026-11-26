@@ -1,19 +1,27 @@
-# Durable Run Recovery
+# Run Recovery Coordinator
 
-## Persistence contract
+## Safety model
 
-Each run step is persisted with a stable index, input fingerprint, bounded input/output snapshots, status, attempt number, idempotency key, and external execution identifier. The recovery reader is scoped by both organization ID and run ID.
+The coordinator is deliberately read-only. It inspects the persisted run-step sequence and, for an existing external execution, asks an injected observer for its current status. It never starts, retries, or publishes an external side effect.
 
-## Resume rules
+## Decisions
 
-- A succeeded step is immutable through the step-recording RPC.
-- A failed or pending step may be marked running for a new attempt.
-- A tool step must retain its original idempotency key when resumed.
-- An external n8n execution ID is retained so the observer can inspect the original execution instead of blindly submitting a duplicate.
-- Resume logic must stop at awaiting_approval and must never bypass the approval decision.
-- Only the trusted Core service uses the service-role RPCs. User-facing access must go through authenticated, tenant-scoped API authorization.
-- Snapshots are bounded to 64 KiB each and must exclude credentials, tokens, and other secrets.
+- Completed and skipped steps are not repeated.
+- Pending steps are eligible to be scheduled by a future worker.
+- Approval-pending steps stop recovery.
+- A running step with an external execution reference is observed, not resubmitted.
+- An n8n success status is not sufficient by itself: result data and an evidence reference are required before verification.
+- A running step without an external execution reference is ambiguous and requires review.
+- Failed steps are not retried until an atomic run-level lease claim and downstream idempotency guarantees exist.
 
-## Current boundary
+## Explicit implementation boundary
 
-This change adds durable persistence primitives and tests. It does not yet implement the Core orchestration scheduler, automatic worker recovery, n8n execution polling, or an externally accessible resume endpoint. The migration is not applied to Supabase.
+This module is a deterministic recovery planner, not a background worker. A production worker still requires:
+1. An atomic tenant-scoped claim with lease expiry and fencing token.
+2. A persisted workflow ID alongside the external execution ID.
+3. An authenticated n8n execution observer.
+4. A verifier that validates the business effect, not just n8n's terminal status.
+5. An outbox or idempotent adapter contract for every external side effect.
+6. A scheduled worker and operational monitoring.
+
+No n8n workflow is activated and no Supabase migration is applied by this change.
