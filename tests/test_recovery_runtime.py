@@ -2,7 +2,7 @@ from uuid import uuid4
 
 import pytest
 
-from dang.tools.recovery import RecoveryAction, ExternalExecutionState
+from dang.tools.recovery import ExternalExecutionState, RecoveryAction
 from dang.tools.recovery_runtime import build_recovery_batch_runner
 
 
