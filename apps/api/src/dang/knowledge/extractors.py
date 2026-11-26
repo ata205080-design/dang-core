@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import io
+import stat
 import zipfile
 from html.parser import HTMLParser
 from typing import ClassVar
@@ -89,9 +90,12 @@ class DocumentTextExtractor:
             raise ValueError(f"Unsupported document format: {suffix or 'unknown'}")
 
         normalized_type = (content_type or "").split(";", 1)[0].strip().lower()
-        if normalized_type and normalized_type != "application/octet-stream":
-            if normalized_type not in supported_mimes:
-                raise ValueError("Unsupported or mismatched document content type")
+        if (
+            normalized_type
+            and normalized_type != "application/octet-stream"
+            and normalized_type not in supported_mimes
+        ):
+            raise ValueError("Unsupported or mismatched document content type")
 
         if suffix in {".txt", ".log", ".md"}:
             text = self._extract_utf8(content)
@@ -119,7 +123,7 @@ class DocumentTextExtractor:
     def _suffix(filename: str) -> str:
         if not filename or "/" in filename or "\\" in filename or "\x00" in filename:
             raise ValueError("Invalid document filename")
-        return filename.rsplit(".", 1)[-1].lower().join((".", "")) if "." in filename else ""
+        return f".{filename.rsplit('.', 1)[-1].lower()}" if "." in filename else ""
 
     def _extract_utf8(self, content: bytes) -> str:
         decoded = self._decode_utf8(content)
@@ -142,6 +146,7 @@ class DocumentTextExtractor:
             raise ValueError("CSV contains binary data")
         reader = csv.reader(io.StringIO(decoded, newline=""), strict=True)
         lines: list[str] = []
+        output_chars = 0
         try:
             for row_index, row in enumerate(reader, start=1):
                 if row_index > 10_000:
@@ -152,9 +157,11 @@ class DocumentTextExtractor:
                     raise ValueError("CSV cell exceeds the maximum length")
                 values = [self._clean_cell(cell) for cell in row]
                 if any(values):
-                    lines.append(" | ".join(values))
-                if sum(map(len, lines)) > self._max_output_chars:
-                    raise ValueError("CSV text exceeds the configured output limit")
+                    line = " | ".join(values)
+                    output_chars += len(line)
+                    if output_chars > self._max_output_chars:
+                        raise ValueError("CSV text exceeds the configured output limit")
+                    lines.append(line)
         except csv.Error as exc:
             raise ValueError("CSV document is malformed") from exc
         return "\n".join(lines)
@@ -169,11 +176,13 @@ class DocumentTextExtractor:
             if len(reader.pages) > 500:
                 raise ValueError("PDF exceeds the maximum page count")
             pages: list[str] = []
+            output_chars = 0
             for page in reader.pages:
                 page_text = page.extract_text() or ""
-                pages.append(page_text)
-                if sum(map(len, pages)) > self._max_output_chars:
+                output_chars += len(page_text)
+                if output_chars > self._max_output_chars:
                     raise ValueError("PDF text exceeds the configured output limit")
+                pages.append(page_text)
             return "\n".join(pages)
         except ValueError:
             raise
@@ -187,19 +196,25 @@ class DocumentTextExtractor:
                 if len(members) > 2000:
                     raise ValueError("Office document contains too many archive entries")
                 expanded_size = 0
+                compressed_size = 0
                 for member in members:
                     if member.flag_bits & 0x1:
                         raise ValueError("Encrypted Office documents are not supported")
                     member_path = member.filename.replace("\\", "/")
                     if member_path.startswith("/") or ".." in member_path.split("/"):
                         raise ValueError("Office document contains an unsafe archive path")
+                    if stat.S_ISLNK(member.external_attr >> 16):
+                        raise ValueError("Office document contains a symbolic link")
                     expanded_size += member.file_size
-                    if member.file_size > 0 and member.compress_size == 0:
+                    compressed_size += member.compress_size
+                    if member.file_size and not member.compress_size:
                         raise ValueError("Office document contains an invalid compressed entry")
                     if member.compress_size and member.file_size / member.compress_size > 200:
                         raise ValueError("Office document archive compression ratio is unsafe")
                     if expanded_size > self._max_expanded_bytes:
                         raise ValueError("Office document expands beyond the configured size limit")
+                if compressed_size and expanded_size / compressed_size > 200:
+                    raise ValueError("Office document total compression ratio is unsafe")
                 if required_member not in archive.namelist():
                     raise ValueError("Unsupported or invalid Office document")
         except (OSError, zipfile.BadZipFile) as exc:
@@ -210,14 +225,22 @@ class DocumentTextExtractor:
         try:
             document = Document(io.BytesIO(content))
             parts: list[str] = []
+            output_chars = 0
             for paragraph in document.paragraphs:
                 if paragraph.text.strip():
+                    output_chars += len(paragraph.text)
+                    if output_chars > self._max_output_chars:
+                        raise ValueError("DOCX text exceeds the configured output limit")
                     parts.append(paragraph.text)
             for table in document.tables:
                 for row in table.rows:
                     cells = [self._clean_cell(cell.text) for cell in row.cells]
                     if any(cells):
-                        parts.append(" | ".join(cells))
+                        line = " | ".join(cells)
+                        output_chars += len(line)
+                        if output_chars > self._max_output_chars:
+                            raise ValueError("DOCX text exceeds the configured output limit")
+                        parts.append(line)
                     if len(parts) > 20_000:
                         raise ValueError("DOCX exceeds the maximum paragraph and row count")
             return "\n".join(parts)
@@ -235,8 +258,11 @@ class DocumentTextExtractor:
                 raise ValueError("XLSX exceeds the maximum worksheet count")
             parts: list[str] = []
             total_cells = 0
+            output_chars = 0
             for worksheet in workbook.worksheets:
-                parts.append(f"Sheet: {worksheet.title}")
+                sheet_label = f"Sheet: {worksheet.title}"
+                output_chars += len(sheet_label)
+                parts.append(sheet_label)
                 for row_index, row in enumerate(worksheet.iter_rows(values_only=True), start=1):
                     if row_index > 10_000:
                         raise ValueError("XLSX exceeds the maximum row count per worksheet")
@@ -247,9 +273,11 @@ class DocumentTextExtractor:
                         raise ValueError("XLSX exceeds the maximum cell count")
                     values = [self._clean_cell(value) for value in row]
                     if any(values):
-                        parts.append(" | ".join(values))
-                    if sum(map(len, parts)) > self._max_output_chars:
-                        raise ValueError("XLSX text exceeds the configured output limit")
+                        line = " | ".join(values)
+                        output_chars += len(line)
+                        if output_chars > self._max_output_chars:
+                            raise ValueError("XLSX text exceeds the configured output limit")
+                        parts.append(line)
             return "\n".join(parts)
         except ValueError:
             raise
