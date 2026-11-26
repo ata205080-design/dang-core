@@ -90,6 +90,14 @@ class SupabaseConversationStore:
         version = first.get("memory_version", 0)
         if not isinstance(summary, str) or not isinstance(version, int):
             raise TypeError("Conversation memory fields are invalid")
+        memory_last_message_at = first.get("memory_last_message_at")
+        if memory_last_message_at is not None:
+            try:
+                memory_last_message_at = datetime.fromisoformat(
+                    str(memory_last_message_at)
+                )
+            except ValueError as exc:
+                raise ValueError("Conversation memory timestamp is invalid") from exc
 
         messages = []
         for row in result:
@@ -117,6 +125,7 @@ class SupabaseConversationStore:
             summary=summary,
             version=version,
             messages=tuple(messages),
+            memory_last_message_at=memory_last_message_at,
         )
 
     async def save_summary(

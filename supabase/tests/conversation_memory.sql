@@ -102,6 +102,7 @@ begin
 
     if v_context.memory_version <> 2
        or v_context.memory_summary not like '%manager approval%'
+       or v_context.memory_last_message_at is null
        or v_context.message_id <> v_user_message_id then
         raise exception 'Conversation context did not return the expected memory and message';
     end if;

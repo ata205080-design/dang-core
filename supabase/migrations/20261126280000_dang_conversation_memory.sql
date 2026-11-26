@@ -176,10 +176,14 @@ declare
     v_message_id uuid;
 begin
     if auth.uid() is null
+       or p_conversation_id is null
+       or p_organization_id is null
        or p_request_id is null
+       or p_role is null
        or p_role not in ('user', 'assistant')
        or p_content is null
-       or char_length(p_content) not between 1 and 32000 then
+       or btrim(p_content) = ''
+       or char_length(p_content) > 32000 then
         raise invalid_parameter_value using message = 'Invalid conversation message';
     end if;
 
@@ -233,6 +237,7 @@ create or replace function public.get_agent_conversation_context(
 returns table (
     memory_summary text,
     memory_version bigint,
+    memory_last_message_at timestamptz,
     message_id uuid,
     message_role text,
     message_content text,
@@ -258,7 +263,7 @@ begin
 
     return query
     with conversation_memory_row as (
-        select cm.summary, cm.version
+        select cm.summary, cm.version, cm.last_message_at
           from public.conversation_memory cm
          where cm.conversation_id = p_conversation_id
            and cm.organization_id = p_organization_id
@@ -275,6 +280,7 @@ begin
     select
         (select cm.summary from conversation_memory_row cm),
         coalesce((select cm.version from conversation_memory_row cm), 0),
+        (select cm.last_message_at from conversation_memory_row cm),
         recent.id,
         recent.role,
         recent.content,
@@ -307,7 +313,8 @@ begin
        or p_expected_version is null
        or p_expected_version < 0
        or p_summary is null
-       or char_length(p_summary) not between 1 and 16000
+       or btrim(p_summary) = ''
+       or char_length(p_summary) > 16000
        or not exists (
            select 1
              from public.conversations c
