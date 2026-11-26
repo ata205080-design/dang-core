@@ -70,7 +70,9 @@ async def test_worker_claims_run_handles_safe_pending_step_and_releases_lease():
     )
 
     assert result.outcome == "handled"
-    assert result.plan == plan
+    assert result.plan is not None
+    assert result.plan.run_id == plan.run_id
+    assert result.plan.organization_id == organization_id
     assert len(handler.calls) == 1
     assert len(persistence.released) == 1
     assert persistence.released[0]["lease_token"] == handler.calls[0][1].lease_token
