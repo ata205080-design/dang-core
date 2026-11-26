@@ -1,21 +1,46 @@
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import asdict
 from hmac import compare_digest
+from typing import Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, Header, HTTPException
+import httpx
+from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, ConfigDict, Field
+from uuid import UUID
 
+from dang.core.agent import AgentCore
+from dang.integrations.supabase_identity import (
+    AuthenticatedOrganizationUser,
+    IdentityAuthenticationError,
+    IdentityAuthorizationError,
+    SupabaseIdentityProvider,
+)
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.api import router as knowledge_router
 from dang.knowledge.runtime import KnowledgeRuntime
 from dang.knowledge.runtime_factory import build_knowledge_runtime
 from dang.tools.adapters.n8n_observer import N8nExecutionObserver
 from dang.tools.approval_api import router as approval_router
+from dang.tools.contracts import TrustedExecutionContext
 from dang.tools.recovery_batch import RecoveryBatchRunner
 from dang.tools.recovery_runtime import build_recovery_batch_runner
 from dang.tools.recovery_verifiers import ToolEffectVerifierRegistry
+
+logger = logging.getLogger(__name__)
+agent_bearer = HTTPBearer(auto_error=False)
+
+
+class AgentRunBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    organization_id: UUID
+    message: str = Field(min_length=1, max_length=8000)
+    language: str = Field(default="en", min_length=2, max_length=20)
 
 
 def _configured_recovery_runner(
@@ -54,6 +79,8 @@ def create_app(
     recovery_batch_runner: RecoveryBatchRunner | None = None,
     recovery_webhook_key: str | None = None,
     knowledge_runtime: KnowledgeRuntime | None = None,
+    agent_core: AgentCore | None = None,
+    identity_provider: SupabaseIdentityProvider | None = None,
 ) -> FastAPI:
     """Create the DANG API application with explicit optional runtime wiring."""
     if supabase_client is None:
@@ -75,6 +102,9 @@ def create_app(
     if knowledge_runtime is None and knowledge_enabled:
         knowledge_runtime = build_knowledge_runtime(supabase_client=supabase_client)
 
+    if identity_provider is None:
+        identity_provider = SupabaseIdentityProvider(supabase_client)
+
     application = FastAPI(
         title="DANG Core API",
         version="0.1.0",
@@ -84,10 +114,94 @@ def create_app(
     application.state.supabase_rest = supabase_client
     application.state.recovery_batch_runner = recovery_batch_runner
     application.state.knowledge_runtime = knowledge_runtime
+    application.state.agent_core = agent_core
     application.include_router(approval_router)
     application.include_router(knowledge_router)
 
-    @application.post("/internal/recovery/run-batch", tags=["internal"], include_in_schema=False)
+    @application.post("/v1/agent/run", tags=["agent"])
+    async def run_agent(
+        body: AgentRunBody,
+        credentials: HTTPAuthorizationCredentials | None = Depends(agent_bearer),  # noqa: B008
+    ) -> dict:
+        if agent_core is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Agent Core is not configured",
+            )
+        if credentials is None or not credentials.credentials:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Bearer access token is required",
+            )
+        try:
+            identity: AuthenticatedOrganizationUser = await identity_provider.authenticate(
+                access_token=credentials.credentials,
+                organization_id=body.organization_id,
+            )
+        except IdentityAuthenticationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired access token",
+            ) from exc
+        except IdentityAuthorizationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Active organization membership is required",
+            ) from exc
+        except httpx.HTTPError as exc:
+            logger.exception("Supabase identity verification failed")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Identity verification service is unavailable",
+            ) from exc
+
+        context = TrustedExecutionContext(
+            request_id=uuid4(),
+            trace_id=uuid4(),
+            organization_id=identity.organization_id,
+            user_id=identity.user_id,
+            role=identity.role,
+            permissions=set(),
+        )
+        try:
+            result = await agent_core.handle(
+                user_request=body.message,
+                context=context,
+                language=body.language,
+                data_classification="internal",
+                access_token=credentials.credentials,
+            )
+        except httpx.HTTPError as exc:
+            logger.exception("Agent Core dependency failed")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Agent dependency is unavailable",
+            ) from exc
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Agent request could not be processed",
+            ) from exc
+        except Exception as exc:
+            logger.exception("Agent Core request failed")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Agent request failed",
+            ) from exc
+
+        return {
+            "status": result.status,
+            "plan_id": str(result.plan.plan_id),
+            "response": result.response,
+            "error_code": result.error_code,
+            "approval_required": result.guardrails.status == "approval_required",
+        }
+
+    @application.post(
+        "/internal/recovery/run-batch",
+        tags=["internal"],
+        include_in_schema=False,
+    )
     async def run_recovery_batch(
         x_dang_recovery_key: str | None = Header(default=None),
     ) -> dict:
