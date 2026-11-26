@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from typing import ClassVar, Protocol
 from uuid import UUID
@@ -25,8 +26,12 @@ class RecoveryWorkerResult:
     detail: str = ""
 
 
+class LeaseRenewalError(RuntimeError):
+    """Raised when a worker can no longer prove ownership of its run lease."""
+
+
 class RecoveryWorker:
-    """Claims one run, plans recovery, and delegates only explicitly supported actions."""
+    """Claims one run and renews its lease while recovery work is in progress."""
 
     _DELEGATABLE_ACTIONS: ClassVar[frozenset[RecoveryAction]] = frozenset(
         {
@@ -44,16 +49,106 @@ class RecoveryWorker:
         handler: RecoveryActionHandler,
         worker_id: str,
         lease_seconds: int = 60,
+        heartbeat_interval_seconds: float | None = None,
     ) -> None:
         if not 1 <= len(worker_id.strip()) <= 128:
             raise ValueError("Worker ID must contain between 1 and 128 characters")
         if not 15 <= lease_seconds <= 300:
             raise ValueError("Run lease duration must be between 15 and 300 seconds")
+        heartbeat_interval = (
+            heartbeat_interval_seconds
+            if heartbeat_interval_seconds is not None
+            else lease_seconds / 3
+        )
+        if not 0 < heartbeat_interval < lease_seconds:
+            raise ValueError("Heartbeat interval must be positive and shorter than the lease")
         self._persistence = persistence
         self._coordinator = coordinator
         self._handler = handler
         self._worker_id = worker_id.strip()
         self._lease_seconds = lease_seconds
+        self._heartbeat_interval = heartbeat_interval
+
+    async def _inspect_and_handle(
+        self, *, organization_id: UUID, run_id: UUID, lease: RunLease
+    ) -> RecoveryWorkerResult:
+        plan = await self._coordinator.inspect(
+            organization_id=organization_id,
+            run_id=run_id,
+        )
+        if plan.action not in self._DELEGATABLE_ACTIONS:
+            return RecoveryWorkerResult(
+                outcome="deferred",
+                plan=plan,
+                detail=(
+                    "This recovery state is observational, approval-gated, "
+                    "ambiguous, or unsafe for automatic execution"
+                ),
+            )
+
+        detail = await self._handler.handle(plan=plan, lease=lease)
+        return RecoveryWorkerResult(outcome="handled", plan=plan, detail=detail)
+
+    async def _renew_while_running(
+        self,
+        *,
+        organization_id: UUID,
+        run_id: UUID,
+        lease: RunLease,
+        operation: asyncio.Task[RecoveryWorkerResult],
+    ) -> None:
+        if lease.lease_token is None:
+            raise LeaseRenewalError("Lease fencing token is unavailable")
+
+        while True:
+            await asyncio.sleep(self._heartbeat_interval)
+            renewed = await self._persistence.renew_run_lease(
+                organization_id=organization_id,
+                run_id=run_id,
+                worker_id=self._worker_id,
+                lease_token=lease.lease_token,
+                lease_seconds=self._lease_seconds,
+            )
+            if renewed.outcome != RunLeaseOutcome.ACQUIRED:
+                operation.cancel()
+                raise LeaseRenewalError("Run lease ownership could not be renewed")
+
+    async def _run_with_heartbeat(
+        self, *, organization_id: UUID, run_id: UUID, lease: RunLease
+    ) -> RecoveryWorkerResult:
+        operation = asyncio.create_task(
+            self._inspect_and_handle(
+                organization_id=organization_id,
+                run_id=run_id,
+                lease=lease,
+            )
+        )
+        heartbeat = asyncio.create_task(
+            self._renew_while_running(
+                organization_id=organization_id,
+                run_id=run_id,
+                lease=lease,
+                operation=operation,
+            )
+        )
+        try:
+            done, _ = await asyncio.wait(
+                {operation, heartbeat},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if heartbeat in done:
+                error = heartbeat.exception()
+                if error is not None:
+                    raise LeaseRenewalError(
+                        "Run lease renewal failed; recovery action was stopped"
+                    ) from error
+                raise LeaseRenewalError("Run lease heartbeat stopped unexpectedly")
+            return await operation
+        finally:
+            for task in (operation, heartbeat):
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(operation, heartbeat, return_exceptions=True)
 
     async def run_once(
         self, *, organization_id: UUID, run_id: UUID
@@ -73,25 +168,18 @@ class RecoveryWorker:
             raise ValueError("Acquired run lease did not include a fencing token")
 
         try:
-            plan = await self._coordinator.inspect(
+            return await self._run_with_heartbeat(
                 organization_id=organization_id,
                 run_id=run_id,
+                lease=lease,
             )
-            if plan.action not in self._DELEGATABLE_ACTIONS:
-                return RecoveryWorkerResult(
-                    outcome="deferred",
-                    plan=plan,
-                    detail=(
-                        "This recovery state is observational, approval-gated, "
-                        "ambiguous, or unsafe for automatic execution"
-                    ),
-                )
-
-            detail = await self._handler.handle(plan=plan, lease=lease)
+        except LeaseRenewalError:
             return RecoveryWorkerResult(
-                outcome="handled",
-                plan=plan,
-                detail=detail,
+                outcome="lease_lost",
+                detail=(
+                    "Lease renewal could not be confirmed; automatic recovery stopped. "
+                    "The external execution must be observed before any retry."
+                ),
             )
         finally:
             await self._persistence.release_run_lease(
