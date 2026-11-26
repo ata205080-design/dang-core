@@ -66,21 +66,31 @@ class RecoveryBatchRunner:
 
         semaphore = asyncio.Semaphore(self._max_concurrency)
 
-        async def process(candidate: RecoveryCandidate) -> RecoveryBatchItem:
+        async def process(candidate: RecoveryCandidate) -> RecoveryWorkerResult:
             async with semaphore:
-                try:
-                    result = await self._worker.run_once(
-                        organization_id=candidate.organization_id,
-                        run_id=candidate.run_id,
-                    )
-                except Exception as exc:
-                    return RecoveryBatchItem(
-                        candidate=candidate,
-                        error=f"{type(exc).__name__}: recovery attempt failed",
-                    )
-                return RecoveryBatchItem(candidate=candidate, result=result)
+                return await self._worker.run_once(
+                    organization_id=candidate.organization_id,
+                    run_id=candidate.run_id,
+                )
 
-        items = await asyncio.gather(*(process(item) for item in candidates))
+        outcomes = await asyncio.gather(
+            *(process(candidate) for candidate in candidates),
+            return_exceptions=True,
+        )
+        items: list[RecoveryBatchItem] = []
+        for candidate, outcome in zip(candidates, outcomes, strict=True):
+            if isinstance(outcome, asyncio.CancelledError):
+                raise outcome
+            if isinstance(outcome, Exception):
+                items.append(
+                    RecoveryBatchItem(
+                        candidate=candidate,
+                        error=f"{type(outcome).__name__}: recovery attempt failed",
+                    )
+                )
+            else:
+                items.append(RecoveryBatchItem(candidate=candidate, result=outcome))
+
         return RecoveryBatchResult(
             discovered=len(candidates),
             processed=len(items),
