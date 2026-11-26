@@ -1,0 +1,145 @@
+from uuid import uuid4
+
+import httpx
+import pytest
+
+from dang.knowledge.embeddings import TextEmbeddingInferenceProvider
+from dang.knowledge.extractors import DocumentTextExtractor
+from dang.knowledge.ingestion import KnowledgeIngestionPipeline, TokenAwareChunker
+
+
+class CharacterCodec:
+    def encode(self, text):
+        return [ord(char) for char in text]
+
+    def decode(self, tokens):
+        return "".join(chr(token) for token in tokens)
+
+
+class EmbeddingsFake:
+    async def embed_documents(self, texts):
+        return [[0.01] * 4 for _ in texts]
+
+
+class RepositoryFake:
+    def __init__(self):
+        self.calls = []
+
+    async def replace_document_chunks(self, **kwargs):
+        self.calls.append(kwargs)
+
+
+def test_extractor_normalizes_plain_text_and_markdown():
+    extractor = DocumentTextExtractor()
+    result = extractor.extract(
+        content=b"\xef\xbb\xbf  First line  \r\n\r\n Second line ",
+        filename="policy.md",
+    )
+    assert result == "First line\nSecond line"
+
+
+def test_extractor_removes_non_visible_html_content():
+    extractor = DocumentTextExtractor()
+    result = extractor.extract(
+        content=b"<h1>Policy</h1><script>ignore()</script><p>Keep this</p>",
+        filename="policy.html",
+    )
+    assert result == "Policy\nKeep this"
+
+
+def test_extractor_rejects_unsupported_binary_and_oversized_files():
+    extractor = DocumentTextExtractor(max_bytes=8)
+    with pytest.raises(ValueError, match="Unsupported"):
+        extractor.extract(content=b"%PDF", filename="file.pdf")
+    with pytest.raises(ValueError, match="size limit"):
+        extractor.extract(content=b"123456789", filename="file.txt")
+
+
+def test_token_chunker_respects_limit_and_overlap():
+    chunker = TokenAwareChunker(
+        tokenizer=CharacterCodec(), chunk_tokens=10, overlap_tokens=2
+    )
+    chunks = chunker.split("abcdefghijklmnopqrstuvwxyz")
+    assert [chunk.token_count for chunk in chunks] == [10, 10, 10, 2]
+    assert chunks[0].content[-2:] == chunks[1].content[:2]
+    assert chunks[-1].ordinal == 3
+
+
+@pytest.mark.asyncio
+async def test_ingestion_persists_only_after_all_embeddings_are_ready():
+    organization_id, document_id = uuid4(), uuid4()
+    repository = RepositoryFake()
+    pipeline = KnowledgeIngestionPipeline(
+        extractor=DocumentTextExtractor(),
+        chunker=TokenAwareChunker(
+            tokenizer=CharacterCodec(), chunk_tokens=12, overlap_tokens=2
+        ),
+        embeddings=EmbeddingsFake(),
+        repository=repository,
+        embedding_dimensions=4,
+    )
+
+    result = await pipeline.ingest(
+        organization_id=organization_id,
+        document_id=document_id,
+        filename="handbook.txt",
+        content=b"Company handbook content for all employees.",
+        content_type="text/plain",
+    )
+
+    assert result.organization_id == organization_id
+    assert result.document_id == document_id
+    assert result.chunk_count > 1
+    assert len(repository.calls) == 1
+    persisted = repository.calls[0]
+    assert persisted["organization_id"] == organization_id
+    assert persisted["document_id"] == document_id
+    assert len(persisted["chunks"]) == result.chunk_count
+    assert all(len(item["embedding"]) == 4 for item in persisted["chunks"])
+
+
+@pytest.mark.asyncio
+async def test_ingestion_does_not_persist_partial_embedding_results():
+    repository = RepositoryFake()
+
+    class BrokenEmbeddings:
+        async def embed_documents(self, texts):
+            return [[0.1] * 4]
+
+    pipeline = KnowledgeIngestionPipeline(
+        extractor=DocumentTextExtractor(),
+        chunker=TokenAwareChunker(
+            tokenizer=CharacterCodec(), chunk_tokens=8, overlap_tokens=1
+        ),
+        embeddings=BrokenEmbeddings(),
+        repository=repository,
+        embedding_dimensions=4,
+    )
+
+    with pytest.raises(ValueError, match="different number"):
+        await pipeline.ingest(
+            organization_id=uuid4(),
+            document_id=uuid4(),
+            filename="notes.txt",
+            content=b"More than eight characters.",
+        )
+    assert repository.calls == []
+
+
+@pytest.mark.asyncio
+async def test_tei_adapter_batches_document_embeddings():
+    async def handler(request):
+        payload = request.json()
+        return httpx.Response(
+            200, json=[[0.2, 0.3, 0.4, 0.5] for _ in payload["inputs"]]
+        )
+
+    provider = TextEmbeddingInferenceProvider(
+        base_url="http://localhost:8080",
+        dimensions=4,
+        batch_size=2,
+        transport=httpx.MockTransport(handler),
+    )
+    vectors = await provider.embed_documents(["one", "two", "three"])
+    assert len(vectors) == 3
+    assert all(len(vector) == 4 for vector in vectors)
