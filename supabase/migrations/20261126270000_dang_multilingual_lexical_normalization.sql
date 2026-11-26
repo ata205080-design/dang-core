@@ -74,7 +74,7 @@ as $function$
      where p_organization_id is not null
        and p_query is not null
        and char_length(p_query) between 1 and 4000
-       and p_match_count between 1 and 100
+       and coalesce(p_match_count, 8) between 1 and 100
        and chunk.organization_id = p_organization_id
        and document.organization_id = p_organization_id
        and document.status = 'ready'

@@ -90,7 +90,7 @@ begin
         raise exception 'Whitespace or Arabic letter normalization mismatch: %', normalized;
     end if;
 
-    select count(*), min(chunk_id)
+    select count(*), (array_agg(chunk_id))[1]
       into result_count, result_id
       from public.search_knowledge_chunks_lexical(
           '11111111-1111-4111-8111-111111111111',
@@ -104,7 +104,7 @@ begin
         raise exception 'Persian lexical search failed or returned cross-tenant rows';
     end if;
 
-    select count(*), min(chunk_id)
+    select count(*), (array_agg(chunk_id))[1]
       into result_count, result_id
       from public.search_knowledge_chunks_lexical(
           '11111111-1111-4111-8111-111111111111',

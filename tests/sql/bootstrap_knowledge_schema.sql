@@ -149,7 +149,6 @@ create table public.knowledge_chunks (
     document_id uuid not null,
     chunk_index integer not null,
     content text not null,
-    embedding vector(1024),
     token_count integer,
     metadata jsonb not null default '{}'::jsonb,
     created_at timestamptz not null default now()
