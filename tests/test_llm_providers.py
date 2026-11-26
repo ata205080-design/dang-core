@@ -171,19 +171,21 @@ async def test_router_falls_back_only_for_temporary_provider_failure():
         def capabilities(self):
             return self._capabilities
 
-        async def generate(self, request):
+        async def generate(self, generation_request):
             self.calls += 1
             if self.error:
                 raise self.error
             from dang.providers.contracts import GenerationResponse
-            return GenerationResponse("ok", self._capabilities.provider_id, self._capabilities.model_id)
+            return GenerationResponse(
+                "ok", self._capabilities.provider_id, self._capabilities.model_id
+            )
 
     first = FailingProvider("first", ProviderUnavailableError("down"))
     second = FailingProvider("second", None)
     router = ModelRouter({"first": first, "second": second})
     result = await router.generate(
-        request(),
-        ModelRoutingPolicy(preferred_provider_ids=("first", "second")),
+        request=request(),
+        policy=ModelRoutingPolicy(preferred_provider_ids=("first", "second")),
     )
     assert result.provider_id == "second"
     assert first.calls == second.calls == 1
@@ -193,8 +195,8 @@ async def test_router_falls_back_only_for_temporary_provider_failure():
     router = ModelRouter({"rejected": rejected, "fallback": fallback})
     with pytest.raises(ProviderRejectedError):
         await router.generate(
-            request(),
-            ModelRoutingPolicy(preferred_provider_ids=("rejected", "fallback")),
+            request=request(),
+            policy=ModelRoutingPolicy(preferred_provider_ids=("rejected", "fallback")),
         )
     assert fallback.calls == 0
 
@@ -229,12 +231,13 @@ def test_router_filters_languages_and_json_schema_capabilities():
     ) == ()
 
 
-def test_openai_compatible_provider_rejects_insecure_remote_endpoint():
-    with pytest.raises(ValueError, match="HTTPS"):
-        OpenAICompatibleProvider(
-            base_url="http://api.example.com/v1",
-            model="model",
-            provider_id="openai",
-            api_key=None,
-            capabilities=capabilities("openai", "model"),
-        )
+def test_provider_adapters_reject_unsafe_remote_http_and_url_userinfo():
+    for base_url in ("http://api.example.com/v1", "http://localhost.evil/v1", "https://user:pass@example.com"):
+        with pytest.raises(ValueError, match="URL"):
+            OpenAICompatibleProvider(
+                base_url=base_url,
+                model="model",
+                provider_id="openai",
+                api_key=None,
+                capabilities=capabilities("openai", "model"),
+            )

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from urllib.parse import urlsplit
+
 from typing import Any
 
 import httpx
@@ -12,6 +14,32 @@ from dang.providers.contracts import (
     ProviderResponseInvalidError,
     ProviderUnavailableError,
 )
+
+
+def validate_provider_base_url(value: str, *, allow_loopback_http: bool = True) -> str:
+    try:
+        parsed = urlsplit(value)
+        host = parsed.hostname
+        _ = parsed.port
+    except ValueError as exc:
+        raise ValueError("Provider URL is invalid") from exc
+    if (
+        not host
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("Provider URL is invalid")
+    if parsed.scheme == "https":
+        return value.rstrip("/")
+    if (
+        allow_loopback_http
+        and parsed.scheme == "http"
+        and host.lower() in {"localhost", "127.0.0.1", "::1"}
+    ):
+        return value.rstrip("/")
+    raise ValueError("Provider URL must use HTTPS except for loopback development endpoints")
 
 
 class _HTTPProvider:

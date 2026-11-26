@@ -6,7 +6,7 @@ from dang.providers.contracts import (
     ProviderCapabilities,
     ProviderResponseInvalidError,
 )
-from dang.providers.http_base import _HTTPProvider
+from dang.providers.http_base import _HTTPProvider, validate_provider_base_url
 
 
 class OpenAICompatibleProvider(_HTTPProvider):
@@ -23,12 +23,10 @@ class OpenAICompatibleProvider(_HTTPProvider):
         timeout_seconds: float = 60.0,
         client=None,
     ) -> None:
-        if not base_url.startswith(("https://", "http://127.0.0.1", "http://localhost")):
-            raise ValueError("Provider URL must use HTTPS except for loopback development endpoints")
         if capabilities.provider_id != provider_id or capabilities.model_id != model:
             raise ValueError("Provider capability identity does not match adapter configuration")
         super().__init__(capabilities=capabilities, timeout_seconds=timeout_seconds, client=client)
-        self._url = base_url.rstrip("/") + "/chat/completions"
+        self._url = validate_provider_base_url(base_url) + "/chat/completions"
         self._api_key = api_key
 
     async def generate(self, request: GenerationRequest) -> GenerationResponse:

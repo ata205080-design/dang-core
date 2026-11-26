@@ -6,7 +6,7 @@ from dang.providers.contracts import (
     ProviderCapabilities,
     ProviderResponseInvalidError,
 )
-from dang.providers.http_base import _HTTPProvider
+from dang.providers.http_base import _HTTPProvider, validate_provider_base_url
 
 
 class OllamaProvider(_HTTPProvider):
@@ -21,14 +21,12 @@ class OllamaProvider(_HTTPProvider):
         timeout_seconds: float = 120.0,
         client=None,
     ) -> None:
-        if not base_url.startswith(("http://127.0.0.1", "http://localhost", "https://")):
-            raise ValueError("Ollama URL must be HTTPS or a loopback development endpoint")
         if not capabilities.local or capabilities.provider_id != "ollama":
             raise ValueError("Ollama must be registered as a local provider")
         if capabilities.model_id != model:
             raise ValueError("Ollama capability identity does not match adapter configuration")
         super().__init__(capabilities=capabilities, timeout_seconds=timeout_seconds, client=client)
-        self._url = base_url.rstrip("/") + "/api/chat"
+        self._url = validate_provider_base_url(base_url) + "/api/chat"
 
     async def generate(self, request: GenerationRequest) -> GenerationResponse:
         payload = {

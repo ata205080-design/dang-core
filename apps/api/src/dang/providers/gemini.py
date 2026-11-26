@@ -6,7 +6,7 @@ from dang.providers.contracts import (
     ProviderCapabilities,
     ProviderResponseInvalidError,
 )
-from dang.providers.http_base import _HTTPProvider
+from dang.providers.http_base import _HTTPProvider, validate_provider_base_url
 
 
 class GeminiProvider(_HTTPProvider):
@@ -24,12 +24,13 @@ class GeminiProvider(_HTTPProvider):
     ) -> None:
         if not api_key.strip():
             raise ValueError("Gemini API key is required")
-        if not base_url.startswith("https://"):
-            raise ValueError("Gemini API endpoint must use HTTPS")
         if capabilities.provider_id != "gemini" or capabilities.model_id != model:
             raise ValueError("Gemini capability identity does not match adapter configuration")
         super().__init__(capabilities=capabilities, timeout_seconds=timeout_seconds, client=client)
-        self._url = f"{base_url.rstrip('/')}/models/{model}:generateContent"
+        self._url = (
+            validate_provider_base_url(base_url, allow_loopback_http=False)
+            + f"/models/{model}:generateContent"
+        )
         self._api_key = api_key
 
     async def generate(self, request: GenerationRequest) -> GenerationResponse:
