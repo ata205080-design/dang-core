@@ -118,22 +118,27 @@ class SupabaseExecutionPersistence:
         *,
         organization_id: UUID,
         approval_id: UUID,
+        requester_id: UUID,
+        tool_id: str,
+        tool_version: str,
+        payload_fingerprint: str,
     ) -> dict | None:
-        row = await self._client.select_one(
-            "approval_execution_payloads",
+        result = await self._client.rpc(
+            "get_approved_approval_execution_snapshot",
             {
-                "select": "execution_snapshot",
-                "organization_id": f"eq.{organization_id}",
-                "approval_id": f"eq.{approval_id}",
-                "limit": "1",
+                "p_organization_id": str(organization_id),
+                "p_approval_id": str(approval_id),
+                "p_requester_id": str(requester_id),
+                "p_tool_key": tool_id,
+                "p_tool_version": tool_version,
+                "p_payload_fingerprint": payload_fingerprint,
             },
         )
-        if row is None:
+        if result is None:
             return None
-        snapshot = row.get("execution_snapshot")
-        if not isinstance(snapshot, dict):
-            raise ValueError("Stored approval execution snapshot is invalid")
-        return snapshot
+        if not isinstance(result, dict):
+            raise TypeError("Stored approval execution snapshot is invalid")
+        return result
 
     async def list_pending_approvals(
         self,

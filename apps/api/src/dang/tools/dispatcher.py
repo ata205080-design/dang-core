@@ -162,6 +162,10 @@ class ToolDispatcher:
                 snapshot = await self._execution_persistence.get_approval_execution_snapshot(
                     organization_id=context.organization_id,
                     approval_id=approval.approval_id,
+                    requester_id=context.user_id,
+                    tool_id=tool.tool_id,
+                    tool_version=tool.version,
+                    payload_fingerprint=fingerprint,
                 )
                 expected_snapshot = {
                     "tool_id": tool.tool_id,

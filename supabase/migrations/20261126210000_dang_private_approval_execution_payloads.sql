@@ -50,7 +50,7 @@ begin
     if jsonb_typeof(p_execution_snapshot) <> 'object'
        or p_execution_snapshot->>'tool_id' is distinct from p_tool_key
        or p_execution_snapshot->>'tool_version' is distinct from p_tool_version
-       or jsonb_typeof(p_execution_snapshot->'arguments') <> 'object'
+       or coalesce(jsonb_typeof(p_execution_snapshot->'arguments'), 'null') <> 'object'
        or length(coalesce(p_execution_snapshot->>'idempotency_key', '')) not between 16 and 200
     then
         raise exception 'Invalid execution snapshot';
@@ -110,11 +110,47 @@ begin
 end;
 $$;
 
+create or replace function public.get_approved_approval_execution_snapshot(
+    p_organization_id uuid,
+    p_approval_id uuid,
+    p_requester_id uuid,
+    p_tool_key text,
+    p_tool_version text,
+    p_payload_fingerprint text
+) returns jsonb
+language sql
+security definer
+set search_path = ''
+as $$
+    select payload.execution_snapshot
+    from public.approval_execution_payloads payload
+    join public.approval_requests approval
+      on approval.id = payload.approval_id
+     and approval.organization_id = payload.organization_id
+    where payload.organization_id = p_organization_id
+      and payload.approval_id = p_approval_id
+      and approval.requester_id = p_requester_id
+      and approval.tool_key = p_tool_key
+      and approval.tool_version = p_tool_version
+      and approval.payload_fingerprint = p_payload_fingerprint
+      and approval.status = 'approved'
+      and approval.expires_at > now()
+      and approval.approver_id is not null
+      and approval.approver_id <> approval.requester_id;
+$$;
+
 revoke all on function public.create_approval_request(
     uuid, text, uuid, text, text, text, timestamptz, jsonb
 ) from public, anon, authenticated;
 grant execute on function public.create_approval_request(
     uuid, text, uuid, text, text, text, timestamptz, jsonb
+) to service_role;
+
+revoke all on function public.get_approved_approval_execution_snapshot(
+    uuid, uuid, uuid, text, text, text
+) from public, anon, authenticated;
+grant execute on function public.get_approved_approval_execution_snapshot(
+    uuid, uuid, uuid, text, text, text
 ) to service_role;
 
 commit;
