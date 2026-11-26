@@ -129,6 +129,41 @@ class SupabaseKnowledgeRepository:
         )
         return result is True
 
+    async def get_ingestion_status(
+        self, *, organization_id: UUID, document_id: UUID, access_token: str
+    ) -> dict[str, Any]:
+        result = await self._client.rpc(
+            "get_knowledge_document_status",
+            {
+                "p_organization_id": str(organization_id),
+                "p_document_id": str(document_id),
+            },
+            access_token=self._require_token(access_token),
+        )
+        rows = self._rows(result)
+        if len(rows) != 1:
+            raise LookupError("Knowledge document was not found")
+        row = rows[0]
+        document_status = row.get("document_status")
+        job_status = row.get("job_status")
+        attempts = row.get("attempts")
+        if (
+            document_status not in {"pending", "processing", "ready", "failed", "archived"}
+            or job_status not in {None, "queued", "processing", "completed", "failed"}
+            or isinstance(attempts, bool)
+            or not isinstance(attempts, int)
+            or attempts < 0
+        ):
+            raise ValueError("Supabase returned an invalid knowledge ingestion status")
+        return {
+            "document_id": str(UUID(str(row["document_id"]))),
+            "document_status": document_status,
+            "job_status": job_status,
+            "attempts": attempts,
+            "last_error_code": row.get("last_error_code"),
+            "updated_at": row.get("updated_at"),
+        }
+
     async def replace_document_chunks(
         self, *, organization_id: UUID, document_id: UUID, chunks: Sequence[dict],
         access_token: str | None = None,

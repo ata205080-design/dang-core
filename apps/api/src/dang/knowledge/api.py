@@ -257,6 +257,60 @@ async def ingest_knowledge_document(
     )
 
 
+@router.get("/documents/{document_id}/status")
+async def get_knowledge_document_status(
+    document_id: UUID,
+    organization_id: Annotated[UUID, Query()],
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
+    runtime: KnowledgeRuntime = Depends(get_knowledge_runtime),  # noqa: B008
+) -> dict:
+    try:
+        return await runtime.repository.get_ingestion_status(
+            organization_id=organization_id,
+            document_id=document_id,
+            access_token=credentials.credentials,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail="Knowledge document not found") from exc
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in {401, 403}:
+            raise HTTPException(status_code=403, detail="Knowledge document permission denied") from exc
+        raise HTTPException(status_code=502, detail="Knowledge status request failed") from exc
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Knowledge status request failed") from exc
+
+
+@router.post("/documents/{document_id}/queue", status_code=202)
+async def requeue_knowledge_document(
+    document_id: UUID,
+    organization_id: Annotated[UUID, Query()],
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
+    runtime: KnowledgeRuntime = Depends(get_knowledge_runtime),  # noqa: B008
+) -> dict:
+    if runtime.queue is None:
+        raise HTTPException(status_code=503, detail="Knowledge ingestion queue is unavailable")
+    try:
+        job_id = await runtime.queue.enqueue(
+            organization_id=organization_id,
+            document_id=document_id,
+            access_token=credentials.credentials,
+        )
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in {401, 403}:
+            raise HTTPException(status_code=403, detail="Knowledge document permission denied") from exc
+        if exc.response.status_code == 404:
+            raise HTTPException(status_code=404, detail="Knowledge document not found") from exc
+        raise HTTPException(status_code=502, detail="Knowledge requeue request failed") from exc
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Knowledge requeue request failed") from exc
+    return {
+        "organization_id": str(organization_id),
+        "document_id": str(document_id),
+        "job_id": str(job_id),
+        "status": "queued",
+    }
+
+
 @router.post("/search")
 async def search_knowledge(
     body: KnowledgeSearchBody,

@@ -16,6 +16,7 @@ class RepositoryFake:
         self.uploads = []
         self.creates = []
         self.deletes = []
+        self.statuses = []
 
     async def begin_document_ingestion(self, *, document_id, access_token):
         self.claims.append((document_id, access_token))
@@ -34,6 +35,17 @@ class RepositoryFake:
 
     async def delete_document_file(self, **kwargs):
         self.deletes.append(kwargs)
+
+    async def get_ingestion_status(self, **kwargs):
+        self.statuses.append(kwargs)
+        return {
+            "document_id": str(kwargs["document_id"]),
+            "document_status": "processing",
+            "job_status": "processing",
+            "attempts": 2,
+            "last_error_code": None,
+            "updated_at": "2026-11-26T22:00:00Z",
+        }
 
 
 class QueueFake:
@@ -153,3 +165,32 @@ def test_upload_rejects_unauthenticated_request():
     )
     assert response.status_code in {401, 403}
     assert repository.uploads == []
+
+
+def test_document_status_endpoint_is_tenant_scoped():
+    client, repository, _, _, _ = build_client()
+    document_id = uuid4()
+    response = client.get(
+        f"/v1/knowledge/documents/{document_id}/status?organization_id={repository.organization_id}",
+        headers={"Authorization": "Bearer user-token"},
+    )
+    assert response.status_code == 200
+    assert response.json()["document_status"] == "processing"
+    assert response.json()["job_status"] == "processing"
+    assert response.json()["attempts"] == 2
+    assert repository.statuses[0]["document_id"] == document_id
+    assert repository.statuses[0]["access_token"] == "user-token"
+
+
+def test_requeue_endpoint_uses_authenticated_idempotent_queue():
+    client, repository, _, _, queue = build_client()
+    document_id = uuid4()
+    response = client.post(
+        f"/v1/knowledge/documents/{document_id}/queue?organization_id={repository.organization_id}",
+        headers={"Authorization": "Bearer user-token"},
+    )
+    assert response.status_code == 202
+    assert response.json()["status"] == "queued"
+    assert response.json()["job_id"]
+    assert queue.calls[0]["document_id"] == document_id
+    assert queue.calls[0]["access_token"] == "user-token"
