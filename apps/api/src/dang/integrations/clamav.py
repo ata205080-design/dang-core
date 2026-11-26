@@ -14,10 +14,6 @@ class MalwareScannerUnavailableError(RuntimeError):
     """Raised when a malware scan cannot be completed safely."""
 
 
-class MalwareScanner(Protocol):
-    async def scan(self, content: bytes) -> None: ...
-
-
 class ClamAVScanner:
     """Fail-closed ClamAV INSTREAM adapter with bounded chunks and timeouts."""
 
@@ -71,7 +67,7 @@ class ClamAVScanner:
                 reader.readuntil(b"\0"),
                 timeout=self._timeout,
             )
-        except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError) as exc:
+        except (TimeoutError, OSError, asyncio.IncompleteReadError, asyncio.LimitOverrunError) as exc:
             raise MalwareScannerUnavailableError("ClamAV scan could not be completed") from exc
         finally:
             if writer is not None:
