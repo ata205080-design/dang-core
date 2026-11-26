@@ -6,10 +6,6 @@ create schema private;
 create schema auth;
 create table auth.users (id uuid primary key);
 
-grant usage on schema auth, private to authenticated;
-grant execute on function auth.uid() to authenticated;
-grant execute on function private.is_org_member(uuid) to authenticated;
-
 create or replace function auth.uid()
 returns uuid
 language sql
@@ -25,6 +21,10 @@ stable
 as $function$
     select p_org_id is not null;
 $function$;
+
+grant usage on schema auth, private to authenticated;
+grant execute on function auth.uid() to authenticated;
+grant execute on function private.is_org_member(uuid) to authenticated;
 
 create table public.organizations (
     id uuid primary key
