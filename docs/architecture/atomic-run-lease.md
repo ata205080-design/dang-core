@@ -11,7 +11,8 @@ A run lease prevents two workers from processing the same organization-scoped ag
 - A live lease cannot be stolen; a new claim succeeds only after expiry.
 - Claiming a run locks the matching agent_runs row before attempting the lease upsert.
 - Renewal and release require the exact worker ID and current fencing token.
-- All RPCs are executable only by service_role; no browser role can claim or renew leases.
+- A database trigger validates the active lease token on every transition to running, awaiting_approval, succeeded, failed, or skipped. A service credential alone cannot bypass stale-worker fencing.
+- All lease RPCs are executable only by service_role; no browser role can claim or renew leases.
 - Lease duration is bounded to 15–300 seconds.
 - Expired leases can be reclaimed, but the new token fences out stale workers.
 
@@ -19,7 +20,7 @@ A run lease prevents two workers from processing the same organization-scoped ag
 
 A worker must:
 1. Claim the run before reading or modifying its execution state.
-2. Pass the fencing token to every run-step write.
+2. Pass the fencing token to every non-pending run-step write.
 3. Renew before expiry while actively processing.
 4. Stop immediately when renewal reports lost.
 5. Release only after reaching a durable terminal or waiting state.
