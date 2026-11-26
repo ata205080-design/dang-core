@@ -29,6 +29,7 @@ declare
     v_lexical_count integer;
     v_result_id uuid;
     v_chunks jsonb;
+    v_bad_chunks jsonb;
 begin
     v_organization_result := public.create_knowledge_document(
         v_organization_id,
@@ -121,6 +122,44 @@ begin
 
     if v_dense_count <> 0 then
         raise exception 'Dense search returned a cross-tenant result';
+    end if;
+
+    perform public.begin_knowledge_document_ingestion(v_document_id);
+    v_bad_chunks := jsonb_build_array(
+        jsonb_build_object(
+            'ordinal', 0,
+            'content', 'Replacement one',
+            'token_count', 2,
+            'embedding', jsonb_build_array(0.1, 0.2, 0.3, 0.4)
+        ),
+        jsonb_build_object(
+            'ordinal', 0,
+            'content', 'Duplicate ordinal',
+            'token_count', 2,
+            'embedding', jsonb_build_array(0.2, 0.3, 0.4, 0.5)
+        )
+    );
+
+    begin
+        perform public.replace_knowledge_document_chunks(
+            v_organization_id,
+            v_document_id,
+            v_bad_chunks
+        );
+        raise exception 'Invalid chunk replacement unexpectedly succeeded';
+    exception
+        when invalid_parameter_value then
+            null;
+    end;
+
+    select count(*)
+      into v_dense_count
+      from public.knowledge_chunks
+     where organization_id = v_organization_id
+       and document_id = v_document_id;
+
+    if v_dense_count <> 2 then
+        raise exception 'Failed chunk replacement deleted previously committed chunks';
     end if;
 
     perform public.create_knowledge_document(
