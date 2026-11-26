@@ -71,7 +71,7 @@ class KnowledgeIngestionWorker:
                 raise
             except KnowledgeWorkerLeaseLost:
                 deferred += 1
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - persist and isolate every job failure
                 retryable = self._is_retryable(exc)
                 try:
                     recorded = await self._queue.fail(
