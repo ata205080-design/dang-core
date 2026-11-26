@@ -39,6 +39,7 @@ class KnowledgeIngestionWorker:
         max_file_bytes: int,
         lease_seconds: int = 600,
         heartbeat_interval_seconds: float = 120,
+        max_concurrency: int = 4,
     ) -> None:
         if not worker_id.strip() or len(worker_id) > 128:
             raise ValueError("Worker ID must contain between 1 and 128 characters")
@@ -55,40 +56,48 @@ class KnowledgeIngestionWorker:
         self._max_file_bytes = max_file_bytes
         self._lease_seconds = lease_seconds
         self._heartbeat_interval_seconds = heartbeat_interval_seconds
+        if not 1 <= max_concurrency <= 10:
+            raise ValueError("Worker concurrency must be between 1 and 10")
+        self._max_concurrency = max_concurrency
 
     async def run_batch(self, *, limit: int = 10) -> KnowledgeWorkerBatchResult:
+        if not 1 <= limit <= 50:
+            raise ValueError("Worker batch size must be between 1 and 50")
         jobs = await self._queue.claim(
             worker_id=self._worker_id,
-            limit=limit,
+            limit=min(limit, self._max_concurrency),
             lease_seconds=self._lease_seconds,
         )
-        completed = failed = deferred = 0
-        for job in jobs:
+        outcomes = await asyncio.gather(
+            *(self._process_claimed_job(job) for job in jobs)
+        )
+        return KnowledgeWorkerBatchResult(
+            claimed=len(jobs),
+            completed=outcomes.count("completed"),
+            failed=outcomes.count("failed"),
+            deferred=outcomes.count("deferred"),
+        )
+
+    async def _process_claimed_job(self, job: KnowledgeIngestionJob) -> str:
+        try:
+            await self._process_job(job)
+            return "completed"
+        except asyncio.CancelledError:
+            raise
+        except KnowledgeWorkerLeaseLost:
+            return "deferred"
+        except Exception as exc:  # noqa: BLE001 - persist and isolate every job failure
             try:
-                await self._process_job(job)
-                completed += 1
-            except asyncio.CancelledError:
-                raise
-            except KnowledgeWorkerLeaseLost:
-                deferred += 1
-            except Exception as exc:  # noqa: BLE001 - persist and isolate every job failure
-                retryable = self._is_retryable(exc)
-                try:
-                    recorded = await self._queue.fail(
-                        job_id=job.job_id,
-                        lease_token=job.lease_token,
-                        error_code=self._error_code(exc),
-                        retryable=retryable,
-                    )
-                except Exception:
-                    logger.exception("Failed to persist knowledge ingestion failure")
-                    deferred += 1
-                else:
-                    if recorded:
-                        failed += 1
-                    else:
-                        deferred += 1
-        return KnowledgeWorkerBatchResult(len(jobs), completed, failed, deferred)
+                recorded = await self._queue.fail(
+                    job_id=job.job_id,
+                    lease_token=job.lease_token,
+                    error_code=self._error_code(exc),
+                    retryable=self._is_retryable(exc),
+                )
+            except Exception:
+                logger.exception("Failed to persist knowledge ingestion failure")
+                return "deferred"
+            return "failed" if recorded else "deferred"
 
     async def _process_job(self, job: KnowledgeIngestionJob) -> None:
         filename = job.metadata.get("filename")
