@@ -10,9 +10,9 @@ import httpx
 class SupabaseRestClient:
     """Trusted server-side PostgREST client.
 
-    The secret key must remain in the Core runtime. Every tenant-scoped query
-    must include an explicit organization_id filter because this credential
-    bypasses end-user RLS policies.
+    The service key is used only as the API key. For user-authorized RPC calls,
+    the caller's verified Supabase access token replaces the Authorization
+    bearer so auth.uid() and database role checks execute as that user.
     """
 
     def __init__(
@@ -36,7 +36,11 @@ class SupabaseRestClient:
         self._timeout = httpx.Timeout(timeout_seconds, connect=min(timeout_seconds, 5.0))
         self._transport = transport
 
-    async def select_one(self, table: str, params: dict[str, str]) -> dict[str, Any] | None:
+    async def select_one(
+        self,
+        table: str,
+        params: dict[str, str],
+    ) -> dict[str, Any] | None:
         if not table.replace("_", "").isalnum():
             raise ValueError("Invalid table identifier")
         if "organization_id" not in params:
@@ -54,11 +58,24 @@ class SupabaseRestClient:
             raise ValueError("Expected zero or one database row")
         return rows[0] if rows else None
 
-    async def rpc(self, function_name: str, payload: dict[str, Any]) -> Any:
+    async def rpc(
+        self,
+        function_name: str,
+        payload: dict[str, Any],
+        *,
+        access_token: str | None = None,
+    ) -> Any:
         if not re.fullmatch(r"[a-z][a-z0-9_]{1,62}", function_name):
             raise ValueError("Invalid RPC function name")
         url = urljoin(self._base_url, f"rest/v1/rpc/{function_name}")
-        headers = {**self._headers, "Content-Type": "application/json"}
+        headers = {
+            **self._headers,
+            "Content-Type": "application/json",
+        }
+        if access_token is not None:
+            if not access_token or any(char.isspace() for char in access_token):
+                raise ValueError("Invalid user access token")
+            headers["Authorization"] = f"Bearer {access_token}"
         async with httpx.AsyncClient(
             timeout=self._timeout,
             transport=self._transport,

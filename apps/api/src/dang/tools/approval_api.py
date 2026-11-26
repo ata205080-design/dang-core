@@ -1,0 +1,64 @@
+from __future__ import annotations
+
+from typing import Literal
+from uuid import UUID
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, ConfigDict, Field
+
+from dang.integrations.supabase_rest import SupabaseRestClient
+from dang.tools.supabase_execution_persistence import SupabaseExecutionPersistence
+
+router = APIRouter(prefix="/v1/approvals", tags=["approvals"])
+bearer = HTTPBearer(auto_error=True)
+
+
+class ApprovalDecisionBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    decision: Literal["approved", "rejected"]
+    reason: str | None = Field(default=None, max_length=1000)
+
+
+def get_supabase_client(request: Request) -> SupabaseRestClient:
+    client = getattr(request.app.state, "supabase_rest", None)
+    if not isinstance(client, SupabaseRestClient):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Approval service is not configured",
+        )
+    return client
+
+
+@router.post("/{approval_id}/decision")
+async def decide_approval(
+    approval_id: UUID,
+    body: ApprovalDecisionBody,
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),
+    client: SupabaseRestClient = Depends(get_supabase_client),
+) -> dict:
+    persistence = SupabaseExecutionPersistence(client)
+    try:
+        return await persistence.decide_approval_request(
+            approval_id=approval_id,
+            decision=body.decision,
+            access_token=credentials.credentials,
+            reason=body.reason,
+        )
+    except httpx.HTTPStatusError as exc:
+        code = exc.response.status_code
+        if code == 401:
+            raise HTTPException(status_code=401, detail="Invalid or expired access token") from exc
+        if code == 403:
+            raise HTTPException(status_code=403, detail="Approval permission denied") from exc
+        if code == 404:
+            raise HTTPException(status_code=404, detail="Approval request not found") from exc
+        if code == 409:
+            raise HTTPException(status_code=409, detail="Approval request is no longer pending") from exc
+        if code == 400:
+            raise HTTPException(status_code=400, detail="Invalid approval decision") from exc
+        raise HTTPException(status_code=502, detail="Approval provider request failed") from exc
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Approval provider request failed") from exc

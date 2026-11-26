@@ -24,7 +24,7 @@ class ReservationResult:
 
 
 class SupabaseExecutionPersistence:
-    """Durable approval lookup/creation and atomic idempotency RPC adapter."""
+    """Durable approval and atomic idempotency persistence adapter."""
 
     def __init__(self, client: SupabaseRestClient) -> None:
         self._client = client
@@ -110,6 +110,33 @@ class SupabaseExecutionPersistence:
             return UUID(str(result))
         except (TypeError, ValueError) as exc:
             raise ValueError("Approval creation RPC returned an invalid identifier") from exc
+
+    async def decide_approval_request(
+        self,
+        *,
+        approval_id: UUID,
+        decision: str,
+        access_token: str,
+        reason: str | None = None,
+    ) -> dict:
+        if decision not in {"approved", "rejected"}:
+            raise ValueError("Decision must be approved or rejected")
+        result = await self._client.rpc(
+            "decide_approval_request",
+            {
+                "p_approval_id": str(approval_id),
+                "p_decision": decision,
+                "p_reason": reason,
+            },
+            access_token=access_token,
+        )
+        if not isinstance(result, dict) or result.get("outcome") not in {
+            "approved",
+            "rejected",
+            "expired",
+        }:
+            raise ValueError("Approval decision RPC returned an invalid response")
+        return result
 
     async def get_approval(
         self,
