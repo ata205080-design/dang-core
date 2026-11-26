@@ -30,6 +30,7 @@ begin
         v_organization_id,
         'Enterprise assistant'
     );
+    perform set_config('dang.test_conversation_id', v_conversation_id::text, true);
 
     v_user_message_id := public.append_agent_message(
         v_conversation_id,
@@ -136,13 +137,21 @@ begin
     if v_message_count <> 2 then
         raise exception 'Assistant message was not persisted';
     end if;
+end;
+$test$;
 
-    perform set_config(
-        'request.jwt.claim.sub',
-        'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
-        true
-    );
+select set_config(
+    'request.jwt.claim.sub',
+    'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    true
+);
 
+do $cross_user_test$
+declare
+    v_conversation_id uuid :=
+        current_setting('dang.test_conversation_id', true)::uuid;
+    v_organization_id constant uuid := '11111111-1111-4111-8111-111111111111';
+begin
     begin
         perform public.get_agent_conversation_context(
             v_conversation_id,
@@ -155,6 +164,6 @@ begin
             null;
     end;
 end;
-$test$;
+$cross_user_test$;
 
 rollback;
