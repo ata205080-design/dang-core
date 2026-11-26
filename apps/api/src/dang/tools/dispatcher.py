@@ -144,6 +144,12 @@ class ToolDispatcher:
                         tool_version=tool.version,
                         payload_fingerprint=fingerprint,
                         expires_at=datetime.now(UTC) + timedelta(minutes=15),
+                        execution_snapshot={
+                            "tool_id": tool.tool_id,
+                            "tool_version": tool.version,
+                            "arguments": request.arguments,
+                            "idempotency_key": request.idempotency_key,
+                        },
                     )
                 return ToolExecutionResult(
                     request_id=context.request_id,
@@ -151,6 +157,24 @@ class ToolDispatcher:
                     error_code="APPROVAL_REQUIRED",
                     approval_id=approval_id,
                 )
+
+            if self._execution_persistence is not None:
+                snapshot = await self._execution_persistence.get_approval_execution_snapshot(
+                    organization_id=context.organization_id,
+                    approval_id=approval.approval_id,
+                )
+                expected_snapshot = {
+                    "tool_id": tool.tool_id,
+                    "tool_version": tool.version,
+                    "arguments": request.arguments,
+                    "idempotency_key": request.idempotency_key,
+                }
+                if snapshot != expected_snapshot:
+                    return ToolExecutionResult(
+                        request_id=context.request_id,
+                        status=ExecutionStatus.REJECTED,
+                        error_code="APPROVAL_SNAPSHOT_MISMATCH",
+                    )
 
         if self._execution_persistence is not None:
             reservation = await self._execution_persistence.reserve_idempotency(

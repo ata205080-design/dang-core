@@ -93,6 +93,7 @@ class SupabaseExecutionPersistence:
         tool_version: str,
         payload_fingerprint: str,
         expires_at: datetime,
+        execution_snapshot: dict,
     ) -> UUID:
         result = await self._client.rpc(
             "create_approval_request",
@@ -104,12 +105,35 @@ class SupabaseExecutionPersistence:
                 "p_tool_version": tool_version,
                 "p_payload_fingerprint": payload_fingerprint,
                 "p_expires_at": expires_at.isoformat(),
+                "p_execution_snapshot": execution_snapshot,
             },
         )
         try:
             return UUID(str(result))
         except (TypeError, ValueError) as exc:
             raise ValueError("Approval creation RPC returned an invalid identifier") from exc
+
+    async def get_approval_execution_snapshot(
+        self,
+        *,
+        organization_id: UUID,
+        approval_id: UUID,
+    ) -> dict | None:
+        row = await self._client.select_one(
+            "approval_execution_payloads",
+            {
+                "select": "execution_snapshot",
+                "organization_id": f"eq.{organization_id}",
+                "approval_id": f"eq.{approval_id}",
+                "limit": "1",
+            },
+        )
+        if row is None:
+            return None
+        snapshot = row.get("execution_snapshot")
+        if not isinstance(snapshot, dict):
+            raise ValueError("Stored approval execution snapshot is invalid")
+        return snapshot
 
     async def list_pending_approvals(
         self,
