@@ -55,12 +55,16 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_knowledge_schema.sql
       - name: Apply knowledge document and vector RPC contracts
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126265000_dang_knowledge_rpc_contracts.sql
+      - name: Apply durable knowledge ingestion queue
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126266000_dang_knowledge_ingestion_queue.sql
       - name: Apply multilingual lexical migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126270000_dang_multilingual_lexical_normalization.sql
       - name: Test Persian and Arabic lexical retrieval
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_search_normalization.sql
       - name: Test knowledge document lifecycle and hybrid retrieval
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_document_lifecycle.sql
+      - name: Test durable knowledge ingestion queue and lease fencing
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_ingestion_queue.sql
       - name: Apply conversation memory migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126280000_dang_conversation_memory.sql
       - name: Apply conversation creation idempotency migration
