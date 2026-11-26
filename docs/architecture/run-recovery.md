@@ -1,4 +1,4 @@
-# Run Recovery Coordinator
+# Durable Run Recovery
 
 ## Safety model
 
@@ -14,14 +14,17 @@ The coordinator is deliberately read-only. It inspects the persisted run-step se
 - A running step without an external execution reference is ambiguous and requires review.
 - Failed steps are not retried until an atomic run-level lease claim and downstream idempotency guarantees exist.
 
+## Persisted observer reference
+
+Each external step now persists both the n8n workflow ID and execution ID. This is necessary because n8n execution lookup requires the workflow and execution references. The step persistence RPC also rejects writes from a stale lease token and preserves the original workflow, execution and idempotency references.
+
 ## Explicit implementation boundary
 
 This module is a deterministic recovery planner, not a background worker. A production worker still requires:
-1. An atomic tenant-scoped claim with lease expiry and fencing token.
-2. A persisted workflow ID alongside the external execution ID.
-3. An authenticated n8n execution observer.
-4. A verifier that validates the business effect, not just n8n's terminal status.
-5. An outbox or idempotent adapter contract for every external side effect.
-6. A scheduled worker and operational monitoring.
+1. An atomic tenant-scoped run claim with lease expiry and fencing token.
+2. An authenticated n8n execution observer.
+3. A verifier that validates the business effect, not just n8n's terminal status.
+4. An outbox or idempotent adapter contract for every external side effect.
+5. A scheduled worker and operational monitoring.
 
 No n8n workflow is activated and no Supabase migration is applied by this change.

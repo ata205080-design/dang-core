@@ -91,7 +91,6 @@ class SupabaseExecutionPersistence:
             raise TypeError("Idempotency completion RPC returned a non-boolean result")
         return result
 
-
     async def record_run_step(
         self,
         *,
@@ -103,6 +102,7 @@ class SupabaseExecutionPersistence:
         input_snapshot: dict,
         output_snapshot: dict | None = None,
         tool_key: str | None = None,
+        workflow_id: str | None = None,
         idempotency_key: str | None = None,
         external_execution_id: str | None = None,
         lease_token: UUID | None = None,
@@ -110,10 +110,21 @@ class SupabaseExecutionPersistence:
     ) -> bool:
         if step_index < 0:
             raise ValueError("Step index cannot be negative")
-        if status not in {"pending", "running", "awaiting_approval", "succeeded", "failed", "skipped"}:
+        if status not in {
+            "pending",
+            "running",
+            "awaiting_approval",
+            "succeeded",
+            "failed",
+            "skipped",
+        }:
             raise ValueError("Invalid run step status")
         if not isinstance(input_snapshot, dict) or not isinstance(output_snapshot or {}, dict):
             raise TypeError("Run step snapshots must be objects")
+        if workflow_id is not None and not 1 <= len(workflow_id) <= 128:
+            raise ValueError("Workflow ID must contain between 1 and 128 characters")
+        if external_execution_id is not None and not 1 <= len(external_execution_id) <= 256:
+            raise ValueError("External execution ID must contain between 1 and 256 characters")
         result = await self._client.rpc(
             "record_agent_run_step",
             {
@@ -122,6 +133,7 @@ class SupabaseExecutionPersistence:
                 "p_step_index": step_index,
                 "p_step_type": step_type,
                 "p_tool_key": tool_key,
+                "p_workflow_id": workflow_id,
                 "p_status": status,
                 "p_input_snapshot": input_snapshot,
                 "p_output_snapshot": output_snapshot or {},
