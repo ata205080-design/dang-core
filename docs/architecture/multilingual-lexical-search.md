@@ -1,16 +1,13 @@
-# Persian and Arabic lexical search normalization
+# Multilingual lexical search normalization
 
-The lexical retrieval RPC normalizes query text and indexed chunk content symmetrically before PostgreSQL full-text tokenization.
+The lexical search path normalizes common Arabic/Persian orthographic variants before PostgreSQL full-text tokenization:
 
-Normalization includes:
+- Arabic kaf \`ك\` to Persian kaf \`ک\`
+- Arabic yeh \`ي\` and alef maksura \`ى\` to Persian yeh \`ی\`
+- Alef forms \`أ\`, \`إ\`, and \`آ\` to plain alef \`ا\`
+- Taa marbuta \`ة\` to Persian heh \`ه\`
+- Repeated whitespace to one space, with leading/trailing whitespace removed
 
-- Arabic Kaf \`ك\` to Persian Kaf \`ک\`
-- Arabic Yeh/Alef Maksura \`ي\` and \`ى\` to Persian Yeh \`ی\`
-- Arabic Alef variants \`أ\`, \`إ\`, and \`آ\` to \`ا\`
-- Removal of Arabic vowel marks and tatweel
-- Conversion of Zero Width Non-Joiner to a token boundary
-- Lowercasing and surrounding whitespace trimming
+The \`ة\` to \`ه\` mapping is a search-recall normalization for mixed Persian/Arabic content, not a claim that the characters are linguistically identical. Original document content is preserved; normalization applies only to the search representation.
 
-A GIN expression index supports the normalized \`to_tsvector('simple', ...)\` expression. Dense embeddings are not normalized or rewritten; original user text remains the semantic query input. The migration is additive and must be applied only after the knowledge persistence migration on a disposable validation database first.
-
-Run \`supabase/tests/knowledge_search_normalization.sql\` after applying migrations to validate Persian and Arabic equivalence behavior.
+The SQL test exercises Persian and Arabic examples and whitespace normalization inside a rollback-only transaction.
