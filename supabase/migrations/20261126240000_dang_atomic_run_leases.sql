@@ -140,8 +140,6 @@ grant execute on function public.claim_agent_run(uuid, uuid, text, integer) to s
 grant execute on function public.renew_agent_run_lease(uuid, uuid, text, uuid, integer) to service_role;
 grant execute on function public.release_agent_run_lease(uuid, uuid, text, uuid) to service_role;
 
-commit;
-
 -- Enforce the run lease at the database write boundary. Application checks alone
 -- are insufficient because stale workers may still hold a valid service credential.
 create or replace function private.enforce_agent_run_step_lease()
@@ -171,3 +169,5 @@ revoke all on function private.enforce_agent_run_step_lease() from public, anon,
 create trigger agent_run_steps_require_active_lease
 before insert or update on public.agent_run_steps
 for each row execute function private.enforce_agent_run_step_lease();
+
+commit;
