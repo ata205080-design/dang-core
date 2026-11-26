@@ -18,7 +18,7 @@ async def test_reserve_idempotency_uses_tenant_scoped_rpc():
         observed.append(request)
         assert request.url.path.endswith("/rpc/reserve_execution_idempotency")
         assert request.headers["apikey"] == "test-secret"
-        return httpx.Response(200, json={"outcome": "acquired", "record_id": str(uuid4())})
+        return httpx.Response(200, json={"outcome": "acquired", "record_id": str(uuid4()), "lease_token": str(uuid4())})
 
     client = SupabaseRestClient(
         project_url="https://project.supabase.co",
@@ -34,6 +34,7 @@ async def test_reserve_idempotency_uses_tenant_scoped_rpc():
 
     assert result.outcome == ReservationOutcome.ACQUIRED
     assert result.record_id is not None
+    assert result.lease_token is not None
     assert observed[0].read() is not None
 
 
