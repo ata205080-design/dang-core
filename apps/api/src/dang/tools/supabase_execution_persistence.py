@@ -91,6 +91,71 @@ class SupabaseExecutionPersistence:
             raise TypeError("Idempotency completion RPC returned a non-boolean result")
         return result
 
+
+    async def record_run_step(
+        self,
+        *,
+        organization_id: UUID,
+        run_id: UUID,
+        step_index: int,
+        step_type: str,
+        status: str,
+        input_snapshot: dict,
+        output_snapshot: dict | None = None,
+        tool_key: str | None = None,
+        idempotency_key: str | None = None,
+        external_execution_id: str | None = None,
+        lease_token: UUID | None = None,
+        error_code: str | None = None,
+    ) -> bool:
+        if step_index < 0:
+            raise ValueError("Step index cannot be negative")
+        if status not in {"pending", "running", "awaiting_approval", "succeeded", "failed", "skipped"}:
+            raise ValueError("Invalid run step status")
+        if not isinstance(input_snapshot, dict) or not isinstance(output_snapshot or {}, dict):
+            raise TypeError("Run step snapshots must be objects")
+        result = await self._client.rpc(
+            "record_agent_run_step",
+            {
+                "p_organization_id": str(organization_id),
+                "p_run_id": str(run_id),
+                "p_step_index": step_index,
+                "p_step_type": step_type,
+                "p_tool_key": tool_key,
+                "p_status": status,
+                "p_input_snapshot": input_snapshot,
+                "p_output_snapshot": output_snapshot or {},
+                "p_idempotency_key": idempotency_key,
+                "p_external_execution_id": external_execution_id,
+                "p_lease_token": str(lease_token) if lease_token else None,
+                "p_error_code": error_code,
+            },
+        )
+        if not isinstance(result, bool):
+            raise TypeError("Run step persistence RPC returned a non-boolean result")
+        return result
+
+    async def get_run_resume_state(
+        self, *, organization_id: UUID, run_id: UUID
+    ) -> dict | None:
+        result = await self._client.rpc(
+            "get_agent_run_resume_state",
+            {
+                "p_organization_id": str(organization_id),
+                "p_run_id": str(run_id),
+            },
+        )
+        if result is None:
+            return None
+        if not isinstance(result, dict) or not isinstance(result.get("steps"), list):
+            raise TypeError("Run resume state RPC returned an invalid payload")
+        steps = result["steps"]
+        expected = list(range(len(steps)))
+        actual = [step.get("step_index") for step in steps if isinstance(step, dict)]
+        if actual != expected:
+            raise ValueError("Run resume state contains non-contiguous or invalid steps")
+        return result
+
     async def create_approval_request(
         self,
         *,
