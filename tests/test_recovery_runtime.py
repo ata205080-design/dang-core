@@ -142,6 +142,15 @@ class RejectingBusinessEffectVerifierFake:
         return False
 
 
+class AcceptingBusinessEffectVerifierFake:
+    def __init__(self):
+        self.calls = []
+
+    async def verify_effect(self, **kwargs):
+        self.calls.append(kwargs)
+        return True
+
+
 class RunningStepSupabaseClientFake:
     def __init__(self, organization_id, run_id, lease_token, step):
         self.organization_id = organization_id
@@ -166,15 +175,15 @@ class RunningStepSupabaseClientFake:
             }
         if function_name == "get_agent_run_resume_state":
             return {"steps": [self.step]}
+        if function_name == "record_agent_run_step":
+            return True
         if function_name == "release_agent_run_lease":
             return True
         raise AssertionError(f"Unexpected recovery RPC: {function_name}")
 
 
-@pytest.mark.asyncio
-async def test_running_step_is_not_marked_succeeded_without_independent_effect_proof():
-    organization_id, run_id, lease_token = uuid4(), uuid4(), uuid4()
-    step = {
+def make_running_step():
+    return {
         "step_index": 0,
         "step_type": "tool",
         "tool_key": "inventory.lookup",
@@ -185,6 +194,12 @@ async def test_running_step_is_not_marked_succeeded_without_independent_effect_p
         "idempotency_key": "idem-42",
         "external_execution_id": "execution-42",
     }
+
+
+@pytest.mark.asyncio
+async def test_running_step_is_not_marked_succeeded_without_independent_effect_proof():
+    organization_id, run_id, lease_token = uuid4(), uuid4(), uuid4()
+    step = make_running_step()
     client = RunningStepSupabaseClientFake(
         organization_id, run_id, lease_token, step
     )
@@ -227,3 +242,58 @@ async def test_running_step_is_not_marked_succeeded_without_independent_effect_p
         "release_agent_run_lease",
     ]
     assert "record_agent_run_step" not in rpc_names
+
+
+@pytest.mark.asyncio
+async def test_running_step_is_completed_only_after_independent_effect_proof():
+    organization_id, run_id, lease_token = uuid4(), uuid4(), uuid4()
+    step = make_running_step()
+    client = RunningStepSupabaseClientFake(
+        organization_id, run_id, lease_token, step
+    )
+    observer = SuccessfulN8nObserverFake()
+    verifier = AcceptingBusinessEffectVerifierFake()
+    worker_id = f"recovery-test-{uuid4()}"
+    runner = build_recovery_batch_runner(
+        supabase_client=client,
+        n8n_observer=observer,
+        effect_verifier=verifier,
+        worker_id=worker_id,
+        max_concurrency=1,
+        batch_limit=1,
+    )
+
+    result = await runner.run_batch()
+
+    assert result.discovered == 1
+    assert result.processed == 1
+    item = result.items[0]
+    assert item.error is None
+    assert item.result is not None
+    assert item.result.outcome == "handled"
+    assert item.result.detail.startswith("verified:")
+    assert len(verifier.calls) == 1
+
+    record_calls = [
+        payload for name, payload in client.calls
+        if name == "record_agent_run_step"
+    ]
+    assert len(record_calls) == 1
+    saved = record_calls[0]
+    assert saved["p_organization_id"] == str(organization_id)
+    assert saved["p_run_id"] == str(run_id)
+    assert saved["p_step_index"] == 0
+    assert saved["p_status"] == "succeeded"
+    assert saved["p_lease_token"] == str(lease_token)
+    assert saved["p_external_execution_id"] == "execution-42"
+    assert saved["p_input_snapshot"] == {"sku": "SKU-42"}
+    assert saved["p_output_snapshot"]["recovery_verification"]["verified"] is True
+    assert saved["p_output_snapshot"]["recovery_verification"]["evidence_reference"] == (
+        "n8n://workflow-42/executions/execution-42"
+    )
+
+    rpc_names = [name for name, _ in client.calls]
+    assert rpc_names[-1] == "release_agent_run_lease"
+    release_payload = client.calls[-1][1]
+    assert release_payload["p_worker_id"] == worker_id
+    assert release_payload["p_lease_token"] == str(lease_token)
