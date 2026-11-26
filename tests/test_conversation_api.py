@@ -2,6 +2,8 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from fastapi import FastAPI
+
 from dang.app import create_app
 from dang.conversations.contracts import ConversationContext
 from dang.conversations.store import (
@@ -9,7 +11,6 @@ from dang.conversations.store import (
     ConversationIdempotencyConflict,
 )
 from dang.integrations.supabase_identity import AuthenticatedOrganizationUser
-from fastapi import FastAPI
 
 
 class IdentityFake:

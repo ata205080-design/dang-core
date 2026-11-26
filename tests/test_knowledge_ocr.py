@@ -2,12 +2,13 @@ import io
 from types import SimpleNamespace
 
 import pytest
+from pypdf import PdfWriter
+
 from dang.knowledge.ocr import (
     OCRDocumentTextExtractor,
     OCRProviderUnavailableError,
     TesseractPdfOCRProvider,
 )
-from pypdf import PdfWriter
 
 
 def make_scanned_pdf(page_count=1):
