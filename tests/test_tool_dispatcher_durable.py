@@ -32,6 +32,7 @@ class DurablePersistenceFake:
         self.approval = approval
         self.reservations = []
         self.completions = []
+        self.lease_token = uuid4()
 
     async def get_approval(self, *, organization_id, approval_id):
         return self.approval
@@ -55,7 +56,11 @@ class DurablePersistenceFake:
 
     async def reserve_idempotency(self, **kwargs):
         self.reservations.append(kwargs)
-        return ReservationResult(outcome=self.outcome, response=self.replay)
+        return ReservationResult(
+            outcome=self.outcome,
+            lease_token=self.lease_token if self.outcome == ReservationOutcome.ACQUIRED else None,
+            response=self.replay,
+        )
 
     async def complete_idempotency(self, **kwargs):
         self.completions.append(kwargs)
@@ -148,6 +153,7 @@ async def test_durable_reservation_is_scoped_and_completed_after_execution(durab
     assert persistence.reservations[0]["request_id"] == str(context.request_id)
     assert len(persistence.completions) == 1
     assert persistence.completions[0]["status"] == "succeeded"
+    assert persistence.completions[0]["lease_token"] == persistence.lease_token
     assert executor.calls == 1
 
 
