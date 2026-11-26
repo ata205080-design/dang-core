@@ -44,12 +44,26 @@ begin
         v_organization_id,
         'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
         'user',
-        'This duplicate must not be stored'
+        'Summarize our leave policy'
     );
 
     if v_user_message_id <> v_duplicate_message_id then
         raise exception 'Idempotent message append returned a different message ID';
     end if;
+
+    begin
+        perform public.append_agent_message(
+            v_conversation_id,
+            v_organization_id,
+            'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+            'user',
+            'Different payload must not reuse the same request ID'
+        );
+        raise exception 'Idempotency key reuse with different content unexpectedly succeeded';
+    exception
+        when unique_violation then
+            null;
+    end;
 
     select count(*) into v_message_count
       from public.messages

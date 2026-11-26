@@ -93,6 +93,7 @@ create table public.agent_message_receipts (
     role text not null check (role in ('user', 'assistant')),
     message_id uuid not null unique
         references public.messages(id) on delete cascade,
+    content_hash text not null,
     created_at timestamptz not null default now(),
     primary key (conversation_id, request_id, role)
 );
@@ -174,6 +175,8 @@ set search_path = pg_catalog, public, private, auth
 as $function$
 declare
     v_message_id uuid;
+    v_existing_hash text;
+    v_content_hash text;
 begin
     if auth.uid() is null
        or p_conversation_id is null
@@ -199,14 +202,18 @@ begin
         raise insufficient_privilege using message = 'Conversation is not available';
     end if;
 
-    select receipt.message_id
-      into v_message_id
+    v_content_hash := md5(p_content);
+    select receipt.message_id, receipt.content_hash
+      into v_message_id, v_existing_hash
       from public.agent_message_receipts receipt
      where receipt.conversation_id = p_conversation_id
        and receipt.request_id = p_request_id
        and receipt.role = p_role;
 
     if v_message_id is not null then
+        if v_existing_hash <> v_content_hash then
+            raise unique_violation using message = 'Request ID was reused with different message content';
+        end if;
         return v_message_id;
     end if;
 
@@ -215,10 +222,11 @@ begin
     returning id into v_message_id;
 
     insert into public.agent_message_receipts (
-        conversation_id, organization_id, user_id, request_id, role, message_id
+        conversation_id, organization_id, user_id, request_id, role, message_id, content_hash
     )
     values (
-        p_conversation_id, p_organization_id, auth.uid(), p_request_id, p_role, v_message_id
+        p_conversation_id, p_organization_id, auth.uid(), p_request_id, p_role,
+        v_message_id, v_content_hash
     );
 
     update public.conversations
