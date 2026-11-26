@@ -19,6 +19,10 @@ from dang.tools.contracts import (
 from dang.tools.idempotency import IdempotencyStore
 from dang.tools.policy import PolicyDenied, authorize_tool
 from dang.tools.registry import ToolRegistry
+from dang.tools.supabase_execution_persistence import (
+    ReservationOutcome,
+    SupabaseExecutionPersistence,
+)
 
 
 class ToolExecutor(Protocol):
@@ -33,11 +37,13 @@ class ToolDispatcher:
         idempotency: IdempotencyStore,
         approvals: ApprovalStore,
         executor: ToolExecutor,
+        execution_persistence: SupabaseExecutionPersistence | None = None,
     ) -> None:
         self._registry = registry
         self._idempotency = idempotency
         self._approvals = approvals
         self._executor = executor
+        self._execution_persistence = execution_persistence
 
     async def dispatch(
         self,
@@ -51,6 +57,7 @@ class ToolDispatcher:
                 status=ExecutionStatus.REJECTED,
                 error_code="TOOL_NOT_FOUND",
             )
+
         try:
             authorize_tool(tool, context)
         except PolicyDenied as exc:
@@ -60,12 +67,14 @@ class ToolDispatcher:
                 error_code="POLICY_DENIED",
                 message=str(exc),
             )
+
         if tool.version != request.tool_version:
             return ToolExecutionResult(
                 request_id=context.request_id,
                 status=ExecutionStatus.REJECTED,
                 error_code="TOOL_VERSION_MISMATCH",
             )
+
         try:
             validate(instance=request.arguments, schema=tool.input_schema)
         except JsonSchemaValidationError:
@@ -86,28 +95,35 @@ class ToolDispatcher:
             separators=(",", ":"),
         )
         fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
-        existing = await self._idempotency.get(request.idempotency_key)
-        if existing:
-            if existing.fingerprint != fingerprint:
+
+        if self._execution_persistence is None:
+            existing = await self._idempotency.get(request.idempotency_key)
+            if existing:
+                if existing.fingerprint != fingerprint:
+                    return ToolExecutionResult(
+                        request_id=context.request_id,
+                        status=ExecutionStatus.REJECTED,
+                        error_code="IDEMPOTENCY_CONFLICT",
+                    )
+                if existing.response:
+                    return ToolExecutionResult.model_validate(existing.response)
                 return ToolExecutionResult(
                     request_id=context.request_id,
-                    status=ExecutionStatus.REJECTED,
-                    error_code="IDEMPOTENCY_CONFLICT",
+                    status=ExecutionStatus.ACCEPTED,
+                    message="An execution with this idempotency key is already in progress",
                 )
-            if existing.response:
-                return ToolExecutionResult.model_validate(existing.response)
-            return ToolExecutionResult(
-                request_id=context.request_id,
-                status=ExecutionStatus.ACCEPTED,
-                message="An execution with this idempotency key is already in progress",
-            )
 
         if tool.approval_required:
-            approval = (
-                await self._approvals.get_valid(request.approval_id)
-                if request.approval_id
-                else None
-            )
+            approval = None
+            if request.approval_id is not None:
+                if self._execution_persistence is not None:
+                    approval = await self._execution_persistence.get_approval(
+                        organization_id=context.organization_id,
+                        approval_id=request.approval_id,
+                    )
+                else:
+                    approval = await self._approvals.get_valid(request.approval_id)
+
             if not validate_approval(
                 approval,
                 organization_id=context.organization_id,
@@ -123,7 +139,34 @@ class ToolDispatcher:
                     error_code="APPROVAL_REQUIRED",
                 )
 
-        if not await self._idempotency.reserve(request.idempotency_key, fingerprint):
+        if self._execution_persistence is not None:
+            reservation = await self._execution_persistence.reserve_idempotency(
+                organization_id=context.organization_id,
+                idempotency_key=request.idempotency_key,
+                request_id=str(context.request_id),
+                payload_fingerprint=fingerprint,
+            )
+            if reservation.outcome == ReservationOutcome.CONFLICT:
+                return ToolExecutionResult(
+                    request_id=context.request_id,
+                    status=ExecutionStatus.REJECTED,
+                    error_code="IDEMPOTENCY_CONFLICT",
+                )
+            if reservation.outcome == ReservationOutcome.REPLAYED:
+                if reservation.response is None:
+                    return ToolExecutionResult(
+                        request_id=context.request_id,
+                        status=ExecutionStatus.FAILED,
+                        error_code="IDEMPOTENCY_REPLAY_INVALID",
+                    )
+                return ToolExecutionResult.model_validate(reservation.response)
+            if reservation.outcome == ReservationOutcome.IN_PROGRESS:
+                return ToolExecutionResult(
+                    request_id=context.request_id,
+                    status=ExecutionStatus.ACCEPTED,
+                    message="An execution with this idempotency key is already in progress",
+                )
+        elif not await self._idempotency.reserve(request.idempotency_key, fingerprint):
             return ToolExecutionResult(
                 request_id=context.request_id,
                 status=ExecutionStatus.ACCEPTED,
@@ -147,6 +190,7 @@ class ToolDispatcher:
                 "approval_id": str(request.approval_id) if request.approval_id else None,
             },
         }
+
         try:
             result = await self._executor.execute(payload)
             if result.status not in {"succeeded", "failed", "accepted"}:
@@ -173,8 +217,17 @@ class ToolDispatcher:
                 status=ExecutionStatus.FAILED,
                 error_code="EXECUTOR_UNEXPECTED_FAILURE",
             )
-        await self._idempotency.complete(
-            request.idempotency_key,
-            final.model_dump(mode="json"),
-        )
+
+        response = final.model_dump(mode="json")
+        if self._execution_persistence is not None:
+            if final.status in {ExecutionStatus.SUCCEEDED, ExecutionStatus.FAILED}:
+                await self._execution_persistence.complete_idempotency(
+                    organization_id=context.organization_id,
+                    idempotency_key=request.idempotency_key,
+                    payload_fingerprint=fingerprint,
+                    status=final.status.value,
+                    response=response,
+                )
+        else:
+            await self._idempotency.complete(request.idempotency_key, response)
         return final
