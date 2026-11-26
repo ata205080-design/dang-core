@@ -1,7 +1,14 @@
 from __future__ import annotations
 
+import csv
+import io
+import zipfile
 from html.parser import HTMLParser
 from typing import ClassVar
+
+from docx import Document
+from openpyxl import load_workbook
+from pypdf import PdfReader
 
 
 class _VisibleTextParser(HTMLParser):
@@ -36,19 +43,34 @@ class _VisibleTextParser(HTMLParser):
 
 
 class DocumentTextExtractor:
-    """Extract normalized UTF-8 text from explicitly supported text formats."""
+    """Extract bounded, normalized text from supported business document formats."""
 
-    SUPPORTED_TYPES: ClassVar[dict[str, str]] = {
-        "text/plain": "text",
-        "text/markdown": "text",
-        "text/x-markdown": "text",
-        "text/html": "html",
+    _DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    _XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    SUPPORTED_TYPES: ClassVar[dict[str, tuple[str, ...]]] = {
+        ".txt": ("text/plain",),
+        ".log": ("text/plain",),
+        ".md": ("text/markdown", "text/x-markdown"),
+        ".html": ("text/html",),
+        ".htm": ("text/html",),
+        ".csv": ("text/csv", "application/csv"),
+        ".pdf": ("application/pdf",),
+        ".docx": (_DOCX_MIME,),
+        ".xlsx": (_XLSX_MIME,),
     }
 
-    def __init__(self, *, max_bytes: int = 20 * 1024 * 1024) -> None:
-        if max_bytes < 1:
-            raise ValueError("Maximum document size must be positive")
+    def __init__(
+        self,
+        *,
+        max_bytes: int = 20 * 1024 * 1024,
+        max_expanded_bytes: int = 100 * 1024 * 1024,
+        max_output_chars: int = 20 * 1024 * 1024,
+    ) -> None:
+        if min(max_bytes, max_expanded_bytes, max_output_chars) < 1:
+            raise ValueError("Document extraction limits must be positive")
         self._max_bytes = max_bytes
+        self._max_expanded_bytes = max_expanded_bytes
+        self._max_output_chars = max_output_chars
 
     def extract(
         self,
@@ -61,44 +83,199 @@ class DocumentTextExtractor:
             raise ValueError("Document content cannot be empty")
         if len(content) > self._max_bytes:
             raise ValueError("Document exceeds the configured size limit")
+        suffix = self._suffix(filename)
+        supported_mimes = self.SUPPORTED_TYPES.get(suffix)
+        if supported_mimes is None:
+            raise ValueError(f"Unsupported document format: {suffix or 'unknown'}")
 
         normalized_type = (content_type or "").split(";", 1)[0].strip().lower()
-        if not normalized_type:
-            suffix = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-            normalized_type = {
-                "txt": "text/plain",
-                "md": "text/markdown",
-                "markdown": "text/markdown",
-                "html": "text/html",
-                "htm": "text/html",
-            }.get(suffix, "")
+        if normalized_type and normalized_type != "application/octet-stream":
+            if normalized_type not in supported_mimes:
+                raise ValueError("Unsupported or mismatched document content type")
 
-        extraction_mode = self.SUPPORTED_TYPES.get(normalized_type)
-        if extraction_mode is None:
-            raise ValueError(
-                f"Unsupported document content type: {normalized_type or 'unknown'}"
-            )
+        if suffix in {".txt", ".log", ".md"}:
+            text = self._extract_utf8(content)
+        elif suffix in {".html", ".htm"}:
+            text = self._extract_html(content)
+        elif suffix == ".csv":
+            text = self._extract_csv(content)
+        elif suffix == ".pdf":
+            text = self._extract_pdf(content)
+        elif suffix == ".docx":
+            text = self._extract_docx(content)
+        elif suffix == ".xlsx":
+            text = self._extract_xlsx(content)
+        else:
+            raise ValueError(f"Unsupported document format: {suffix}")
 
-        try:
-            decoded = content.decode("utf-8-sig", errors="strict")
-        except UnicodeDecodeError as exc:
-            raise ValueError("Document must be valid UTF-8 text") from exc
-        if "\x00" in decoded:
-            raise ValueError("Binary content is not supported by this extractor")
-
-        if extraction_mode == "html":
-            parser = _VisibleTextParser()
-            parser.feed(decoded)
-            parser.close()
-            decoded = "".join(parser.parts)
-
-        lines = [
-            line.strip()
-            for line in decoded.replace("\r\n", "\n")
-            .replace("\r", "\n")
-            .split("\n")
-        ]
-        normalized = "\n".join(line for line in lines if line)
+        normalized = self._normalize(text)
         if not normalized:
             raise ValueError("Document contains no extractable text")
+        if len(normalized) > self._max_output_chars:
+            raise ValueError("Extracted document text exceeds the configured output limit")
         return normalized
+
+    @staticmethod
+    def _suffix(filename: str) -> str:
+        if not filename or "/" in filename or "\\" in filename or "\x00" in filename:
+            raise ValueError("Invalid document filename")
+        return filename.rsplit(".", 1)[-1].lower().join((".", "")) if "." in filename else ""
+
+    def _extract_utf8(self, content: bytes) -> str:
+        decoded = self._decode_utf8(content)
+        if "\x00" in decoded:
+            raise ValueError("Binary content is not supported by the text extractor")
+        return decoded
+
+    def _extract_html(self, content: bytes) -> str:
+        parser = _VisibleTextParser()
+        try:
+            parser.feed(self._decode_utf8(content))
+            parser.close()
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise ValueError("Document contains invalid HTML text") from exc
+        return "".join(parser.parts)
+
+    def _extract_csv(self, content: bytes) -> str:
+        decoded = self._decode_utf8(content)
+        if "\x00" in decoded:
+            raise ValueError("CSV contains binary data")
+        reader = csv.reader(io.StringIO(decoded, newline=""), strict=True)
+        lines: list[str] = []
+        try:
+            for row_index, row in enumerate(reader, start=1):
+                if row_index > 10_000:
+                    raise ValueError("CSV exceeds the maximum row count")
+                if len(row) > 100:
+                    raise ValueError("CSV exceeds the maximum column count")
+                if any(len(cell) > 20_000 for cell in row):
+                    raise ValueError("CSV cell exceeds the maximum length")
+                values = [self._clean_cell(cell) for cell in row]
+                if any(values):
+                    lines.append(" | ".join(values))
+                if sum(map(len, lines)) > self._max_output_chars:
+                    raise ValueError("CSV text exceeds the configured output limit")
+        except csv.Error as exc:
+            raise ValueError("CSV document is malformed") from exc
+        return "\n".join(lines)
+
+    def _extract_pdf(self, content: bytes) -> str:
+        if not content.startswith(b"%PDF-"):
+            raise ValueError("Unsupported or invalid PDF document")
+        try:
+            reader = PdfReader(io.BytesIO(content), strict=True)
+            if reader.is_encrypted:
+                raise ValueError("Encrypted PDF documents are not supported")
+            if len(reader.pages) > 500:
+                raise ValueError("PDF exceeds the maximum page count")
+            pages: list[str] = []
+            for page in reader.pages:
+                page_text = page.extract_text() or ""
+                pages.append(page_text)
+                if sum(map(len, pages)) > self._max_output_chars:
+                    raise ValueError("PDF text exceeds the configured output limit")
+            return "\n".join(pages)
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError("PDF document is malformed or unreadable") from exc
+
+    def _validate_archive(self, content: bytes, *, required_member: str) -> None:
+        try:
+            with zipfile.ZipFile(io.BytesIO(content)) as archive:
+                members = archive.infolist()
+                if len(members) > 2000:
+                    raise ValueError("Office document contains too many archive entries")
+                expanded_size = 0
+                for member in members:
+                    if member.flag_bits & 0x1:
+                        raise ValueError("Encrypted Office documents are not supported")
+                    member_path = member.filename.replace("\\", "/")
+                    if member_path.startswith("/") or ".." in member_path.split("/"):
+                        raise ValueError("Office document contains an unsafe archive path")
+                    expanded_size += member.file_size
+                    if member.file_size > 0 and member.compress_size == 0:
+                        raise ValueError("Office document contains an invalid compressed entry")
+                    if member.compress_size and member.file_size / member.compress_size > 200:
+                        raise ValueError("Office document archive compression ratio is unsafe")
+                    if expanded_size > self._max_expanded_bytes:
+                        raise ValueError("Office document expands beyond the configured size limit")
+                if required_member not in archive.namelist():
+                    raise ValueError("Unsupported or invalid Office document")
+        except (OSError, zipfile.BadZipFile) as exc:
+            raise ValueError("Unsupported or invalid Office document") from exc
+
+    def _extract_docx(self, content: bytes) -> str:
+        self._validate_archive(content, required_member="word/document.xml")
+        try:
+            document = Document(io.BytesIO(content))
+            parts: list[str] = []
+            for paragraph in document.paragraphs:
+                if paragraph.text.strip():
+                    parts.append(paragraph.text)
+            for table in document.tables:
+                for row in table.rows:
+                    cells = [self._clean_cell(cell.text) for cell in row.cells]
+                    if any(cells):
+                        parts.append(" | ".join(cells))
+                    if len(parts) > 20_000:
+                        raise ValueError("DOCX exceeds the maximum paragraph and row count")
+            return "\n".join(parts)
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError("DOCX document is malformed or unreadable") from exc
+
+    def _extract_xlsx(self, content: bytes) -> str:
+        self._validate_archive(content, required_member="xl/workbook.xml")
+        workbook = None
+        try:
+            workbook = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+            if len(workbook.worksheets) > 20:
+                raise ValueError("XLSX exceeds the maximum worksheet count")
+            parts: list[str] = []
+            total_cells = 0
+            for worksheet in workbook.worksheets:
+                parts.append(f"Sheet: {worksheet.title}")
+                for row_index, row in enumerate(worksheet.iter_rows(values_only=True), start=1):
+                    if row_index > 10_000:
+                        raise ValueError("XLSX exceeds the maximum row count per worksheet")
+                    if len(row) > 100:
+                        raise ValueError("XLSX exceeds the maximum column count")
+                    total_cells += len(row)
+                    if total_cells > 200_000:
+                        raise ValueError("XLSX exceeds the maximum cell count")
+                    values = [self._clean_cell(value) for value in row]
+                    if any(values):
+                        parts.append(" | ".join(values))
+                    if sum(map(len, parts)) > self._max_output_chars:
+                        raise ValueError("XLSX text exceeds the configured output limit")
+            return "\n".join(parts)
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError("XLSX document is malformed or unreadable") from exc
+        finally:
+            if workbook is not None:
+                workbook.close()
+
+    @staticmethod
+    def _decode_utf8(content: bytes) -> str:
+        try:
+            return content.decode("utf-8-sig", errors="strict")
+        except UnicodeDecodeError as exc:
+            raise ValueError("Document must be valid UTF-8 text") from exc
+
+    @staticmethod
+    def _clean_cell(value: object) -> str:
+        if value is None:
+            return ""
+        return str(value).replace("\x00", "").replace("\r\n", " ").replace("\n", " ").strip()
+
+    @staticmethod
+    def _normalize(text: str) -> str:
+        lines = [
+            line.strip()
+            for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        ]
+        return "\n".join(line for line in lines if line)

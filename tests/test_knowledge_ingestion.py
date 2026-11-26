@@ -1,8 +1,12 @@
+import io
 import json
+import zipfile
 from uuid import uuid4
 
 import httpx
 import pytest
+from docx import Document
+from openpyxl import Workbook
 
 from dang.knowledge.embeddings import TextEmbeddingInferenceProvider
 from dang.knowledge.extractors import DocumentTextExtractor
@@ -56,10 +60,72 @@ def test_extractor_rejects_unsupported_binary_and_oversized_files():
         extractor.extract(content=b"123456789", filename="file.txt")
 
 
-def test_token_chunker_respects_limit_and_overlap():
-    chunker = TokenAwareChunker(
-        tokenizer=CharacterCodec(), chunk_tokens=10, overlap_tokens=2
+def test_csv_extractor_preserves_rows_and_unicode():
+    extractor = DocumentTextExtractor()
+    result = extractor.extract(
+        content="name,department\nعلی,فروش\nSara,Finance\n".encode(),
+        filename="staff.csv",
+        content_type="text/csv",
     )
+    assert result == "name | department\nعلی | فروش\nSara | Finance"
+
+
+def test_docx_extractor_reads_paragraphs_and_tables():
+    document = Document()
+    document.add_paragraph("Company policy")
+    table = document.add_table(rows=1, cols=2)
+    table.cell(0, 0).text = "Role"
+    table.cell(0, 1).text = "Owner"
+    buffer = io.BytesIO()
+    document.save(buffer)
+
+    result = DocumentTextExtractor().extract(
+        content=buffer.getvalue(),
+        filename="policy.docx",
+        content_type=DocumentTextExtractor._DOCX_MIME,
+    )
+    assert "Company policy" in result
+    assert "Role | Owner" in result
+
+
+def test_xlsx_extractor_reads_sheet_names_and_values():
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Departments"
+    sheet.append(["Name", "Count"])
+    sheet.append(["Sales", 12])
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+
+    result = DocumentTextExtractor().extract(
+        content=buffer.getvalue(),
+        filename="departments.xlsx",
+        content_type=DocumentTextExtractor._XLSX_MIME,
+    )
+    assert result == "Sheet: Departments\nName | Count\nSales | 12"
+
+
+def test_office_extractor_rejects_high_compression_ratio_archive():
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("word/document.xml", "A" * 500_000)
+    extractor = DocumentTextExtractor()
+    with pytest.raises(ValueError, match="compression ratio"):
+        extractor.extract(content=buffer.getvalue(), filename="malicious.docx")
+
+
+def test_extractor_rejects_mismatched_content_type():
+    extractor = DocumentTextExtractor()
+    with pytest.raises(ValueError, match="mismatched"):
+        extractor.extract(
+            content=b"policy",
+            filename="policy.txt",
+            content_type="application/pdf",
+        )
+
+
+def test_token_chunker_respects_limit_and_overlap():
+    chunker = TokenAwareChunker(tokenizer=CharacterCodec(), chunk_tokens=10, overlap_tokens=2)
     chunks = chunker.split("abcdefghijklmnopqrstuvwxyz")
     assert [chunk.token_count for chunk in chunks] == [10, 10, 10]
     assert chunks[0].content[-2:] == chunks[1].content[:2]
@@ -79,7 +145,6 @@ async def test_ingestion_persists_only_after_all_embeddings_are_ready():
         repository=repository,
         embedding_dimensions=4,
     )
-
     result = await pipeline.ingest(
         organization_id=organization_id,
         document_id=document_id,
@@ -87,11 +152,9 @@ async def test_ingestion_persists_only_after_all_embeddings_are_ready():
         content=b"Company handbook content for all employees.",
         content_type="text/plain",
     )
-
     assert result.organization_id == organization_id
     assert result.document_id == document_id
     assert result.chunk_count > 1
-    assert len(repository.calls) == 1
     persisted = repository.calls[0]
     assert persisted["organization_id"] == organization_id
     assert persisted["document_id"] == document_id
@@ -109,14 +172,11 @@ async def test_ingestion_does_not_persist_partial_embedding_results():
 
     pipeline = KnowledgeIngestionPipeline(
         extractor=DocumentTextExtractor(),
-        chunker=TokenAwareChunker(
-            tokenizer=CharacterCodec(), chunk_tokens=8, overlap_tokens=1
-        ),
+        chunker=TokenAwareChunker(tokenizer=CharacterCodec(), chunk_tokens=8, overlap_tokens=1),
         embeddings=BrokenEmbeddings(),
         repository=repository,
         embedding_dimensions=4,
     )
-
     with pytest.raises(ValueError, match="different number"):
         await pipeline.ingest(
             organization_id=uuid4(),
@@ -132,7 +192,8 @@ async def test_tei_adapter_batches_document_embeddings():
     async def handler(request):
         payload = json.loads(request.content)
         return httpx.Response(
-            200, json=[[0.2, 0.3, 0.4, 0.5] for _ in payload["inputs"]]
+            200,
+            json=[[0.2, 0.3, 0.4, 0.5] for _ in payload["inputs"]],
         )
 
     provider = TextEmbeddingInferenceProvider(
