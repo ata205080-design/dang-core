@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Protocol
 
-from dang.tools.recovery import RecoveryAction, RecoveryPlan, ExecutionObserver
+from dang.tools.recovery import ExecutionObserver, RecoveryAction, RecoveryPlan
 from dang.tools.supabase_execution_persistence import (
     RunLease,
     SupabaseExecutionPersistence,
