@@ -65,6 +65,7 @@ async def test_complete_idempotency_rejects_non_terminal_status():
             organization_id=uuid4(),
             idempotency_key="request-idempotency-0003",
             payload_fingerprint="c" * 64,
+            lease_token=uuid4(),
             status="accepted",
             response={"status": "accepted"},
         )
@@ -74,6 +75,8 @@ async def test_complete_idempotency_rejects_non_terminal_status():
 async def test_complete_idempotency_calls_rpc_and_checks_boolean():
     def handler(request):
         assert request.url.path.endswith("/rpc/complete_execution_idempotency")
+        import json as json_module
+        assert json_module.loads(request.read())["p_lease_token"] == str(lease_token)
         return httpx.Response(200, json=True)
 
     client = SupabaseRestClient(
@@ -81,10 +84,12 @@ async def test_complete_idempotency_calls_rpc_and_checks_boolean():
         secret_key="test-secret",
         transport=httpx.MockTransport(handler),
     )
+    lease_token = uuid4()
     completed = await SupabaseExecutionPersistence(client).complete_idempotency(
         organization_id=uuid4(),
         idempotency_key="request-idempotency-0004",
         payload_fingerprint="d" * 64,
+        lease_token=lease_token,
         status="succeeded",
         response={"status": "succeeded"},
     )
