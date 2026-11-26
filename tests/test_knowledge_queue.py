@@ -1,3 +1,4 @@
+import json
 from uuid import UUID
 
 import httpx
@@ -37,7 +38,7 @@ async def test_enqueue_uses_verified_user_token_and_tenant_arguments():
     assert result == JOB
     assert observed[0].url.path.endswith("/rpc/enqueue_knowledge_ingestion")
     assert observed[0].headers["Authorization"] == "Bearer user-token"
-    assert observed[0].json() == {
+    assert json.loads(observed[0].content) == {
         "p_organization_id": str(ORG),
         "p_document_id": str(DOC),
     }
@@ -70,7 +71,7 @@ async def test_claim_uses_service_role_and_validates_tenant_scoped_object_path()
     assert len(jobs) == 1
     assert jobs[0].job_id == JOB
     assert observed[0].headers["Authorization"] == "Bearer service-secret"
-    assert observed[0].json()["p_limit"] == 3
+    assert json.loads(observed[0].content)["p_limit"] == 3
 
 
 @pytest.mark.asyncio
@@ -117,7 +118,7 @@ async def test_heartbeat_and_fail_are_service_role_only_rpc_calls():
         request.headers["Authorization"] == "Bearer service-secret"
         for request in observed
     )
-    assert observed[1].json()["p_error_code"] == "invalid_document"
+    assert json.loads(observed[1].content)["p_error_code"] == "invalid_document"
 
 
 @pytest.mark.asyncio
