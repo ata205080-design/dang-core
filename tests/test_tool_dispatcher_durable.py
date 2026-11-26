@@ -21,7 +21,12 @@ from dang.tools.supabase_execution_persistence import (
 
 
 class DurablePersistenceFake:
-    def __init__(self, outcome=ReservationOutcome.ACQUIRED, replay=None, approval=None):
+    def __init__(
+        self,
+        outcome=ReservationOutcome.ACQUIRED,
+        replay=None,
+        approval=None,
+    ):
         self.outcome = outcome
         self.replay = replay
         self.approval = approval
@@ -30,6 +35,23 @@ class DurablePersistenceFake:
 
     async def get_approval(self, *, organization_id, approval_id):
         return self.approval
+
+    async def get_approval_execution_snapshot(
+        self,
+        *,
+        organization_id,
+        approval_id,
+        requester_id,
+        tool_id,
+        tool_version,
+        payload_fingerprint,
+    ):
+        return {
+            "tool_id": "inventory.read",
+            "tool_version": "1.0.0",
+            "arguments": {"warehouse_id": "WH-1"},
+            "idempotency_key": "idempotency-key-0001",
+        }
 
     async def reserve_idempotency(self, **kwargs):
         self.reservations.append(kwargs)
@@ -172,11 +194,13 @@ async def test_durable_replay_returns_saved_result_without_execution(durable_set
 
 
 @pytest.mark.asyncio
-async def test_durable_approval_is_bound_to_same_request_and_different_approver(durable_setup):
+async def test_durable_approval_is_bound_to_same_request_and_different_approver(
+    durable_setup,
+):
     import hashlib
     import json
 
-    context, _, idempotency, approvals, request, executor = durable_setup
+    context, registry, idempotency, approvals, request, executor = durable_setup
     tool = ToolDefinition(
         tool_id="inventory.read",
         version="1.0.0",
@@ -217,7 +241,6 @@ async def test_durable_approval_is_bound_to_same_request_and_different_approver(
         expires_at=datetime.now(UTC) + timedelta(minutes=5),
     )
     persistence = DurablePersistenceFake(approval=approval)
-    request = request.model_copy(update={"approval_id": approval.approval_id})
     dispatcher = ToolDispatcher(
         registry=registry,
         idempotency=idempotency,
@@ -225,6 +248,7 @@ async def test_durable_approval_is_bound_to_same_request_and_different_approver(
         executor=executor,
         execution_persistence=persistence,
     )
-    result = await dispatcher.dispatch(request, context)
+    approved_request = request.model_copy(update={"approval_id": approval.approval_id})
+    result = await dispatcher.dispatch(approved_request, context)
     assert result.status == ExecutionStatus.SUCCEEDED
     assert executor.calls == 1

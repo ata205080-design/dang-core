@@ -103,7 +103,7 @@ async def test_snapshot_rpc_returns_none_when_approval_is_not_valid():
             project_url="https://project.supabase.co",
             secret_key="service-secret",
             transport=httpx.MockTransport(
-                lambda request: httpx.Response(200, json=None)
+                lambda request: httpx.Response(200, content=b"null")
             ),
         )
     )
