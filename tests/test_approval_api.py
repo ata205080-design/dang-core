@@ -1,11 +1,10 @@
 from uuid import uuid4
 
 import httpx
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from dang.app import create_app
 from dang.integrations.supabase_rest import SupabaseRestClient
-from dang.tools.approval_api import router
 
 
 def test_approval_router_forwards_user_token_to_database_authorization():
@@ -23,11 +22,7 @@ def test_approval_router_forwards_user_token_to_database_authorization():
         secret_key="service-secret",
         transport=httpx.MockTransport(handler),
     )
-    app = FastAPI()
-    app.state.supabase_rest = client
-    app.include_router(router)
-
-    response = TestClient(app).post(
+    response = TestClient(create_app(client)).post(
         f"/v1/approvals/{uuid4()}/decision",
         headers={"Authorization": "Bearer user-access-token"},
         json={"decision": "rejected", "reason": "Not authorized"},
@@ -43,9 +38,11 @@ def test_approval_router_forwards_user_token_to_database_authorization():
 
 
 def test_approval_router_requires_bearer_token():
-    app = FastAPI()
-    app.include_router(router)
-    response = TestClient(app).post(
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="service-secret",
+    )
+    response = TestClient(create_app(client)).post(
         f"/v1/approvals/{uuid4()}/decision",
         json={"decision": "approved"},
     )
@@ -53,11 +50,23 @@ def test_approval_router_requires_bearer_token():
 
 
 def test_approval_router_rejects_extra_request_fields():
-    app = FastAPI()
-    app.include_router(router)
-    response = TestClient(app).post(
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="service-secret",
+    )
+    response = TestClient(create_app(client)).post(
         f"/v1/approvals/{uuid4()}/decision",
         headers={"Authorization": "Bearer user-access-token"},
         json={"decision": "approved", "organization_id": str(uuid4())},
     )
     assert response.status_code == 422
+
+
+def test_health_endpoint_is_available():
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="service-secret",
+    )
+    response = TestClient(create_app(client)).get("/health")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "service": "dang-core-api"}
