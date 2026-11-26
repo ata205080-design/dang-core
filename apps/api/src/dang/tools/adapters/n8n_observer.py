@@ -71,7 +71,7 @@ class N8nExecutionObserver:
             payload: Any = response.json()
 
         if not isinstance(payload, dict):
-            raise TypeError("n8n execution response must be an object")
+            raise ValueError("n8n execution response must be an object")
 
         returned_workflow_id = payload.get("workflowId")
         if returned_workflow_id != workflow_id:
