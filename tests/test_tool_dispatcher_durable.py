@@ -33,6 +33,7 @@ class DurablePersistenceFake:
         self.reservations = []
         self.completions = []
         self.lease_token = uuid4()
+        self.completion_result = True
 
     async def get_approval(self, *, organization_id, approval_id):
         return self.approval
@@ -64,7 +65,7 @@ class DurablePersistenceFake:
 
     async def complete_idempotency(self, **kwargs):
         self.completions.append(kwargs)
-        return True
+        return self.completion_result
 
 
 class ApprovalRepo:
@@ -258,3 +259,18 @@ async def test_durable_approval_is_bound_to_same_request_and_different_approver(
     result = await dispatcher.dispatch(approved_request, context)
     assert result.status == ExecutionStatus.SUCCEEDED
     assert executor.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_stale_lease_owner_cannot_report_terminal_success(durable_setup):
+    persistence = DurablePersistenceFake()
+    persistence.completion_result = False
+    context, dispatcher, request, executor = make_dispatcher(durable_setup, persistence)
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.ACCEPTED
+    assert result.error_code == "IDEMPOTENCY_LEASE_LOST"
+    assert result.result is None
+    assert executor.calls == 1
+    assert len(persistence.completions) == 1
