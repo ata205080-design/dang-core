@@ -3,7 +3,7 @@ from uuid import uuid4
 import pytest
 
 from dang.core.agent import AgentCore
-from dang.guardrails.engine import GuardrailDecision, GuardedStep
+from dang.guardrails.engine import GuardedStep, GuardrailDecision
 from dang.knowledge.contracts import KnowledgeHit, KnowledgeSearchResult
 from dang.planner.planner import ArgumentBinding, ExecutionPlan, PlannedStep
 from dang.tools.contracts import (

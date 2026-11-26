@@ -49,7 +49,7 @@ class SupabaseIdentityProvider:
             if exc.response.status_code in {400, 401, 403}:
                 raise IdentityAuthenticationError("Access token is invalid or expired") from exc
             raise IdentityProviderUnavailableError("Supabase Auth is unavailable") from exc
-        except (httpx.HTTPError, ValueError) as exc:
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
             raise IdentityProviderUnavailableError("Supabase Auth is unavailable") from exc
 
         try:

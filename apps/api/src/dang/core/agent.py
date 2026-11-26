@@ -20,7 +20,6 @@ from dang.tools.contracts import (
 from dang.tools.dispatcher import ToolDispatcher
 from dang.tools.registry import ToolRegistry
 
-
 AgentRunStatus = Literal[
     "completed",
     "awaiting_approval",

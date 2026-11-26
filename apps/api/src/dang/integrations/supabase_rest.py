@@ -58,7 +58,7 @@ class SupabaseRestClient:
             response.raise_for_status()
         body = response.json()
         if not isinstance(body, dict) or not isinstance(body.get("id"), str):
-            raise ValueError("Supabase Auth returned an invalid user identity")
+            raise TypeError("Supabase Auth returned an invalid user identity")
         return body
 
     async def select_one(
