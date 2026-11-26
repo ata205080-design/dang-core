@@ -20,6 +20,7 @@ class ReservationOutcome(StrEnum):
 class ReservationResult:
     outcome: ReservationOutcome
     record_id: UUID | None = None
+    lease_token: UUID | None = None
     response: dict | None = None
 
 
@@ -53,10 +54,15 @@ class SupabaseExecutionPersistence:
         except (KeyError, ValueError) as exc:
             raise ValueError("Idempotency RPC returned an unknown outcome") from exc
         record_id = UUID(response["record_id"]) if response.get("record_id") else None
+        lease_token = UUID(response["lease_token"]) if response.get("lease_token") else None
+        if outcome == ReservationOutcome.ACQUIRED and lease_token is None:
+            raise ValueError("Acquired idempotency reservation is missing its lease token")
         replay = response.get("response")
         if replay is not None and not isinstance(replay, dict):
             raise TypeError("Idempotency replay payload must be an object")
-        return ReservationResult(outcome=outcome, record_id=record_id, response=replay)
+        return ReservationResult(
+            outcome=outcome, record_id=record_id, lease_token=lease_token, response=replay
+        )
 
     async def complete_idempotency(
         self,
@@ -64,6 +70,7 @@ class SupabaseExecutionPersistence:
         organization_id: UUID,
         idempotency_key: str,
         payload_fingerprint: str,
+        lease_token: UUID,
         status: str,
         response: dict,
     ) -> bool:
@@ -75,6 +82,7 @@ class SupabaseExecutionPersistence:
                 "p_organization_id": str(organization_id),
                 "p_idempotency_key": idempotency_key,
                 "p_payload_fingerprint": payload_fingerprint,
+                "p_lease_token": str(lease_token),
                 "p_status": status,
                 "p_response": response,
             },
