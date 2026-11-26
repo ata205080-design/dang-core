@@ -61,12 +61,13 @@ def build_pdf_ocr_components(
             max_expanded_bytes=max_expanded_bytes,
             ocr_provider=TesseractPdfOCRProvider(
                 binary=tesseract_binary,
-                timeout_seconds=timeout_seconds,
+                timeout_seconds=min(timeout_seconds, 60),
                 dpi=tesseract_dpi,
                 max_output_bytes=min(max_output_bytes, 2_000_000),
             ),
             ocr_languages=languages,
             max_ocr_pages=max_pages,
+            max_ocr_seconds=timeout_seconds,
         )
         return extractor, None
     raise RuntimeError("DANG_OCR_ENGINE must be ocrmypdf or tesseract")

@@ -61,6 +61,21 @@ def test_ocr_extractor_enforces_scanned_page_limit():
         )
 
 
+def test_ocr_extractor_enforces_total_document_timeout(monkeypatch):
+    extractor = OCRDocumentTextExtractor(
+        ocr_provider=OCRFake(),
+        max_ocr_seconds=1,
+    )
+    clock = iter([0.0, 0.0, 2.0])
+    monkeypatch.setattr("dang.knowledge.ocr.time.monotonic", lambda: next(clock))
+    with pytest.raises(OCRProviderUnavailableError, match="document time limit"):
+        extractor.extract(
+            content=make_scanned_pdf(),
+            filename="scanned-policy.pdf",
+            content_type="application/pdf",
+        )
+
+
 def test_ocr_extractor_fails_closed_when_local_ocr_engine_is_unavailable():
     class UnavailableOCR:
         def extract_pdf_page(self, content, page_index, *, languages):

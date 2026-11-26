@@ -4,6 +4,7 @@ import io
 import re
 import shutil
 import subprocess
+import time
 from typing import Protocol
 
 from pypdf import PdfReader
@@ -132,6 +133,7 @@ class OCRDocumentTextExtractor(DocumentTextExtractor):
         ocr_provider: PdfOCRProvider,
         ocr_languages: str = "eng+fas+ara",
         max_ocr_pages: int = 50,
+        max_ocr_seconds: float = 180.0,
         **limits: int,
     ) -> None:
         super().__init__(**limits)
@@ -139,9 +141,12 @@ class OCRDocumentTextExtractor(DocumentTextExtractor):
             raise ValueError("OCR language configuration is required")
         if not 1 <= max_ocr_pages <= 500:
             raise ValueError("Maximum OCR page count must be between 1 and 500")
+        if not 1 <= max_ocr_seconds <= 600:
+            raise ValueError("Maximum document OCR time must be between 1 and 600 seconds")
         self._ocr_provider = ocr_provider
         self._ocr_languages = ocr_languages
         self._max_ocr_pages = max_ocr_pages
+        self._max_ocr_seconds = max_ocr_seconds
 
     def _extract_pdf(self, content: bytes) -> str:
         if not content.startswith(b"%PDF-"):
@@ -155,17 +160,26 @@ class OCRDocumentTextExtractor(DocumentTextExtractor):
             pages: list[str] = []
             output_chars = 0
             ocr_page_count = 0
+            ocr_started_at = time.monotonic()
             for page_index, page in enumerate(reader.pages):
                 page_text = page.extract_text() or ""
                 if not page_text.strip():
                     ocr_page_count += 1
                     if ocr_page_count > self._max_ocr_pages:
                         raise ValueError("PDF exceeds the configured OCR page limit")
+                    if time.monotonic() - ocr_started_at >= self._max_ocr_seconds:
+                        raise OCRProviderUnavailableError(
+                            "PDF OCR exceeded the document time limit"
+                        )
                     page_text = self._ocr_provider.extract_pdf_page(
                         content,
                         page_index,
                         languages=self._ocr_languages,
                     )
+                    if time.monotonic() - ocr_started_at > self._max_ocr_seconds:
+                        raise OCRProviderUnavailableError(
+                            "PDF OCR exceeded the document time limit"
+                        )
                 output_chars += len(page_text)
                 if output_chars > self._max_output_chars:
                     raise ValueError("PDF text exceeds the configured output limit")

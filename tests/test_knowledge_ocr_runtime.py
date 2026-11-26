@@ -34,6 +34,7 @@ def test_tesseract_engine_returns_page_ocr_extractor_without_second_pdf_processo
     assert processor is None
     assert isinstance(extractor._ocr_provider, TesseractPdfOCRProvider)
     assert extractor._ocr_provider._max_output_bytes == 2_000_000
+    assert extractor._max_ocr_seconds == 30
 
 
 def test_unknown_ocr_engine_is_rejected():
