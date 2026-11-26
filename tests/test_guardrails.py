@@ -55,7 +55,9 @@ def context(*, permissions=None, role="manager"):
         organization_id=uuid4(),
         user_id=uuid4(),
         role=role,
-        permissions=permissions or {"tool:hr.lookup:execute"},
+        permissions=(
+            {"tool:hr.lookup:execute"} if permissions is None else permissions
+        ),
     )
 
 
@@ -84,8 +86,7 @@ async def test_guardrails_recheck_live_tool_and_authorize_low_risk_step():
     organization_id = uuid4()
     definition = tool(organization_id=organization_id)
     registry = RegistryFake(definition)
-    execution_context = context()
-    execution_context = execution_context.model_copy(
+    execution_context = context().model_copy(
         update={"organization_id": organization_id}
     )
     decision = await GuardrailEngine(tool_registry=registry).evaluate_plan(
@@ -105,8 +106,7 @@ async def test_guardrails_require_human_approval_for_high_risk_action():
         risk=RiskLevel.HIGH,
         approval=True,
     )
-    execution_context = context()
-    execution_context = execution_context.model_copy(
+    execution_context = context().model_copy(
         update={"organization_id": organization_id}
     )
     decision = await GuardrailEngine(
@@ -156,7 +156,7 @@ async def test_guardrails_deny_tool_version_or_workflow_changed_after_planning()
 @pytest.mark.asyncio
 async def test_guardrails_deny_missing_permission_and_cross_tenant_tool():
     organization_id = uuid4()
-    definition = tool(organization_id=uuid4())
+    definition = tool(organization_id=organization_id)
     execution_context = context(permissions=set()).model_copy(
         update={"organization_id": organization_id}
     )
@@ -165,6 +165,15 @@ async def test_guardrails_deny_missing_permission_and_cross_tenant_tool():
             tool_registry=RegistryFake(definition)
         ).evaluate_plan(
             plan=plan(definition),
+            context=execution_context,
+        )
+
+    cross_tenant_tool = tool(organization_id=uuid4())
+    with pytest.raises(GuardrailDenied, match="authorization"):
+        await GuardrailEngine(
+            tool_registry=RegistryFake(cross_tenant_tool)
+        ).evaluate_plan(
+            plan=plan(cross_tenant_tool),
             context=execution_context,
         )
 
