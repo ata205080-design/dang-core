@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Literal, Protocol
 from uuid import UUID
 
 from dang.conversations.contracts import ConversationContext
+from dang.conversations.redaction import redact_sensitive_text
 from dang.conversations.store import SupabaseConversationStore
 
 
@@ -71,27 +71,29 @@ class ConversationMemoryService:
     ) -> int | None:
         if len(context.messages) < self._summarize_after:
             return None
+        latest_message_at = context.messages[-1].created_at
+        if (
+            context.memory_last_message_at is not None
+            and latest_message_at <= context.memory_last_message_at
+        ):
+            return None
+
         summary = await self._summarizer.summarize(
-            previous_summary=context.summary,
+            previous_summary=redact_sensitive_text(context.summary),
             messages=context,
             language=language,
             data_classification=data_classification,
         )
-        normalized = summary.strip()
+        normalized = redact_sensitive_text(summary).strip()
         if not normalized:
             raise ValueError("Conversation summarizer returned an empty summary")
         if len(normalized) > self._max_summary_chars:
             normalized = normalized[: self._max_summary_chars]
-        last_message_at = (
-            context.messages[-1].created_at
-            if context.messages
-            else datetime.now().astimezone()
-        )
         return await self._store.save_summary(
             conversation_id=context.conversation_id,
             organization_id=context.organization_id,
             summary=normalized,
             expected_version=context.version,
-            last_message_at=last_message_at,
+            last_message_at=latest_message_at,
             access_token=access_token,
         )
