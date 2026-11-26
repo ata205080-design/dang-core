@@ -70,3 +70,81 @@ async def test_storage_client_rejects_path_traversal():
             object_path="org-id/../secret.txt",
             access_token="user-token",
         )
+
+
+@pytest.mark.asyncio
+async def test_storage_download_uses_service_role_and_enforces_byte_limit():
+    observed = []
+
+    def handler(request):
+        observed.append(request)
+        return httpx.Response(200, content=b"private document")
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="service-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    content = await client.download_storage_object(
+        bucket="dang-knowledge",
+        object_path="org-id/doc-id/file.txt",
+        max_bytes=32,
+    )
+    assert content == b"private document"
+    assert observed[0].method == "GET"
+    assert observed[0].headers["Authorization"] == "Bearer service-secret"
+    assert observed[0].headers["apikey"] == "service-secret"
+    assert observed[0].url.raw_path.endswith(
+        b"/storage/v1/object/dang-knowledge/org-id/doc-id/file.txt"
+    )
+
+
+@pytest.mark.asyncio
+async def test_storage_download_rejects_declared_oversized_object():
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="service-secret",
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(
+                200,
+                headers={"Content-Length": "100"},
+                content=b"x",
+            )
+        ),
+    )
+    with pytest.raises(ValueError, match="exceeds the configured download limit"):
+        await client.download_storage_object(
+            bucket="dang-knowledge",
+            object_path="org-id/doc-id/file.txt",
+            max_bytes=10,
+        )
+
+
+@pytest.mark.asyncio
+async def test_storage_download_rejects_streamed_oversized_object():
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="service-secret",
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, content=b"x" * 11)
+        ),
+    )
+    with pytest.raises(ValueError, match="exceeds the configured download limit"):
+        await client.download_storage_object(
+            bucket="dang-knowledge",
+            object_path="org-id/doc-id/file.txt",
+            max_bytes=10,
+        )
+
+
+@pytest.mark.asyncio
+async def test_storage_download_rejects_path_traversal():
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="service-secret",
+    )
+    with pytest.raises(ValueError, match="Invalid storage object path"):
+        await client.download_storage_object(
+            bucket="dang-knowledge",
+            object_path="org-id/../secret.txt",
+        )
