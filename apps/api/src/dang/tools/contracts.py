@@ -1,0 +1,70 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from enum import StrEnum
+from typing import Any
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class RiskLevel(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class ExecutionStatus(StrEnum):
+    ACCEPTED = "accepted"
+    AWAITING_APPROVAL = "awaiting_approval"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    REJECTED = "rejected"
+
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class ToolDefinition(StrictModel):
+    tool_id: str = Field(min_length=3, max_length=128, pattern=r"^[a-z][a-z0-9_.-]+$")
+    version: str = Field(min_length=1, max_length=32)
+    description: str = Field(min_length=1, max_length=2000)
+    organization_id: UUID | None = None
+    enabled: bool = True
+    allowed_roles: set[str] = Field(min_length=1)
+    risk_level: RiskLevel
+    approval_required: bool = False
+    workflow_id: str = Field(min_length=1, max_length=128)
+    input_schema: dict[str, Any] = Field(default_factory=dict)
+    output_schema: dict[str, Any] = Field(default_factory=dict)
+    timeout_seconds: int = Field(default=30, ge=1, le=300)
+
+
+class TrustedExecutionContext(StrictModel):
+    """Created by the authenticated core; never populated from model output."""
+
+    request_id: UUID
+    trace_id: UUID
+    organization_id: UUID
+    user_id: UUID
+    role: str
+    permissions: set[str] = Field(default_factory=set)
+
+
+class ToolExecutionRequest(StrictModel):
+    tool_id: str
+    tool_version: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    idempotency_key: str = Field(min_length=16, max_length=200)
+    approval_id: UUID | None = None
+
+
+class ToolExecutionResult(StrictModel):
+    request_id: UUID
+    status: ExecutionStatus
+    result: dict[str, Any] | None = None
+    error_code: str | None = None
+    message: str | None = None
+    workflow_execution_id: str | None = None
+    completed_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

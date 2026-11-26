@@ -1,0 +1,100 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any, Protocol
+
+from jsonschema import ValidationError as JsonSchemaValidationError, validate
+
+from dang.tools.approvals import ApprovalStore, validate_approval
+from dang.tools.contracts import ExecutionStatus, ToolExecutionRequest, ToolExecutionResult, TrustedExecutionContext
+from dang.tools.idempotency import IdempotencyStore
+from dang.tools.policy import PolicyDenied, authorize_tool
+from dang.tools.registry import ToolRegistry
+
+
+class ToolExecutor(Protocol):
+    async def execute(self, payload: dict[str, Any]) -> Any: ...
+
+
+class ToolDispatcher:
+    def __init__(self, *, registry: ToolRegistry, idempotency: IdempotencyStore,
+                 approvals: ApprovalStore, executor: ToolExecutor) -> None:
+        self._registry = registry
+        self._idempotency = idempotency
+        self._approvals = approvals
+        self._executor = executor
+
+    async def dispatch(self, request: ToolExecutionRequest,
+                       context: TrustedExecutionContext) -> ToolExecutionResult:
+        tool = await self._registry.get(context.organization_id, request.tool_id)
+        if tool is None:
+            return ToolExecutionResult(request_id=context.request_id, status=ExecutionStatus.REJECTED,
+                                       error_code="TOOL_NOT_FOUND")
+        try:
+            authorize_tool(tool, context)
+        except PolicyDenied as exc:
+            return ToolExecutionResult(request_id=context.request_id, status=ExecutionStatus.REJECTED,
+                                       error_code="POLICY_DENIED", message=str(exc))
+        if tool.version != request.tool_version:
+            return ToolExecutionResult(request_id=context.request_id, status=ExecutionStatus.REJECTED,
+                                       error_code="TOOL_VERSION_MISMATCH")
+        try:
+            validate(instance=request.arguments, schema=tool.input_schema)
+        except JsonSchemaValidationError:
+            return ToolExecutionResult(request_id=context.request_id, status=ExecutionStatus.REJECTED,
+                                       error_code="INVALID_TOOL_ARGUMENTS")
+
+        canonical = json.dumps({"tool_id": tool.tool_id, "version": tool.version,
+                                "organization_id": str(context.organization_id),
+                                "arguments": request.arguments}, sort_keys=True, separators=(",", ":"))
+        fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
+        existing = await self._idempotency.get(request.idempotency_key)
+        if existing:
+            if existing.fingerprint != fingerprint:
+                return ToolExecutionResult(request_id=context.request_id, status=ExecutionStatus.REJECTED,
+                                           error_code="IDEMPOTENCY_CONFLICT")
+            if existing.response:
+                return ToolExecutionResult.model_validate(existing.response)
+            return ToolExecutionResult(request_id=context.request_id, status=ExecutionStatus.ACCEPTED,
+                                       message="An execution with this idempotency key is already in progress")
+
+        if tool.approval_required:
+            approval = await self._approvals.get_valid(request.approval_id) if request.approval_id else None
+            if not validate_approval(approval, organization_id=context.organization_id,
+                                     request_id=context.request_id, requester_id=context.user_id,
+                                     payload_fingerprint=fingerprint, tool_id=tool.tool_id,
+                                     tool_version=tool.version):
+                return ToolExecutionResult(request_id=context.request_id,
+                                           status=ExecutionStatus.AWAITING_APPROVAL,
+                                           error_code="APPROVAL_REQUIRED")
+
+        if not await self._idempotency.reserve(request.idempotency_key, fingerprint):
+            return ToolExecutionResult(request_id=context.request_id, status=ExecutionStatus.ACCEPTED,
+                                       message="An execution with this idempotency key is already in progress")
+
+        payload = {
+            "contract_version": "1.0",
+            "request_id": str(context.request_id),
+            "trace_id": str(context.trace_id),
+            "organization_id": str(context.organization_id),
+            "actor": {"user_id": str(context.user_id), "role": context.role},
+            "tool": {"tool_id": tool.tool_id, "version": tool.version, "workflow_id": tool.workflow_id},
+            "input": request.arguments,
+            "execution": {"idempotency_key": request.idempotency_key,
+                          "approval_id": str(request.approval_id) if request.approval_id else None},
+        }
+        try:
+            result = await self._executor.execute(payload)
+            if result.status not in {"succeeded", "failed", "accepted"}:
+                raise ValueError("Unsupported executor status")
+            if result.status == "succeeded" and result.result is None:
+                raise ValueError("Executor reported success without a result payload")
+            final = ToolExecutionResult(request_id=context.request_id, status=ExecutionStatus(result.status),
+                                        result=result.result, error_code=result.error_code,
+                                        message=result.message, workflow_execution_id=result.execution_id)
+        except Exception:
+            final = ToolExecutionResult(request_id=context.request_id, status=ExecutionStatus.FAILED,
+                                        error_code="EXECUTOR_FAILURE")
+        await self._idempotency.complete(request.idempotency_key, final.model_dump(mode="json"))
+        return final

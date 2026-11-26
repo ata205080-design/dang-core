@@ -1,0 +1,120 @@
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
+
+import pytest
+
+from dang.tools.approvals import ApprovalRecord
+from dang.tools.contracts import ExecutionStatus, RiskLevel, ToolDefinition, ToolExecutionRequest, TrustedExecutionContext
+from dang.tools.dispatcher import ToolDispatcher
+from dang.tools.idempotency import InMemoryIdempotencyStore
+from dang.tools.registry import InMemoryToolRegistry
+
+
+class ApprovalRepo:
+    def __init__(self, record=None):
+        self.record = record
+
+    async def get_valid(self, approval_id):
+        return self.record if self.record and self.record.approval_id == approval_id else None
+
+
+class FakeExecutor:
+    def __init__(self):
+        self.calls = 0
+
+    async def execute(self, payload):
+        self.calls += 1
+
+        class Result:
+            status = "succeeded"
+            result = {"count": 3}
+            execution_id = "exec-123"
+            error_code = None
+            message = None
+
+        return Result()
+
+
+@pytest.fixture
+def setup():
+    org, user = uuid4(), uuid4()
+    context = TrustedExecutionContext(request_id=uuid4(), trace_id=uuid4(), organization_id=org,
+                                      user_id=user, role="operator",
+                                      permissions={"tool:inventory.read:execute"})
+    tool = ToolDefinition(tool_id="inventory.read", version="1.0.0", description="Read inventory",
+                          organization_id=org, allowed_roles={"operator"}, risk_level=RiskLevel.LOW,
+                          workflow_id="wf-inventory-read")
+    executor = FakeExecutor()
+    dispatcher = ToolDispatcher(registry=InMemoryToolRegistry([tool]),
+                                idempotency=InMemoryIdempotencyStore(), approvals=ApprovalRepo(),
+                                executor=executor)
+    request = ToolExecutionRequest(tool_id="inventory.read", tool_version="1.0.0",
+                                   arguments={"warehouse_id": "WH-1"},
+                                   idempotency_key="idempotency-key-0001")
+    return context, dispatcher, request, executor
+
+
+@pytest.mark.asyncio
+async def test_dispatch_executes_and_returns_executor_result(setup):
+    context, dispatcher, request, executor = setup
+    result = await dispatcher.dispatch(request, context)
+    assert result.status == ExecutionStatus.SUCCEEDED
+    assert result.result == {"count": 3}
+    assert executor.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_duplicate_request_does_not_execute_twice(setup):
+    context, dispatcher, request, executor = setup
+    first = await dispatcher.dispatch(request, context)
+    second = await dispatcher.dispatch(request, context)
+    assert first.status == second.status == ExecutionStatus.SUCCEEDED
+    assert executor.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_missing_permission_is_rejected(setup):
+    context, dispatcher, request, _ = setup
+    context = context.model_copy(update={"permissions": set()})
+    result = await dispatcher.dispatch(request, context)
+    assert result.status == ExecutionStatus.REJECTED
+    assert result.error_code == "POLICY_DENIED"
+
+
+@pytest.mark.asyncio
+async def test_idempotency_key_cannot_be_reused_for_different_payload(setup):
+    context, dispatcher, request, executor = setup
+    await dispatcher.dispatch(request, context)
+    changed = request.model_copy(update={"arguments": {"warehouse_id": "WH-2"}})
+    result = await dispatcher.dispatch(changed, context)
+    assert result.error_code == "IDEMPOTENCY_CONFLICT"
+    assert executor.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_high_risk_tool_cannot_skip_approval(setup):
+    context, dispatcher, request, _ = setup
+    tool = ToolDefinition(tool_id="inventory.delete", version="1.0.0", description="Delete inventory",
+                          organization_id=context.organization_id, allowed_roles={"operator"},
+                          risk_level=RiskLevel.HIGH, approval_required=False, workflow_id="wf-delete")
+    dispatcher._registry = InMemoryToolRegistry([tool])
+    request = request.model_copy(update={"tool_id": "inventory.delete"})
+    result = await dispatcher.dispatch(request, context)
+    assert result.error_code == "POLICY_DENIED"
+
+
+@pytest.mark.asyncio
+async def test_approval_must_match_request_and_be_from_another_user(setup):
+    context, dispatcher, request, _ = setup
+    tool = ToolDefinition(tool_id="inventory.read", version="1.0.0", description="Read inventory",
+                          organization_id=context.organization_id, allowed_roles={"operator"},
+                          risk_level=RiskLevel.MEDIUM, approval_required=True, workflow_id="wf-read")
+    dispatcher._registry = InMemoryToolRegistry([tool])
+    approval = ApprovalRecord(approval_id=uuid4(), organization_id=context.organization_id,
+                              request_id=uuid4(), requester_id=context.user_id, approver_id=context.user_id,
+                              payload_fingerprint="wrong", tool_id=tool.tool_id, tool_version=tool.version,
+                              approved=True, expires_at=datetime.now(timezone.utc)+timedelta(minutes=5))
+    dispatcher._approvals = ApprovalRepo(approval)
+    request = request.model_copy(update={"approval_id": approval.approval_id})
+    result = await dispatcher.dispatch(request, context)
+    assert result.status == ExecutionStatus.AWAITING_APPROVAL
