@@ -36,7 +36,7 @@ as $function$
     select p_org_id is not null and cardinality(p_roles) > 0;
 $function$;
 
-grant usage on schema auth, private to authenticated;
+grant usage on schema auth, private to authenticated, service_role;
 grant execute on function auth.uid() to authenticated;
 grant execute on function private.is_org_member(uuid) to authenticated;
 grant execute on function private.has_org_role(uuid, text[]) to authenticated;
