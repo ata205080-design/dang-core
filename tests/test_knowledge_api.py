@@ -1,9 +1,9 @@
 from uuid import uuid4
 
-import httpx
 from fastapi.testclient import TestClient
 
 from dang.app import create_app
+from dang.knowledge.contracts import KnowledgeHit, KnowledgeSearchResult
 from dang.knowledge.ingestion import IngestionResult
 from dang.knowledge.runtime import KnowledgeRuntime
 
@@ -42,7 +42,7 @@ class IngestionFake:
 class SearchFake:
     async def search(self, **kwargs):
         self.kwargs = kwargs
-        return type("SearchResult", (), {"hits": (), "degraded_sources": ()})()
+        return KnowledgeSearchResult(hits=(), degraded_sources=())
 
 
 def build_client(*, error=None, max_upload_bytes=1024):
@@ -59,19 +59,16 @@ def build_client(*, error=None, max_upload_bytes=1024):
         supabase_client=type("SupabaseFake", (), {})(),
         knowledge_runtime=runtime,
     ))
-    return client, repository, ingestion
+    return client, repository, ingestion, runtime
 
 
 def test_ingest_document_claims_tenant_from_database_and_passes_user_token():
-    client, repository, ingestion = build_client()
+    client, repository, ingestion, _ = build_client()
     document_id = uuid4()
     response = client.post(
         f"/v1/knowledge/documents/{document_id}/ingest?filename=handbook.txt",
         content=b"Company handbook",
-        headers={
-            "Authorization": "Bearer user-token",
-            "Content-Type": "text/plain",
-        },
+        headers={"Authorization": "Bearer user-token", "Content-Type": "text/plain"},
     )
     assert response.status_code == 200
     assert response.json()["status"] == "ready"
@@ -82,7 +79,7 @@ def test_ingest_document_claims_tenant_from_database_and_passes_user_token():
 
 
 def test_ingest_rejects_unauthenticated_request():
-    client, _, _ = build_client()
+    client, _, _, _ = build_client()
     response = client.post(
         f"/v1/knowledge/documents/{uuid4()}/ingest?filename=handbook.txt",
         content=b"content",
@@ -91,7 +88,7 @@ def test_ingest_rejects_unauthenticated_request():
 
 
 def test_ingest_rejects_oversized_content_before_claiming_document():
-    client, repository, ingestion = build_client(max_upload_bytes=4)
+    client, repository, ingestion, _ = build_client(max_upload_bytes=4)
     response = client.post(
         f"/v1/knowledge/documents/{uuid4()}/ingest?filename=handbook.txt",
         content=b"12345",
@@ -103,7 +100,7 @@ def test_ingest_rejects_oversized_content_before_claiming_document():
 
 
 def test_ingest_marks_document_failed_when_pipeline_rejects_content():
-    client, repository, _ = build_client(error=ValueError("unsupported"))
+    client, repository, _, _ = build_client(error=ValueError("unsupported"))
     document_id = uuid4()
     response = client.post(
         f"/v1/knowledge/documents/{document_id}/ingest?filename=handbook.pdf",
@@ -115,7 +112,7 @@ def test_ingest_marks_document_failed_when_pipeline_rejects_content():
 
 
 def test_ingest_rejects_path_like_filename():
-    client, repository, _ = build_client()
+    client, repository, _, _ = build_client()
     response = client.post(
         f"/v1/knowledge/documents/{uuid4()}/ingest?filename=..%2Fsecret.txt",
         content=b"content",
@@ -123,3 +120,40 @@ def test_ingest_rejects_path_like_filename():
     )
     assert response.status_code == 422
     assert repository.claims == []
+
+
+def test_search_forwards_user_token_and_tenant_scope_to_search_service():
+    client, _, _, runtime = build_client()
+    organization_id = uuid4()
+    response = client.post(
+        "/v1/knowledge/search",
+        json={"organization_id": str(organization_id), "query": "company policy"},
+        headers={"Authorization": "Bearer user-token"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {"hits": [], "degraded_sources": []}
+    assert runtime.search.kwargs["organization_id"] == organization_id
+    assert runtime.search.kwargs["access_token"] == "user-token"
+
+
+def test_search_rejects_unauthenticated_request():
+    client, _, _, _ = build_client()
+    response = client.post(
+        "/v1/knowledge/search",
+        json={"organization_id": str(uuid4()), "query": "policy"},
+    )
+    assert response.status_code in {401, 403}
+
+
+def test_search_returns_provider_failure_as_gateway_error():
+    client, _, _, runtime = build_client()
+    async def fail_search(**kwargs):
+        raise RuntimeError("provider details must not leak")
+    runtime.search.search = fail_search
+    response = client.post(
+        "/v1/knowledge/search",
+        json={"organization_id": str(uuid4()), "query": "policy"},
+        headers={"Authorization": "Bearer user-token"},
+    )
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Knowledge retrieval failed"

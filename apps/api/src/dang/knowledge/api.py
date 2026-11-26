@@ -67,6 +67,16 @@ async def _read_limited_body(request: Request, maximum: int) -> bytes:
     return bytes(body)
 
 
+async def _mark_failed(runtime: KnowledgeRuntime, document_id: UUID, access_token: str) -> None:
+    try:
+        await runtime.repository.fail_document_ingestion(
+            document_id=document_id,
+            access_token=access_token,
+        )
+    except (httpx.HTTPError, ValueError):
+        logger.exception("Failed to mark knowledge document as failed")
+
+
 @router.post("/documents/{document_id}/ingest")
 async def ingest_knowledge_document(
     document_id: UUID,
@@ -85,6 +95,18 @@ async def ingest_knowledge_document(
             document_id=document_id,
             access_token=access_token,
         )
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 401:
+            raise HTTPException(status_code=401, detail="Invalid or expired access token") from exc
+        if exc.response.status_code == 403:
+            raise HTTPException(status_code=403, detail="Knowledge document permission denied") from exc
+        if exc.response.status_code == 404:
+            raise HTTPException(status_code=404, detail="Knowledge document not found") from exc
+        raise HTTPException(status_code=502, detail="Knowledge database request failed") from exc
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Knowledge database request failed") from exc
+
+    try:
         result = await runtime.ingestion.ingest(
             organization_id=organization_id,
             document_id=document_id,
@@ -101,31 +123,13 @@ async def ingest_knowledge_document(
             "status": "ready",
         }
     except ValueError as exc:
-        try:
-            await runtime.repository.fail_document_ingestion(
-                document_id=document_id,
-                access_token=access_token,
-            )
-        except (httpx.HTTPError, ValueError):
-            logger.exception("Failed to mark knowledge document as failed")
+        await _mark_failed(runtime, document_id, access_token)
         raise HTTPException(status_code=422, detail="Document could not be processed") from exc
     except httpx.HTTPError as exc:
-        try:
-            await runtime.repository.fail_document_ingestion(
-                document_id=document_id,
-                access_token=access_token,
-            )
-        except (httpx.HTTPError, ValueError):
-            logger.exception("Failed to mark knowledge document as failed")
+        await _mark_failed(runtime, document_id, access_token)
         raise HTTPException(status_code=502, detail="Knowledge provider request failed") from exc
     except Exception as exc:
-        try:
-            await runtime.repository.fail_document_ingestion(
-                document_id=document_id,
-                access_token=access_token,
-            )
-        except (httpx.HTTPError, ValueError):
-            logger.exception("Failed to mark knowledge document as failed")
+        await _mark_failed(runtime, document_id, access_token)
         logger.exception("Knowledge ingestion failed")
         raise HTTPException(status_code=502, detail="Knowledge ingestion failed") from exc
 
@@ -146,7 +150,7 @@ async def search_knowledge(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="Invalid knowledge search request") from exc
-    except RuntimeError as exc:
+    except (RuntimeError, httpx.HTTPError) as exc:
         raise HTTPException(status_code=502, detail="Knowledge retrieval failed") from exc
     return {
         "hits": [

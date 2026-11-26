@@ -43,8 +43,10 @@ begin
     if not private.has_org_role(p_organization_id, array['owner','admin','manager','operator']::text[]) then
         raise exception 'Knowledge document permission denied' using errcode = '42501';
     end if;
-    if p_chunks is null or jsonb_typeof(p_chunks) <> 'array'
-       or jsonb_array_length(p_chunks) < 1 or jsonb_array_length(p_chunks) > 5000 then
+    if p_chunks is null or jsonb_typeof(p_chunks) <> 'array' then
+        raise exception 'Invalid knowledge chunk batch';
+    end if;
+    if jsonb_array_length(p_chunks) < 1 or jsonb_array_length(p_chunks) > 5000 then
         raise exception 'Invalid knowledge chunk batch';
     end if;
     if exists (
