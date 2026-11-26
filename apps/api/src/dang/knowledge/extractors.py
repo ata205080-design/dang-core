@@ -22,13 +22,13 @@ class _VisibleTextParser(HTMLParser):
         if tag in self._IGNORED_TAGS:
             self._ignored_depth += 1
         elif not self._ignored_depth and tag in self._BLOCK_TAGS:
-            self.parts.append("\\n")
+            self.parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
         if tag in self._IGNORED_TAGS and self._ignored_depth:
             self._ignored_depth -= 1
         elif not self._ignored_depth and tag in self._BLOCK_TAGS:
-            self.parts.append("\\n")
+            self.parts.append("\n")
 
     def handle_data(self, data: str) -> None:
         if not self._ignored_depth:
@@ -83,7 +83,7 @@ class DocumentTextExtractor:
             decoded = content.decode("utf-8-sig", errors="strict")
         except UnicodeDecodeError as exc:
             raise ValueError("Document must be valid UTF-8 text") from exc
-        if "\\x00" in decoded:
+        if "\x00" in decoded:
             raise ValueError("Binary content is not supported by this extractor")
 
         if extraction_mode == "html":
@@ -94,11 +94,11 @@ class DocumentTextExtractor:
 
         lines = [
             line.strip()
-            for line in decoded.replace("\\r\\n", "\\n")
-            .replace("\\r", "\\n")
-            .split("\\n")
+            for line in decoded.replace("\r\n", "\n")
+            .replace("\r", "\n")
+            .split("\n")
         ]
-        normalized = "\\n".join(line for line in lines if line)
+        normalized = "\n".join(line for line in lines if line)
         if not normalized:
             raise ValueError("Document contains no extractable text")
         return normalized
