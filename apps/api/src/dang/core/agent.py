@@ -89,6 +89,7 @@ class AgentCore:
             "public", "internal", "confidential", "restricted"
         ] = "internal",
         knowledge_context: str = "",
+        conversation_context: str = "",
         access_token: str | None = None,
     ) -> AgentRunResult:
         tools = await self._tool_registry.list_available(context.organization_id)
@@ -128,6 +129,7 @@ class AgentCore:
             language=language,
             data_classification=data_classification,
             knowledge_context=knowledge_context,
+            conversation_context=conversation_context,
         )
         guardrail_decision = await self._guardrails.evaluate_plan(
             plan=plan,
@@ -238,6 +240,7 @@ class AgentCore:
             language=language,
             data_classification=data_classification,
             knowledge_context=knowledge_context,
+            conversation_context=conversation_context,
             plan_goal=plan.goal,
             response_instructions=plan.final_response_instructions,
             execution_results=[
