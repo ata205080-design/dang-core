@@ -88,3 +88,16 @@ async def test_handler_never_dispatches_pending_steps():
     detail = await handler.handle(plan=plan, lease=lease)
     assert detail.startswith("deferred:")
     assert persistence.saved == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", [RunLeaseOutcome.BUSY, RunLeaseOutcome.LOST])
+async def test_handler_rejects_non_acquired_lease_even_with_token(outcome):
+    handler, persistence, _, plan, lease = make_handler()
+    invalid_lease = RunLease(
+        outcome=outcome, run_id=lease.run_id,
+        lease_token=lease.lease_token, worker_id=lease.worker_id,
+    )
+    with pytest.raises(ValueError, match="acquired run lease"):
+        await handler.handle(plan=plan, lease=invalid_lease)
+    assert persistence.saved == []

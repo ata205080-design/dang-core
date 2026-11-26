@@ -5,6 +5,7 @@ from typing import Any, Protocol
 from dang.tools.recovery import ExecutionObserver, RecoveryAction, RecoveryPlan
 from dang.tools.supabase_execution_persistence import (
     RunLease,
+    RunLeaseOutcome,
     SupabaseExecutionPersistence,
 )
 
@@ -39,8 +40,12 @@ class SupabaseRecoveryActionHandler:
             return "deferred: this recovery action requires a separately authorized executor"
         if plan.organization_id is None or plan.next_step_index is None:
             return "deferred: tenant scope or step index is missing"
-        if lease.lease_token is None or lease.run_id != plan.run_id:
-            raise ValueError("A matching active run lease is required")
+        if (
+            lease.outcome != RunLeaseOutcome.ACQUIRED
+            or lease.lease_token is None
+            or lease.run_id != plan.run_id
+        ):
+            raise ValueError("A matching acquired run lease is required")
         state = await self._persistence.get_run_resume_state(
             organization_id=plan.organization_id, run_id=plan.run_id
         )
