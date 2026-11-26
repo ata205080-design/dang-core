@@ -36,13 +36,17 @@ class SupabaseRestClient:
         self._storage_timeout = httpx.Timeout(120.0, connect=5.0)
         self._transport = transport
 
+    @staticmethod
+    def _validate_table_identifier(table: str) -> None:
+        if not table.replace("_", "").isalnum():
+            raise ValueError("Invalid table identifier")
+
     async def select_one(
         self,
         table: str,
         params: dict[str, str],
     ) -> dict[str, Any] | None:
-        if not table.replace("_", "").isalnum():
-            raise ValueError("Invalid table identifier")
+        self._validate_table_identifier(table)
         if "organization_id" not in params:
             raise ValueError("Tenant-scoped reads must filter by organization_id")
         url = urljoin(self._base_url, f"rest/v1/{table}")
@@ -57,6 +61,47 @@ class SupabaseRestClient:
         if not isinstance(rows, list) or len(rows) > 1:
             raise ValueError("Expected zero or one database row")
         return rows[0] if rows else None
+
+    async def select_many(
+        self,
+        table: str,
+        params: dict[str, str],
+        *,
+        max_rows: int = 100,
+    ) -> list[dict[str, Any]]:
+        self._validate_table_identifier(table)
+        if "organization_id" not in params:
+            raise ValueError("Tenant-scoped reads must filter by organization_id")
+        if not 1 <= max_rows <= 500:
+            raise ValueError("Maximum row count must be between 1 and 500")
+        query = dict(params)
+        requested_limit = query.get("limit")
+        if requested_limit is not None:
+            try:
+                parsed_limit = int(requested_limit)
+            except ValueError as exc:
+                raise ValueError("Supabase row limit must be an integer") from exc
+            if parsed_limit < 1:
+                raise ValueError("Supabase row limit must be positive")
+            query["limit"] = str(min(parsed_limit, max_rows))
+        else:
+            query["limit"] = str(max_rows)
+        url = urljoin(self._base_url, f"rest/v1/{table}")
+        async with httpx.AsyncClient(
+            timeout=self._timeout,
+            transport=self._transport,
+            follow_redirects=False,
+        ) as client:
+            response = await client.get(url, params=query, headers=self._headers)
+            response.raise_for_status()
+        rows = response.json()
+        if (
+            not isinstance(rows, list)
+            or len(rows) > max_rows
+            or any(not isinstance(row, dict) for row in rows)
+        ):
+            raise ValueError("Supabase returned an invalid or oversized row set")
+        return rows
 
     async def rpc(
         self,

@@ -13,6 +13,31 @@ class SupabaseToolRegistry(ToolRegistry):
     def __init__(self, client: SupabaseRestClient) -> None:
         self._client = client
 
+    async def list_available(self, organization_id: UUID) -> list[ToolDefinition]:
+        rows = await self._client.select_many(
+            "tool_registry",
+            {
+                "select": "tool_key",
+                "organization_id": f"eq.{organization_id}",
+                "is_enabled": "eq.true",
+                "order": "tool_key.asc",
+            },
+            max_rows=100,
+        )
+        tool_ids = [
+            row["tool_key"]
+            for row in rows
+            if isinstance(row.get("tool_key"), str)
+        ]
+        if len(set(tool_ids)) != len(tool_ids):
+            raise ValueError("Tool registry returned duplicate tool IDs")
+        definitions = []
+        for tool_id in tool_ids:
+            definition = await self.get(organization_id, tool_id)
+            if definition is not None:
+                definitions.append(definition)
+        return definitions
+
     async def get(self, organization_id: UUID, tool_id: str) -> ToolDefinition | None:
         row = await self._client.select_one(
             "tool_registry",
