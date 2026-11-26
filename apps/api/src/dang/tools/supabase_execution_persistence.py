@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -110,6 +111,30 @@ class SupabaseExecutionPersistence:
             return UUID(str(result))
         except (TypeError, ValueError) as exc:
             raise ValueError("Approval creation RPC returned an invalid identifier") from exc
+
+    async def list_pending_approvals(
+        self,
+        *,
+        access_token: str,
+        limit: int = 25,
+        offset: int = 0,
+    ) -> dict:
+        if not 1 <= limit <= 100:
+            raise ValueError("Approval inbox limit must be between 1 and 100")
+        if offset < 0:
+            raise ValueError("Approval inbox offset cannot be negative")
+        result = await self._client.rpc(
+            "list_pending_approval_requests",
+            {"p_limit": limit, "p_offset": offset},
+            access_token=access_token,
+        )
+        if not isinstance(result, dict):
+            raise ValueError("Approval inbox RPC returned an invalid response")
+        items = result.get("items")
+        total = result.get("total")
+        if not isinstance(items, list) or not isinstance(total, int):
+            raise ValueError("Approval inbox RPC returned an invalid page")
+        return result
 
     async def decide_approval_request(
         self,

@@ -34,3 +34,8 @@ target-version = "py311"
 
 [tool.ruff.lint.isort]
 known-first-party = ["dang"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/test_supabase_execution_persistence.py" = ["I001"]
+"tests/test_supabase_registry.py" = ["I001"]
+"tests/test_tool_dispatcher.py" = ["I001"]

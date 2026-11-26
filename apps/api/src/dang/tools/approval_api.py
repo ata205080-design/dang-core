@@ -4,7 +4,7 @@ from typing import Literal
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -30,6 +30,31 @@ def get_supabase_client(request: Request) -> SupabaseRestClient:
             detail="Approval service is not configured",
         )
     return client
+
+
+@router.get("")
+async def list_pending_approvals(
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
+    client: SupabaseRestClient = Depends(get_supabase_client),  # noqa: B008
+    limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> dict:
+    persistence = SupabaseExecutionPersistence(client)
+    try:
+        return await persistence.list_pending_approvals(
+            access_token=credentials.credentials,
+            limit=limit,
+            offset=offset,
+        )
+    except httpx.HTTPStatusError as exc:
+        code = exc.response.status_code
+        if code == 401:
+            raise HTTPException(status_code=401, detail="Invalid or expired access token") from exc
+        if code == 403:
+            raise HTTPException(status_code=403, detail="Approval inbox permission denied") from exc
+        raise HTTPException(status_code=502, detail="Approval provider request failed") from exc
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Approval provider request failed") from exc
 
 
 @router.post("/{approval_id}/decision")
