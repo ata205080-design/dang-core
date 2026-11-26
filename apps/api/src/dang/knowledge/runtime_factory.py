@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 
 from dang.integrations.clamav import ClamAVScanner
+from dang.integrations.ocrmypdf import OCRmyPDFProcessor
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.embeddings import TextEmbeddingInferenceProvider
 from dang.knowledge.extractors import DocumentTextExtractor
@@ -29,16 +30,19 @@ def build_knowledge_runtime(
     *,
     supabase_client: SupabaseRestClient,
 ) -> KnowledgeRuntime:
-    """Build the knowledge runtime with mandatory malware scanning."""
+    """Build the knowledge runtime with mandatory malware scanning and PDF OCR."""
     embedding_url = os.getenv("DANG_EMBEDDING_BASE_URL", "").strip()
     tokenizer_path = os.getenv("DANG_TOKENIZER_JSON", "").strip()
     clamav_host = os.getenv("DANG_CLAMAV_HOST", "").strip()
+    ocrmypdf_bin = os.getenv("DANG_OCRMYPDF_BIN", "ocrmypdf").strip()
     if not embedding_url:
         raise RuntimeError("DANG_EMBEDDING_BASE_URL must be configured")
     if not tokenizer_path:
         raise RuntimeError("DANG_TOKENIZER_JSON must point to a local tokenizer.json file")
     if not clamav_host:
         raise RuntimeError("DANG_CLAMAV_HOST must be configured when knowledge ingestion is enabled")
+    if not ocrmypdf_bin:
+        raise RuntimeError("DANG_OCRMYPDF_BIN must be configured when knowledge ingestion is enabled")
 
     dimensions = _integer_setting(
         "DANG_EMBEDDING_DIMENSIONS", 1024, minimum=1, maximum=4096
@@ -64,6 +68,13 @@ def build_knowledge_runtime(
     )
     scanner_port = _integer_setting("DANG_CLAMAV_PORT", 3310, minimum=1, maximum=65535)
     scanner_timeout = float(os.getenv("DANG_CLAMAV_TIMEOUT_SECONDS", "15"))
+    ocr_timeout = float(os.getenv("DANG_OCR_TIMEOUT_SECONDS", "180"))
+    ocr_output_bytes = _integer_setting(
+        "DANG_OCR_MAX_OUTPUT_BYTES",
+        100 * 1024 * 1024,
+        minimum=1024,
+        maximum=500 * 1024 * 1024,
+    )
     scanner = ClamAVScanner(
         host=clamav_host,
         port=scanner_port,
@@ -88,6 +99,13 @@ def build_knowledge_runtime(
         chunk_tokens=chunk_tokens,
         overlap_tokens=overlap_tokens,
     )
+    pdf_ocr = OCRmyPDFProcessor(
+        executable=ocrmypdf_bin,
+        languages=os.getenv("DANG_OCR_LANGUAGES", "eng+fas+ara"),
+        timeout_seconds=ocr_timeout,
+        max_input_bytes=max_upload_bytes,
+        max_output_bytes=ocr_output_bytes,
+    )
     ingestion = KnowledgeIngestionPipeline(
         extractor=extractor,
         chunker=chunker,
@@ -95,6 +113,7 @@ def build_knowledge_runtime(
         repository=repository,
         embedding_dimensions=dimensions,
         malware_scanner=scanner,
+        pdf_ocr=pdf_ocr,
     )
     search = HybridKnowledgeSearch(
         repository=repository,

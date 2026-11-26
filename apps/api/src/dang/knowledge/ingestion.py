@@ -8,6 +8,7 @@ from uuid import UUID
 
 from dang.knowledge.extractors import DocumentTextExtractor
 from dang.knowledge.malware import MalwareScanner
+from dang.knowledge.ocr import PDFOCRProcessor
 
 
 class TokenCodec(Protocol):
@@ -82,6 +83,7 @@ class KnowledgeIngestionPipeline:
         self, *, extractor: DocumentTextExtractor, chunker: TokenAwareChunker,
         embeddings: DocumentEmbeddingProvider, repository: KnowledgeIngestionRepository,
         embedding_dimensions: int = 1024, malware_scanner: MalwareScanner | None = None,
+        pdf_ocr: PDFOCRProcessor | None = None,
     ) -> None:
         if embedding_dimensions < 1:
             raise ValueError("Embedding dimensions must be positive")
@@ -91,6 +93,7 @@ class KnowledgeIngestionPipeline:
         self._repository = repository
         self._embedding_dimensions = embedding_dimensions
         self._malware_scanner = malware_scanner
+        self._pdf_ocr = pdf_ocr
 
     async def ingest(
         self, *, organization_id: UUID, document_id: UUID, filename: str, content: bytes,
@@ -102,7 +105,14 @@ class KnowledgeIngestionPipeline:
             raise ValueError("Document filename is required")
         if self._malware_scanner is not None:
             await self._malware_scanner.scan(content)
-        text = self._extractor.extract(content=content, filename=filename, content_type=content_type)
+        extraction_content = content
+        if filename.lower().endswith(".pdf") and self._pdf_ocr is not None:
+            extraction_content = await self._pdf_ocr.process(content)
+        text = self._extractor.extract(
+            content=extraction_content,
+            filename=filename,
+            content_type=content_type,
+        )
         chunks = self._chunker.split(text)
         vectors = await self._embeddings.embed_documents([chunk.content for chunk in chunks])
         if len(vectors) != len(chunks):
