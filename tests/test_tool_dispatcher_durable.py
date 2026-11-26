@@ -19,6 +19,7 @@ from dang.tools.supabase_execution_persistence import (
     ReservationResult,
 )
 
+
 class DurablePersistenceFake:
     def __init__(self, outcome=ReservationOutcome.ACQUIRED, replay=None, approval=None):
         self.outcome = outcome
