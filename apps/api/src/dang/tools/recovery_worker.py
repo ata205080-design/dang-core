@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import ClassVar, Protocol
 from uuid import UUID
 
@@ -82,6 +82,7 @@ class RecoveryWorker:
             organization_id=organization_id,
             run_id=run_id,
         )
+        plan = replace(plan, organization_id=organization_id)
         if plan.action not in self._DELEGATABLE_ACTIONS:
             return RecoveryWorkerResult(
                 outcome="deferred",
@@ -93,7 +94,8 @@ class RecoveryWorker:
             )
 
         detail = await self._handler.handle(plan=plan, lease=lease)
-        return RecoveryWorkerResult(outcome="handled", plan=plan, detail=detail)
+        outcome = "deferred" if detail.startswith("deferred:") else "handled"
+        return RecoveryWorkerResult(outcome=outcome, plan=plan, detail=detail)
 
     async def _renew_while_running(
         self,

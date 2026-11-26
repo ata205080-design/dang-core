@@ -40,6 +40,7 @@ class RecoveryPlan:
     next_step_index: int | None = None
     external_execution_id: str | None = None
     reason: str = ""
+    organization_id: UUID | None = None
 
 
 class RunRecoveryCoordinator:
