@@ -3,8 +3,9 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Literal
 
+from dang.core.responder import FinalResponseGenerator
 from dang.guardrails.engine import GuardrailDecision, GuardrailEngine
 from dang.planner.planner import ExecutionPlan, Planner
 from dang.tools.contracts import (
@@ -15,7 +16,6 @@ from dang.tools.contracts import (
 )
 from dang.tools.dispatcher import ToolDispatcher
 from dang.tools.registry import ToolRegistry
-from dang.core.responder import FinalResponseGenerator
 
 
 AgentRunStatus = Literal[

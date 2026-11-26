@@ -5,7 +5,6 @@ from typing import Literal, Protocol
 
 from dang.providers.contracts import ChatMessage, GenerationRequest
 from dang.providers.routing import ModelRouter, ModelRoutingPolicy
-from dang.tools.contracts import ToolExecutionResult
 
 
 class FinalResponseGenerator(Protocol):
