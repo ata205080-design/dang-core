@@ -28,13 +28,14 @@ def tool_definition(
     risk=RiskLevel.LOW,
     approval=False,
     allowed_roles=None,
+    enabled=True,
 ):
     return ToolDefinition(
         tool_id=tool_id,
         version="1.0.0",
         description="Look up an HR policy",
         organization_id=None,
-        enabled=True,
+        enabled=enabled,
         allowed_roles=allowed_roles or {"owner", "admin", "manager"},
         risk_level=risk,
         approval_required=approval,
@@ -115,13 +116,13 @@ async def test_planner_rejects_arguments_outside_registered_json_schema():
 @pytest.mark.asyncio
 async def test_planner_does_not_offer_disabled_or_role_forbidden_tools():
     router = RouterFake(json.dumps(payload()))
-    disabled = tool_definition()
     forbidden = tool_definition(tool_id="hr.lookup", allowed_roles={"owner"})
+    disabled = tool_definition(enabled=False)
     planner = Planner(model_router=router, routing_policy=ModelRoutingPolicy())
     with pytest.raises(PlanningError, match="not available"):
         await planner.plan(
             user_request="Look up policy",
-            tools=[forbidden],
+            tools=[forbidden, disabled],
             role="manager",
             language="en",
         )

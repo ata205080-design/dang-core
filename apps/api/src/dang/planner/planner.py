@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
-from jsonschema import Draft202012Validator, ValidationError
+from jsonschema import Draft202012Validator, SchemaError, ValidationError
 
 from dang.providers.contracts import ChatMessage, GenerationRequest
 from dang.providers.routing import ModelRouter, ModelRoutingPolicy
@@ -231,7 +231,7 @@ class Planner:
                 try:
                     Draft202012Validator.check_schema(tool.input_schema)
                     Draft202012Validator(tool.input_schema).validate(raw["arguments"])
-                except (ValidationError, TypeError) as exc:
+                except (SchemaError, ValidationError, TypeError) as exc:
                     raise PlanningError("Plan arguments do not satisfy the registered tool schema") from exc
                 planned.append(
                     PlannedStep(

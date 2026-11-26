@@ -153,8 +153,8 @@ async def test_router_enforces_restricted_data_local_only_and_preferences():
     )
     router = ModelRouter({"openai": cloud, "ollama": local})
     eligible = router.eligible_provider_ids(
-        request(data_classification="restricted"),
-        ModelRoutingPolicy(preferred_provider_ids=("openai", "ollama")),
+        request=request(data_classification="restricted"),
+        policy=ModelRoutingPolicy(preferred_provider_ids=("openai", "ollama")),
     )
     assert eligible == ("ollama",)
 
@@ -218,16 +218,16 @@ def test_router_filters_languages_and_json_schema_capabilities():
     )
     router = ModelRouter({"limited": provider})
     assert router.eligible_provider_ids(
-        request(task="summarization"),
-        ModelRoutingPolicy(),
+        request=request(task="summarization"),
+        policy=ModelRoutingPolicy(),
     ) == ()
     assert router.eligible_provider_ids(
-        request(
+        request=request(
             task="chat",
             language="fa",
             response_schema={"type": "object"},
         ),
-        ModelRoutingPolicy(),
+        policy=ModelRoutingPolicy(),
     ) == ()
 
 
