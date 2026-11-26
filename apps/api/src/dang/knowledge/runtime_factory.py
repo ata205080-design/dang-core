@@ -9,6 +9,7 @@ from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.embeddings import TextEmbeddingInferenceProvider
 from dang.knowledge.extractors import DocumentTextExtractor
 from dang.knowledge.ingestion import KnowledgeIngestionPipeline, TokenAwareChunker
+from dang.knowledge.ocr import OCRDocumentTextExtractor, PdfOCRProvider, TesseractPdfOCRProvider
 from dang.knowledge.retrieval import HybridKnowledgeSearch
 from dang.knowledge.runtime import KnowledgeRuntime
 from dang.knowledge.supabase_repository import SupabaseKnowledgeRepository
@@ -26,6 +27,51 @@ def _integer_setting(name: str, default: int, *, minimum: int, maximum: int) -> 
     return value
 
 
+def build_pdf_ocr_components(
+    *,
+    engine: str,
+    languages: str,
+    timeout_seconds: float,
+    max_input_bytes: int,
+    max_output_bytes: int,
+    max_pages: int,
+    max_expanded_bytes: int,
+    ocrmypdf_binary: str = "ocrmypdf",
+    tesseract_binary: str = "tesseract",
+    tesseract_dpi: int = 200,
+) -> tuple[DocumentTextExtractor, OCRmyPDFProcessor | None]:
+    normalized_engine = engine.strip().lower()
+    if normalized_engine == "ocrmypdf":
+        extractor = DocumentTextExtractor(
+            max_bytes=max_input_bytes,
+            max_expanded_bytes=max_expanded_bytes,
+        )
+        processor = OCRmyPDFProcessor(
+            executable=ocrmypdf_binary,
+            languages=languages,
+            timeout_seconds=timeout_seconds,
+            max_input_bytes=max_input_bytes,
+            max_output_bytes=max_output_bytes,
+            max_pages=max_pages,
+        )
+        return extractor, processor
+    if normalized_engine == "tesseract":
+        extractor = OCRDocumentTextExtractor(
+            max_bytes=max_input_bytes,
+            max_expanded_bytes=max_expanded_bytes,
+            ocr_provider=TesseractPdfOCRProvider(
+                binary=tesseract_binary,
+                timeout_seconds=timeout_seconds,
+                dpi=tesseract_dpi,
+                max_output_bytes=max_output_bytes,
+            ),
+            ocr_languages=languages,
+            max_ocr_pages=max_pages,
+        )
+        return extractor, None
+    raise RuntimeError("DANG_OCR_ENGINE must be ocrmypdf or tesseract")
+
+
 def build_knowledge_runtime(
     *,
     supabase_client: SupabaseRestClient,
@@ -34,15 +80,12 @@ def build_knowledge_runtime(
     embedding_url = os.getenv("DANG_EMBEDDING_BASE_URL", "").strip()
     tokenizer_path = os.getenv("DANG_TOKENIZER_JSON", "").strip()
     clamav_host = os.getenv("DANG_CLAMAV_HOST", "").strip()
-    ocrmypdf_bin = os.getenv("DANG_OCRMYPDF_BIN", "ocrmypdf").strip()
     if not embedding_url:
         raise RuntimeError("DANG_EMBEDDING_BASE_URL must be configured")
     if not tokenizer_path:
         raise RuntimeError("DANG_TOKENIZER_JSON must point to a local tokenizer.json file")
     if not clamav_host:
         raise RuntimeError("DANG_CLAMAV_HOST must be configured when knowledge ingestion is enabled")
-    if not ocrmypdf_bin:
-        raise RuntimeError("DANG_OCRMYPDF_BIN must be configured when knowledge ingestion is enabled")
 
     dimensions = _integer_setting(
         "DANG_EMBEDDING_DIMENSIONS", 1024, minimum=1, maximum=4096
@@ -75,13 +118,21 @@ def build_knowledge_runtime(
         minimum=1024,
         maximum=500 * 1024 * 1024,
     )
+    ocr_max_pages = _integer_setting(
+        "DANG_OCR_MAX_PAGES", 50, minimum=1, maximum=500
+    )
+    ocr_dpi = _integer_setting("DANG_OCR_DPI", 200, minimum=100, maximum=300)
+    ocr_engine = os.getenv("DANG_OCR_ENGINE", "ocrmypdf").strip().lower()
+    ocr_languages = os.getenv("DANG_OCR_LANGUAGES", "eng+fas+ara").strip()
+    if not ocr_languages:
+        raise RuntimeError("DANG_OCR_LANGUAGES must not be empty")
+
     scanner = ClamAVScanner(
         host=clamav_host,
         port=scanner_port,
         timeout_seconds=scanner_timeout,
         max_scan_bytes=max_upload_bytes,
     )
-
     tokenizer = LocalTokenizerCodec(Path(tokenizer_path))
     embeddings = TextEmbeddingInferenceProvider(
         base_url=embedding_url,
@@ -90,21 +141,22 @@ def build_knowledge_runtime(
         batch_size=batch_size,
     )
     repository = SupabaseKnowledgeRepository(supabase_client)
-    extractor = DocumentTextExtractor(
-        max_bytes=max_upload_bytes,
+    extractor, pdf_ocr = build_pdf_ocr_components(
+        engine=ocr_engine,
+        languages=ocr_languages,
+        timeout_seconds=ocr_timeout,
+        max_input_bytes=max_upload_bytes,
+        max_output_bytes=ocr_output_bytes,
+        max_pages=ocr_max_pages,
         max_expanded_bytes=max_expanded_bytes,
+        ocrmypdf_binary=os.getenv("DANG_OCRMYPDF_BIN", "ocrmypdf").strip(),
+        tesseract_binary=os.getenv("DANG_TESSERACT_BIN", "tesseract").strip(),
+        tesseract_dpi=ocr_dpi,
     )
     chunker = TokenAwareChunker(
         tokenizer=tokenizer,
         chunk_tokens=chunk_tokens,
         overlap_tokens=overlap_tokens,
-    )
-    pdf_ocr = OCRmyPDFProcessor(
-        executable=ocrmypdf_bin,
-        languages=os.getenv("DANG_OCR_LANGUAGES", "eng+fas+ara"),
-        timeout_seconds=ocr_timeout,
-        max_input_bytes=max_upload_bytes,
-        max_output_bytes=ocr_output_bytes,
     )
     ingestion = KnowledgeIngestionPipeline(
         extractor=extractor,

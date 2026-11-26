@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Sequence
 from dataclasses import dataclass
 from math import isfinite
@@ -108,7 +109,8 @@ class KnowledgeIngestionPipeline:
         extraction_content = content
         if filename.lower().endswith(".pdf") and self._pdf_ocr is not None:
             extraction_content = await self._pdf_ocr.process(content)
-        text = self._extractor.extract(
+        text = await asyncio.to_thread(
+            self._extractor.extract,
             content=extraction_content,
             filename=filename,
             content_type=content_type,
