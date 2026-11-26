@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 from dataclasses import dataclass
@@ -7,6 +8,7 @@ from typing import Literal
 
 from dang.core.responder import FinalResponseGenerator
 from dang.guardrails.engine import GuardrailDecision, GuardrailEngine
+from dang.planner.bindings import ArgumentBindingError, get_json_pointer, set_json_pointer
 from dang.planner.planner import ExecutionPlan, Planner
 from dang.tools.contracts import (
     ExecutionStatus,
@@ -34,6 +36,7 @@ class AgentRunResult:
     guardrails: GuardrailDecision
     step_results: tuple[tuple[str, ToolExecutionResult], ...]
     response: str | None = None
+    error_code: str | None = None
 
 
 class AgentCore:
@@ -81,6 +84,7 @@ class AgentCore:
 
         results: list[tuple[str, ToolExecutionResult]] = []
         successful_steps: set[str] = set()
+        successful_results: dict[str, ToolExecutionResult] = {}
         for step in plan.steps:
             if step.kind == "respond":
                 continue
@@ -90,6 +94,7 @@ class AgentCore:
                     plan=plan,
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
+                    error_code="DEPENDENCY_NOT_MET",
                 )
             if step.tool is None:
                 return AgentRunResult(
@@ -97,6 +102,31 @@ class AgentCore:
                     plan=plan,
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
+                    error_code="TOOL_DEFINITION_MISSING",
+                )
+
+            resolved_arguments = copy.deepcopy(step.arguments)
+            try:
+                for binding in step.bindings:
+                    source_result = successful_results.get(binding.source_step_id)
+                    if source_result is None or source_result.result is None:
+                        raise ArgumentBindingError("Binding source result is unavailable")
+                    value = get_json_pointer(
+                        source_result.result,
+                        binding.source_pointer,
+                    )
+                    set_json_pointer(
+                        resolved_arguments,
+                        binding.target_pointer,
+                        value,
+                    )
+            except ArgumentBindingError:
+                return AgentRunResult(
+                    status="failed",
+                    plan=plan,
+                    guardrails=guardrail_decision,
+                    step_results=tuple(results),
+                    error_code="ARGUMENT_BINDING_FAILED",
                 )
 
             canonical_input = json.dumps(
@@ -105,7 +135,7 @@ class AgentCore:
                     "request_id": str(context.request_id),
                     "tool_id": step.tool.tool_id,
                     "tool_version": step.tool.version,
-                    "arguments": step.arguments,
+                    "arguments": resolved_arguments,
                 },
                 sort_keys=True,
                 separators=(",", ":"),
@@ -115,7 +145,7 @@ class AgentCore:
             execution_request = ToolExecutionRequest(
                 tool_id=step.tool.tool_id,
                 tool_version=step.tool.version,
-                arguments=step.arguments,
+                arguments=resolved_arguments,
                 idempotency_key=idempotency_key,
             )
             result = await self._dispatcher.dispatch(execution_request, context)
@@ -123,6 +153,7 @@ class AgentCore:
 
             if result.status == ExecutionStatus.SUCCEEDED:
                 successful_steps.add(step.step_id)
+                successful_results[step.step_id] = result
                 continue
             if result.status == ExecutionStatus.AWAITING_APPROVAL:
                 return AgentRunResult(
@@ -147,6 +178,7 @@ class AgentCore:
                 plan=plan,
                 guardrails=guardrail_decision,
                 step_results=tuple(results),
+                error_code=result.error_code,
             )
 
         response = await self._responder.generate(

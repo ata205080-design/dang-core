@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 from jsonschema import Draft202012Validator, SchemaError, ValidationError
 
+from dang.planner.bindings import ArgumentBindingError, get_json_pointer, parse_json_pointer
 from dang.providers.contracts import ChatMessage, GenerationRequest
 from dang.providers.routing import ModelRouter, ModelRoutingPolicy
 from dang.tools.contracts import RiskLevel, ToolDefinition
@@ -14,6 +15,13 @@ from dang.tools.contracts import RiskLevel, ToolDefinition
 
 class PlanningError(RuntimeError):
     """Raised when a model-generated plan cannot be safely validated."""
+
+
+@dataclass(frozen=True)
+class ArgumentBinding:
+    target_pointer: str
+    source_step_id: str
+    source_pointer: str
 
 
 @dataclass(frozen=True)
@@ -26,6 +34,7 @@ class PlannedStep:
     tool: ToolDefinition | None
     risk_level: RiskLevel
     approval_required: bool
+    bindings: tuple[ArgumentBinding, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -77,6 +86,36 @@ _PLAN_SCHEMA = {
                         "maxItems": 11,
                         "uniqueItems": True,
                         "items": {"type": "string", "maxLength": 32},
+                    },
+                    "bindings": {
+                        "type": "array",
+                        "maxItems": 20,
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": False,
+                            "required": [
+                                "target_pointer",
+                                "source_step_id",
+                                "source_pointer",
+                            ],
+                            "properties": {
+                                "target_pointer": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 512,
+                                },
+                                "source_step_id": {
+                                    "type": "string",
+                                    "pattern": "^step_[1-9][0-9]*$",
+                                    "maxLength": 32,
+                                },
+                                "source_pointer": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 512,
+                                },
+                            },
+                        },
                     },
                 },
             },
@@ -143,6 +182,7 @@ class Planner:
                 "risk_level": tool.risk_level.value,
                 "approval_required": tool.approval_required,
                 "input_schema": tool.input_schema,
+                "output_schema": tool.output_schema,
             }
             for tool in sorted(available.values(), key=lambda item: item.tool_id)
         ]
@@ -157,6 +197,7 @@ class Planner:
                 "do_not_invent_tools": True,
                 "do_not_invent_arguments": True,
                 "do_not_claim_execution": True,
+                "bindings_must_reference_prior_dependencies": True,
             },
         }
         generation = GenerationRequest(
@@ -170,7 +211,10 @@ class Planner:
                     "from available_tools. Never invent tool IDs, workflow IDs, permissions, "
                     "tenant IDs, user IDs, approval decisions, or execution results. A plan "
                     "is not authorization and must not claim actions ran. Use kind=respond "
-                    "when no tool is required. A respond step, if present, must be final.",
+                    "when no tool is required. A respond step, if present, must be final. "
+                    "For dependent tool steps, use bindings to copy values from successful "
+                    "prior step result JSON into existing argument fields. Every binding "
+                    "source step must be listed in depends_on. Bindings use RFC 6901 JSON Pointers.",
                 ),
                 ChatMessage("user", json.dumps(prompt, ensure_ascii=False)),
             ),
@@ -201,20 +245,19 @@ class Planner:
 
         planned: list[PlannedStep] = []
         seen: set[str] = set()
-        respond_seen = False
+        prior_tool_steps: set[str] = set()
         for raw in raw_steps:
             step_id = raw["step_id"]
             if step_id in seen:
                 raise PlanningError("Plan step IDs must be unique")
-            if respond_seen:
-                raise PlanningError("Respond step must be the final step")
             dependencies = tuple(raw["depends_on"])
             if any(dependency not in seen for dependency in dependencies):
                 raise PlanningError("Plan dependencies must reference earlier steps")
+            raw_bindings = raw.get("bindings", [])
+            bindings: list[ArgumentBinding] = []
             if raw["kind"] == "respond":
-                if raw["tool_id"] is not None or raw["arguments"]:
-                    raise PlanningError("Respond steps cannot contain tool IDs or arguments")
-                respond_seen = True
+                if raw["tool_id"] is not None or raw["arguments"] or raw_bindings:
+                    raise PlanningError("Respond steps cannot contain tool IDs, arguments or bindings")
                 planned.append(
                     PlannedStep(
                         step_id=step_id,
@@ -235,8 +278,28 @@ class Planner:
                 try:
                     Draft202012Validator.check_schema(tool.input_schema)
                     Draft202012Validator(tool.input_schema).validate(raw["arguments"])
-                except (SchemaError, ValidationError, TypeError) as exc:
-                    raise PlanningError("Plan arguments do not satisfy the registered tool schema") from exc
+                    target_pointers: set[str] = set()
+                    for binding in raw_bindings:
+                        if binding["source_step_id"] not in dependencies:
+                            raise PlanningError("Binding source must be an explicit step dependency")
+                        if binding["source_step_id"] not in prior_tool_steps:
+                            raise PlanningError("Binding source must be an earlier tool step")
+                        if binding["target_pointer"] in target_pointers:
+                            raise PlanningError("Argument binding targets must be unique")
+                        parse_json_pointer(binding["source_pointer"])
+                        get_json_pointer(raw["arguments"], binding["target_pointer"])
+                        target_pointers.add(binding["target_pointer"])
+                        bindings.append(
+                            ArgumentBinding(
+                                target_pointer=binding["target_pointer"],
+                                source_step_id=binding["source_step_id"],
+                                source_pointer=binding["source_pointer"],
+                            )
+                        )
+                except PlanningError:
+                    raise
+                except (ArgumentBindingError, SchemaError, ValidationError, TypeError) as exc:
+                    raise PlanningError("Plan arguments or bindings are invalid") from exc
                 planned.append(
                     PlannedStep(
                         step_id=step_id,
@@ -250,8 +313,10 @@ class Planner:
                             tool.approval_required
                             or tool.risk_level in {RiskLevel.HIGH, RiskLevel.CRITICAL}
                         ),
+                        bindings=tuple(bindings),
                     )
                 )
+                prior_tool_steps.add(step_id)
             seen.add(step_id)
 
         return ExecutionPlan(
