@@ -1,9 +1,8 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from pydantic import ValidationError
-
 from dang.tools.approvals import ApprovalRecord
 from dang.tools.contracts import (
     ExecutionStatus,
@@ -15,6 +14,7 @@ from dang.tools.contracts import (
 from dang.tools.dispatcher import ToolDispatcher
 from dang.tools.idempotency import InMemoryIdempotencyStore
 from dang.tools.registry import InMemoryToolRegistry
+from pydantic import ValidationError
 
 
 class ApprovalRepo:
@@ -31,15 +31,13 @@ class FakeExecutor:
 
     async def execute(self, payload):
         self.calls += 1
-
-        class Result:
-            status = "succeeded"
-            result = {"count": 3}
-            execution_id = "exec-123"
-            error_code = None
-            message = None
-
-        return Result()
+        return SimpleNamespace(
+            status="succeeded",
+            result={"count": 3},
+            execution_id="exec-123",
+            error_code=None,
+            message=None,
+        )
 
 
 @pytest.fixture
@@ -171,7 +169,7 @@ async def test_approval_must_match_request_and_be_from_another_user(setup):
         tool_id=tool.tool_id,
         tool_version=tool.version,
         approved=True,
-        expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+        expires_at=datetime.now(UTC) + timedelta(minutes=5),
     )
     dispatcher._approvals = ApprovalRepo(approval)
     request = request.model_copy(update={"approval_id": approval.approval_id})

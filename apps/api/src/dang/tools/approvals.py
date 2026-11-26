@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -36,7 +36,9 @@ def validate_approval(
 ) -> bool:
     if approval is None or not approval.approved:
         return False
-    if approval.expires_at <= datetime.now(timezone.utc):
+    if approval.expires_at.tzinfo is None:
+        return False
+    if approval.expires_at <= datetime.now(UTC):
         return False
     return all((
         approval.organization_id == organization_id,
