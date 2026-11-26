@@ -87,7 +87,7 @@ begin
       into v_dense_count
       from public.search_knowledge_chunks_v2(
           v_organization_id,
-          '[0.1,0.2,0.3,0.4]'::vector,
+          '[0.1,0.2,0.3,0.4]'::extensions.vector,
           10,
           v_document_id
       );
@@ -114,7 +114,7 @@ begin
       into v_dense_count
       from public.search_knowledge_chunks_v2(
           v_other_organization_id,
-          '[0.1,0.2,0.3,0.4]'::vector,
+          '[0.1,0.2,0.3,0.4]'::extensions.vector,
           10,
           null
       );

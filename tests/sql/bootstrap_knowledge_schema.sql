@@ -2,7 +2,8 @@ create role authenticated nologin;
 create role anon nologin;
 create role service_role nologin bypassrls;
 
-create extension if not exists vector;
+create schema extensions;
+create extension if not exists vector with schema extensions;
 
 create schema private;
 create schema auth;
@@ -161,7 +162,7 @@ create table public.knowledge_chunks (
     document_id uuid not null,
     chunk_index integer not null check (chunk_index >= 0),
     content text not null,
-    embedding vector(4),
+    embedding extensions.vector(4),
     token_count integer check (token_count is null or token_count >= 0),
     metadata jsonb not null default '{}'::jsonb,
     created_at timestamptz not null default now(),
@@ -171,7 +172,7 @@ create table public.knowledge_chunks (
 );
 
 create index knowledge_chunks_embedding_hnsw_idx
-    on public.knowledge_chunks using hnsw (embedding vector_cosine_ops);
+    on public.knowledge_chunks using hnsw (embedding extensions.vector_cosine_ops);
 
 alter table public.knowledge_documents enable row level security;
 alter table public.knowledge_chunks enable row level security;

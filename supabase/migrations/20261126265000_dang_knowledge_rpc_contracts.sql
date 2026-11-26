@@ -140,7 +140,7 @@ create or replace function public.replace_knowledge_document_chunks(
 returns void
 language plpgsql
 security invoker
-set search_path = pg_catalog, public, private, auth
+set search_path = pg_catalog, public, extensions, private, auth
 as $function$
 declare
     v_document_creator uuid;
@@ -149,21 +149,24 @@ declare
     v_ordinal integer;
     v_content text;
     v_token_count integer;
-    v_embedding vector;
+    v_embedding extensions.vector;
     v_metadata jsonb;
     v_seen_ordinals integer[] := array[]::integer[];
 begin
     if auth.uid() is null
        or p_organization_id is null
        or p_document_id is null
-       or p_chunks is null
-       or jsonb_typeof(p_chunks) <> 'array'
-       or jsonb_array_length(p_chunks) not between 1 and 5000
        or not private.has_org_role(
             p_organization_id,
             array['owner', 'admin', 'manager', 'operator']
        ) then
         raise insufficient_privilege using message = 'Knowledge chunk replacement is not permitted';
+    end if;
+
+    if p_chunks is null
+       or jsonb_typeof(p_chunks) is distinct from 'array'
+       or jsonb_array_length(p_chunks) not between 1 and 5000 then
+        raise invalid_parameter_value using message = 'Knowledge chunk array is invalid';
     end if;
 
     select document.created_by
@@ -187,26 +190,31 @@ begin
 
     for v_chunk in select value from jsonb_array_elements(p_chunks)
     loop
-        if jsonb_typeof(v_chunk) <> 'object'
-           or jsonb_typeof(v_chunk->'embedding') <> 'array'
-           or jsonb_typeof(v_chunk->'content') <> 'string'
-           or jsonb_typeof(v_chunk->'ordinal') <> 'number' then
+        if jsonb_typeof(v_chunk) is distinct from 'object'
+           or jsonb_typeof(v_chunk->'embedding') is distinct from 'array'
+           or jsonb_typeof(v_chunk->'content') is distinct from 'string'
+           or jsonb_typeof(v_chunk->'ordinal') is distinct from 'number' then
             raise invalid_parameter_value using message = 'Knowledge chunk payload is invalid';
         end if;
 
         v_ordinal := (v_chunk->>'ordinal')::integer;
         v_content := v_chunk->>'content';
         v_token_count := coalesce((v_chunk->>'token_count')::integer, 0);
-        v_embedding := (v_chunk->'embedding')::text::vector;
+        v_embedding := (v_chunk->'embedding')::text::extensions.vector;
         v_metadata := coalesce(v_chunk->'metadata', '{}'::jsonb);
 
-        if v_ordinal < 0
+        if v_ordinal is null
+           or v_ordinal < 0
            or v_ordinal = any(v_seen_ordinals)
            or v_content is null
            or char_length(btrim(v_content)) = 0
            or v_token_count < 0
-           or jsonb_typeof(v_metadata) <> 'object'
-           or (v_expected_dimensions > 0 and vector_dims(v_embedding) <> v_expected_dimensions) then
+           or v_embedding is null
+           or jsonb_typeof(v_metadata) is distinct from 'object'
+           or (
+                v_expected_dimensions > 0
+                and extensions.vector_dims(v_embedding) <> v_expected_dimensions
+           ) then
             raise invalid_parameter_value using message = 'Knowledge chunk fields are invalid';
         end if;
 
@@ -233,7 +241,7 @@ begin
             p_document_id,
             (v_chunk->>'ordinal')::integer,
             v_chunk->>'content',
-            (v_chunk->'embedding')::text::vector,
+            (v_chunk->'embedding')::text::extensions.vector,
             coalesce((v_chunk->>'token_count')::integer, 0),
             coalesce(v_chunk->'metadata', '{}'::jsonb)
         );
@@ -249,7 +257,7 @@ $function$;
 
 create or replace function public.search_knowledge_chunks_v2(
     p_organization_id uuid,
-    p_query_embedding vector,
+    p_query_embedding extensions.vector,
     p_match_count integer default 8,
     p_document_id uuid default null
 )
@@ -263,7 +271,7 @@ returns table (
 language sql
 stable
 security invoker
-set search_path = pg_catalog, public, private
+set search_path = pg_catalog, public, extensions, private
 as $function$
     select
         chunk.id as chunk_id,
@@ -282,7 +290,7 @@ as $function$
        and document.organization_id = p_organization_id
        and document.status = 'ready'
        and chunk.embedding is not null
-       and vector_dims(chunk.embedding) = vector_dims(p_query_embedding)
+       and extensions.vector_dims(chunk.embedding) = extensions.vector_dims(p_query_embedding)
        and (p_document_id is null or chunk.document_id = p_document_id)
        and private.is_org_member(p_organization_id)
      order by chunk.embedding <=> p_query_embedding,
@@ -299,7 +307,7 @@ revoke all on function public.fail_knowledge_document_ingestion(uuid)
     from public, anon;
 revoke all on function public.replace_knowledge_document_chunks(uuid, uuid, jsonb)
     from public, anon;
-revoke all on function public.search_knowledge_chunks_v2(uuid, vector, integer, uuid)
+revoke all on function public.search_knowledge_chunks_v2(uuid, extensions.vector, integer, uuid)
     from public, anon;
 
 grant execute on function public.create_knowledge_document(uuid, uuid, text, text, text, jsonb)
@@ -310,7 +318,7 @@ grant execute on function public.fail_knowledge_document_ingestion(uuid)
     to authenticated, service_role;
 grant execute on function public.replace_knowledge_document_chunks(uuid, uuid, jsonb)
     to authenticated, service_role;
-grant execute on function public.search_knowledge_chunks_v2(uuid, vector, integer, uuid)
+grant execute on function public.search_knowledge_chunks_v2(uuid, extensions.vector, integer, uuid)
     to authenticated, service_role;
 
 commit;
