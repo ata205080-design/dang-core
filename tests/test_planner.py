@@ -149,7 +149,7 @@ async def test_planner_rejects_invalid_dependencies_and_non_final_respond_step()
         "purpose": "Second action",
         "tool_id": "hr.lookup",
         "arguments": {"employee_id": "E-100"},
-        "depends_on": ["step_1"],
+        "depends_on": [],
     })
     two_steps["steps"][0]["kind"] = "respond"
     two_steps["steps"][0]["tool_id"] = None
