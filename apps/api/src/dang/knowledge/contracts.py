@@ -1,0 +1,55 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Protocol, Sequence
+from uuid import UUID
+
+
+@dataclass(frozen=True)
+class KnowledgeHit:
+    organization_id: UUID
+    chunk_id: UUID
+    document_id: UUID
+    content: str
+    metadata: dict[str, Any] = field(default_factory=dict)
+    score: float = 0.0
+
+
+class KnowledgeRepository(Protocol):
+    async def search_dense(
+        self,
+        *,
+        organization_id: UUID,
+        embedding: Sequence[float],
+        limit: int,
+        document_id: UUID | None = None,
+    ) -> Sequence[KnowledgeHit]: ...
+
+    async def search_lexical(
+        self,
+        *,
+        organization_id: UUID,
+        query: str,
+        limit: int,
+        document_id: UUID | None = None,
+    ) -> Sequence[KnowledgeHit]: ...
+
+
+class QueryEmbeddingProvider(Protocol):
+    async def embed_query(self, text: str) -> Sequence[float]: ...
+
+
+class KnowledgeReranker(Protocol):
+    async def rerank(
+        self,
+        *,
+        query: str,
+        hits: Sequence[KnowledgeHit],
+        limit: int,
+    ) -> Sequence[KnowledgeHit]: ...
+
+
+@dataclass(frozen=True)
+class KnowledgeSearchResult:
+    hits: tuple[KnowledgeHit, ...]
+    degraded_sources: tuple[str, ...] = ()
