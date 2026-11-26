@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Protocol
 from uuid import UUID
 
 from dang.conversations.contracts import ConversationContext
 from dang.conversations.store import SupabaseConversationStore
 
 
-class ConversationSummarizer:
+class ConversationSummarizer(Protocol):
     async def summarize(
         self,
         *,
@@ -29,7 +29,7 @@ class ConversationMemoryService:
         *,
         store: SupabaseConversationStore,
         summarizer: ConversationSummarizer,
-        history_limit: int = 16,
+        history_limit: int = 40,
         summarize_after_messages: int = 24,
         max_summary_chars: int = 16000,
     ) -> None:
@@ -83,7 +83,9 @@ class ConversationMemoryService:
         if len(normalized) > self._max_summary_chars:
             normalized = normalized[: self._max_summary_chars]
         last_message_at = (
-            context.messages[-1].created_at if context.messages else datetime.now().astimezone()
+            context.messages[-1].created_at
+            if context.messages
+            else datetime.now().astimezone()
         )
         return await self._store.save_summary(
             conversation_id=context.conversation_id,

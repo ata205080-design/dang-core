@@ -85,23 +85,21 @@ class SupabaseConversationStore:
             raise ConversationAccessError("Conversation is unavailable")
         first = result[0]
         if not isinstance(first, dict):
-            raise ValueError("Conversation context RPC returned an invalid row")
+            raise TypeError("Conversation context RPC returned an invalid row")
         summary = first.get("memory_summary") or ""
         version = first.get("memory_version", 0)
         if not isinstance(summary, str) or not isinstance(version, int):
-            raise ValueError("Conversation memory fields are invalid")
+            raise TypeError("Conversation memory fields are invalid")
 
         messages = []
         for row in result:
             if not isinstance(row, dict):
-                raise ValueError("Conversation context RPC returned an invalid row")
+                raise TypeError("Conversation context RPC returned an invalid row")
             message_id = row.get("message_id")
             if message_id is None:
                 continue
             try:
-                created_at = datetime.fromisoformat(
-                    str(row["message_created_at"]).replace("Z", "+00:00")
-                )
+                created_at = datetime.fromisoformat(str(row["message_created_at"]))
                 messages.append(
                     ConversationMessage(
                         message_id=UUID(str(message_id)),
