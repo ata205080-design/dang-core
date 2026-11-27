@@ -19,8 +19,16 @@ class FakeVerifier:
 
 
 class FakeDatabase:
-    def __init__(self):
+    def __init__(self, organization_id=None):
         self.calls = []
+        self.organization_id = organization_id
+        self.select_calls = []
+
+    async def select_many(self, table, params, *, max_rows=100, access_token=None):
+        self.select_calls.append((table, params, max_rows, access_token))
+        if self.organization_id is None:
+            return []
+        return [{"organization_id": str(self.organization_id)}]
 
     async def rpc(self, name, payload, *, access_token=None):
         self.calls.append((name, payload, access_token))
@@ -56,7 +64,7 @@ async def test_rtdn_reverifies_state_and_applies_without_persisting_raw_token():
     expiry = datetime.now(UTC) + timedelta(days=21)
     event = make_event(expiry)
     verifier = FakeVerifier(event)
-    database = FakeDatabase()
+    database = FakeDatabase(event.organization_id)
     processor = GooglePlayRtdnProcessor(
         package_name="com.example.dingdang",
         verifier=verifier,
@@ -66,7 +74,7 @@ async def test_rtdn_reverifies_state_and_applies_without_persisting_raw_token():
     await processor(make_notification())
 
     assert verifier.calls == [{
-        "organization_id": UUID(int=0),
+        "organization_id": event.organization_id,
         "package_name": "com.example.dingdang",
         "product_id": "dingdang.monthly",
         "purchase_token": token,
@@ -86,8 +94,9 @@ async def test_rtdn_reverifies_state_and_applies_without_persisting_raw_token():
 async def test_rtdn_revoke_and_expire_force_terminal_entitlement_even_if_play_expiry_is_future(
     notification_type,
 ):
-    verifier = FakeVerifier(make_event(datetime.now(UTC) + timedelta(days=60)))
-    database = FakeDatabase()
+    event = make_event(datetime.now(UTC) + timedelta(days=60))
+    verifier = FakeVerifier(event)
+    database = FakeDatabase(event.organization_id)
     processor = GooglePlayRtdnProcessor(
         package_name="com.example.dingdang",
         verifier=verifier,

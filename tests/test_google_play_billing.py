@@ -6,6 +6,7 @@ import pytest
 
 from dang.billing.contracts import SubscriptionStatus
 from dang.billing.google_play import (
+    google_play_obfuscated_account_id,
     GooglePlayPurchaseVerifier,
     PurchaseVerificationRejectedError,
     PurchaseVerificationUnavailableError,
@@ -18,6 +19,7 @@ async def _token():
 
 @pytest.mark.asyncio
 async def test_google_play_verifier_checks_package_product_and_maps_active_state():
+    organization_id = uuid4()
     requests = []
 
     async def handler(request):
@@ -25,6 +27,9 @@ async def test_google_play_verifier_checks_package_product_and_maps_active_state
         return httpx.Response(
             200,
             json={
+                "externalAccountIdentifiers": {
+                    "obfuscatedExternalAccountId": google_play_obfuscated_account_id(organization_id)
+                },
                 "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
                 "lineItems": [{
                     "productId": "dingdang_pro_monthly",
@@ -38,7 +43,6 @@ async def test_google_play_verifier_checks_package_product_and_maps_active_state
         access_token_provider=_token,
         transport=httpx.MockTransport(handler),
     )
-    organization_id = uuid4()
     result = await verifier.verify_subscription(
         organization_id=organization_id,
         package_name="com.example.dang",
@@ -92,10 +96,15 @@ async def test_google_play_verifier_rejects_package_and_product_mismatch():
 
 @pytest.mark.asyncio
 async def test_google_play_verifier_rejects_expired_subscription_and_handles_api_outage():
+    organization_id = uuid4()
+
     async def expired_handler(request):
         return httpx.Response(
             200,
             json={
+                "externalAccountIdentifiers": {
+                    "obfuscatedExternalAccountId": google_play_obfuscated_account_id(organization_id)
+                },
                 "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
                 "lineItems": [{
                     "productId": "dingdang_pro_monthly",
@@ -110,7 +119,7 @@ async def test_google_play_verifier_rejects_expired_subscription_and_handles_api
         transport=httpx.MockTransport(expired_handler),
     )
     result = await verifier.verify_subscription(
-        organization_id=uuid4(),
+        organization_id=organization_id,
         package_name="com.example.dang",
         product_id="dingdang_pro_monthly",
         purchase_token="token",
