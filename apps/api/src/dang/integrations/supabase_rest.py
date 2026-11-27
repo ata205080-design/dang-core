@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from typing import Any
+from uuid import UUID
 from urllib.parse import quote, urljoin
 
 import httpx
@@ -45,6 +46,28 @@ class SupabaseRestClient:
         if access_token is None:
             return dict(self._headers)
         return self._user_headers(self._headers, access_token=access_token)
+
+    async def delete_auth_user(self, user_id: UUID) -> None:
+        """Delete an Auth identity with the trusted service-role credential.
+
+        This is intentionally separate from user-scoped operations. A 404 is
+        treated as success so the finalization step is safe to replay.
+        """
+        if not isinstance(user_id, UUID) or user_id.int == 0:
+            raise ValueError("A valid Auth user ID is required")
+        url = urljoin(
+            self._base_url,
+            f"auth/v1/admin/users/{quote(str(user_id), safe='')}",
+        )
+        async with httpx.AsyncClient(
+            timeout=self._timeout,
+            transport=self._transport,
+            follow_redirects=False,
+        ) as client:
+            response = await client.delete(url, headers=self._headers)
+        if response.status_code == 404:
+            return
+        response.raise_for_status()
 
     async def get_auth_user(self, access_token: str) -> dict[str, Any]:
         headers = self._user_headers(self._headers, access_token=access_token)

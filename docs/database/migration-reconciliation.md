@@ -69,11 +69,11 @@ This reconciliation was read-only. No canonical database schema or data was chan
 A fresh read-only catalog audit confirmed:
 
 - The canonical project still records the same seven applied baseline versions listed above.
-- The current repository contains 30 timestamped SQL migration files, beginning at `20261126180000`; none is one of the seven applied baseline files.
+- The current repository contains 31 timestamped SQL migration files, beginning at `20261126180000`; none is one of the seven applied baseline files.
 - The live database reports 14 application tables in `public`, with RLS enabled on all 14 and estimated row counts of zero at audit time.
 - The live `public` schema does not yet contain the account-deletion request table or billing tables from the later repository migrations.
 - The repository's GitHub `main` branch is only the initial empty commit and does not provide the missing SQL source. The checked-out feature branch is the only source location currently containing the feature migration set.
 
 The CI workflow uses `tests/sql/bootstrap_knowledge_schema.sql` to create a minimal disposable schema and then applies selected feature migrations. This is useful for feature-level SQL regression tests, but it is not a replay of the canonical seven-migration baseline and must not be represented as proof that the production database can be rebuilt from Git.
 
-The current release requirement is therefore 7 exact baseline SQL files recovered + 30 current feature SQL files reviewed/replayed in timestamp order (37 total source migrations for a clean reconstruction, subject to any newly added migrations). Until that source chain is complete and verified, canonical deployment remains blocked.
+The current release requirement is therefore 7 exact baseline SQL files recovered + 31 current feature SQL files reviewed/replayed in timestamp order (38 total source migrations for a clean reconstruction, subject to any newly added migrations). Until that source chain is complete and verified, canonical deployment remains blocked.

@@ -57,6 +57,30 @@ class SupabaseAccountDeletionQueue:
             jobs.append(AccountDeletionJob(request_id, user_id, lease_token, expires_at, attempt_count))
         return jobs
 
+    async def recover_finalized(self) -> int:
+        result = await self._client.rpc("recover_account_deletion_finalization", {})
+        if isinstance(result, bool) or not isinstance(result, int) or result < 0:
+            raise TypeError("Supabase returned an invalid account deletion recovery count")
+        return result
+
+    async def begin_finalization(self, *, request_id: UUID, lease_token: UUID) -> bool:
+        result = await self._client.rpc(
+            "begin_account_deletion_finalization",
+            {"p_request_id": str(request_id), "p_lease_token": str(lease_token)},
+        )
+        if not isinstance(result, bool):
+            raise TypeError("Supabase returned an invalid account deletion finalization result")
+        return result
+
+    async def complete_finalization(self, *, request_id: UUID, lease_token: UUID) -> bool:
+        result = await self._client.rpc(
+            "complete_account_deletion_finalization",
+            {"p_request_id": str(request_id), "p_lease_token": str(lease_token)},
+        )
+        if not isinstance(result, bool):
+            raise TypeError("Supabase returned an invalid account deletion completion result")
+        return result
+
     async def claim(self) -> AccountDeletionJob | None:
         payload = await self._client.rpc("claim_account_deletion_request", {})
         jobs = self._parse_jobs(payload)

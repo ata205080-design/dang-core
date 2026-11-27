@@ -66,3 +66,26 @@ async def test_manual_review_listing_returns_only_valid_operational_fields():
     items = await SupabaseAccountDeletionQueue(db).list_manual_review()
     assert items[0]["request_id"] == REQUEST
     assert items[0]["last_error_code"] == "NON_RETRYABLE"
+
+
+async def test_recover_finalized_returns_only_a_nonnegative_integer_count():
+    queue = SupabaseAccountDeletionQueue(FakeSupabase([2]))
+    assert await queue.recover_finalized() == 2
+
+
+@pytest.mark.parametrize("payload", [True, -1, "2", None])
+async def test_recover_finalized_rejects_malformed_counts(payload):
+    queue = SupabaseAccountDeletionQueue(FakeSupabase([payload]))
+    with pytest.raises(TypeError):
+        await queue.recover_finalized()
+
+
+async def test_begin_and_complete_finalization_use_fenced_rpc_contracts():
+    db = FakeSupabase([True, False])
+    queue = SupabaseAccountDeletionQueue(db)
+    assert await queue.begin_finalization(request_id=REQUEST, lease_token=LEASE) is True
+    assert await queue.complete_finalization(request_id=REQUEST, lease_token=LEASE) is False
+    assert db.calls == [
+        ("begin_account_deletion_finalization", {"p_request_id": str(REQUEST), "p_lease_token": str(LEASE)}, {}),
+        ("complete_account_deletion_finalization", {"p_request_id": str(REQUEST), "p_lease_token": str(LEASE)}, {}),
+    ]

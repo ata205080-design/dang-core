@@ -68,7 +68,11 @@ class DeletionResourceAdapter(Protocol):
 
 
 class DeletionQueue(Protocol):
+    async def recover_finalized(self) -> int: ...
+
     async def claim(self) -> AccountDeletionJob | None: ...
+
+    async def complete_finalization(self, *, request_id: UUID, lease_token: UUID) -> bool: ...
 
     async def heartbeat(self, *, request_id: UUID, lease_token: UUID) -> Any: ...
 
@@ -147,6 +151,9 @@ class AccountDeletionExecutor:
     async def process_one(self) -> tuple[ResourceOutcome, ...] | None:
         if not self._enabled:
             raise DeletionSafetyError("Account deletion execution is disabled")
+        # Recover the crash window where Auth deletion committed but the
+        # request's terminal status update did not.
+        await self._queue.recover_finalized()
         job = await self._queue.claim()
         if job is None:
             return None
@@ -227,4 +234,11 @@ class AccountDeletionExecutor:
 
         result = tuple(outcomes)
         await self._step(job, lambda: self._finalizer.finalize(job, result))
+        completed = await self._queue.complete_finalization(
+            request_id=job.request_id, lease_token=job.lease_token
+        )
+        if completed is not True:
+            # If Auth deletion already committed, the next process_one call
+            # completes this request through recover_finalized().
+            raise DeletionLeaseLost("Account deletion finalization could not be committed")
         return result

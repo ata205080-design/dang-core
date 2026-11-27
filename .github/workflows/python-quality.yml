@@ -123,3 +123,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128110000_dang_account_deletion_lease_lifecycle.sql
       - name: Test account deletion lease heartbeat and retry lifecycle
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_lease_lifecycle.sql
+      - name: Apply account deletion identity finalization recovery migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128120000_dang_account_deletion_identity_finalization.sql
+      - name: Test account deletion identity finalization crash recovery
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_identity_finalization.sql

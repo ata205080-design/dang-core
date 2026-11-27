@@ -92,3 +92,8 @@ The worker now supports a `block` inventory disposition. All resource inventorie
 - [ ] Auth Admin finalizer is idempotent and recoverable after process interruption.
 - [ ] Disposable database + isolated Storage integration tests pass.
 - [ ] Production backup/restore and explicit release approval completed.
+
+
+## Subsequent source-only recovery migration
+
+The repository now contains `20261128120000_dang_account_deletion_identity_finalization.sql`, which adds a finalization marker and a service-role-only recovery path for the crash window after Auth identity removal. This migration is covered by disposable CI tests but is not present in the canonical project's applied migration ledger. Do not treat it as deployed.

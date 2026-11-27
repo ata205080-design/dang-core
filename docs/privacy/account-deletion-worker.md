@@ -2,51 +2,63 @@
 
 ## Current state
 
-The request API, service-role queue RPCs, lease heartbeat, bounded retry policy, manual-review queue, and Python execution engine are implemented. The executor is deliberately disabled by default (`execution_enabled=False`). No resource adapters, worker process, or production schedule are registered by this change. A request therefore cannot trigger destructive work merely because the engine exists.
+The request API, service-role queue RPCs, lease heartbeat, bounded retry policy, manual-review queue, inventory-first execution engine, and concrete Supabase Auth Admin finalizer are implemented in the feature branch. The executor remains disabled by default (`execution_enabled=False`); no production worker process, resource adapters, or schedule are registered by this change.
 
 ## Processing contract
 
-1. A trusted worker claims one request through `claim_account_deletion_request()`.
-2. The queue issues a random lease token with a five-minute expiry. Every resource step renews the lease before and after execution. A stale worker stops immediately and must not retry using a lost token.
-3. All resource adapters inventory first. Each adapter declares a stable resource key, record count, and one disposition: `delete`, `anonymize`, or `retain`.
-4. Retained resources must carry a non-empty retention basis. Financial ledger, tax, fraud, and legally required audit records must never be deleted merely because an account is closed.
-5. Delete/anonymize operations receive the inventory count, must be idempotent, and must report an affected count between zero and the inventory count.
-6. Every adapter verifies its result. The finalizer is called only after every resource verifies successfully.
-7. A safety/verification failure is sent to manual review. Timeouts and transient adapter errors use bounded retry. A lost lease is never retried by the stale worker.
+1. A trusted worker first runs `recover_account_deletion_finalization()` to complete any request whose Auth identity was deleted but whose terminal status update was interrupted.
+2. The worker claims one request through `claim_account_deletion_request()`.
+3. The queue issues a random lease token with a five-minute expiry. Every resource step renews the lease before and after execution. A stale worker stops immediately and must not retry using a lost token.
+4. All resource adapters inventory first. Each adapter declares a stable resource key, record count, and disposition: `delete`, `anonymize`, `retain`, or `block`.
+5. Retained resources must carry a non-empty retention basis. Financial ledger, tax, fraud, and legally required audit records must never be deleted merely because an account is closed.
+6. A `block` result stops the request after the complete inventory and before the first mutation. This is required for sole-owner organizations, unresolved organization conversations, unknown Storage ownership, or missing policy decisions.
+7. Delete/anonymize operations receive the inventory count, must be idempotent, and must report an affected count between zero and the inventory count.
+8. Every adapter verifies its result. The Auth finalizer is called only after every resource verifies successfully.
+9. The finalizer records `finalization_started_at` under the active lease, then deletes the identity through the Supabase Auth Admin API using a server-only service-role credential. The executor marks the request completed only after the Auth identity's FK has set `user_id` to NULL.
+10. If the process crashes after Auth deletion but before completion, the next worker run completes the request through the recovery RPC. A request with a NULL user ID but no finalization marker is deliberately not auto-completed and requires manual reconciliation.
+11. A safety/verification failure is sent to manual review. Timeouts and transient adapter errors use bounded retry. A lost lease is never retried by the stale worker. A request whose identity has already disappeared is never re-queued with a NULL user ID.
 
 ## Required adapter coverage before enabling execution
 
 The exact resource list must be reconciled against the complete database baseline migrations and deployed schema. At minimum, review and explicitly map:
 
 - identity and authentication profile data;
+- user settings and personal conversations/messages;
 - organization memberships, ownership transfer, and tenant-owned records;
 - knowledge documents, embeddings, ingestion jobs, and private Storage objects;
-- conversations, messages, and user memory;
-- billing subscriptions, purchase bindings, usage records, invoices, and immutable ledger entries;
+- agent runs and conversation memory;
 - audit/security events and fraud-prevention records;
-- connected providers, exports, and processor-side copies;
-- backups, retention windows, and deletion attestations.
+- billing subscriptions, purchase bindings, usage records, invoices, and immutable ledger entries (only after billing migrations are deployed);
+- connected providers, exports, processor-side copies, logs, and backups.
 
-Do not infer table names or foreign-key behavior from feature migrations alone. The repository currently lacks the initial schema migration chain, so the resource inventory is not yet complete.
+Do not infer table names or foreign-key behavior from feature migrations alone. The repository is missing the exact SQL source for seven already-applied baseline migrations, and the live canonical database does not yet contain the later billing or deletion-request tables. The resource inventory is therefore not complete.
 
-## Identity finalization invariant
+## Identity finalization and recovery invariant
 
-Identity removal is the final irreversible step. The finalizer must be idempotent and recoverable if the process stops between removing the identity and marking the request complete. It must preserve a non-PII recovery handle for the request until the terminal transition is durably recorded. Do not implement this with a best-effort sequence of unrelated HTTP calls without a reconciliation path.
+The finalizer and recovery SQL migration now implement the crash-safe sequence:
+
+- `begin_account_deletion_finalization(request_id, lease_token)` writes the marker only for the currently leased request and only when the Auth identity still exists.
+- `SupabaseRestClient.delete_auth_user()` calls the Supabase Auth Admin endpoint with the server-only service-role credential; 404 is treated as idempotent success.
+- `complete_account_deletion_finalization()` marks the request completed only after the Auth FK has set `user_id` to NULL.
+- `recover_account_deletion_finalization()` completes only requests with both `user_id IS NULL` and a non-null finalization marker. It does not silently complete unrelated or externally deleted identities.
+- `retry_account_deletion_request()` refuses to requeue a request after the Auth identity has disappeared.
+
+The sequence has disposable SQL and Python tests, but still requires an end-to-end integration test with a disposable Supabase Auth project before production enablement.
 
 ## Deployment and secrets
 
 - Run the worker as a separate trusted backend process, not in the mobile client or public API request path.
-- Use a dedicated least-privilege service credential from the deployment secret manager. Never expose the Supabase service-role key to the app, logs, or repository.
+- Use a dedicated least-privilege server-side credential from the deployment secret manager. Never expose the Supabase service-role key to the app, logs, or repository.
 - Keep the worker disabled until every required adapter, finalizer, retention policy, and recovery path has passed integration tests against a disposable database and isolated storage account.
 - Do not run the new migrations against the canonical Supabase project until the full migration baseline, backup/PITR, and rollback/recovery plan are verified.
 
 ## Release gates
 
-- [ ] Restore and verify the complete initial schema migration chain.
+- [ ] Restore and verify the complete initial schema migration chain (seven exact baseline files).
 - [ ] Produce a table/foreign-key/storage inventory from the deployed schema.
-- [ ] Approve the per-resource delete/anonymize/retain policy.
+- [ ] Approve the per-resource delete/anonymize/retain/block policy.
 - [ ] Implement and test every required adapter, including organization-owner handling.
-- [ ] Implement recoverable identity finalization and post-delete reconciliation.
+- [ ] Test Auth Admin deletion and crash recovery against a disposable Supabase Auth project.
 - [ ] Test retries, stale leases, partial failure, duplicate delivery, and process restart.
 - [ ] Verify deletion across primary DB, object storage, processors, logs, and backup expiry.
 - [ ] Review jurisdiction-specific retention and account-deletion disclosures.

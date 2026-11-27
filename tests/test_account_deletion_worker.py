@@ -18,6 +18,16 @@ class QueueFake:
         self.lost_at = lost_at
         self.claimed_job = claimed_job
         self.retries = []
+        self.recoveries = 0
+        self.completions = 0
+
+    async def recover_finalized(self):
+        self.recoveries += 1
+        return 0
+
+    async def complete_finalization(self, *, request_id, lease_token):
+        self.completions += 1
+        return True
 
     async def claim(self):
         return self.claimed_job
@@ -264,3 +274,28 @@ async def test_blocked_precondition_stops_all_mutations_after_full_inventory():
 def test_blocked_resource_requires_a_documented_reason():
     with pytest.raises(ValueError, match="blocking reason"):
         ResourceInventory("organization_ownership", 1, "block")
+
+
+@pytest.mark.asyncio
+async def test_process_one_recovers_orphaned_auth_finalization_before_claim():
+    claimed = job()
+    queue = QueueFake(claimed_job=claimed)
+    adapter = AdapterFake("profile")
+    outcomes = await executor(queue, [adapter]).process_one()
+    assert outcomes is not None
+    assert queue.recoveries == 1
+    assert queue.completions == 1
+
+
+@pytest.mark.asyncio
+async def test_failed_terminal_commit_leaves_request_for_recovery():
+    claimed = job()
+    queue = QueueFake(claimed_job=claimed)
+    async def failed_completion(*, request_id, lease_token):
+        queue.completions += 1
+        return False
+    queue.complete_finalization = failed_completion
+    with pytest.raises(DeletionLeaseLost, match="finalization could not be committed"):
+        await executor(queue, [AdapterFake("profile")]).process_one()
+    assert queue.recoveries == 1
+    assert queue.completions == 1
