@@ -27,7 +27,7 @@ async def test_google_play_verifier_checks_package_product_and_maps_active_state
             json={
                 "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
                 "lineItems": [{
-                    "productId": "dang_pro_monthly",
+                    "productId": "dingdang_pro_monthly",
                     "expiryTime": (datetime.now(UTC) + timedelta(days=30)).isoformat(),
                 }],
             },
@@ -42,13 +42,14 @@ async def test_google_play_verifier_checks_package_product_and_maps_active_state
     result = await verifier.verify_subscription(
         organization_id=organization_id,
         package_name="com.example.dang",
-        product_id="dang_pro_monthly",
+        product_id="dingdang_pro_monthly",
         purchase_token="opaque-purchase-token",
     )
     assert result.organization_id == organization_id
     assert result.provider == "google_play"
     assert result.subscription_status == SubscriptionStatus.ACTIVE
-    assert result.event_id.startswith("purchase:")
+    assert result.event_id.startswith("purchase-event:")
+    assert result.provider_subscription_id.startswith("play-subscription:")
     assert "opaque-purchase-token" not in result.event_id
     assert requests[0].headers["Authorization"] == "Bearer test-access-token"
     assert "opaque-purchase-token" in str(requests[0].url)
@@ -77,14 +78,14 @@ async def test_google_play_verifier_rejects_package_and_product_mismatch():
         await verifier.verify_subscription(
             organization_id=uuid4(),
             package_name="com.other.app",
-            product_id="dang_pro_monthly",
+            product_id="dingdang_pro_monthly",
             purchase_token="token",
         )
     with pytest.raises(PurchaseVerificationRejectedError):
         await verifier.verify_subscription(
             organization_id=uuid4(),
             package_name="com.example.dang",
-            product_id="dang_pro_monthly",
+            product_id="dingdang_pro_monthly",
             purchase_token="token",
         )
 
@@ -97,7 +98,7 @@ async def test_google_play_verifier_rejects_expired_subscription_and_handles_api
             json={
                 "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
                 "lineItems": [{
-                    "productId": "dang_pro_monthly",
+                    "productId": "dingdang_pro_monthly",
                     "expiryTime": (datetime.now(UTC) - timedelta(days=1)).isoformat(),
                 }],
             },
@@ -111,7 +112,7 @@ async def test_google_play_verifier_rejects_expired_subscription_and_handles_api
     result = await verifier.verify_subscription(
         organization_id=uuid4(),
         package_name="com.example.dang",
-        product_id="dang_pro_monthly",
+        product_id="dingdang_pro_monthly",
         purchase_token="token",
     )
     assert result.subscription_status == SubscriptionStatus.EXPIRED
@@ -128,6 +129,6 @@ async def test_google_play_verifier_rejects_expired_subscription_and_handles_api
         await unavailable.verify_subscription(
             organization_id=uuid4(),
             package_name="com.example.dang",
-            product_id="dang_pro_monthly",
+            product_id="dingdang_pro_monthly",
             purchase_token="token",
         )
