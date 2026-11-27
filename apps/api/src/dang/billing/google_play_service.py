@@ -60,6 +60,7 @@ class GooglePlaySubscriptionService:
                 event.provider != "google_play"
                 or event.organization_id != organization_id
                 or event.subscription_status is None
+                or not event.provider_subscription_id
             ):
                 raise PurchaseVerificationRejectedError("Google Play verifier returned an invalid event")
             if event.current_period_end is None or event.current_period_end.tzinfo is None:
@@ -67,8 +68,6 @@ class GooglePlaySubscriptionService:
                     "Google Play verifier did not return a timezone-aware expiry"
                 )
 
-            # The token-derived identifier is stable for this purchase; the raw token is never persisted.
-            subscription_id = event.event_id
             payload_digest = hashlib.sha256(
                 f"{product_id}:{event.subscription_status.value}:{event.current_period_end.isoformat()}".encode()
             ).hexdigest()
@@ -77,7 +76,7 @@ class GooglePlaySubscriptionService:
                 {
                     "p_organization_id": str(organization_id),
                     "p_product_id": product_id,
-                    "p_provider_subscription_id": subscription_id,
+                    "p_provider_subscription_id": event.provider_subscription_id,
                     "p_provider_event_id": event.event_id,
                     "p_subscription_status": event.subscription_status.value,
                     "p_current_period_end": event.current_period_end.isoformat(),
@@ -95,7 +94,7 @@ class GooglePlaySubscriptionService:
                     "Google Play product is not configured for this application"
                 ) from exc
             raise GooglePlaySubscriptionUnavailableError("Subscription persistence failed") from exc
-        except (httpx.HTTPError, PurchaseVerificationUnavailableError) as exc:
+        except (httpx.HTTPError, PurchaseVerificationUnavailableError, RuntimeError) as exc:
             raise GooglePlaySubscriptionUnavailableError(
                 "Google Play subscription service is unavailable"
             ) from exc
