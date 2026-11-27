@@ -49,22 +49,31 @@ class HybridKnowledgeSearch:
             raise ValueError("Knowledge query exceeds 4000 characters")
         if not 1 <= limit <= 50:
             raise ValueError("Knowledge result limit must be between 1 and 50")
-        embedding = await self._embeddings.embed_query(normalized_query)
-        if len(embedding) != self._embedding_dimensions:
-            raise ValueError(
-                f"Expected {self._embedding_dimensions} embedding dimensions, got {len(embedding)}"
-            )
         candidate_limit = min(200, limit * self._candidate_multiplier)
-        dense_result, lexical_result = await asyncio.gather(
-            self._safe_dense(
-                organization_id=organization_id, embedding=embedding, limit=candidate_limit,
-                document_id=document_id, access_token=access_token,
-            ),
-            self._safe_lexical(
+        try:
+            embedding = await self._embeddings.embed_query(normalized_query)
+        except (httpx.HTTPError, KnowledgeRetrievalError):
+            # Dense retrieval depends on the embedding service; keep lexical search available.
+            dense_result = ((), True)
+            lexical_result = await self._safe_lexical(
                 organization_id=organization_id, query=normalized_query, limit=candidate_limit,
                 document_id=document_id, access_token=access_token,
-            ),
-        )
+            )
+        else:
+            if len(embedding) != self._embedding_dimensions:
+                raise ValueError(
+                    f"Expected {self._embedding_dimensions} embedding dimensions, got {len(embedding)}"
+                )
+            dense_result, lexical_result = await asyncio.gather(
+                self._safe_dense(
+                    organization_id=organization_id, embedding=embedding, limit=candidate_limit,
+                    document_id=document_id, access_token=access_token,
+                ),
+                self._safe_lexical(
+                    organization_id=organization_id, query=normalized_query, limit=candidate_limit,
+                    document_id=document_id, access_token=access_token,
+                ),
+            )
         dense_hits, dense_error = dense_result
         lexical_hits, lexical_error = lexical_result
         degraded = []
