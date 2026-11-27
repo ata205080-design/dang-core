@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
+
 import pytest
 from pydantic import ValidationError
 
@@ -24,6 +27,26 @@ def test_n8n_adapter_rejects_invalid_timeout() -> None:
             shared_secret=SECRET,
             timeout_seconds=0,
         )
+
+
+def test_n8n_adapter_sends_existing_gateway_auth_header_and_hmac() -> None:
+    adapter = N8nAdapter(
+        webhook_url="https://n8n.example/webhook/dang",
+        shared_secret=SECRET,
+    )
+    body = b'{"contract_version":"1.0"}'
+    timestamp = "1795766400"
+
+    headers = adapter._headers(body, timestamp)
+
+    expected = hmac.new(
+        SECRET.encode(),
+        timestamp.encode("ascii") + b"." + body,
+        hashlib.sha256,
+    ).hexdigest()
+    assert headers["X-DANG-Gateway-Key"] == SECRET
+    assert headers["X-DANG-Timestamp"] == timestamp
+    assert headers["X-DANG-Signature"] == expected
 
 
 def test_n8n_result_accepts_only_valid_async_acceptance() -> None:
