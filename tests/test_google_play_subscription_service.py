@@ -1,0 +1,126 @@
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+
+from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
+from dang.billing.google_play_service import GooglePlaySubscriptionService
+
+
+class FakeVerifier:
+    def __init__(self, event):
+        self.event = event
+        self.calls = []
+
+    async def verify_subscription(self, **kwargs):
+        self.calls.append(kwargs)
+        return self.event
+
+
+class FakeSupabase:
+    def __init__(self, result=None, error=None):
+        self.result = result or [{
+            "subscription_id": str(uuid4()),
+            "plan_id": str(uuid4()),
+            "subscription_status": "active",
+            "current_period_end": "2026-12-27T00:00:00+00:00",
+            "was_replayed": False,
+        }]
+        self.error = error
+        self.calls = []
+
+    async def rpc(self, function_name, payload, *, access_token=None):
+        self.calls.append((function_name, payload, access_token))
+        if self.error:
+            raise self.error
+        return self.result
+
+
+@pytest.mark.asyncio
+async def test_verified_purchase_is_atomically_attached_without_persisting_raw_token():
+    organization_id = uuid4()
+    token = "sensitive-google-purchase-token"
+    expiry = datetime.now(UTC) + timedelta(days=30)
+    event = VerifiedProviderEvent(
+        provider="google_play",
+        event_id="purchase:sha256-token-digest",
+        event_type="subscription_active",
+        organization_id=organization_id,
+        subscription_status=SubscriptionStatus.ACTIVE,
+        current_period_end=expiry,
+    )
+    verifier = FakeVerifier(event)
+    database = FakeSupabase()
+    service = GooglePlaySubscriptionService(client=database, verifier=verifier)
+
+    result = await service.activate(
+        organization_id=organization_id,
+        package_name="com.example.dingdang",
+        product_id="dingdang.monthly",
+        purchase_token=token,
+        access_token="user-access-token",
+    )
+
+    assert result["status"] == "active"
+    assert result["was_replayed"] is False
+    assert verifier.calls == [{
+        "organization_id": organization_id,
+        "package_name": "com.example.dingdang",
+        "product_id": "dingdang.monthly",
+        "purchase_token": token,
+    }]
+    function_name, payload, access_token = database.calls[0]
+    assert function_name == "apply_google_play_subscription"
+    assert payload["p_provider_subscription_id"] == event.event_id
+    assert payload["p_product_id"] == "dingdang.monthly"
+    assert payload["p_organization_id"] == str(organization_id)
+    assert access_token == "user-access-token"
+    assert token not in repr(payload)
+
+
+@pytest.mark.asyncio
+async def test_purchase_activation_rejects_untrusted_verifier_without_expiry():
+    event = VerifiedProviderEvent(
+        provider="google_play",
+        event_id="purchase:digest",
+        event_type="subscription_active",
+        organization_id=uuid4(),
+        subscription_status=SubscriptionStatus.ACTIVE,
+    )
+    database = FakeSupabase()
+    service = GooglePlaySubscriptionService(client=database, verifier=FakeVerifier(event))
+
+    with pytest.raises(Exception, match="timezone-aware expiry"):
+        await service.activate(
+            organization_id=event.organization_id,
+            package_name="com.example.dingdang",
+            product_id="dingdang.monthly",
+            purchase_token="opaque-token",
+            access_token="user-access-token",
+        )
+    assert database.calls == []
+
+
+@pytest.mark.asyncio
+async def test_purchase_activation_requires_authenticated_user_token():
+    organization_id = uuid4()
+    event = VerifiedProviderEvent(
+        provider="google_play",
+        event_id="purchase:digest",
+        event_type="subscription_active",
+        organization_id=organization_id,
+        subscription_status=SubscriptionStatus.ACTIVE,
+        current_period_end=datetime.now(UTC) + timedelta(days=30),
+    )
+    database = FakeSupabase()
+    service = GooglePlaySubscriptionService(client=database, verifier=FakeVerifier(event))
+
+    with pytest.raises(ValueError, match="verified user access token"):
+        await service.activate(
+            organization_id=organization_id,
+            package_name="com.example.dingdang",
+            product_id="dingdang.monthly",
+            purchase_token="opaque-token",
+            access_token="",
+        )
+    assert database.calls == []
