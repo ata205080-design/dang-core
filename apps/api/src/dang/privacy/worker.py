@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import re
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol
+from typing import Any, Awaitable, Callable, Literal, Protocol
 from uuid import UUID
 
 from dang.privacy.queue import AccountDeletionJob
@@ -32,7 +32,7 @@ class ResourceInventory:
             raise ValueError("Resource key must be a stable lowercase identifier")
         if isinstance(self.record_count, bool) or not isinstance(self.record_count, int) or self.record_count < 0:
             raise ValueError("Resource record count must be a non-negative integer")
-        if self.disposition not in {"delete", "anonymize", "retain"}:
+        if self.disposition not in {"delete", "anonymize", "retain", "block"}:
             raise ValueError("Unsupported resource disposition")
         if self.disposition == "retain" and not (self.retention_basis and self.retention_basis.strip()):
             raise ValueError("Retained resources require a documented retention basis")
@@ -118,13 +118,15 @@ class AccountDeletionExecutor:
         self._enabled = execution_enabled
         self._timeout = step_timeout_seconds
 
-    async def _step(self, job: AccountDeletionJob, awaitable: Any) -> Any:
+    async def _step(
+        self, job: AccountDeletionJob, operation: Callable[[], Awaitable[Any]]
+    ) -> Any:
         renewed = await self._queue.heartbeat(
             request_id=job.request_id, lease_token=job.lease_token
         )
         if renewed is None:
             raise DeletionLeaseLost("Deletion lease was lost before a resource step")
-        result = await asyncio.wait_for(awaitable, timeout=self._timeout)
+        result = await asyncio.wait_for(operation(), timeout=self._timeout)
         renewed = await self._queue.heartbeat(
             request_id=job.request_id, lease_token=job.lease_token
         )
@@ -135,7 +137,7 @@ class AccountDeletionExecutor:
     async def build_inventory(self, job: AccountDeletionJob) -> tuple[ResourceInventory, ...]:
         inventory: list[ResourceInventory] = []
         for adapter in self._adapters:
-            item = await self._step(job, adapter.inventory(job.user_id))
+            item = await self._step(job, lambda: adapter.inventory(job.user_id))
             if not isinstance(item, ResourceInventory) or item.resource_key != adapter.resource_key:
                 raise DeletionSafetyError("A resource adapter returned an invalid inventory")
             inventory.append(item)
@@ -193,11 +195,11 @@ class AccountDeletionExecutor:
             affected = 0
             if item.disposition == "delete":
                 affected = await self._step(
-                    job, adapter.delete(job.user_id, item.record_count)
+                    job, lambda: adapter.delete(job.user_id, item.record_count)
                 )
             elif item.disposition == "anonymize":
                 affected = await self._step(
-                    job, adapter.anonymize(job.user_id, item.record_count)
+                    job, lambda: adapter.anonymize(job.user_id, item.record_count)
                 )
             if (
                 isinstance(affected, bool)
@@ -206,7 +208,7 @@ class AccountDeletionExecutor:
                 or affected > item.record_count
             ):
                 raise DeletionSafetyError("A resource adapter returned an invalid affected count")
-            verified = await self._step(job, adapter.verify(job.user_id, item))
+            verified = await self._step(job, lambda: adapter.verify(job.user_id, item))
             if verified is not True:
                 raise DeletionSafetyError(
                     f"Resource verification failed: {item.resource_key}"
@@ -223,5 +225,5 @@ class AccountDeletionExecutor:
             )
 
         result = tuple(outcomes)
-        await self._step(job, self._finalizer.finalize(job, result))
+        await self._step(job, lambda: self._finalizer.finalize(job, result))
         return result
