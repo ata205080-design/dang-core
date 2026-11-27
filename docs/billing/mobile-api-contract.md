@@ -55,8 +55,8 @@ Provider subscription identifiers, purchase tokens, service credentials and prov
 
 `GET /v1/billing/ledger/{organization_id}?limit=50&offset=0`
 
-- `limit`: 1–100, defaults to 50.
-- `offset`: 0–10000, defaults to 0.
+- `limit`: 1â100, defaults to 50.
+- `offset`: 0â10000, defaults to 0.
 - Entries are ordered newest first by creation time and ID.
 - `has_more` indicates whether another page exists.
 - When `has_more` is true, request the returned `next_offset`.
@@ -86,6 +86,14 @@ Example response:
 
 Amounts are integer minor currency units. Format them using the returned currency and its currency-specific decimal exponent; do not assume every currency has two decimal places.
 
+## Prepare Google Play account binding
+
+`GET /v1/billing/google-play/account-binding/{organization_id}`
+
+The endpoint returns a deterministic SHA-256 opaque organization binding. Set this value as Google Play Billing's `obfuscatedAccountId` when constructing `BillingFlowParams`. Do not substitute an email, phone number, user name, or raw organization ID.
+
+The backend checks the value returned in Google Play's `externalAccountIdentifiers.obfuscatedExternalAccountId` against the authenticated organization before granting an entitlement. RTDN processing resolves the already-linked purchase to its organization and repeats the same verification before applying a state change.
+
 ## Activate a Google Play purchase
 
 `POST /v1/billing/google-play/purchases`
@@ -105,7 +113,7 @@ Request:
 
 The package name and product ID are deployment configuration. They are deliberately not hard-coded while the Android application is under development.
 
-The server verifies the purchase with Google Play, binds it to the authenticated organization, and persists the entitlement idempotently. The raw purchase token must remain transient and must not be placed in analytics, logs, crash reports or application storage.
+The Android client must first set the returned obfuscated account ID on the Play Billing purchase flow. The server verifies the purchase with Google Play, checks that binding against the authenticated organization, and persists the entitlement idempotently. The raw purchase token must remain transient and must not be placed in analytics, logs, crash reports or application storage.
 
 ## Record usage
 

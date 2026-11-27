@@ -24,6 +24,21 @@ class PurchaseVerificationUnavailableError(RuntimeError):
 AccessTokenProvider = Callable[[], Awaitable[str]]
 
 
+def google_play_obfuscated_account_id(organization_id: UUID) -> str:
+    """Return the stable, non-PII account binding required by Play Billing."""
+    return hashlib.sha256(f"dang-org:{organization_id}".encode()).hexdigest()
+
+
+def google_play_provider_subscription_id(
+    package_name: str, product_id: str, purchase_token: str
+) -> str:
+    """Create a stable provider reference without storing the raw purchase token."""
+    digest = hashlib.sha256(
+        f"{package_name}:{product_id}:{purchase_token}".encode()
+    ).hexdigest()
+    return f"play-subscription:{digest}"
+
+
 class GooglePlayPurchaseVerifier:
     """Verify Android subscriptions against Google Play Developer API v3.
 
@@ -108,6 +123,16 @@ class GooglePlayPurchaseVerifier:
 
         if not isinstance(payload, dict):
             raise PurchaseVerificationRejectedError("Google Play returned an invalid purchase")
+        account_identifiers = payload.get("externalAccountIdentifiers")
+        if (
+            not isinstance(account_identifiers, dict)
+            or account_identifiers.get("obfuscatedExternalAccountId")
+            != google_play_obfuscated_account_id(organization_id)
+        ):
+            raise PurchaseVerificationRejectedError(
+                "Google Play purchase is not bound to this organization"
+            )
+
         line_items = payload.get("lineItems")
         if not isinstance(line_items, list):
             raise PurchaseVerificationRejectedError("Google Play returned no subscription line items")
@@ -133,12 +158,12 @@ class GooglePlayPurchaseVerifier:
             status = SubscriptionStatus.EXPIRED
         cancel_at_period_end = subscription_state == "SUBSCRIPTION_STATE_CANCELED"
 
-        token_digest = hashlib.sha256(
-            f"{self._package_name}:{product_id}:{purchase_token}".encode()
-        ).hexdigest()
+        provider_subscription_id = google_play_provider_subscription_id(
+            self._package_name, product_id, purchase_token
+        )
         verified_expiry = expiry.astimezone(UTC)
         event_digest = hashlib.sha256(
-            f"{token_digest}:{status.value}:{verified_expiry.isoformat()}:{cancel_at_period_end}".encode()
+            f"{provider_subscription_id}:{status.value}:{verified_expiry.isoformat()}:{cancel_at_period_end}".encode()
         ).hexdigest()
         return VerifiedProviderEvent(
             provider="google_play",
@@ -147,7 +172,7 @@ class GooglePlayPurchaseVerifier:
             organization_id=organization_id,
             subscription_status=status,
             current_period_end=verified_expiry,
-            provider_subscription_id=f"play-subscription:{token_digest}",
+            provider_subscription_id=provider_subscription_id,
             cancel_at_period_end=cancel_at_period_end,
         )
 

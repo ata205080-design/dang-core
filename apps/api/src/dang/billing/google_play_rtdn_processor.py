@@ -5,7 +5,10 @@ from dataclasses import replace
 from uuid import UUID
 
 from dang.billing.contracts import SubscriptionStatus
-from dang.billing.google_play import GooglePlayPurchaseVerifier
+from dang.billing.google_play import (
+    GooglePlayPurchaseVerifier,
+    google_play_provider_subscription_id,
+)
 from dang.billing.google_play_rtdn import GooglePlayRtdnNotification
 from dang.integrations.supabase_rest import SupabaseRestClient
 
@@ -32,8 +35,27 @@ class GooglePlayRtdnProcessor:
         if notification.package_name != self._package_name:
             raise ValueError("RTDN package does not match this application")
 
+        provider_subscription_id = google_play_provider_subscription_id(
+            notification.package_name,
+            notification.subscription_id,
+            notification.purchase_token,
+        )
+        bindings = await self._client.select_many(
+            "organization_subscriptions",
+            {
+                "select": "organization_id",
+                "provider": "eq.google_play",
+                "provider_subscription_id": f"eq.{provider_subscription_id}",
+                "limit": "1",
+            },
+            max_rows=1,
+        )
+        if not bindings:
+            raise ValueError("RTDN purchase is not linked to an organization")
+        organization_id = UUID(str(bindings[0]["organization_id"]))
+
         event = await self._verifier.verify_subscription(
-            organization_id=UUID(int=0),
+            organization_id=organization_id,
             package_name=notification.package_name,
             product_id=notification.subscription_id,
             purchase_token=notification.purchase_token,

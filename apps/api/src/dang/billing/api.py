@@ -15,6 +15,7 @@ from dang.billing.google_play import (
     GooglePlayPurchaseVerifier,
     GooglePlayServiceAccountTokenProvider,
     PurchaseVerificationRejectedError,
+    google_play_obfuscated_account_id,
 )
 from dang.billing.google_play_service import (
     GooglePlaySubscriptionConflictError,
@@ -215,6 +216,34 @@ async def get_organization_subscription(
     return {
         "organization_id": str(identity.organization_id),
         "subscription": safe_subscription,
+    }
+
+
+@router.get("/google-play/account-binding/{organization_id}")
+async def get_google_play_account_binding(
+    organization_id: UUID,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
+) -> dict:
+    identity_provider = getattr(request.app.state, "identity_provider", None)
+    if identity_provider is None:
+        raise HTTPException(status_code=503, detail="Billing identity provider is not configured")
+    try:
+        identity = await identity_provider.authenticate(
+            access_token=credentials.credentials,
+            organization_id=organization_id,
+        )
+    except IdentityAuthenticationError as exc:
+        raise HTTPException(status_code=401, detail="Invalid or expired access token") from exc
+    except IdentityAuthorizationError as exc:
+        raise HTTPException(status_code=403, detail="Active organization membership is required") from exc
+    except IdentityProviderUnavailableError as exc:
+        logger.exception("Google Play account-binding identity verification failed")
+        raise HTTPException(status_code=502, detail="Identity verification service is unavailable") from exc
+
+    return {
+        "organization_id": str(identity.organization_id),
+        "obfuscated_account_id": google_play_obfuscated_account_id(identity.organization_id),
     }
 
 
