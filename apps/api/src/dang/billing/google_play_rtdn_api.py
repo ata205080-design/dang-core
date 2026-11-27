@@ -103,9 +103,13 @@ async def receive_google_play_rtdn(request: Request) -> Response:
         if declared_size < 1 or declared_size > MAX_PUBSUB_BODY_BYTES:
             raise HTTPException(status_code=413, detail="Pub/Sub message is too large")
 
-    raw_body = await request.body()
-    if not raw_body or len(raw_body) > MAX_PUBSUB_BODY_BYTES:
-        raise HTTPException(status_code=413, detail="Pub/Sub message is empty or too large")
+    raw_body = bytearray()
+    async for chunk in request.stream():
+        if len(raw_body) + len(chunk) > MAX_PUBSUB_BODY_BYTES:
+            raise HTTPException(status_code=413, detail="Pub/Sub message is too large")
+        raw_body.extend(chunk)
+    if not raw_body:
+        raise HTTPException(status_code=400, detail="Pub/Sub message is empty")
     try:
         payload = json.loads(raw_body)
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:

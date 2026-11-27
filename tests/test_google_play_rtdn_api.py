@@ -6,6 +6,7 @@ import pytest
 
 from dang.app import create_app
 from dang.billing.google_play_rtdn import GooglePlayRtdnReceiver
+from dang.billing.google_play_rtdn_api import MAX_PUBSUB_BODY_BYTES
 
 
 def _envelope():
@@ -150,4 +151,31 @@ async def test_rtdn_endpoint_rejects_oversized_request():
             headers={"Authorization": "Bearer signed-pubsub-token"},
             content=b"x" * (128 * 1024 + 1),
         )
+    assert response.status_code == 413
+
+class OversizedChunkStream(httpx.AsyncByteStream):
+    async def __aiter__(self):
+        yield b"x" * MAX_PUBSUB_BODY_BYTES
+        yield b"x"
+
+    async def aclose(self):
+        return None
+
+
+@pytest.mark.asyncio
+async def test_rtdn_endpoint_rejects_oversized_chunked_body_without_content_length():
+    app = _app()
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+    ) as client:
+        request = client.build_request(
+            "POST",
+            "/v1/billing/google-play/notifications",
+            headers={"Authorization": "Bearer signed-pubsub-token"},
+            content=OversizedChunkStream(),
+        )
+        assert "content-length" not in request.headers
+        response = await client.send(request)
+
     assert response.status_code == 413
