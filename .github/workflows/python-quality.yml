@@ -111,5 +111,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_rtdn_processing.sql
       - name: Apply account deletion request migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127170000_dang_account_deletion_requests.sql
+      - name: Apply account deletion direct-write guard migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127180000_dang_account_deletion_write_guard.sql
       - name: Test account deletion request idempotency and user isolation
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_requests.sql
