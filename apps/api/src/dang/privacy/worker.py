@@ -155,7 +155,7 @@ class AccountDeletionExecutor:
                 retryable=False,
             )
             raise
-        except asyncio.TimeoutError:
+        except TimeoutError:
             await self._queue.retry(
                 request_id=job.request_id,
                 lease_token=job.lease_token,
