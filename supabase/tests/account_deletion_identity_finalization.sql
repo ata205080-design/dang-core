@@ -31,7 +31,10 @@ begin
     if public.complete_account_deletion_finalization(first_job.request_id, first_job.lease_token) is true then
         raise exception 'Completion must not occur while Auth identity still exists';
     end if;
+    -- Supabase Auth Admin performs this identity delete; service_role must not have direct DELETE on auth.users.
+    reset role;
     delete from auth.users where id = first_job.user_id;
+    set local role service_role;
     completed := public.complete_account_deletion_finalization(first_job.request_id, first_job.lease_token);
     if completed is not true then raise exception 'Normal finalization did not complete'; end if;
 
@@ -40,7 +43,10 @@ begin
     if second_job.request_id is null then raise exception 'Expected second deletion claim'; end if;
     started := public.begin_account_deletion_finalization(second_job.request_id, second_job.lease_token);
     if started is not true then raise exception 'Second finalization marker was not recorded'; end if;
+    -- Simulate the Auth Admin API committing before the worker crashes.
+    reset role;
     delete from auth.users where id = second_job.user_id;
+    set local role service_role;
     retried := public.retry_account_deletion_request(second_job.request_id, second_job.lease_token, 'NETWORK_TIMEOUT', true);
     if retried is not false then raise exception 'Deleted identity must not be re-queued'; end if;
     recovered := public.recover_account_deletion_finalization();
@@ -52,7 +58,10 @@ begin
     -- Third identity: an Auth deletion without the marker must never auto-complete.
     select * into third_job from public.claim_account_deletion_request();
     if third_job.request_id is null then raise exception 'Expected third deletion claim'; end if;
+    -- Simulate an external identity removal without the worker's finalization marker.
+    reset role;
     delete from auth.users where id = third_job.user_id;
+    set local role service_role;
     recovered := public.recover_account_deletion_finalization();
     if recovered <> 0 then raise exception 'Unmarked Auth deletion must not be auto-completed'; end if;
     if not exists (select 1 from public.account_deletion_requests where id = third_job.request_id and status = 'processing' and user_id is null) then
