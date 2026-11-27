@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import hashlib
+from dataclasses import replace
 from uuid import UUID
 
+from dang.billing.contracts import SubscriptionStatus
 from dang.billing.google_play import GooglePlayPurchaseVerifier
 from dang.billing.google_play_rtdn import GooglePlayRtdnNotification
 from dang.integrations.supabase_rest import SupabaseRestClient
@@ -10,6 +12,8 @@ from dang.integrations.supabase_rest import SupabaseRestClient
 
 class GooglePlayRtdnProcessor:
     """Re-fetch authoritative Play state and apply it to an existing tenant binding."""
+
+    _IMMEDIATE_TERMINAL_NOTIFICATION_TYPES = frozenset({12, 13})
 
     def __init__(
         self,
@@ -43,9 +47,24 @@ class GooglePlayRtdnProcessor:
         ):
             raise ValueError("Google Play returned an incomplete RTDN subscription state")
 
+        # Google RTDN types 12 (REVOKED) and 13 (EXPIRED) are terminal
+        # entitlement events. A still-future expiry in a stale API response
+        # must not re-grant access after a revoke/refund notification.
+        if notification.notification_type in self._IMMEDIATE_TERMINAL_NOTIFICATION_TYPES:
+            event = replace(
+                event,
+                event_id=f"rtdn-message:{notification.message_id}",
+                event_type="subscription_expired",
+                subscription_status=SubscriptionStatus.EXPIRED,
+                cancel_at_period_end=False,
+            )
+
         expiry = event.current_period_end.isoformat()
         payload_digest = hashlib.sha256(
-            f"{notification.subscription_id}:{event.subscription_status.value}:{expiry}:{event.cancel_at_period_end}".encode()
+            (
+                f"{notification.subscription_id}:{event.subscription_status.value}:"
+                f"{expiry}:{event.cancel_at_period_end}"
+            ).encode()
         ).hexdigest()
         result = await self._client.rpc(
             "apply_google_play_rtdn",
