@@ -1,11 +1,8 @@
 begin;
 
--- Store the Pub/Sub event clock that last changed a Play entitlement.
--- NULL preserves compatibility for existing subscriptions until their first RTDN.
 alter table public.organization_subscriptions
     add column if not exists provider_state_event_at timestamptz;
 
--- Remove the unordered service-only entry point; all callers must supply publishTime.
 drop function if exists public.apply_google_play_rtdn(
     text, text, text, text, timestamptz, boolean, text
 );
@@ -44,6 +41,7 @@ begin
        or p_provider_event_id is null or length(p_provider_event_id) not between 1 and 200
        or p_payload_digest is null or length(p_payload_digest) not between 1 and 128
        or p_event_published_at is null
+       or p_subscription_status is null
        or p_subscription_status not in (
            'pending', 'active', 'past_due', 'grace_period', 'suspended', 'cancelled', 'expired'
        )
@@ -53,7 +51,6 @@ begin
             using errcode = '22023';
     end if;
 
-    -- Serialize all state transitions for this provider subscription.
     select s.*
       into v_subscription
       from public.organization_subscriptions s
@@ -86,7 +83,6 @@ begin
         return;
     end if;
 
-    -- A delayed Pub/Sub delivery must never overwrite a newer subscription state.
     if v_subscription.provider_state_event_at is not null
        and p_event_published_at <= v_subscription.provider_state_event_at then
         insert into public.billing_provider_events (
@@ -96,7 +92,7 @@ begin
             'google_play', p_provider_event_id,
             'subscription_stale_' || p_subscription_status,
             v_subscription.organization_id, p_payload_digest,
-            'ignored_stale', now()
+            'ignored', now()
         );
         return query select v_subscription.id, v_subscription.status,
                             v_subscription.current_period_end, true;
