@@ -6,10 +6,10 @@ import pytest
 
 from dang.billing.contracts import SubscriptionStatus
 from dang.billing.google_play import (
-    google_play_obfuscated_account_id,
     GooglePlayPurchaseVerifier,
     PurchaseVerificationRejectedError,
     PurchaseVerificationUnavailableError,
+    google_play_obfuscated_account_id,
 )
 
 
