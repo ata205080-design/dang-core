@@ -43,7 +43,7 @@ def missing_baseline_sources(repo_root: Path) -> tuple[tuple[str, str], ...]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify source files for applied canonical DANG baseline migrations")
     parser.add_argument("--strict", action="store_true", help="Exit non-zero if any applied baseline source is missing")
-    parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[5])
     args = parser.parse_args()
 
     missing = missing_baseline_sources(args.repo_root)
