@@ -63,7 +63,7 @@ async def test_google_play_verifier_rejects_package_and_product_mismatch():
                 "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
                 "lineItems": [{
                     "productId": "different_product",
-                    "expiryTime": (datetime.now(timezone.utc) + timedelta(days=1)).isoformat(),
+                    "expiryTime": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
                 }],
             },
         )
@@ -98,7 +98,7 @@ async def test_google_play_verifier_rejects_expired_subscription_and_handles_api
                 "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
                 "lineItems": [{
                     "productId": "dang_pro_monthly",
-                    "expiryTime": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(),
+                    "expiryTime": (datetime.now(UTC) - timedelta(days=1)).isoformat(),
                 }],
             },
         )
