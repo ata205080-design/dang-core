@@ -39,7 +39,7 @@ returns table (
     document_id uuid,
     content text,
     metadata jsonb,
-    similarity double precision
+    similarity real
 )
 language sql
 stable
@@ -65,7 +65,7 @@ as $function$
                 public.normalize_knowledge_search_text(chunk.content)
             ),
             query_terms.value
-        )::double precision as similarity
+        )::real as similarity
       from public.knowledge_chunks chunk
       join public.knowledge_documents document
         on document.id = chunk.document_id
