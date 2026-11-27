@@ -13,6 +13,43 @@ It is an implementation contract, not a claim that Google Play production billin
 - Never persist or log the raw Google Play purchase token in the client backend.
 - The server verifies purchase tokens with Google Play before changing entitlements.
 
+## Read active plans
+
+`GET /v1/billing/plans`
+
+Requires a valid user access token. The endpoint returns active plans only, using the caller's user-scoped database token and the billing plan RLS policy.
+
+Example response:
+
+```json
+{
+  "plans": [
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "code": "pro-monthly",
+      "name": "Pro Monthly",
+      "currency": "EUR",
+      "interval": "month",
+      "price_minor": 1299,
+      "included_usage": {
+        "model_input": 100000
+      },
+      "features": {
+        "rag": true,
+        "tools": true
+      },
+      "google_play_product_id": "configured-play-product-id"
+    }
+  ]
+}
+```
+
+- The catalog contains no inactive plans.
+- `price_minor` is an integer in the currency's minor unit; use the returned currency for localized formatting.
+- `interval` is `month`, `year` or `one_time`.
+- `google_play_product_id` is deployment-configured and may be null until the Android Play product is created and mapped. The client must not invent or hard-code a product ID.
+- `code` is the internal plan code; it is not a substitute for `google_play_product_id`.
+
 ## Read current subscription
 
 `GET /v1/billing/subscriptions/{organization_id}`
@@ -55,8 +92,8 @@ Provider subscription identifiers, purchase tokens, service credentials and prov
 
 `GET /v1/billing/ledger/{organization_id}?limit=50&offset=0`
 
-- `limit`: 1ÃÂÃÂ¢ÃÂÃÂÃÂÃÂ100, defaults to 50.
-- `offset`: 0ÃÂÃÂ¢ÃÂÃÂÃÂÃÂ10000, defaults to 0.
+- `limit`: 1ÃÂÃÂÃÂÃÂ¢ÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂ100, defaults to 50.
+- `offset`: 0ÃÂÃÂÃÂÃÂ¢ÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂ10000, defaults to 0.
 - Entries are ordered newest first by creation time and ID.
 - `has_more` indicates whether another page exists.
 - When `has_more` is true, request the returned `next_offset`.
