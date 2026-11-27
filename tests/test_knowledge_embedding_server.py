@@ -18,7 +18,12 @@ class FakeEmbeddingModel:
 def test_local_embedding_service_returns_bge_m3_dense_vectors() -> None:
     app = create_app(model=FakeEmbeddingModel(), api_key=TEST_API_KEY)
     with TestClient(app) as client:
-        response = client.post("/embed", json={"inputs": ["دانش سازمانی", "Enterprise knowledge base"]}, headers={"Authorization": f"Bearer {TEST_API_KEY}"})
+        response = client.post(
+            "/embed",
+            json={"inputs": ["دانش سازمانی", "Enterprise knowledge base"]},
+            headers={"Authorization": f"Bearer {TEST_API_KEY}"},
+        )
+
     assert response.status_code == 200
     vectors = response.json()
     assert len(vectors) == 2
@@ -41,7 +46,12 @@ def test_local_embedding_service_rejects_missing_or_invalid_key() -> None:
     app = create_app(model=FakeEmbeddingModel(), api_key=TEST_API_KEY)
     with TestClient(app) as client:
         missing = client.post("/embed", json={"inputs": ["private text"]})
-        invalid = client.post("/embed", json={"inputs": ["private text"]}, headers={"Authorization": "Bearer wrong-embedding-service-key"})
+        invalid = client.post(
+            "/embed",
+            json={"inputs": ["private text"]},
+            headers={"Authorization": "Bearer wrong-embedding-service-key"},
+        )
+
     assert missing.status_code == 401
     assert invalid.status_code == 401
 
@@ -49,5 +59,10 @@ def test_local_embedding_service_rejects_missing_or_invalid_key() -> None:
 def test_local_embedding_service_rejects_blank_inputs() -> None:
     app = create_app(model=FakeEmbeddingModel(), api_key=TEST_API_KEY)
     with TestClient(app) as client:
-        response = client.post("/embed", json={"inputs": ["   "]}, headers={"Authorization": f"Bearer {TEST_API_KEY}"})
+        response = client.post(
+            "/embed",
+            json={"inputs": ["   "]},
+            headers={"Authorization": f"Bearer {TEST_API_KEY}"},
+        )
+
     assert response.status_code == 422
