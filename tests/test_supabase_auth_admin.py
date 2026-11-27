@@ -4,6 +4,7 @@ from uuid import UUID
 
 import httpx
 import pytest
+
 from dang.integrations.supabase_rest import SupabaseRestClient
 
 USER_ID = UUID("11111111-1111-4111-8111-111111111111")
