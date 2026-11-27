@@ -340,7 +340,7 @@ def create_app(
                     "chunk_id": str(source.chunk_id),
                     "score": source.score,
                 }
-                for source in result.knowledge_sources
+                for source in getattr(result, "knowledge_sources", ())
             ],
         }
 
