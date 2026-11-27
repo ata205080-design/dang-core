@@ -7,7 +7,7 @@ from decimal import Decimal
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -267,6 +267,69 @@ async def activate_google_play_purchase(
         raise HTTPException(status_code=502, detail="Google Play billing is temporarily unavailable") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="Invalid Google Play purchase request") from exc
+
+
+@router.get("/ledger/{organization_id}")
+async def get_organization_billing_ledger(
+    organization_id: UUID,
+    request: Request,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0, le=10000),
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
+) -> dict:
+    identity_provider = getattr(request.app.state, "identity_provider", None)
+    supabase = getattr(request.app.state, "supabase_rest", None)
+    if identity_provider is None or supabase is None:
+        raise HTTPException(status_code=503, detail="Billing identity provider is not configured")
+
+    try:
+        identity = await identity_provider.authenticate(
+            access_token=credentials.credentials,
+            organization_id=organization_id,
+        )
+    except IdentityAuthenticationError as exc:
+        raise HTTPException(status_code=401, detail="Invalid or expired access token") from exc
+    except IdentityAuthorizationError as exc:
+        raise HTTPException(status_code=403, detail="Active organization membership is required") from exc
+    except IdentityProviderUnavailableError as exc:
+        logger.exception("Billing ledger identity verification failed")
+        raise HTTPException(status_code=502, detail="Identity verification service is unavailable") from exc
+
+    try:
+        rows = await supabase.select_many(
+            "billing_ledger_entries",
+            {
+                "select": "id,entry_type,amount_minor,currency,source_type,description,created_at",
+                "organization_id": f"eq.{identity.organization_id}",
+                "order": "created_at.desc,id.desc",
+                "limit": str(limit + 1),
+                "offset": str(offset),
+            },
+            max_rows=101,
+            access_token=credentials.credentials,
+        )
+    except (httpx.HTTPError, ValueError, TypeError) as exc:
+        logger.exception("Billing ledger read failed")
+        raise HTTPException(status_code=502, detail="Billing history is unavailable") from exc
+
+    has_more = len(rows) > limit
+    visible_rows = rows[:limit]
+    allowed_fields = (
+        "id", "entry_type", "amount_minor", "currency",
+        "source_type", "description", "created_at",
+    )
+    entries = [
+        {key: row[key] for key in allowed_fields if key in row}
+        for row in visible_rows
+    ]
+    return {
+        "organization_id": str(identity.organization_id),
+        "entries": entries,
+        "limit": limit,
+        "offset": offset,
+        "has_more": has_more,
+        "next_offset": offset + limit if has_more else None,
+    }
 
 
 from dang.billing.google_play_rtdn_api import router as google_play_rtdn_router
