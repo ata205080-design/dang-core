@@ -20,7 +20,7 @@ class N8nResult(BaseModel):
     message: str | None = None
 
     @model_validator(mode="after")
-    def validate_execution_outcome(self) -> "N8nResult":
+    def validate_execution_outcome(self) -> N8nResult:
         if self.status == "succeeded":
             if self.result is None:
                 raise ValueError("A succeeded n8n response must include a result object")
@@ -60,9 +60,7 @@ class N8nAdapter:
     def _headers(self, body: bytes, timestamp: str) -> dict[str, str]:
         return {
             "Content-Type": "application/json",
-            # Existing n8n workflows authenticate this shared credential header.
             "X-DANG-Gateway-Key": self._gateway_key,
-            # Keep request integrity metadata for workflows that validate HMAC.
             "X-DANG-Timestamp": timestamp,
             "X-DANG-Signature": self._signature(body, timestamp),
         }
