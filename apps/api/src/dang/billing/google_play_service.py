@@ -56,12 +56,18 @@ class GooglePlaySubscriptionService:
                 product_id=product_id,
                 purchase_token=purchase_token,
             )
-            if event.provider != "google_play" or event.subscription_status is None:
+            if (
+                event.provider != "google_play"
+                or event.organization_id != organization_id
+                or event.subscription_status is None
+            ):
                 raise PurchaseVerificationRejectedError("Google Play verifier returned an invalid event")
             if event.current_period_end is None or event.current_period_end.tzinfo is None:
-                raise PurchaseVerificationRejectedError("Google Play verifier did not return a timezone-aware expiry")
+                raise PurchaseVerificationRejectedError(
+                    "Google Play verifier did not return a timezone-aware expiry"
+                )
 
-            # The token-derived identifier is stable for this purchase, but the raw token is never persisted.
+            # The token-derived identifier is stable for this purchase; the raw token is never persisted.
             subscription_id = event.event_id
             payload_digest = hashlib.sha256(
                 f"{product_id}:{event.subscription_status.value}:{event.current_period_end.isoformat()}".encode()
@@ -81,12 +87,18 @@ class GooglePlaySubscriptionService:
             )
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 409:
-                raise GooglePlaySubscriptionConflictError("Purchase is already linked to another organization") from exc
+                raise GooglePlaySubscriptionConflictError(
+                    "Purchase is already linked to another organization"
+                ) from exc
             if exc.response.status_code in {400, 404}:
-                raise PurchaseVerificationRejectedError("Google Play product is not configured for this application") from exc
+                raise PurchaseVerificationRejectedError(
+                    "Google Play product is not configured for this application"
+                ) from exc
             raise GooglePlaySubscriptionUnavailableError("Subscription persistence failed") from exc
         except (httpx.HTTPError, PurchaseVerificationUnavailableError) as exc:
-            raise GooglePlaySubscriptionUnavailableError("Google Play subscription service is unavailable") from exc
+            raise GooglePlaySubscriptionUnavailableError(
+                "Google Play subscription service is unavailable"
+            ) from exc
 
         row = result[0] if isinstance(result, list) and len(result) == 1 else result
         if not isinstance(row, dict):
@@ -94,7 +106,7 @@ class GooglePlaySubscriptionService:
         try:
             subscription_uuid = UUID(str(row["subscription_id"]))
             plan_uuid = UUID(str(row["plan_id"]))
-            status = SubscriptionStatus(str(row["subscription_status"]))
+            subscription_status = SubscriptionStatus(str(row["subscription_status"]))
             period_end = datetime.fromisoformat(str(row["current_period_end"]).replace("Z", "+00:00"))
             replayed = row["was_replayed"]
         except (KeyError, TypeError, ValueError) as exc:
@@ -105,7 +117,7 @@ class GooglePlaySubscriptionService:
         return {
             "subscription_id": str(subscription_uuid),
             "plan_id": str(plan_uuid),
-            "status": status.value,
+            "status": subscription_status.value,
             "current_period_end": period_end.isoformat(),
             "was_replayed": replayed,
         }
