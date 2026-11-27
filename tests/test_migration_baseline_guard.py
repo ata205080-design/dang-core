@@ -5,6 +5,7 @@ import pytest
 
 from dang.database.migration_baseline import (
     load_baseline_manifest,
+    migration_source_inventory,
     missing_baseline_sources,
 )
 
@@ -55,3 +56,31 @@ def test_manifest_rejects_non_object_entry(tmp_path):
     (tmp_path / "docs/database/baseline-migrations.json").write_text(json.dumps(payload))
     with pytest.raises(TypeError, match="entries must be objects"):
         load_baseline_manifest(tmp_path)
+
+
+def test_migration_inventory_is_timestamp_ordered(tmp_path):
+    migrations = tmp_path / "supabase/migrations"
+    migrations.mkdir(parents=True)
+    (migrations / "20261128090000_second.sql").write_text("select 2;")
+    (migrations / "20261128080000_first.sql").write_text("select 1;")
+    assert migration_source_inventory(tmp_path) == (
+        ("20261128080000", "first"),
+        ("20261128090000", "second"),
+    )
+
+
+def test_migration_inventory_rejects_duplicate_timestamps(tmp_path):
+    migrations = tmp_path / "supabase/migrations"
+    migrations.mkdir(parents=True)
+    (migrations / "20261128090000_first.sql").write_text("select 1;")
+    (migrations / "20261128090000_second.sql").write_text("select 2;")
+    with pytest.raises(ValueError, match="Duplicate SQL migration timestamps"):
+        migration_source_inventory(tmp_path)
+
+
+def test_migration_inventory_rejects_malformed_sql_filename(tmp_path):
+    migrations = tmp_path / "supabase/migrations"
+    migrations.mkdir(parents=True)
+    (migrations / "not-a-migration.sql").write_text("select 1;")
+    with pytest.raises(ValueError, match="Malformed SQL migration filenames"):
+        migration_source_inventory(tmp_path)
