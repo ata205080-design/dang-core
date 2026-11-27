@@ -55,8 +55,8 @@ Provider subscription identifiers, purchase tokens, service credentials and prov
 
 `GET /v1/billing/ledger/{organization_id}?limit=50&offset=0`
 
-- `limit`: 1ÃÂ¢ÃÂÃÂ100, defaults to 50.
-- `offset`: 0ÃÂ¢ÃÂÃÂ10000, defaults to 0.
+- `limit`: 1ÃÂÃÂ¢ÃÂÃÂÃÂÃÂ100, defaults to 50.
+- `offset`: 0ÃÂÃÂ¢ÃÂÃÂÃÂÃÂ10000, defaults to 0.
 - Entries are ordered newest first by creation time and ID.
 - `has_more` indicates whether another page exists.
 - When `has_more` is true, request the returned `next_offset`.
@@ -113,7 +113,11 @@ Request:
 
 The package name and product ID are deployment configuration. They are deliberately not hard-coded while the Android application is under development.
 
-The Android client must first set the returned obfuscated account ID on the Play Billing purchase flow. The server verifies the purchase with Google Play, checks that binding against the authenticated organization, and persists the entitlement idempotently. After persistence it acknowledges the purchase with Google Play. If acknowledgement is temporarily unavailable, the API reports a retryable error; submitting the same purchase again safely replays the entitlement and retries acknowledgement. The raw purchase token must remain transient and must not be placed in analytics, logs, crash reports or application storage.
+The Android client must first set the returned obfuscated account ID on the Play Billing purchase flow. The server verifies the purchase with Google Play, checks that binding against the authenticated organization, and persists the verified state idempotently.
+
+The server acknowledges a purchase only after persistence and only when the verified state grants an entitlement. A `PENDING` purchase remains pending: it grants no paid access and is not acknowledged until Google Play reports that the payment has completed. Already-acknowledged purchases are not acknowledged again.
+
+Google Play acknowledgement conflicts and transient failures (including concurrent-update responses, rate limits and server errors) receive bounded retries. If acknowledgement still cannot complete, the API reports a retryable error; submitting the same purchase again safely replays the entitlement and retries acknowledgement. The raw purchase token must remain transient and must not be placed in analytics, logs, crash reports or application storage.
 
 ## Record usage
 
@@ -137,7 +141,8 @@ Requires an authenticated active organization member. The client submits usage q
 - Treat the server's subscription status and expiry as authoritative.
 - Refresh subscription state after purchase flow completion and on app resume.
 - Do not unlock paid features from a local Play purchase callback alone.
-- Display pending states as pending; do not present them as active.
+- Display pending states as pending; do not present them as active or unlock paid features until the server reports an entitlement-granting state.
+- Do not acknowledge a pending purchase in the client; the backend acknowledges it only after payment completion and entitlement persistence.
 - Explain cancellation-at-period-end using the returned flag and current period end.
 - For billing history, preserve the integer amount and currency until localized formatting.
 - Handle `subscription: null` as a normal new-account state.
