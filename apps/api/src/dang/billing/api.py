@@ -107,6 +107,59 @@ def get_google_play_subscription_service(request: Request) -> GooglePlaySubscrip
     return configured
 
 
+@router.get("/plans")
+async def get_active_billing_plans(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
+) -> dict:
+    identity_provider = getattr(request.app.state, "identity_provider", None)
+    supabase = getattr(request.app.state, "supabase_rest", None)
+    if identity_provider is None or supabase is None:
+        raise HTTPException(status_code=503, detail="Billing identity provider is not configured")
+
+    try:
+        await identity_provider.authenticate_user(
+            access_token=credentials.credentials
+        )
+    except IdentityAuthenticationError as exc:
+        raise HTTPException(status_code=401, detail="Invalid or expired access token") from exc
+    except IdentityProviderUnavailableError as exc:
+        logger.exception("Billing plan catalog identity verification failed")
+        raise HTTPException(status_code=502, detail="Identity verification service is unavailable") from exc
+
+    try:
+        rows = await supabase.select_many(
+            "billing_plans",
+            {
+                "select": (
+                    "id,code,name,currency,interval,price_minor,"
+                    "included_usage,features,google_play_product_id"
+                ),
+                "is_active": "eq.true",
+                "order": "price_minor.asc,code.asc",
+                "limit": "100",
+            },
+            max_rows=100,
+            access_token=credentials.credentials,
+        )
+    except (httpx.HTTPError, ValueError, TypeError) as exc:
+        logger.exception("Billing plan catalog read failed")
+        raise HTTPException(status_code=502, detail="Billing plan catalog is unavailable") from exc
+
+    allowed_fields = (
+        "id", "code", "name", "currency", "interval", "price_minor",
+        "included_usage", "features", "google_play_product_id",
+    )
+    plans = []
+    for row in rows:
+        plan = {key: row[key] for key in allowed_fields if key in row}
+        for json_field in ("included_usage", "features"):
+            if not isinstance(plan.get(json_field), dict):
+                plan[json_field] = {}
+        plans.append(plan)
+    return {"plans": plans}
+
+
 @router.post("/usage", status_code=status.HTTP_201_CREATED)
 async def record_billing_usage(
     body: UsageRecordBody,
