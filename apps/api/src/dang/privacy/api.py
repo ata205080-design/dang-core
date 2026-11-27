@@ -26,6 +26,18 @@ def _request_row(result: object) -> dict:
     raise ValueError("Privacy request RPC returned an invalid response")
 
 
+def _validated_status(row: dict) -> tuple[str, datetime | None]:
+    state = row.get("status")
+    if state not in {"requested", "processing", "completed", "rejected", "cancelled"}:
+        raise ValueError("Privacy request status is invalid")
+    processed_value = row.get("processed_at")
+    processed_at = datetime.fromisoformat(str(processed_value)) if processed_value is not None else None
+    terminal = state in {"completed", "rejected", "cancelled"}
+    if terminal != (processed_at is not None):
+        raise ValueError("Privacy request processing timestamp is inconsistent")
+    return state, processed_at
+
+
 @router.post("/account-deletion", status_code=202)
 async def create_account_deletion_request(
     request: Request,
@@ -103,18 +115,13 @@ async def get_account_deletion_request(
         if result in (None, []):
             return {"request": None}
         row = _request_row(result)
+        state, processed_at = _validated_status(row)
         return {
             "request": {
                 "request_id": str(UUID(str(row["request_id"]))),
-                "status": str(row["status"]),
-                "requested_at": datetime.fromisoformat(
-                    str(row["requested_at"])
-                ).isoformat(),
-                "processed_at": (
-                    datetime.fromisoformat(str(row["processed_at"])).isoformat()
-                    if row.get("processed_at") is not None
-                    else None
-                ),
+                "status": state,
+                "requested_at": datetime.fromisoformat(str(row["requested_at"])).isoformat(),
+                "processed_at": processed_at.isoformat() if processed_at else None,
             }
         }
     except httpx.HTTPStatusError as exc:

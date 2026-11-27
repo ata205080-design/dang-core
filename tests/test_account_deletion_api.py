@@ -111,3 +111,25 @@ async def test_account_deletion_rejects_invalid_access_token_before_rpc():
 
     assert response.status_code == 401
     assert db.calls == []
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("state", "processed_at"),
+    [
+        ("purged", None),
+        ("completed", None),
+        ("processing", datetime.now(UTC).isoformat()),
+    ],
+)
+async def test_account_deletion_status_rejects_unknown_or_inconsistent_state(state, processed_at):
+    db = SupabaseRpcFake(status_result=[{
+        "request_id": str(uuid4()),
+        "status": state,
+        "requested_at": datetime.now(UTC).isoformat(),
+        "processed_at": processed_at,
+    }])
+    app = create_app(supabase_client=db, identity_provider=IdentityFake(uuid4()))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/v1/privacy/account-deletion", headers={"Authorization": "Bearer user-token"})
+    assert response.status_code == 502
+
