@@ -1,5 +1,5 @@
 from datetime import UTC, datetime, timedelta
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -59,7 +59,7 @@ async def test_rtdn_reverifies_state_and_applies_without_persisting_raw_token():
     await processor(notification)
 
     assert verifier.calls == [{
-        "organization_id": __import__("uuid").UUID(int=0),
+        "organization_id": UUID(int=0),
         "package_name": "com.example.dingdang",
         "product_id": "dingdang.monthly",
         "purchase_token": token,
