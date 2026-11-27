@@ -26,12 +26,19 @@ def _request_row(result: object) -> dict:
     raise ValueError("Privacy request RPC returned an invalid response")
 
 
+def _aware_timestamp(value: object) -> datetime:
+    parsed = datetime.fromisoformat(str(value))
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError("Privacy request timestamp must include a timezone")
+    return parsed
+
+
 def _validated_status(row: dict) -> tuple[str, datetime | None]:
     state = row.get("status")
     if state not in {"requested", "processing", "completed", "rejected", "cancelled"}:
         raise ValueError("Privacy request status is invalid")
     processed_value = row.get("processed_at")
-    processed_at = datetime.fromisoformat(str(processed_value)) if processed_value is not None else None
+    processed_at = _aware_timestamp(processed_value) if processed_value is not None else None
     terminal = state in {"completed", "rejected", "cancelled"}
     if terminal != (processed_at is not None):
         raise ValueError("Privacy request processing timestamp is inconsistent")
@@ -66,7 +73,7 @@ async def create_account_deletion_request(
             )
         )
         request_id = UUID(str(row["request_id"]))
-        requested_at = datetime.fromisoformat(str(row["requested_at"]))
+        requested_at = _aware_timestamp(row["requested_at"])
         state = str(row["status"])
         was_existing = row["was_existing"]
         if state not in {"requested", "processing"} or not isinstance(was_existing, bool):
@@ -120,7 +127,7 @@ async def get_account_deletion_request(
             "request": {
                 "request_id": str(UUID(str(row["request_id"]))),
                 "status": state,
-                "requested_at": datetime.fromisoformat(str(row["requested_at"])).isoformat(),
+                "requested_at": _aware_timestamp(row["requested_at"]).isoformat(),
                 "processed_at": processed_at.isoformat() if processed_at else None,
             }
         }

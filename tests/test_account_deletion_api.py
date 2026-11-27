@@ -133,3 +133,17 @@ async def test_account_deletion_status_rejects_unknown_or_inconsistent_state(sta
         response = await client.get("/v1/privacy/account-deletion", headers={"Authorization": "Bearer user-token"})
     assert response.status_code == 502
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("timestamp", ["2026-11-27T10:00:00", "not-a-timestamp"])
+async def test_account_deletion_status_rejects_invalid_or_timezone_naive_timestamps(timestamp):
+    db = SupabaseRpcFake(status_result=[{
+        "request_id": str(uuid4()),
+        "status": "processing",
+        "requested_at": timestamp,
+        "processed_at": None,
+    }])
+    app = create_app(supabase_client=db, identity_provider=IdentityFake(uuid4()))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/v1/privacy/account-deletion", headers={"Authorization": "Bearer user-token"})
+    assert response.status_code == 502
+
