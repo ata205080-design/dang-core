@@ -185,6 +185,44 @@ async def test_already_acknowledged_purchase_skips_google_acknowledgement():
 
 
 @pytest.mark.asyncio
+async def test_pending_purchase_is_persisted_without_acknowledgement():
+    organization_id = uuid4()
+    expiry = datetime.now(UTC) + timedelta(days=30)
+    event = VerifiedProviderEvent(
+        provider="google_play",
+        event_id="purchase-event:pending",
+        event_type="subscription_pending",
+        organization_id=organization_id,
+        subscription_status=SubscriptionStatus.PENDING,
+        current_period_end=expiry,
+        provider_subscription_id="play-subscription:pending",
+        purchase_acknowledged=False,
+    )
+    verifier = FakeVerifier(event)
+    database = FakeSupabase(result=[{
+        "subscription_id": str(uuid4()),
+        "plan_id": str(uuid4()),
+        "subscription_status": "pending",
+        "current_period_end": expiry.isoformat(),
+        "cancel_at_period_end": False,
+        "was_replayed": False,
+    }])
+    service = GooglePlaySubscriptionService(client=database, verifier=verifier)
+
+    result = await service.activate(
+        organization_id=organization_id,
+        package_name="com.example.dingdang",
+        product_id="dingdang.monthly",
+        purchase_token="pending-google-purchase-token",
+        access_token="user-access-token",
+    )
+
+    assert result["status"] == "pending"
+    assert database.calls
+    assert verifier.acknowledgements == []
+
+
+@pytest.mark.asyncio
 async def test_purchase_activation_requires_authenticated_user_token():
     organization_id = uuid4()
     event = VerifiedProviderEvent(

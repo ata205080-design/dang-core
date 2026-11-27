@@ -6,7 +6,7 @@ from uuid import UUID
 
 import httpx
 
-from dang.billing.contracts import SubscriptionStatus
+from dang.billing.contracts import SubscriptionStatus, subscription_entitled
 from dang.billing.google_play import (
     GooglePlayPurchaseVerifier,
     PurchaseVerificationRejectedError,
@@ -123,7 +123,7 @@ class GooglePlaySubscriptionService:
         ):
             raise GooglePlaySubscriptionUnavailableError("Subscription RPC returned invalid values")
 
-        if not event.purchase_acknowledged:
+        if not event.purchase_acknowledged and subscription_entitled(event.subscription_status):
             try:
                 await self._verifier.acknowledge_subscription(
                     product_id=product_id,
