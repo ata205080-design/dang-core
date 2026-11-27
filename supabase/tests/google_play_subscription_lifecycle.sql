@@ -5,6 +5,10 @@ values
     ('44444444-4444-4444-8444-444444444444'),
     ('55555555-5555-4555-8555-555555555555');
 
+insert into auth.users (id)
+values ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')
+on conflict (id) do nothing;
+
 create table public.billing_play_test_memberships (
     user_id uuid not null,
     organization_id uuid not null
