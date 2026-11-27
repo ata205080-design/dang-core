@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 from uuid import UUID
-from datetime import datetime
 
 
 class SubscriptionStatus(StrEnum):
@@ -99,6 +99,7 @@ class VerifiedProviderEvent:
     organization_id: UUID
     subscription_status: SubscriptionStatus | None = None
     current_period_end: datetime | None = None
+    provider_subscription_id: str | None = None
 
     def __post_init__(self) -> None:
         if not self.provider.strip() or not self.event_id.strip() or not self.event_type.strip():
