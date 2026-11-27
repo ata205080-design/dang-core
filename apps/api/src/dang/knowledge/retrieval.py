@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import asyncio
-import httpx
 from collections import defaultdict
 from collections.abc import Sequence
+from dataclasses import replace
+from math import isfinite
 from uuid import UUID
+
+import httpx
 
 from dang.knowledge.contracts import (
     KnowledgeHit,
@@ -93,7 +96,11 @@ class HybridKnowledgeSearch:
             except (httpx.HTTPError, KnowledgeRetrievalError):
                 degraded.append("reranker")
             else:
-                fused = self._validate_reranked(fused, reranked)
+                validated = self._validate_reranked(fused, reranked)
+                if validated:
+                    fused = validated
+                else:
+                    degraded.append("reranker")
         return KnowledgeSearchResult(tuple(fused[:limit]), tuple(degraded))
 
     async def _safe_dense(self, **kwargs):
@@ -139,8 +146,14 @@ class HybridKnowledgeSearch:
         validated = []
         for hit in reranked:
             source = allowed.get(hit.chunk_id)
-            if source is None or hit.chunk_id in seen:
+            if (
+                source is None
+                or hit.chunk_id in seen
+                or isinstance(hit.score, bool)
+                or not isinstance(hit.score, (int, float))
+                or not isfinite(float(hit.score))
+            ):
                 continue
             seen.add(hit.chunk_id)
-            validated.append(source)
+            validated.append(replace(source, score=float(hit.score)))
         return validated

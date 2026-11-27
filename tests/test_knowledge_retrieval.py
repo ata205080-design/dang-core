@@ -1,3 +1,4 @@
+from dataclasses import replace
 from uuid import uuid4
 
 import httpx
@@ -197,5 +198,55 @@ async def test_hybrid_search_degrades_to_rrf_when_reranker_is_unavailable():
         organization_id=organization_id,
         query="find the policy",
     )
+    assert [item.chunk_id for item in result.hits] == [chunk_id]
+    assert result.degraded_sources == ("reranker",)
+
+
+@pytest.mark.asyncio
+async def test_hybrid_search_preserves_validated_reranker_scores_and_order():
+    organization_id = uuid4()
+    first_id, second_id = uuid4(), uuid4()
+    first, second = hit(organization_id, first_id, 0.4), hit(organization_id, second_id, 0.3)
+
+    class ValidReranker:
+        async def rerank(self, *, query, hits, limit):
+            return [replace(hits[1], score=0.98), replace(hits[0], score=0.12)]
+
+    repository = RepositoryFake(dense=[first, second])
+    service = HybridKnowledgeSearch(
+        repository=repository,
+        embeddings=EmbeddingsFake(),
+        reranker=ValidReranker(),
+    )
+    result = await service.search(
+        organization_id=organization_id,
+        query="find the policy",
+        limit=2,
+    )
+
+    assert [item.chunk_id for item in result.hits] == [second_id, first_id]
+    assert [item.score for item in result.hits] == [0.98, 0.12]
+    assert result.degraded_sources == ()
+
+
+@pytest.mark.asyncio
+async def test_hybrid_search_keeps_rrf_hits_if_reranker_returns_no_valid_sources():
+    organization_id, chunk_id = uuid4(), uuid4()
+
+    class InvalidReranker:
+        async def rerank(self, *, query, hits, limit):
+            return [hit(organization_id, uuid4(), 0.99)]
+
+    repository = RepositoryFake(dense=[hit(organization_id, chunk_id)])
+    service = HybridKnowledgeSearch(
+        repository=repository,
+        embeddings=EmbeddingsFake(),
+        reranker=InvalidReranker(),
+    )
+    result = await service.search(
+        organization_id=organization_id,
+        query="find the policy",
+    )
+
     assert [item.chunk_id for item in result.hits] == [chunk_id]
     assert result.degraded_sources == ("reranker",)
