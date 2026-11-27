@@ -64,11 +64,11 @@ begin
             using errcode = '42501';
     end if;
 
-    select * into v_request
-      from public.account_deletion_requests
-     where user_id = v_user_id
-       and status in ('requested', 'processing')
-     order by requested_at desc
+    select r.* into v_request
+      from public.account_deletion_requests as r
+     where r.user_id = v_user_id
+       and r.status in ('requested', 'processing')
+     order by r.requested_at desc
      limit 1
      for update;
 
@@ -82,11 +82,11 @@ begin
         values (v_user_id)
         returning * into v_request;
     exception when unique_violation then
-        select * into v_request
-          from public.account_deletion_requests
-         where user_id = v_user_id
-           and status in ('requested', 'processing')
-         order by requested_at desc
+        select r.* into v_request
+          from public.account_deletion_requests as r
+         where r.user_id = v_user_id
+           and r.status in ('requested', 'processing')
+         order by r.requested_at desc
          limit 1
          for update;
         if not found then
