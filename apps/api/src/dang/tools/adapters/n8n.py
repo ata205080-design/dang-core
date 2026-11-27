@@ -4,45 +4,71 @@ import hashlib
 import hmac
 import json
 import time
-from typing import Any
+from typing import Any, Literal
 
 import httpx
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, model_validator
 
 
 class N8nResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    status: str
+    status: Literal["accepted", "succeeded", "failed"]
     result: dict[str, Any] | None = None
     execution_id: str | None = None
     error_code: str | None = None
     message: str | None = None
 
+    @model_validator(mode="after")
+    def validate_execution_outcome(self) -> "N8nResult":
+        if self.status == "succeeded":
+            if self.result is None:
+                raise ValueError("A succeeded n8n response must include a result object")
+            if self.error_code is not None:
+                raise ValueError("A succeeded n8n response cannot include an error code")
+        elif self.status == "failed":
+            if self.result is not None:
+                raise ValueError("A failed n8n response cannot include a success result")
+            if not self.error_code or not self.error_code.strip():
+                raise ValueError("A failed n8n response must include a stable error code")
+        elif self.result is not None or self.error_code is not None:
+            raise ValueError("An accepted n8n response cannot claim a terminal outcome")
+        return self
+
 
 class N8nAdapter:
-    def __init__(self, *, webhook_url: str, shared_secret: str, timeout_seconds: int = 30) -> None:
+    def __init__(
+        self, *, webhook_url: str, shared_secret: str, timeout_seconds: int = 30
+    ) -> None:
         if not webhook_url.startswith("https://"):
             raise ValueError("The n8n webhook URL must use HTTPS")
         if len(shared_secret) < 32:
             raise ValueError("The webhook signing secret must contain at least 32 characters")
+        if not 1 <= timeout_seconds <= 300:
+            raise ValueError("The n8n timeout must be between 1 and 300 seconds")
         self._url = webhook_url
         self._secret = shared_secret.encode("utf-8")
-        self._timeout = httpx.Timeout(timeout_seconds, connect=min(timeout_seconds, 5))
+        self._timeout = httpx.Timeout(
+            timeout_seconds, connect=min(timeout_seconds, 5)
+        )
 
     def _signature(self, body: bytes, timestamp: str) -> str:
         message = timestamp.encode("ascii") + b"." + body
         return hmac.new(self._secret, message, hashlib.sha256).hexdigest()
 
     async def execute(self, payload: dict[str, Any]) -> N8nResult:
-        body = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        body = json.dumps(
+            payload, separators=(",", ":"), sort_keys=True, allow_nan=False
+        ).encode("utf-8")
         timestamp = str(int(time.time()))
         headers = {
             "Content-Type": "application/json",
             "X-DANG-Timestamp": timestamp,
             "X-DANG-Signature": self._signature(body, timestamp),
         }
-        async with httpx.AsyncClient(timeout=self._timeout, follow_redirects=False) as client:
+        async with httpx.AsyncClient(
+            timeout=self._timeout, follow_redirects=False
+        ) as client:
             response = await client.post(self._url, content=body, headers=headers)
             response.raise_for_status()
         return N8nResult.model_validate(response.json())
