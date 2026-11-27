@@ -13,18 +13,24 @@ from dang.privacy.worker import (
 
 
 class QueueFake:
-    def __init__(self, lost_at=None):
+    def __init__(self, lost_at=None, claimed_job=None):
         self.heartbeats = 0
         self.lost_at = lost_at
+        self.claimed_job = claimed_job
+        self.retries = []
+
+    async def claim(self):
+        return self.claimed_job
+
+    async def retry(self, **kwargs):
+        self.retries.append(kwargs)
+        return True
 
     async def heartbeat(self, *, request_id, lease_token):
         self.heartbeats += 1
         if self.lost_at == self.heartbeats:
             return None
         return datetime.now(UTC)
-
-    async def retry(self, **kwargs):
-        return True
 
 
 class AdapterFake:
@@ -158,3 +164,43 @@ async def test_invalid_affected_count_is_rejected():
 def test_retention_requires_documented_basis():
     with pytest.raises(ValueError, match="retention basis"):
         ResourceInventory("billing_ledger", 1, "retain")
+
+
+@pytest.mark.asyncio
+async def test_process_one_claims_and_executes_exactly_one_job():
+    claimed = job()
+    queue = QueueFake(claimed_job=claimed)
+    adapter = AdapterFake("profile")
+    outcomes = await executor(queue, [adapter]).process_one()
+    assert outcomes is not None and outcomes[0].verified
+    assert adapter.calls == ["inventory", ("delete", 2), "verify"]
+
+
+@pytest.mark.asyncio
+async def test_process_one_routes_verification_failure_to_manual_review():
+    claimed = job()
+    queue = QueueFake(claimed_job=claimed)
+    engine = executor(queue, [AdapterFake("profile", verify=False)])
+    with pytest.raises(DeletionSafetyError):
+        await engine.process_one()
+    assert queue.retries == [{
+        "request_id": claimed.request_id,
+        "lease_token": claimed.lease_token,
+        "error_code": "SAFETY_CHECK_FAILED",
+        "retryable": False,
+    }]
+
+
+@pytest.mark.asyncio
+async def test_process_one_does_not_retry_after_lease_loss():
+    claimed = job()
+    queue = QueueFake(lost_at=1, claimed_job=claimed)
+    with pytest.raises(DeletionLeaseLost):
+        await executor(queue, [AdapterFake("profile")]).process_one()
+    assert queue.retries == []
+
+
+@pytest.mark.asyncio
+async def test_process_one_returns_none_when_queue_is_empty():
+    queue = QueueFake()
+    assert await executor(queue, [AdapterFake("profile")]).process_one() is None

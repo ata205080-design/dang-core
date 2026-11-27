@@ -62,6 +62,8 @@ class DeletionResourceAdapter(Protocol):
 
 
 class DeletionQueue(Protocol):
+    async def claim(self) -> AccountDeletionJob | None: ...
+
     async def heartbeat(self, *, request_id: UUID, lease_token: UUID) -> Any: ...
 
     async def retry(
@@ -133,6 +135,42 @@ class AccountDeletionExecutor:
                 raise DeletionSafetyError("A resource adapter returned an invalid inventory")
             inventory.append(item)
         return tuple(inventory)
+
+    async def process_one(self) -> tuple[ResourceOutcome, ...] | None:
+        if not self._enabled:
+            raise DeletionSafetyError("Account deletion execution is disabled")
+        job = await self._queue.claim()
+        if job is None:
+            return None
+        try:
+            return await self.execute(job)
+        except DeletionLeaseLost:
+            # A different worker owns the lease now; stale workers must not retry.
+            raise
+        except DeletionSafetyError:
+            await self._queue.retry(
+                request_id=job.request_id,
+                lease_token=job.lease_token,
+                error_code="SAFETY_CHECK_FAILED",
+                retryable=False,
+            )
+            raise
+        except asyncio.TimeoutError:
+            await self._queue.retry(
+                request_id=job.request_id,
+                lease_token=job.lease_token,
+                error_code="RESOURCE_STEP_TIMEOUT",
+                retryable=True,
+            )
+            raise
+        except Exception:
+            await self._queue.retry(
+                request_id=job.request_id,
+                lease_token=job.lease_token,
+                error_code="RESOURCE_ADAPTER_ERROR",
+                retryable=True,
+            )
+            raise
 
     async def execute(self, job: AccountDeletionJob) -> tuple[ResourceOutcome, ...]:
         if not self._enabled:
