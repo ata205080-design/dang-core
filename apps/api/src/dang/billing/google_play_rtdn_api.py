@@ -4,6 +4,9 @@ import inspect
 import json
 import logging
 import os
+
+from dang.billing.google_play import GooglePlayPurchaseVerifier, GooglePlayServiceAccountTokenProvider
+from dang.billing.google_play_rtdn_processor import GooglePlayRtdnProcessor
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -48,6 +51,44 @@ def get_rtdn_receiver(request: Request) -> GooglePlayRtdnReceiver:
     return configured
 
 
+def get_rtdn_processor(request: Request) -> GooglePlayRtdnProcessor:
+    configured = getattr(request.app.state, "google_play_rtdn_processor", None)
+    if isinstance(configured, GooglePlayRtdnProcessor):
+        return configured
+    package_name = os.getenv("GOOGLE_PLAY_PACKAGE_NAME", "").strip()
+    service_account_json = os.getenv("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON", "")
+    client = getattr(request.app.state, "supabase_rest", None)
+    if not package_name or not service_account_json or client is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google Play RTDN processor is not configured",
+        )
+    try:
+        service_account_info = json.loads(service_account_json)
+        if not isinstance(service_account_info, dict):
+            raise ValueError("Google service-account configuration must be an object")
+        token_provider = GooglePlayServiceAccountTokenProvider.from_service_account_info(
+            service_account_info
+        )
+        verifier = GooglePlayPurchaseVerifier(
+            package_name=package_name,
+            access_token_provider=token_provider,
+        )
+        configured = GooglePlayRtdnProcessor(
+            package_name=package_name,
+            verifier=verifier,
+            client=client,
+        )
+    except (ValueError, RuntimeError, ImportError) as exc:
+        logger.exception("Google Play RTDN processor configuration failed")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Google Play RTDN processor is not configured",
+        ) from exc
+    request.app.state.google_play_rtdn_processor = configured
+    return configured
+
+
 @router.post("/notifications", status_code=status.HTTP_202_ACCEPTED)
 async def receive_google_play_rtdn(request: Request) -> Response:
     """Authenticate and hand off a Pub/Sub push; never acknowledge an unprocessed event."""
@@ -77,13 +118,7 @@ async def receive_google_play_rtdn(request: Request) -> Response:
     except RtdnPayloadError as exc:
         raise HTTPException(status_code=400, detail="Invalid Google Play notification") from exc
 
-    processor = getattr(request.app.state, "google_play_rtdn_processor", None)
-    if processor is None or not callable(processor):
-        # A non-2xx response makes Pub/Sub retry; do not silently drop a valid event.
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Google Play RTDN processor is not configured",
-        )
+    processor = get_rtdn_processor(request)
 
     try:
         result = processor(notification)
