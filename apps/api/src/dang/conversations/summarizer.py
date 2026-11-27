@@ -59,11 +59,28 @@ class LLMConversationSummarizer(ConversationSummarizer):
             history.pop(0)
             evidence["recent_messages"] = history
             serialized = json.dumps(evidence, ensure_ascii=False)
+
         if len(serialized) > self._max_input_chars:
-            evidence["previous_summary"] = str(evidence["previous_summary"])[
-                -self._max_input_chars // 2 :
-            ]
-            serialized = json.dumps(evidence, ensure_ascii=False)
+            original_summary = str(evidence["previous_summary"])
+            low, high = 0, len(original_summary)
+            best_serialized: str | None = None
+            while low <= high:
+                midpoint = (low + high) // 2
+                evidence["previous_summary"] = (
+                    original_summary[-midpoint:] if midpoint else ""
+                )
+                candidate = json.dumps(evidence, ensure_ascii=False)
+                if len(candidate) <= self._max_input_chars:
+                    best_serialized = candidate
+                    low = midpoint + 1
+                else:
+                    high = midpoint - 1
+            if best_serialized is None:
+                raise ValueError(
+                    "Conversation summarization metadata exceeds the configured input limit"
+                )
+            serialized = best_serialized
+
         response = await self._model_router.generate(
             request=GenerationRequest(
                 messages=(
