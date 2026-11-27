@@ -13,8 +13,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from dang.billing.api import router as billing_router
 from dang.billing.service import BillingService
-from dang.billing.api import router as billing_router
-from dang.billing.service import BillingService
 from dang.conversations.runtime_factory import build_conversation_memory_service
 from dang.conversations.service import ConversationMemoryService
 from dang.conversations.store import (
