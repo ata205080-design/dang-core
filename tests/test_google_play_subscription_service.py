@@ -4,6 +4,7 @@ from uuid import uuid4
 import pytest
 
 from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
+from dang.billing.google_play import PurchaseVerificationRejectedError
 from dang.billing.google_play_service import GooglePlaySubscriptionService
 
 
@@ -80,19 +81,20 @@ async def test_verified_purchase_is_atomically_attached_without_persisting_raw_t
 
 @pytest.mark.asyncio
 async def test_purchase_activation_rejects_untrusted_verifier_without_expiry():
+    organization_id = uuid4()
     event = VerifiedProviderEvent(
         provider="google_play",
         event_id="purchase:digest",
         event_type="subscription_active",
-        organization_id=uuid4(),
+        organization_id=organization_id,
         subscription_status=SubscriptionStatus.ACTIVE,
     )
     database = FakeSupabase()
     service = GooglePlaySubscriptionService(client=database, verifier=FakeVerifier(event))
 
-    with pytest.raises(Exception, match="timezone-aware expiry"):
+    with pytest.raises(PurchaseVerificationRejectedError, match="timezone-aware expiry"):
         await service.activate(
-            organization_id=event.organization_id,
+            organization_id=organization_id,
             package_name="com.example.dingdang",
             product_id="dingdang.monthly",
             purchase_token="opaque-token",
