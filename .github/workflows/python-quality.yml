@@ -73,6 +73,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126269000_dang_knowledge_ingestion_status.sql
       - name: Test tenant-scoped knowledge ingestion status
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_ingestion_status.sql
+      - name: Apply private knowledge Storage policies
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126267000_dang_private_knowledge_storage.sql
+      - name: Test tenant-scoped private knowledge Storage policies
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_storage_rls.sql
       - name: Apply conversation memory migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126280000_dang_conversation_memory.sql
       - name: Apply conversation creation idempotency migration
