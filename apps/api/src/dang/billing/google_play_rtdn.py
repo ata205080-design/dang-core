@@ -5,7 +5,7 @@ import binascii
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 
@@ -35,12 +35,12 @@ def parse_rtdn_publish_time(value: str | None) -> datetime:
     if not isinstance(value, str) or not value.strip():
         raise RtdnPayloadError("Pub/Sub publish time is required for ordered subscription updates")
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value)
     except ValueError as exc:
         raise RtdnPayloadError("Pub/Sub publish time is invalid") from exc
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise RtdnPayloadError("Pub/Sub publish time must include a timezone")
-    return parsed.astimezone(timezone.utc)
+    return parsed.astimezone(UTC)
 
 
 class GooglePlayRtdnReceiver:
