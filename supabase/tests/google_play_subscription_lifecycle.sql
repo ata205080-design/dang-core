@@ -61,10 +61,13 @@ begin
         'purchase-event:initial-active',
         'active',
         '2026-12-27T00:00:00Z',
+        false,
         'payload-digest-active'
       );
 
-    if first_result.subscription_status <> 'active' or first_result.was_replayed then
+    if first_result.subscription_status <> 'active'
+       or first_result.cancel_at_period_end
+       or first_result.was_replayed then
         raise exception 'Unexpected first Google Play activation result: %', row_to_json(first_result);
     end if;
 
@@ -76,11 +79,13 @@ begin
         'purchase-event:initial-active',
         'active',
         '2026-12-27T00:00:00Z',
+        false,
         'payload-digest-active'
       );
 
     if not replay_result.was_replayed
-       or replay_result.subscription_id <> first_result.subscription_id then
+       or replay_result.subscription_id <> first_result.subscription_id
+       or replay_result.cancel_at_period_end then
         raise exception 'Google Play replay was not idempotent';
     end if;
 
@@ -90,14 +95,17 @@ begin
         'dingdang.monthly.test',
         'play-subscription:stable-token-digest',
         'rtdn-event:later-canceled',
-        'canceled',
+        'active',
         '2026-12-27T00:00:00Z',
+        true,
         'payload-digest-canceled'
       );
 
-    if update_result.was_replayed or update_result.subscription_status <> 'canceled'
+    if update_result.was_replayed
+       or update_result.subscription_status <> 'active'
+       or not update_result.cancel_at_period_end
        or update_result.subscription_id <> first_result.subscription_id then
-        raise exception 'Google Play lifecycle update did not update the existing subscription';
+        raise exception 'Google Play cancellation-at-period-end was not persisted';
     end if;
 
     begin
@@ -108,6 +116,7 @@ begin
             'purchase-event:cross-tenant',
             'active',
             '2026-12-27T00:00:00Z',
+            false,
             'payload-digest-cross-tenant'
         );
         raise exception 'A purchase was unexpectedly reassigned across organizations';
