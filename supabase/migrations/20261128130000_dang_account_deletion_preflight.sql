@@ -28,7 +28,6 @@ begin
       from public.organization_members m
      where m.user_id = p_user_id
        and m.role = 'owner'
-       and m.status = 'active'
        and not exists (
             select 1
               from public.organization_members successor

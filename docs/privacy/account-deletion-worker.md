@@ -8,7 +8,7 @@ The request API, service-role queue RPCs, lease heartbeat, bounded retry policy,
 
 1. A trusted worker first runs `recover_account_deletion_finalization()` to complete any request whose Auth identity was deleted but whose terminal status update was interrupted.
 2. The worker claims one request through `claim_account_deletion_request()`.
-3. Before resource inventory or mutation, the worker calls the service-role-only `inspect_account_deletion_preconditions()` RPC. It blocks deletion for organization creator transfer, last-owner transfer, organization conversation handoff, or unresolved Storage ownership.
+3. Before resource inventory or mutation, the worker calls the service-role-only `inspect_account_deletion_preconditions()` RPC. It blocks deletion for organization creator transfer, last-owner transfer (including suspended sole-owner memberships), organization conversation handoff, or unresolved Storage ownership.
 4. The queue issues a random lease token with a five-minute expiry. Every resource step renews the lease before and after execution. A stale worker stops immediately and must not retry using a lost token.
 5. All resource adapters inventory first. Each adapter declares a stable resource key, record count, and disposition: `delete`, `anonymize`, `retain`, or `block`.
 6. Retained resources must carry a non-empty retention basis. Financial ledger, tax, fraud, and legally required audit records must never be deleted merely because an account is closed.
@@ -59,7 +59,7 @@ The sequence has disposable SQL and Python tests, but still requires an end-to-e
 - [ ] Produce a table/foreign-key/storage inventory from the deployed schema.
 - [ ] Approve the per-resource delete/anonymize/retain/block policy.
 - [ ] Implement and test every required adapter, including organization-owner handling.
-- [ ] Implement explicit organization creator/last-owner transfer and organization conversation handoff workflows; until then the database preflight must block these cases.
+- [ ] Implement explicit organization creator/last-owner transfer (including suspended sole-owner memberships) and organization conversation handoff workflows; until then the database preflight must block these cases.
 - [ ] Verify Storage ownership metadata for every bucket before relaxing the Storage blocker.
 - [ ] Test Auth Admin deletion and crash recovery against a disposable Supabase Auth project.
 - [ ] Test retries, stale leases, partial failure, duplicate delivery, and process restart.

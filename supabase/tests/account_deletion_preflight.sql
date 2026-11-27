@@ -11,12 +11,14 @@ insert into public.organizations (id, created_by) values
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '11111111-1111-4111-8111-111111111111'),
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '33333333-3333-4333-8333-333333333333'),
  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', '33333333-3333-4333-8333-333333333333'),
- ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', '33333333-3333-4333-8333-333333333333');
+ ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', '33333333-3333-4333-8333-333333333333'),
+ ('ffffffff-ffff-4fff-8fff-ffffffffffff', '33333333-3333-4333-8333-333333333333');
 
 insert into public.organization_members (organization_id, user_id, role, status) values
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '11111111-1111-4111-8111-111111111111', 'owner', 'active'),
  ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', '22222222-2222-4222-8222-222222222222', 'owner', 'active'),
- ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', '33333333-3333-4333-8333-333333333333', 'owner', 'active');
+ ('dddddddd-dddd-4ddd-8ddd-dddddddddddd', '33333333-3333-4333-8333-333333333333', 'owner', 'active'),
+ ('ffffffff-ffff-4fff-8fff-ffffffffffff', '11111111-1111-4111-8111-111111111111', 'owner', 'suspended');
 
 insert into public.conversations (id, user_id, organization_id) values
  ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', '11111111-1111-4111-8111-111111111111', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc');
@@ -44,6 +46,13 @@ begin
     end if;
     if not (blocked->'blockers' @> '[{"code":"ORGANIZATION_LAST_OWNER_TRANSFER_REQUIRED"}]'::jsonb) then
         raise exception 'Last owner blocker missing: %', blocked;
+    end if;
+    if not exists (
+        select 1 from jsonb_array_elements(blocked->'blockers') b
+         where b->>'code' = 'ORGANIZATION_LAST_OWNER_TRANSFER_REQUIRED'
+           and (b->>'count')::integer = 2
+    ) then
+        raise exception 'Suspended sole owner was not included in the blocker count: %', blocked;
     end if;
     if not (blocked->'blockers' @> '[{"code":"ORGANIZATION_CONVERSATION_HANDOFF_REQUIRED"}]'::jsonb) then
         raise exception 'Organization conversation blocker missing: %', blocked;
