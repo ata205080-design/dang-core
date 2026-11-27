@@ -105,7 +105,7 @@ class GooglePlaySubscriptionService:
             subscription_uuid = UUID(str(row["subscription_id"]))
             plan_uuid = UUID(str(row["plan_id"]))
             subscription_status = SubscriptionStatus(str(row["subscription_status"]))
-            period_end = datetime.fromisoformat(str(row["current_period_end"]).replace("Z", "+00:00"))
+            period_end = datetime.fromisoformat(str(row["current_period_end"]))
             replayed = row["was_replayed"]
         except (KeyError, TypeError, ValueError) as exc:
             raise GooglePlaySubscriptionUnavailableError("Subscription RPC returned invalid fields") from exc
