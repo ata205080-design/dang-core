@@ -41,12 +41,18 @@ class SupabaseRpcFake:
         }]
         self.error = error
         self.calls = []
+        self.read_calls = []
+        self.read_result = []
 
     async def rpc(self, function_name, payload, *, access_token=None):
         self.calls.append((function_name, payload, access_token))
         if self.error:
             raise self.error
         return self.result
+
+    async def select_many(self, table, params, *, max_rows=100, access_token=None):
+        self.read_calls.append((table, params, max_rows, access_token))
+        return self.read_result
 
 
 class PlayVerifierFake:
@@ -213,3 +219,57 @@ async def test_google_play_purchase_activation_allows_owner_and_admin(role):
     assert db.calls[0][0] == "apply_google_play_subscription"
     assert db.calls[0][2] == "user-token"
     assert "opaque-token" not in repr(db.calls[0][1])
+
+
+@pytest.mark.asyncio
+async def test_subscription_read_returns_only_current_tenant_safe_fields():
+    organization_id = uuid4()
+    app, identity, db = make_app(organization_id)
+    db.read_result = [{
+        "id": str(uuid4()),
+        "plan_id": str(uuid4()),
+        "provider": "google_play",
+        "status": "active",
+        "currency": "EUR",
+        "current_period_start": "2026-11-27T00:00:00+00:00",
+        "current_period_end": "2026-12-27T00:00:00+00:00",
+        "cancel_at_period_end": False,
+        "created_at": "2026-11-27T00:00:00+00:00",
+        "updated_at": "2026-11-27T00:00:00+00:00",
+        "provider_subscription_id": "must-not-be-exposed",
+        "plan": {"id": str(uuid4()), "code": "basic", "name": "Basic",
+                 "interval": "month", "price_minor": 999, "currency": "EUR"},
+    }]
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get(
+            f"/v1/billing/subscriptions/{organization_id}",
+            headers={"Authorization": "Bearer user-token"},
+        )
+    assert response.status_code == 200
+    assert response.json()["subscription"]["status"] == "active"
+    assert "provider_subscription_id" not in response.json()["subscription"]
+    assert identity.calls == [("user-token", organization_id)]
+    table, params, max_rows, token = db.read_calls[0]
+    assert table == "organization_subscriptions"
+    assert params["organization_id"] == f"eq.{organization_id}"
+    assert max_rows == 1
+    assert token == "user-token"
+
+
+@pytest.mark.asyncio
+async def test_subscription_read_rejects_non_member_without_database_read():
+    organization_id = uuid4()
+    app, _, db = make_app(
+        organization_id, identity_error=IdentityAuthorizationError("not a member")
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get(
+            f"/v1/billing/subscriptions/{organization_id}",
+            headers={"Authorization": "Bearer user-token"},
+        )
+    assert response.status_code == 403
+    assert db.read_calls == []

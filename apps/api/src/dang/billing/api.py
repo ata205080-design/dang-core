@@ -6,6 +6,7 @@ import os
 from decimal import Decimal
 from uuid import UUID
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
@@ -155,6 +156,58 @@ async def record_billing_usage(
         "amount_minor": result.amount_minor,
         "currency": result.currency,
         "was_replayed": result.was_replayed,
+    }
+
+
+@router.get("/subscriptions/{organization_id}")
+async def get_organization_subscription(
+    organization_id: UUID,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
+) -> dict:
+    identity_provider = getattr(request.app.state, "identity_provider", None)
+    supabase = getattr(request.app.state, "supabase_rest", None)
+    if identity_provider is None or supabase is None:
+        raise HTTPException(status_code=503, detail="Billing identity provider is not configured")
+
+    try:
+        identity = await identity_provider.authenticate(
+            access_token=credentials.credentials,
+            organization_id=organization_id,
+        )
+    except IdentityAuthenticationError as exc:
+        raise HTTPException(status_code=401, detail="Invalid or expired access token") from exc
+    except IdentityAuthorizationError as exc:
+        raise HTTPException(status_code=403, detail="Active organization membership is required") from exc
+    except IdentityProviderUnavailableError as exc:
+        logger.exception("Subscription identity verification failed")
+        raise HTTPException(status_code=502, detail="Identity verification service is unavailable") from exc
+
+    try:
+        rows = await supabase.select_many(
+            "organization_subscriptions",
+            {
+                "select": (
+                    "id,plan_id,provider,status,currency,current_period_start,"
+                    "current_period_end,cancel_at_period_end,created_at,updated_at,"
+                    "plan:billing_plans(id,code,name,interval,price_minor,currency)"
+                ),
+                "organization_id": f"eq.{identity.organization_id}",
+                "order": "updated_at.desc",
+                "limit": "1",
+            },
+            max_rows=1,
+            access_token=credentials.credentials,
+        )
+    except (httpx.HTTPError, ValueError, TypeError) as exc:
+        logger.exception("Subscription read failed")
+        raise HTTPException(status_code=502, detail="Subscription service is unavailable") from exc
+
+    if not rows:
+        return {"organization_id": str(identity.organization_id), "subscription": None}
+    return {
+        "organization_id": str(identity.organization_id),
+        "subscription": rows[0],
     }
 
 
