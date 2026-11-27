@@ -5,6 +5,7 @@ import binascii
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
 
@@ -27,6 +28,19 @@ class GooglePlayRtdnNotification:
 
 
 TokenVerifier = Callable[[str, str, str], dict[str, Any]]
+
+
+def parse_rtdn_publish_time(value: str | None) -> datetime:
+    """Parse Pub/Sub publishTime as an aware timestamp; reject missing/ambiguous clocks."""
+    if not isinstance(value, str) or not value.strip():
+        raise RtdnPayloadError("Pub/Sub publish time is required for ordered subscription updates")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise RtdnPayloadError("Pub/Sub publish time is invalid") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise RtdnPayloadError("Pub/Sub publish time must include a timezone")
+    return parsed.astimezone(timezone.utc)
 
 
 class GooglePlayRtdnReceiver:
@@ -121,8 +135,7 @@ class GooglePlayRtdnReceiver:
         if isinstance(notification_type, bool) or not isinstance(notification_type, int) or notification_type < 0:
             raise RtdnPayloadError("Google Play notification type is invalid")
         publish_time = message.get("publishTime")
-        if publish_time is not None and not isinstance(publish_time, str):
-            raise RtdnPayloadError("Pub/Sub publish time is invalid")
+        parse_rtdn_publish_time(publish_time)
         return GooglePlayRtdnNotification(
             message_id=message_id,
             package_name=package_name,

@@ -9,7 +9,7 @@ from dang.billing.google_play import (
     GooglePlayPurchaseVerifier,
     google_play_provider_subscription_id,
 )
-from dang.billing.google_play_rtdn import GooglePlayRtdnNotification
+from dang.billing.google_play_rtdn import GooglePlayRtdnNotification, parse_rtdn_publish_time
 from dang.integrations.supabase_rest import SupabaseRestClient
 
 
@@ -34,6 +34,7 @@ class GooglePlayRtdnProcessor:
     async def __call__(self, notification: GooglePlayRtdnNotification) -> None:
         if notification.package_name != self._package_name:
             raise ValueError("RTDN package does not match this application")
+        published_at = parse_rtdn_publish_time(notification.publish_time)
 
         provider_subscription_id = google_play_provider_subscription_id(
             notification.package_name,
@@ -70,8 +71,8 @@ class GooglePlayRtdnProcessor:
             raise ValueError("Google Play returned an incomplete RTDN subscription state")
 
         # Google RTDN types 12 (REVOKED) and 13 (EXPIRED) are terminal
-        # entitlement events. A still-future expiry in a stale API response
-        # must not re-grant access after a revoke/refund notification.
+        # entitlement events. The SQL function also orders them against
+        # every other event using Pub/Sub publishTime under a row lock.
         if notification.notification_type in self._IMMEDIATE_TERMINAL_NOTIFICATION_TYPES:
             event = replace(
                 event,
@@ -85,7 +86,7 @@ class GooglePlayRtdnProcessor:
         payload_digest = hashlib.sha256(
             (
                 f"{notification.subscription_id}:{event.subscription_status.value}:"
-                f"{expiry}:{event.cancel_at_period_end}"
+                f"{expiry}:{event.cancel_at_period_end}:{published_at.isoformat()}"
             ).encode()
         ).hexdigest()
         result = await self._client.rpc(
@@ -98,6 +99,7 @@ class GooglePlayRtdnProcessor:
                 "p_current_period_end": expiry,
                 "p_cancel_at_period_end": event.cancel_at_period_end,
                 "p_payload_digest": payload_digest,
+                "p_event_published_at": published_at.isoformat(),
             },
         )
         row = result[0] if isinstance(result, list) and len(result) == 1 else result
