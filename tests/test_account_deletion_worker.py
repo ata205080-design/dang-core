@@ -34,17 +34,18 @@ class QueueFake:
 
 
 class AdapterFake:
-    def __init__(self, key, disposition="delete", count=2, verify=True):
+    def __init__(self, key, disposition="delete", count=2, verify=True, block_reason=None):
         self.resource_key = key
         self.disposition = disposition
         self.count = count
         self.verify_result = verify
+        self.block_reason = block_reason
         self.calls = []
 
     async def inventory(self, user_id):
         self.calls.append("inventory")
         basis = "statutory_financial_retention" if self.disposition == "retain" else None
-        return ResourceInventory(self.resource_key, self.count, self.disposition, basis)
+        return ResourceInventory(self.resource_key, self.count, self.disposition, basis, self.block_reason)
 
     async def delete(self, user_id, expected_count):
         self.calls.append(("delete", expected_count))
@@ -242,3 +243,24 @@ async def test_process_one_schedules_bounded_retry_for_transient_adapter_error()
         "error_code": "RESOURCE_ADAPTER_ERROR",
         "retryable": True,
     }]
+
+
+@pytest.mark.asyncio
+async def test_blocked_precondition_stops_all_mutations_after_full_inventory():
+    blocked = AdapterFake(
+        "organization_ownership", disposition="block", count=1,
+        block_reason="sole_owner_transfer_required",
+    )
+    profile = AdapterFake("profile")
+    finalizer = FinalizerFake()
+    engine = executor(QueueFake(), [profile, blocked], finalizer)
+    with pytest.raises(DeletionSafetyError, match="organization_ownership"):
+        await engine.execute(job())
+    assert blocked.calls == ["inventory"]
+    assert profile.calls == ["inventory"]
+    assert finalizer.calls == []
+
+
+def test_blocked_resource_requires_a_documented_reason():
+    with pytest.raises(ValueError, match="blocking reason"):
+        ResourceInventory("organization_ownership", 1, "block")

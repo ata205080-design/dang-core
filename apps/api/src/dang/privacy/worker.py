@@ -8,7 +8,7 @@ from uuid import UUID
 
 from dang.privacy.queue import AccountDeletionJob
 
-Disposition = Literal["delete", "anonymize", "retain"]
+Disposition = Literal["delete", "anonymize", "retain", "block"]
 
 
 class DeletionSafetyError(RuntimeError):
@@ -25,6 +25,7 @@ class ResourceInventory:
     record_count: int
     disposition: Disposition
     retention_basis: str | None = None
+    block_reason: str | None = None
 
     def __post_init__(self) -> None:
         if not re.fullmatch(r"[a-z][a-z0-9_]{1,63}", self.resource_key):
@@ -37,6 +38,10 @@ class ResourceInventory:
             raise ValueError("Retained resources require a documented retention basis")
         if self.disposition != "retain" and self.retention_basis is not None:
             raise ValueError("Retention basis is only valid for retained resources")
+        if self.disposition == "block" and not (self.block_reason and self.block_reason.strip()):
+            raise ValueError("Blocked resources require a documented blocking reason")
+        if self.disposition != "block" and self.block_reason is not None:
+            raise ValueError("Blocking reason is only valid for blocked resources")
 
 
 @dataclass(frozen=True)
@@ -177,6 +182,12 @@ class AccountDeletionExecutor:
             raise DeletionSafetyError("Account deletion execution is disabled")
 
         inventory = await self.build_inventory(job)
+        blocked = tuple(item for item in inventory if item.disposition == "block")
+        if blocked:
+            # Complete inventory first, then stop before the first destructive step.
+            # The queue routes this safety error to manual review.
+            keys = ",".join(item.resource_key for item in blocked)
+            raise DeletionSafetyError(f"Deletion blocked by required preconditions: {keys}")
         outcomes: list[ResourceOutcome] = []
         for adapter, item in zip(self._adapters, inventory, strict=True):
             affected = 0
