@@ -131,13 +131,14 @@ class GooglePlayPurchaseVerifier:
             raise PurchaseVerificationRejectedError("Google Play subscription state is unsupported")
         if expiry.astimezone(UTC) <= datetime.now(UTC):
             status = SubscriptionStatus.EXPIRED
+        cancel_at_period_end = subscription_state == "SUBSCRIPTION_STATE_CANCELED"
 
         token_digest = hashlib.sha256(
             f"{self._package_name}:{product_id}:{purchase_token}".encode()
         ).hexdigest()
         verified_expiry = expiry.astimezone(UTC)
         event_digest = hashlib.sha256(
-            f"{token_digest}:{status.value}:{verified_expiry.isoformat()}".encode()
+            f"{token_digest}:{status.value}:{verified_expiry.isoformat()}:{cancel_at_period_end}".encode()
         ).hexdigest()
         return VerifiedProviderEvent(
             provider="google_play",
@@ -147,7 +148,7 @@ class GooglePlayPurchaseVerifier:
             subscription_status=status,
             current_period_end=verified_expiry,
             provider_subscription_id=f"play-subscription:{token_digest}",
-            cancel_at_period_end=subscription_state == "SUBSCRIPTION_STATE_CANCELED",
+            cancel_at_period_end=cancel_at_period_end,
         )
 
 
