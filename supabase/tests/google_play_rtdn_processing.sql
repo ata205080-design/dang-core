@@ -62,7 +62,8 @@ begin
         'active',
         '2026-12-27T00:00:00Z',
         false,
-        'rtdn-active-digest'
+        'rtdn-active-digest',
+        '2026-11-27T10:00:00Z'
       );
 
     if first_result.subscription_id <> v_subscription_id
@@ -79,7 +80,8 @@ begin
         'active',
         '2026-12-27T00:00:00Z',
         false,
-        'rtdn-active-digest'
+        'rtdn-active-digest',
+        '2026-11-27T10:00:00Z'
       );
 
     if not replay_result.was_replayed
@@ -95,7 +97,8 @@ begin
         'expired',
         '2026-11-27T00:00:00Z',
         false,
-        'rtdn-expired-digest'
+        'rtdn-expired-digest',
+        '2026-11-27T11:00:00Z'
       );
 
     if update_result.was_replayed
