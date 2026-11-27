@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
@@ -68,6 +69,15 @@ class ToolExecutionRequest(StrictModel):
     arguments: dict[str, Any] = Field(default_factory=dict)
     idempotency_key: str = Field(min_length=16, max_length=200)
     approval_id: UUID | None = None
+
+    @field_validator("arguments")
+    @classmethod
+    def validate_json_arguments(cls, value: dict[str, Any]) -> dict[str, Any]:
+        try:
+            json.dumps(value, allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Tool arguments must contain finite JSON values") from exc
+        return value
 
 
 class ToolExecutionResult(StrictModel):
