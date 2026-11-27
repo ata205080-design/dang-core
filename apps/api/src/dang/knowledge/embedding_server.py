@@ -1,0 +1,168 @@
+from __future__ import annotations
+
+import logging
+import os
+from contextlib import asynccontextmanager
+from hmac import compare_digest
+from math import isfinite
+from pathlib import Path
+from typing import Annotated, Any
+
+from fastapi import FastAPI, Header, HTTPException, status
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+logger = logging.getLogger(__name__)
+
+
+class EmbeddingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    inputs: list[Annotated[str, Field(min_length=1, max_length=12000)]] = Field(
+        min_length=1, max_length=32
+    )
+
+    @field_validator("inputs")
+    @classmethod
+    def reject_blank_inputs(cls, values: list[str]) -> list[str]:
+        if any(not value.strip() for value in values):
+            raise ValueError("Embedding inputs cannot be blank")
+        return values
+
+
+def _load_model(model_dir: str, device: str) -> Any:
+    path = Path(model_dir).expanduser()
+    if not path.is_dir():
+        raise RuntimeError(
+            "DANG_MODEL_DIR must point to an existing local BGE-M3 model directory; "
+            "the embedding service does not download model files at runtime"
+        )
+    try:
+        from FlagEmbedding import BGEM3FlagModel
+    except ImportError as exc:
+        raise RuntimeError(
+            'Install the optional dependency with: pip install -e ".[embedding]"'
+        ) from exc
+
+    use_fp16 = device.startswith("cuda") and os.getenv(
+        "DANG_EMBEDDING_USE_FP16", "true"
+    ).lower() == "true"
+    logger.info("Loading local BGE-M3 model", extra={"device": device})
+    return BGEM3FlagModel(
+        str(path.resolve()),
+        use_fp16=use_fp16,
+        devices=[device],
+    )
+
+
+def create_app(
+    *,
+    model: Any | None = None,
+    api_key: str | None = None,
+    model_dir: str | None = None,
+    device: str | None = None,
+    max_length: int | None = None,
+    batch_size: int | None = None,
+) -> FastAPI:
+    configured_key = api_key if api_key is not None else os.getenv("DANG_EMBEDDING_API_KEY", "")
+    configured_model_dir = model_dir or os.getenv("DANG_MODEL_DIR", "./models/bge-m3")
+    configured_device = device or os.getenv("DANG_EMBEDDING_DEVICE", "cpu")
+    configured_max_length = max_length or int(os.getenv("DANG_EMBEDDING_MAX_LENGTH", "1024"))
+    configured_batch_size = batch_size or int(
+        os.getenv("DANG_EMBEDDING_SERVER_BATCH_SIZE", "8")
+    )
+    if not 1 <= configured_max_length <= 8192:
+        raise ValueError("DANG_EMBEDDING_MAX_LENGTH must be between 1 and 8192")
+    if not 1 <= configured_batch_size <= 32:
+        raise ValueError("DANG_EMBEDDING_SERVER_BATCH_SIZE must be between 1 and 32")
+
+    @asynccontextmanager
+    async def lifespan(application: FastAPI):
+        application.state.model = model or _load_model(
+            configured_model_dir, configured_device
+        )
+        yield
+        application.state.model = None
+
+    application = FastAPI(
+        title="DANG Local Embedding Service",
+        version="1.0.0",
+        docs_url=None,
+        redoc_url=None,
+        lifespan=lifespan,
+    )
+    application.state.model = model
+
+    @application.get("/health")
+    def health() -> dict[str, object]:
+        return {
+            "status": "ok" if application.state.model is not None else "starting",
+            "model_loaded": application.state.model is not None,
+            "dimensions": 1024,
+        }
+
+    @application.post("/embed")
+    def embed(
+        payload: EmbeddingRequest,
+        authorization: str | None = Header(default=None),
+    ) -> list[list[float]]:
+        if configured_key:
+            expected = f"Bearer {configured_key}"
+            if authorization is None or not compare_digest(authorization, expected):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid embedding service credentials",
+                )
+        active_model = application.state.model
+        if active_model is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Embedding model is not ready",
+            )
+        try:
+            result = active_model.encode(
+                payload.inputs,
+                batch_size=min(configured_batch_size, len(payload.inputs)),
+                max_length=configured_max_length,
+                return_dense=True,
+                return_sparse=False,
+                return_colbert_vecs=False,
+            )
+            dense = result["dense_vecs"]
+            vectors = dense.tolist() if hasattr(dense, "tolist") else dense
+            if not isinstance(vectors, list) or len(vectors) != len(payload.inputs):
+                raise ValueError("Embedding model returned an invalid batch")
+            normalized: list[list[float]] = []
+            for vector in vectors:
+                values = vector.tolist() if hasattr(vector, "tolist") else vector
+                if not isinstance(values, list) or len(values) != 1024:
+                    raise ValueError("Embedding model must return 1024-dimensional vectors")
+                converted = [float(value) for value in values]
+                if any(not isfinite(value) for value in converted):
+                    raise ValueError("Embedding model returned a non-finite value")
+                normalized.append(converted)
+            return normalized
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.exception("BGE-M3 inference failed")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Embedding inference failed",
+            ) from exc
+
+    return application
+
+
+def main() -> None:
+    import uvicorn
+
+    uvicorn.run(
+        create_app(),
+        host=os.getenv("DANG_EMBEDDING_BIND", "127.0.0.1"),
+        port=int(os.getenv("DANG_EMBEDDING_PORT", "8081")),
+        log_level=os.getenv("LOG_LEVEL", "info").lower(),
+    )
+
+
+if __name__ == "__main__":
+    main()
