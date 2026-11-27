@@ -61,7 +61,7 @@ async def test_dispatcher_executes_tool_through_signed_n8n_adapter() -> None:
         },
     )
     adapter = N8nAdapter(
-        webhook_url="https://n8n.example/webhook/dang-agent-core",
+        webhook_url="https://n8n.example/webhook/dang-tool-execute",
         shared_secret=SECRET,
         transport=httpx.MockTransport(handle),
     )
@@ -94,6 +94,9 @@ async def test_dispatcher_executes_tool_through_signed_n8n_adapter() -> None:
     assert received["gateway_key"] == SECRET
     payload = received["payload"]
     assert isinstance(payload, dict)
+    assert payload["contract_version"] == "1.0"
     assert payload["organization_id"] == str(organization_id)
+    assert payload["actor"]["user_id"] == str(user_id)
     assert payload["tool"]["workflow_id"] == "wf-inventory-read"
     assert payload["input"] == {"warehouse_id": "WH-01"}
+    assert payload["execution"]["idempotency_key"] == "dispatcher-n8n-test-0001"
