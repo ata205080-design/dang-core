@@ -46,7 +46,7 @@ async def run_account_deletion_worker(
         ("error_backoff_seconds", error_backoff_seconds),
     ):
         if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise ValueError(f"{name} must be a finite positive number")
+            raise TypeError(f"{name} must be a finite positive number")
         if not math.isfinite(value) or value <= 0 or value > 300:
             raise ValueError(f"{name} must be between 0 and 300 seconds")
 

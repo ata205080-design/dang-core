@@ -104,11 +104,19 @@ async def test_runner_propagates_task_cancellation():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "value",
-    [0, -1, 301, float("inf"), float("nan"), True, "5"],
+    ("value", "exception"),
+    [
+        (True, TypeError),
+        ("5", TypeError),
+        (0, ValueError),
+        (-1, ValueError),
+        (301, ValueError),
+        (float("inf"), ValueError),
+        (float("nan"), ValueError),
+    ],
 )
-async def test_runner_rejects_unsafe_poll_intervals(value):
-    with pytest.raises(ValueError):
+async def test_runner_rejects_unsafe_poll_intervals(value, exception):
+    with pytest.raises(exception):
         await run_account_deletion_worker(
             ExecutorFake(), stop_event=asyncio.Event(), idle_poll_seconds=value
         )
