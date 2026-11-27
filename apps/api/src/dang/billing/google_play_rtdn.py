@@ -61,10 +61,6 @@ class GooglePlayRtdnReceiver:
             claims = id_token.verify_oauth2_token(token, Request(), audience=audience)
         except Exception as exc:
             raise RtdnAuthenticationError("Pub/Sub OIDC token verification failed") from exc
-        if claims.get("iss") not in {"accounts.google.com", "https://accounts.google.com"}:
-            raise RtdnAuthenticationError("Unexpected OIDC issuer")
-        if claims.get("email_verified") is not True:
-            raise RtdnAuthenticationError("Pub/Sub service-account email is not verified")
         return claims
 
     def authenticate(self, authorization: str | None) -> None:
@@ -74,6 +70,10 @@ class GooglePlayRtdnReceiver:
         if not token or any(char.isspace() for char in token):
             raise RtdnAuthenticationError("Malformed OIDC bearer token")
         claims = self._token_verifier(token, self._audience, self._expected_email)
+        if claims.get("iss") not in {"accounts.google.com", "https://accounts.google.com"}:
+            raise RtdnAuthenticationError("Unexpected OIDC issuer")
+        if claims.get("email_verified") is not True:
+            raise RtdnAuthenticationError("Pub/Sub service-account email is not verified")
         email = claims.get("email")
         if not isinstance(email, str) or email.lower() != self._expected_email:
             raise RtdnAuthenticationError("Unexpected Pub/Sub service account")

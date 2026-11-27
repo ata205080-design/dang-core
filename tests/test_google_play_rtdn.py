@@ -126,3 +126,21 @@ def test_rtdn_rejects_invalid_notification_fields():
     )
     with pytest.raises(RtdnPayloadError):
         GooglePlayRtdnReceiver.decode(receiver_payload)
+
+@pytest.mark.parametrize(
+    "claims",
+    [
+        {"iss": "https://attacker.example", "aud": "https://api.example.com/webhooks/google-play", "email": "pubsub@example.iam.gserviceaccount.com", "email_verified": True},
+        {"iss": "https://accounts.google.com", "aud": "https://api.example.com/webhooks/google-play", "email": "pubsub@example.iam.gserviceaccount.com", "email_verified": False},
+        {"iss": "https://accounts.google.com", "aud": "https://api.example.com/webhooks/google-play", "email": "pubsub@example.iam.gserviceaccount.com"},
+    ],
+)
+def test_rtdn_rejects_untrusted_issuer_or_unverified_service_account_claims(claims):
+    receiver = GooglePlayRtdnReceiver(
+        audience="https://api.example.com/webhooks/google-play",
+        expected_service_account_email="pubsub@example.iam.gserviceaccount.com",
+        token_verifier=lambda *_: claims,
+    )
+    with pytest.raises(RtdnAuthenticationError):
+        receiver.authenticate("Bearer signed-token")
+
