@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.check_migration_baseline import (
+from dang.database.migration_baseline import (
     load_baseline_manifest,
     missing_baseline_sources,
 )
