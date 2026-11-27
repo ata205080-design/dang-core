@@ -36,7 +36,7 @@ async def create_account_deletion_request(
     if identity_provider is None or supabase is None:
         raise HTTPException(status_code=503, detail="Privacy service is not configured")
     try:
-        user_id: UUID = await identity_provider.authenticate_user(
+        await identity_provider.authenticate_user(
             access_token=credentials.credentials
         )
     except IdentityAuthenticationError as exc:
