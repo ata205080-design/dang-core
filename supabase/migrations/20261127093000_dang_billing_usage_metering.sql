@@ -48,7 +48,6 @@ declare
     v_ledger_id uuid;
     v_amount bigint;
     v_existing public.billing_usage_records%rowtype;
-    v_inserted boolean := false;
 begin
     if auth.uid() is null or not private.is_org_member(p_organization_id) then
         raise exception 'Active organization membership is required' using errcode = '42501';
@@ -126,7 +125,8 @@ begin
         v_unit_price_minor, v_currency, p_provider, p_model, p_metadata
     )
     on conflict (organization_id, idempotency_key) do nothing
-    returning id, amount_minor into v_usage_id, v_amount;
+    returning billing_usage_records.id, billing_usage_records.amount_minor
+      into v_usage_id, v_amount;
 
     if v_usage_id is null then
         raise exception 'Concurrent usage insert detected; retry with the same idempotency key' using errcode = '40001';
