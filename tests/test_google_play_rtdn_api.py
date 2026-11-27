@@ -101,7 +101,7 @@ async def test_rtdn_endpoint_rejects_invalid_oidc_token():
             headers={"Authorization": "Bearer signed-pubsub-token"},
             json=_envelope(),
         )
-    assert response.status_code == 503
+    assert response.status_code == 401
 
 
 @pytest.mark.asyncio
