@@ -28,7 +28,7 @@ class TextEmbeddingInferenceProvider:
         explicitly_trusted_http = allow_insecure_http and normalized_url.startswith("http://")
         if not (secure_transport or loopback_http or explicitly_trusted_http):
             raise ValueError(
-                "Embedding endpoint must use HTTPS, loopback HTTP, or explicitly trusted internal HTTP"
+                "Embedding endpoint must use HTTPS or loopback HTTP unless explicitly trusted internal HTTP is enabled"
             )
         if dimensions < 1:
             raise ValueError("Embedding dimensions must be positive")
