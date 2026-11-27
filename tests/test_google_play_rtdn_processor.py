@@ -42,7 +42,7 @@ def make_notification(*, message_id="pubsub-1", notification_type=2):
         purchase_token="sensitive-purchase-token",
         subscription_id="dingdang.monthly",
         notification_type=notification_type,
-        publish_time=None,
+        publish_time="2026-11-27T10:00:00Z",
     )
 
 
@@ -66,11 +66,8 @@ async def test_rtdn_reverifies_state_and_applies_without_persisting_raw_token():
     verifier = FakeVerifier(event)
     database = FakeDatabase(event.organization_id)
     processor = GooglePlayRtdnProcessor(
-        package_name="com.example.dingdang",
-        verifier=verifier,
-        client=database,
+        package_name="com.example.dingdang", verifier=verifier, client=database,
     )
-
     await processor(make_notification())
 
     assert verifier.calls == [{
@@ -85,29 +82,24 @@ async def test_rtdn_reverifies_state_and_applies_without_persisting_raw_token():
     assert payload["p_provider_event_id"] == event.event_id
     assert payload["p_product_id"] == "dingdang.monthly"
     assert payload["p_subscription_status"] == "active"
+    assert payload["p_event_published_at"] == "2026-11-27T10:00:00+00:00"
     assert access_token is None
     assert token not in repr(payload)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("notification_type", [12, 13])
-async def test_rtdn_revoke_and_expire_force_terminal_entitlement_even_if_play_expiry_is_future(
-    notification_type,
-):
+async def test_rtdn_revoke_and_expire_force_terminal_entitlement_even_if_play_expiry_is_future(notification_type):
     event = make_event(datetime.now(UTC) + timedelta(days=60))
     verifier = FakeVerifier(event)
     database = FakeDatabase(event.organization_id)
     processor = GooglePlayRtdnProcessor(
-        package_name="com.example.dingdang",
-        verifier=verifier,
-        client=database,
+        package_name="com.example.dingdang", verifier=verifier, client=database,
     )
-
     await processor(make_notification(
         message_id=f"pubsub-terminal-{notification_type}",
         notification_type=notification_type,
     ))
-
     _, payload, _ = database.calls[0]
     assert payload["p_subscription_status"] == "expired"
     assert payload["p_cancel_at_period_end"] is False
@@ -119,19 +111,13 @@ async def test_rtdn_processor_rejects_unexpected_package_before_google_or_databa
     verifier = FakeVerifier(None)
     database = FakeDatabase()
     processor = GooglePlayRtdnProcessor(
-        package_name="com.example.dingdang",
-        verifier=verifier,
-        client=database,
+        package_name="com.example.dingdang", verifier=verifier, client=database,
     )
     notification = GooglePlayRtdnNotification(
-        message_id="pubsub-2",
-        package_name="com.attacker.app",
-        purchase_token="opaque-token",
-        subscription_id="dingdang.monthly",
-        notification_type=2,
-        publish_time=None,
+        message_id="pubsub-2", package_name="com.attacker.app",
+        purchase_token="opaque-token", subscription_id="dingdang.monthly",
+        notification_type=2, publish_time="2026-11-27T10:00:00Z",
     )
-
     with pytest.raises(ValueError, match="package"):
         await processor(notification)
     assert verifier.calls == []

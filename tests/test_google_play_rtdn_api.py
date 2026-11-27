@@ -20,12 +20,11 @@ def _envelope():
             "subscriptionId": "dingdang_monthly",
         },
     }
-    return {
-        "message": {
-            "messageId": "pubsub-message-1",
-            "data": base64.b64encode(json.dumps(data).encode()).decode(),
-        }
-    }
+    return {"message": {
+        "messageId": "pubsub-message-1",
+        "publishTime": "2026-11-27T10:00:00Z",
+        "data": base64.b64encode(json.dumps(data).encode()).decode(),
+    }}
 
 
 def _app(*, processor=None):
@@ -37,18 +36,13 @@ def _app(*, processor=None):
         async def authenticate(self, **kwargs):
             raise AssertionError("Pub/Sub webhook must not use user identity")
 
-    app = create_app(
-        supabase_client=SupabaseRpcFake(),
-        identity_provider=IdentityFake(),
-    )
+    app = create_app(supabase_client=SupabaseRpcFake(), identity_provider=IdentityFake())
     app.state.google_play_rtdn_receiver = GooglePlayRtdnReceiver(
         audience="https://api.example.test/v1/billing/google-play/notifications",
         expected_service_account_email="pubsub@example.iam.gserviceaccount.com",
         token_verifier=lambda token, audience, email: {
-            "iss": "https://accounts.google.com",
-            "aud": audience,
-            "email": email,
-            "email_verified": True,
+            "iss": "https://accounts.google.com", "aud": audience,
+            "email": email, "email_verified": True,
         },
     )
     if processor is not None:
@@ -64,16 +58,12 @@ async def test_rtdn_endpoint_authenticates_and_hands_off_before_acknowledging():
         seen.append(notification)
 
     app = _app(processor=processor)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
-        base_url="http://test",
-    ) as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
             "/v1/billing/google-play/notifications",
             headers={"Authorization": "Bearer signed-pubsub-token"},
             json=_envelope(),
         )
-
     assert response.status_code == 204
     assert len(seen) == 1
     assert seen[0].message_id == "pubsub-message-1"
@@ -89,18 +79,13 @@ async def test_rtdn_endpoint_rejects_invalid_oidc_token():
         token_verifier=lambda *_: {
             "iss": "https://accounts.google.com",
             "aud": "https://api.example.test/v1/billing/google-play/notifications",
-            "email": "attacker@example.com",
-            "email_verified": True,
+            "email": "attacker@example.com", "email_verified": True,
         },
     )
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
-        base_url="http://test",
-    ) as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
             "/v1/billing/google-play/notifications",
-            headers={"Authorization": "Bearer signed-pubsub-token"},
-            json=_envelope(),
+            headers={"Authorization": "Bearer signed-pubsub-token"}, json=_envelope(),
         )
     assert response.status_code == 401
 
@@ -108,14 +93,10 @@ async def test_rtdn_endpoint_rejects_invalid_oidc_token():
 @pytest.mark.asyncio
 async def test_rtdn_endpoint_returns_retryable_error_when_processor_missing():
     app = _app()
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
-        base_url="http://test",
-    ) as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
             "/v1/billing/google-play/notifications",
-            headers={"Authorization": "Bearer signed-pubsub-token"},
-            json=_envelope(),
+            headers={"Authorization": "Bearer signed-pubsub-token"}, json=_envelope(),
         )
     assert response.status_code == 503
     assert "processor is not configured" in response.json()["detail"]
@@ -127,14 +108,10 @@ async def test_rtdn_endpoint_returns_retryable_error_when_processor_fails():
         raise RuntimeError("temporary dependency failure")
 
     app = _app(processor=processor)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
-        base_url="http://test",
-    ) as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
             "/v1/billing/google-play/notifications",
-            headers={"Authorization": "Bearer signed-pubsub-token"},
-            json=_envelope(),
+            headers={"Authorization": "Bearer signed-pubsub-token"}, json=_envelope(),
         )
     assert response.status_code == 503
 
@@ -142,16 +119,14 @@ async def test_rtdn_endpoint_returns_retryable_error_when_processor_fails():
 @pytest.mark.asyncio
 async def test_rtdn_endpoint_rejects_oversized_request():
     app = _app()
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
-        base_url="http://test",
-    ) as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
             "/v1/billing/google-play/notifications",
             headers={"Authorization": "Bearer signed-pubsub-token"},
             content=b"x" * (128 * 1024 + 1),
         )
     assert response.status_code == 413
+
 
 class OversizedChunkStream(httpx.AsyncByteStream):
     async def __aiter__(self):
@@ -165,17 +140,12 @@ class OversizedChunkStream(httpx.AsyncByteStream):
 @pytest.mark.asyncio
 async def test_rtdn_endpoint_rejects_oversized_chunked_body_without_content_length():
     app = _app()
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app),
-        base_url="http://test",
-    ) as client:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         request = client.build_request(
-            "POST",
-            "/v1/billing/google-play/notifications",
+            "POST", "/v1/billing/google-play/notifications",
             headers={"Authorization": "Bearer signed-pubsub-token"},
             content=OversizedChunkStream(),
         )
         assert "content-length" not in request.headers
         response = await client.send(request)
-
     assert response.status_code == 413
