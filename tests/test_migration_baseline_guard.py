@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -29,6 +31,19 @@ def test_missing_baseline_sources_are_reported_without_synthesizing_them():
     missing = missing_baseline_sources(root)
     assert len(missing) == 7
     assert all(not (root / "supabase/migrations" / f"{version}_{name}.sql").exists() for version, name in missing)
+
+
+def test_strict_release_gate_fails_when_applied_baseline_sources_are_missing():
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run(
+        [sys.executable, "scripts/check_migration_baseline.py", "--strict"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "applied canonical baseline migration sources are missing" in result.stdout
 
 
 def test_manifest_rejects_duplicate_or_unsorted_versions(tmp_path):
