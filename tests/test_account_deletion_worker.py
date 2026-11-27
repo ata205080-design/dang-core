@@ -132,7 +132,8 @@ async def test_inventory_precedes_mutation_and_verification_precedes_finalizer()
     engine = executor(queue, [adapter], finalizer)
     outcomes = await engine.execute(job())
     assert adapter.calls == ["inventory", ("delete", 2), "verify"]
-    assert outcomes[0].verified is True and outcomes[0].affected == 2
+    profile_outcome = next(item for item in outcomes if item.resource_key == "profile")
+    assert profile_outcome.verified is True and profile_outcome.affected == 2
     assert len(finalizer.calls) == 1
     assert queue.heartbeats == 46
 
@@ -153,7 +154,8 @@ async def test_anonymize_disposition_uses_anonymize_adapter_path():
     adapter = AdapterFake("audit_actor_attribution", disposition="anonymize", count=3)
     outcomes = await executor(QueueFake(), [adapter]).execute(job())
     assert adapter.calls == ["inventory", ("anonymize", 3), "verify"]
-    assert outcomes[0].affected == 3
+    audit_outcome = next(item for item in outcomes if item.resource_key == "audit_actor_attribution")
+    assert audit_outcome.affected == 3
 
 
 @pytest.mark.asyncio
