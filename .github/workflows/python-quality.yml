@@ -85,3 +85,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126290000_dang_conversation_create_idempotency.sql
       - name: Test conversation memory isolation, idempotency and versioning
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/conversation_memory.sql
+      - name: Apply billing foundation migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127090000_dang_billing_foundation.sql
+      - name: Test billing RLS, idempotency, and append-only ledger
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/billing_foundation.sql

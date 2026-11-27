@@ -17,7 +17,7 @@ create table public.billing_plans (
 
 create table public.organization_subscriptions (
     id uuid primary key default gen_random_uuid(),
-    organization_id uuid not null references public.organizations(id) on delete cascade,
+    organization_id uuid not null references public.organizations(id) on delete restrict,
     plan_id uuid not null references public.billing_plans(id) on delete restrict,
     provider text not null check (provider in ('google_play', 'stripe', 'mollie', 'manual')),
     provider_customer_id text,
@@ -36,7 +36,7 @@ create index organization_subscriptions_tenant_status_idx
 
 create table public.billing_usage_records (
     id uuid primary key default gen_random_uuid(),
-    organization_id uuid not null references public.organizations(id) on delete cascade,
+    organization_id uuid not null references public.organizations(id) on delete restrict,
     idempotency_key text not null check (length(idempotency_key) between 1 and 200),
     category text not null check (category in ('model_input', 'model_output', 'tool_execution', 'memory_storage', 'knowledge_storage', 'workflow_execution', 'compute')),
     quantity numeric(24, 8) not null check (quantity > 0),
@@ -54,7 +54,7 @@ create index billing_usage_tenant_time_idx on public.billing_usage_records (orga
 
 create table public.billing_ledger_entries (
     id uuid primary key default gen_random_uuid(),
-    organization_id uuid not null references public.organizations(id) on delete cascade,
+    organization_id uuid not null references public.organizations(id) on delete restrict,
     entry_type text not null check (entry_type in ('charge', 'payment', 'refund', 'credit', 'adjustment')),
     amount_minor bigint not null check (amount_minor >= 0),
     currency text not null check (currency ~ '^[A-Z]{3}$'),
@@ -66,6 +66,21 @@ create table public.billing_ledger_entries (
     unique (organization_id, idempotency_key)
 );
 create index billing_ledger_tenant_time_idx on public.billing_ledger_entries (organization_id, created_at desc);
+
+-- Financial ledger entries are append-only, including for the application service role.
+create or replace function private.reject_billing_ledger_mutation()
+returns trigger
+language plpgsql
+set search_path = pg_catalog
+as $function$
+begin
+    raise exception 'Billing ledger entries are append-only';
+end;
+$function$;
+
+create trigger billing_ledger_entries_append_only
+before update or delete on public.billing_ledger_entries
+for each row execute function private.reject_billing_ledger_mutation();
 
 create table public.billing_provider_events (
     id uuid primary key default gen_random_uuid(),
@@ -90,7 +105,11 @@ BEGIN
     ] LOOP
         EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', table_name);
         EXECUTE format('GRANT SELECT ON public.%I TO authenticated', table_name);
-        EXECUTE format('GRANT ALL ON public.%I TO service_role', table_name);
+        IF table_name = 'billing_ledger_entries' THEN
+            EXECUTE format('GRANT SELECT, INSERT ON public.%I TO service_role', table_name);
+        ELSE
+            EXECUTE format('GRANT ALL ON public.%I TO service_role', table_name);
+        END IF;
         EXECUTE format(
             'CREATE POLICY %I ON public.%I FOR SELECT TO authenticated USING (private.is_org_member(organization_id))',
             table_name || '_select_org_member', table_name
