@@ -4,9 +4,9 @@ import hashlib
 import hmac
 
 import pytest
+from pydantic import ValidationError
 
 from dang.tools.adapters.n8n import N8nAdapter, N8nResult
-from pydantic import ValidationError
 
 
 SECRET = "test-shared-secret-with-at-least-32-bytes"
