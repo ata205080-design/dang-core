@@ -134,13 +134,18 @@ class GooglePlayPurchaseVerifier:
         token_digest = hashlib.sha256(
             f"{self._package_name}:{product_id}:{purchase_token}".encode()
         ).hexdigest()
+        verified_expiry = expiry.astimezone(UTC)
+        event_digest = hashlib.sha256(
+            f"{token_digest}:{status.value}:{verified_expiry.isoformat()}".encode()
+        ).hexdigest()
         return VerifiedProviderEvent(
             provider="google_play",
-            event_id=f"purchase:{token_digest}",
+            event_id=f"purchase-event:{event_digest}",
             event_type=f"subscription_{status.value}",
             organization_id=organization_id,
             subscription_status=status,
-            current_period_end=expiry.astimezone(UTC),
+            current_period_end=verified_expiry,
+            provider_subscription_id=f"play-subscription:{token_digest}",
         )
 
 
