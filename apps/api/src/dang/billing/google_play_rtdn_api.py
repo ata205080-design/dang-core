@@ -68,7 +68,7 @@ def get_rtdn_processor(request: Request) -> GooglePlayRtdnProcessor:
     try:
         service_account_info = json.loads(service_account_json)
         if not isinstance(service_account_info, dict):
-            raise ValueError("Google service-account configuration must be an object")
+            raise TypeError("Google service-account configuration must be an object")
         token_provider = GooglePlayServiceAccountTokenProvider.from_service_account_info(
             service_account_info
         )
