@@ -13,9 +13,15 @@ Billing is an isolated bounded context. It does not replace Agent Core, RAG, Pla
 - **Provider events:** unique provider event IDs and payload digests for idempotent webhook processing. Raw payment credentials and purchase tokens must never be stored here.
 - **Provider adapters:** Google Play is the initial mobile-store adapter target; future web providers remain replaceable.
 
+## Usage metering API
+
+`POST /v1/billing/usage` requires a Supabase bearer token and organization ID. The API resolves the caller's active membership through the existing identity provider; the client cannot supply a unit price or currency. The authenticated RPC selects the applicable active rate, requires an entitled subscription, and writes the usage record and matching append-only ledger charge in one database transaction. Replays return the original usage and ledger IDs; reusing the idempotency key with changed usage data is rejected. Rates and billing plans are provisioned only by trusted server/service-role operations.
+
 ## Google Play verification boundary
 
-The Android client submits a purchase token to DANG. A trusted backend adapter must verify the token with the Google Play Developer API, validate package/product/organization mapping, persist the provider event idempotently, and only then update subscription state. Client-reported purchase success never grants entitlements. Real verification is intentionally not wired until package name, Play Console products, service-account credentials, and Android application are configured.
+A server-side Google Play subscriptionsv2 verifier is implemented. It checks the configured Android package, requested product line item, subscription state, and expiry time. It uses a short-lived OAuth access token supplied by an injected provider and returns a digest-based event identifier; it does not persist or log purchase tokens. An optional `google_play` dependency provides service-account OAuth token refresh.
+
+Purchase activation is not yet exposed as an API endpoint. Before enabling purchases, DANG still needs a package name, Play Console product-to-plan mapping, service-account credentials, a verified account-binding value (for example the obfuscated external account ID), an idempotent subscription/event persistence RPC, and Real-time Developer Notifications (RTDN) with authenticated Pub/Sub delivery. Client-reported purchase success never grants entitlements.
 
 ## Financial invariants
 
@@ -30,10 +36,10 @@ The Android client submits a purchase token to DANG. A trusted backend adapter m
 
 ## Rollout gates
 
-- Apply the migration only to a disposable database first; do not apply it to canonical Supabase until baseline migration reconciliation, full-chain validation, backup/PITR, and explicit production approval.
-- Add authenticated server endpoints only after identity/authorization and billing-admin permissions are designed against the established RBAC contract.
-- Implement Google Play Developer API verification and RTDN handling before enabling purchase UI.
-- Add pricing, tax/VAT, invoice issuance, refund/reconciliation, dunning, and budget/usage enforcement before commercial launch.
+- Apply the migrations only to a disposable database first; do not apply them to canonical Supabase until baseline migration reconciliation, full-chain validation, backup/PITR, and explicit production approval.
+- The usage-recording endpoint is mounted in the API. Configure and provision billing rates/subscriptions before accepting production usage events.
+- Add purchase activation, organization/account binding, RTDN authentication and processing, subscription reconciliation, and provider-event persistence before enabling Google Play purchase UI.
+- Add plan administration, subscription management, invoices, tax/VAT, refunds/reconciliation, dunning, and budget/usage enforcement before commercial launch.
 - Configure supplier auto-pay independently and require per-provider spending caps and alerts.
 
-This commit provides schema and domain contracts only. It does not activate billing, process real payments, change existing API routes, or deploy anything.
+The billing API currently records metered usage and server-calculated charges. The Google Play adapter verifies purchases but does not yet activate subscriptions. No production migration, real payment, provider webhook, or deployment has been executed.
