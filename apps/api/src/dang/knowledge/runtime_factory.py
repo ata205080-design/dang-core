@@ -17,6 +17,8 @@ from dang.knowledge.supabase_repository import SupabaseKnowledgeRepository
 from dang.knowledge.tokenizer import LocalTokenizerCodec
 from dang.knowledge.worker import KnowledgeIngestionWorker
 
+KNOWLEDGE_EMBEDDING_DIMENSIONS = 1024
+
 
 def _integer_setting(name: str, default: int, *, minimum: int, maximum: int) -> int:
     raw_value = os.getenv(name, str(default))
@@ -91,8 +93,15 @@ def build_knowledge_runtime(
         raise RuntimeError("DANG_CLAMAV_HOST must be configured when knowledge ingestion is enabled")
 
     dimensions = _integer_setting(
-        "DANG_EMBEDDING_DIMENSIONS", 1024, minimum=1, maximum=4096
+        "DANG_EMBEDDING_DIMENSIONS",
+        KNOWLEDGE_EMBEDDING_DIMENSIONS,
+        minimum=1,
+        maximum=4096,
     )
+    if dimensions != KNOWLEDGE_EMBEDDING_DIMENSIONS:
+        raise RuntimeError(
+            "The current Supabase knowledge schema requires exactly 1024 embedding dimensions"
+        )
     batch_size = _integer_setting("DANG_EMBEDDING_BATCH_SIZE", 16, minimum=1, maximum=128)
     chunk_tokens = _integer_setting("DANG_CHUNK_TOKENS", 700, minimum=1, maximum=8192)
     overlap_tokens = _integer_setting(
