@@ -1,14 +1,12 @@
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 
 import httpx
 import pytest
+from pydantic import ValidationError
 
 from dang.tools.adapters.n8n import N8nAdapter, N8nResult
-from pydantic import ValidationError
 
 
 SECRET = "test-shared-secret-with-at-least-32-bytes"
@@ -31,34 +29,25 @@ def test_n8n_adapter_rejects_invalid_timeout() -> None:
         )
 
 
-def test_n8n_adapter_sends_existing_gateway_auth_header_and_hmac() -> None:
+def test_n8n_adapter_uses_existing_gateway_header_authentication() -> None:
     adapter = N8nAdapter(
-        webhook_url="https://n8n.example/webhook/dang",
+        webhook_url="https://n8n.example/webhook/dang-tool-execute",
         shared_secret=SECRET,
     )
-    body = b'{"contract_version":"1.0"}'
-    timestamp = "1795766400"
 
-    headers = adapter._headers(body, timestamp)
-
-    expected = hmac.new(
-        SECRET.encode(),
-        timestamp.encode("ascii") + b"." + body,
-        hashlib.sha256,
-    ).hexdigest()
-    assert headers["X-DANG-Gateway-Key"] == SECRET
-    assert headers["X-DANG-Timestamp"] == timestamp
-    assert headers["X-DANG-Signature"] == expected
+    assert adapter._headers() == {
+        "Content-Type": "application/json",
+        "X-DANG-Gateway-Key": SECRET,
+    }
 
 
 @pytest.mark.asyncio
-async def test_n8n_adapter_executes_signed_request_and_validates_response() -> None:
+async def test_n8n_adapter_executes_request_and_validates_response() -> None:
     received: dict[str, object] = {}
 
     async def handle(request: httpx.Request) -> httpx.Response:
         received["body"] = json.loads(await request.aread())
         received["gateway_key"] = request.headers["X-DANG-Gateway-Key"]
-        received["signature"] = request.headers["X-DANG-Signature"]
         return httpx.Response(
             200,
             json={
@@ -69,7 +58,7 @@ async def test_n8n_adapter_executes_signed_request_and_validates_response() -> N
         )
 
     adapter = N8nAdapter(
-        webhook_url="https://n8n.example/webhook/dang",
+        webhook_url="https://n8n.example/webhook/dang-tool-execute",
         shared_secret=SECRET,
         transport=httpx.MockTransport(handle),
     )
@@ -82,7 +71,6 @@ async def test_n8n_adapter_executes_signed_request_and_validates_response() -> N
         "contract_version": "1.0",
         "tool": {"tool_id": "inventory.update"},
     }
-    assert isinstance(received["signature"], str)
     assert result.status == "succeeded"
     assert result.result == {"updated": True}
     assert result.execution_id == "n8n-exec-123"
@@ -94,7 +82,7 @@ async def test_n8n_adapter_does_not_follow_redirects() -> None:
         return httpx.Response(307, headers={"Location": "https://other.example/collect"})
 
     adapter = N8nAdapter(
-        webhook_url="https://n8n.example/webhook/dang",
+        webhook_url="https://n8n.example/webhook/dang-tool-execute",
         shared_secret=SECRET,
         transport=httpx.MockTransport(handle),
     )
@@ -106,7 +94,7 @@ async def test_n8n_adapter_does_not_follow_redirects() -> None:
 @pytest.mark.asyncio
 async def test_n8n_adapter_rejects_non_finite_payload_values() -> None:
     adapter = N8nAdapter(
-        webhook_url="https://n8n.example/webhook/dang",
+        webhook_url="https://n8n.example/webhook/dang-tool-execute",
         shared_secret=SECRET,
         transport=httpx.MockTransport(
             lambda _: httpx.Response(200, json={"status": "accepted"})
