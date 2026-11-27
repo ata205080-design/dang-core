@@ -55,8 +55,8 @@ Provider subscription identifiers, purchase tokens, service credentials and prov
 
 `GET /v1/billing/ledger/{organization_id}?limit=50&offset=0`
 
-- `limit`: 1Ã¢ÂÂ100, defaults to 50.
-- `offset`: 0Ã¢ÂÂ10000, defaults to 0.
+- `limit`: 1ÃÂ¢ÃÂÃÂ100, defaults to 50.
+- `offset`: 0ÃÂ¢ÃÂÃÂ10000, defaults to 0.
 - Entries are ordered newest first by creation time and ID.
 - `has_more` indicates whether another page exists.
 - When `has_more` is true, request the returned `next_offset`.
@@ -146,3 +146,13 @@ Requires an authenticated active organization member. The client submits usage q
 ## Current release boundary
 
 The API and tests are being developed on `feature/tool-execution-core`. This contract does not authorize a production deployment, Supabase production migration, Google Play production purchase, or a claim of legal or store-policy compliance.
+
+
+## Account deletion
+
+- `POST /v1/privacy/account-deletion` records a deletion request for the authenticated user and returns HTTP 202 with a request ID.
+- `GET /v1/privacy/account-deletion` returns the latest status for the authenticated user.
+- These endpoints do not require an organization ID; account deletion is a user-level privacy operation.
+- A repeated request while one is already `requested` or `processing` returns the existing request.
+- The app should show the request ID and current status. It must not claim that the account has already been erased when the API returns `requested`.
+- Final erasure is performed only by a trusted backend worker after applying the documented legal-retention and processor-deletion rules. A public HTTPS deletion page and in-app UI are separate release requirements.

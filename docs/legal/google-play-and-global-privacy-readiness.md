@@ -1,4 +1,4 @@
-# DingDang — Global Privacy and Google Play Release Requirements
+# DingDang â Global Privacy and Google Play Release Requirements
 
 Status: engineering requirements and release gates; not a legal certification or published privacy notice.
 Scope: DingDang Android distribution through Google Play and its backend services.
@@ -99,3 +99,16 @@ Do not assume one global consent model or one retention period fits every market
 - Production Play Console subscription product IDs, legal operator details, privacy contact, public policy URLs, and target launch countries are not yet confirmed.
 - A server-side Google Play subscription verifier exists in the backend codebase, but purchase activation, durable provider-event processing, RTDN, and full subscription lifecycle reconciliation still require implementation and tests.
 - This document is a build specification. It is not a substitute for the final privacy policy, consumer terms, tax advice, or jurisdiction-specific legal review.
+
+
+## Account deletion request API
+
+The backend now exposes authenticated user-level endpoints independent of organization membership:
+
+- `POST /v1/privacy/account-deletion` records an idempotent deletion request and returns a tracking ID.
+- `GET /v1/privacy/account-deletion` returns the authenticated user's latest request status.
+- Users cannot update, delete, or read another user's request. Only the trusted server role can process status transitions.
+- The request record stores a user reference and timestamps only; it does not collect a free-text reason.
+- The endpoint records a request; it does not itself erase the Supabase Auth user or organization data.
+
+Release blockers remain: a trusted deletion worker must define data inventory, processor deletion, lawful financial/audit retention, backup expiry, and completion reporting; the Android app must expose the in-app flow; and a public HTTPS web page must be published for users who have uninstalled the app. Do not describe the product as having complete account deletion until those steps are implemented and tested.
