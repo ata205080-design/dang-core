@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import re
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 from uuid import UUID
@@ -72,7 +72,7 @@ class SupabaseAccountDeletionQueue:
         if result is None:
             return None
         if not isinstance(result, str):
-            raise ValueError("Supabase returned an invalid account deletion lease expiry")
+            raise TypeError("Supabase returned an invalid account deletion lease expiry")
         try:
             expires_at = datetime.fromisoformat(result)
         except ValueError as exc:
@@ -90,7 +90,7 @@ class SupabaseAccountDeletionQueue:
         retryable: bool,
     ) -> bool:
         if not isinstance(retryable, bool):
-            raise ValueError("Retryable flag must be boolean")
+            raise TypeError("Retryable flag must be boolean")
         if not isinstance(error_code, str) or not re.fullmatch(r"[A-Z0-9_]{1,64}", error_code):
             raise ValueError("Error code must be a short uppercase identifier")
         result = await self._client.rpc(
@@ -103,7 +103,7 @@ class SupabaseAccountDeletionQueue:
             },
         )
         if not isinstance(result, bool):
-            raise ValueError("Supabase returned an invalid account deletion retry result")
+            raise TypeError("Supabase returned an invalid account deletion retry result")
         return result
 
     async def list_manual_review(self) -> list[dict[str, Any]]:

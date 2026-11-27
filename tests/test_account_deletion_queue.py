@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
 import pytest
@@ -45,7 +45,7 @@ async def test_claim_rejects_malformed_or_timezone_naive_payload(payload):
 async def test_heartbeat_uses_fencing_token_and_validates_timestamp():
     db = FakeSupabase(["2026-11-28T10:10:00+00:00", None, "2026-11-28T10:10:00"])
     queue = SupabaseAccountDeletionQueue(db)
-    assert await queue.heartbeat(request_id=REQUEST, lease_token=LEASE) == datetime(2026, 11, 28, 10, 10, tzinfo=timezone.utc)
+    assert await queue.heartbeat(request_id=REQUEST, lease_token=LEASE) == datetime(2026, 11, 28, 10, 10, tzinfo=UTC)
     assert await queue.heartbeat(request_id=REQUEST, lease_token=LEASE) is None
     with pytest.raises(ValueError):
         await queue.heartbeat(request_id=REQUEST, lease_token=LEASE)
