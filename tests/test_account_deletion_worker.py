@@ -204,3 +204,41 @@ async def test_process_one_does_not_retry_after_lease_loss():
 async def test_process_one_returns_none_when_queue_is_empty():
     queue = QueueFake()
     assert await executor(queue, [AdapterFake("profile")]).process_one() is None
+
+
+@pytest.mark.asyncio
+async def test_process_one_schedules_bounded_retry_for_resource_timeout():
+    claimed = job()
+    queue = QueueFake(claimed_job=claimed)
+
+    class TimeoutAdapter(AdapterFake):
+        async def delete(self, user_id, expected_count):
+            raise TimeoutError
+
+    with pytest.raises(TimeoutError):
+        await executor(queue, [TimeoutAdapter("profile")]).process_one()
+    assert queue.retries == [{
+        "request_id": claimed.request_id,
+        "lease_token": claimed.lease_token,
+        "error_code": "RESOURCE_STEP_TIMEOUT",
+        "retryable": True,
+    }]
+
+
+@pytest.mark.asyncio
+async def test_process_one_schedules_bounded_retry_for_transient_adapter_error():
+    claimed = job()
+    queue = QueueFake(claimed_job=claimed)
+
+    class TransientAdapter(AdapterFake):
+        async def inventory(self, user_id):
+            raise RuntimeError("temporary backend outage")
+
+    with pytest.raises(RuntimeError, match="temporary backend outage"):
+        await executor(queue, [TransientAdapter("profile")]).process_one()
+    assert queue.retries == [{
+        "request_id": claimed.request_id,
+        "lease_token": claimed.lease_token,
+        "error_code": "RESOURCE_ADAPTER_ERROR",
+        "retryable": True,
+    }]
