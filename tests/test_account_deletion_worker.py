@@ -20,6 +20,10 @@ class QueueFake:
         self.retries = []
         self.recoveries = 0
         self.completions = 0
+        self.preflight_blockers = ()
+
+    async def preflight(self, user_id):
+        return self.preflight_blockers
 
     async def recover_finalized(self):
         self.recoveries += 1
@@ -125,7 +129,7 @@ async def test_inventory_precedes_mutation_and_verification_precedes_finalizer()
     assert adapter.calls == ["inventory", ("delete", 2), "verify"]
     assert outcomes[0].verified is True and outcomes[0].affected == 2
     assert len(finalizer.calls) == 1
-    assert queue.heartbeats == 8
+    assert queue.heartbeats == 10
 
 
 @pytest.mark.asyncio
@@ -152,7 +156,7 @@ async def test_lease_loss_stops_before_any_resource_mutation():
     queue = QueueFake(lost_at=2)
     with pytest.raises(DeletionLeaseLost):
         await executor(queue, [adapter]).execute(job())
-    assert adapter.calls == ["inventory"]
+    assert adapter.calls == []
 
 
 @pytest.mark.asyncio
@@ -299,3 +303,28 @@ async def test_failed_terminal_commit_leaves_request_for_recovery():
         await executor(queue, [AdapterFake("profile")]).process_one()
     assert queue.recoveries == 1
     assert queue.completions == 1
+
+
+@pytest.mark.asyncio
+async def test_database_preflight_blocker_stops_before_resource_inventory():
+    queue = QueueFake()
+    queue.preflight_blockers = ("ORGANIZATION_CONVERSATION_HANDOFF_REQUIRED",)
+    adapter = AdapterFake("profile")
+    with pytest.raises(DeletionSafetyError, match="ORGANIZATION_CONVERSATION_HANDOFF_REQUIRED"):
+        await executor(queue, [adapter]).execute(job())
+    assert adapter.calls == []
+
+
+@pytest.mark.asyncio
+async def test_process_one_routes_database_preflight_blocker_to_manual_review():
+    claimed = job()
+    queue = QueueFake(claimed_job=claimed)
+    queue.preflight_blockers = ("ORGANIZATION_LAST_OWNER_TRANSFER_REQUIRED",)
+    with pytest.raises(DeletionSafetyError, match="ORGANIZATION_LAST_OWNER_TRANSFER_REQUIRED"):
+        await executor(queue, [AdapterFake("profile")]).process_one()
+    assert queue.retries == [{
+        "request_id": claimed.request_id,
+        "lease_token": claimed.lease_token,
+        "error_code": "SAFETY_CHECK_FAILED",
+        "retryable": False,
+    }]

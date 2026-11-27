@@ -68,6 +68,8 @@ class DeletionResourceAdapter(Protocol):
 
 
 class DeletionQueue(Protocol):
+    async def preflight(self, user_id: UUID) -> tuple[str, ...]: ...
+
     async def recover_finalized(self) -> int: ...
 
     async def claim(self) -> AccountDeletionJob | None: ...
@@ -190,6 +192,13 @@ class AccountDeletionExecutor:
     async def execute(self, job: AccountDeletionJob) -> tuple[ResourceOutcome, ...]:
         if not self._enabled:
             raise DeletionSafetyError("Account deletion execution is disabled")
+
+        preflight_blockers = await self._step(
+            job, lambda: self._queue.preflight(job.user_id)
+        )
+        if preflight_blockers:
+            codes = ",".join(preflight_blockers)
+            raise DeletionSafetyError(f"Account deletion preflight blocked: {codes}")
 
         inventory = await self.build_inventory(job)
         blocked = tuple(item for item in inventory if item.disposition == "block")

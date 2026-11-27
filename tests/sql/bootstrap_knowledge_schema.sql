@@ -42,7 +42,8 @@ grant execute on function private.is_org_member(uuid) to authenticated;
 grant execute on function private.has_org_role(uuid, text[]) to authenticated;
 
 create table public.organizations (
-    id uuid primary key
+    id uuid primary key,
+    created_by uuid references auth.users(id) on delete restrict
 );
 
 -- Minimal membership shape used by the Google Play billing owner/admin guard

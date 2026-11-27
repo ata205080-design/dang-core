@@ -57,6 +57,36 @@ class SupabaseAccountDeletionQueue:
             jobs.append(AccountDeletionJob(request_id, user_id, lease_token, expires_at, attempt_count))
         return jobs
 
+    async def preflight(self, user_id: UUID) -> tuple[str, ...]:
+        result = await self._client.rpc(
+            "inspect_account_deletion_preconditions", {"p_user_id": str(user_id)}
+        )
+        if not isinstance(result, dict):
+            raise TypeError("Supabase returned an invalid account deletion preflight")
+        can_finalize = result.get("can_finalize")
+        blockers = result.get("blockers")
+        if not isinstance(can_finalize, bool) or not isinstance(blockers, list):
+            raise TypeError("Supabase returned an invalid account deletion preflight")
+        codes: list[str] = []
+        for blocker in blockers:
+            if not isinstance(blocker, dict):
+                raise TypeError("Supabase returned an invalid account deletion blocker")
+            code, count = blocker.get("code"), blocker.get("count")
+            if (
+                not isinstance(code, str)
+                or not code.isascii()
+                or not code.isupper()
+                or not code.replace("_", "").isalnum()
+                or isinstance(count, bool)
+                or not isinstance(count, int)
+                or count < 1
+            ):
+                raise TypeError("Supabase returned an invalid account deletion blocker")
+            codes.append(code)
+        if can_finalize != (not codes):
+            raise TypeError("Supabase returned an inconsistent account deletion preflight")
+        return tuple(codes)
+
     async def recover_finalized(self) -> int:
         result = await self._client.rpc("recover_account_deletion_finalization", {})
         if isinstance(result, bool) or not isinstance(result, int) or result < 0:

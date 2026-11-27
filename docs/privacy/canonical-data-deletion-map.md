@@ -97,3 +97,22 @@ The worker now supports a `block` inventory disposition. All resource inventorie
 ## Subsequent source-only recovery migration
 
 The repository now contains `20261128120000_dang_account_deletion_identity_finalization.sql`, which adds a finalization marker and a service-role-only recovery path for the crash window after Auth identity removal. This migration is covered by disposable CI tests but is not present in the canonical project's applied migration ledger. Do not treat it as deployed.
+## Verified FK actions and mandatory blockers (read-only catalog audit)
+
+The canonical PostgreSQL catalog reports these relevant delete actions:
+
+- `conversations.user_id -> auth.users.id ON DELETE CASCADE`.
+- `messages.user_id -> auth.users.id ON DELETE CASCADE`.
+- `messages(conversation_id, user_id) -> conversations(id, user_id) ON DELETE CASCADE`; this composite FK is **not deferrable**.
+- `organization_members.user_id -> auth.users.id ON DELETE CASCADE`; the table also has `organization_members_identity_immutable` trigger.
+- `organizations.created_by -> auth.users.id ON DELETE RESTRICT`.
+- `agents.created_by`, `knowledge_documents.created_by`, `audit_events.actor_user_id`, and `agent_runs.user_id` use `ON DELETE SET NULL`.
+- `profiles.id` and `user_settings.user_id` use `ON DELETE CASCADE`.
+
+These facts change the deletion policy: deleting an Auth identity directly would cascade-delete every conversation and message owned by that user, including organization-scoped conversations. Since the composite message-owner FK is not deferrable, a safe handoff cannot be done by casually updating one side of the relationship. The worker must block account deletion while any organization-scoped conversation remains attached to the departing user, until a dedicated transactional handoff migration and tested procedure exists.
+
+The worker must also block when the user is an organization's `created_by` value (the RESTRICT FK would reject Auth deletion) or is the only active `owner` member. A user who is one of multiple active owners is not blocked by the last-owner check, but any `created_by` reference still requires transfer. Membership rows themselves are removed by Auth deletion cascade; do not attempt to update their immutable user identity in place.
+
+The Storage catalog currently contains the `storage.objects` and `storage.buckets` tables, but the canonical project returned **zero buckets**. The preflight still checks both `owner` and `owner_id` metadata and blocks if Storage ownership cannot be inventoried or user-owned objects exist. Zero buckets is an audit-time observation, not a permanent assumption.
+
+The new source-only migration `20261128130000_dang_account_deletion_preflight.sql` implements `inspect_account_deletion_preconditions()` as a service-role-only, read-only JSON report. The worker calls it before resource inventory and mutation. This migration is covered by disposable CI tests and is not applied to the canonical database.

@@ -129,3 +129,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128120000_dang_account_deletion_identity_finalization.sql
       - name: Test account deletion identity finalization crash recovery
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_identity_finalization.sql
+      - name: Apply database-enforced account deletion preflight
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128130000_dang_account_deletion_preflight.sql
+      - name: Test organization and Storage account deletion preflight
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_preflight.sql

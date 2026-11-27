@@ -8,15 +8,16 @@ The request API, service-role queue RPCs, lease heartbeat, bounded retry policy,
 
 1. A trusted worker first runs `recover_account_deletion_finalization()` to complete any request whose Auth identity was deleted but whose terminal status update was interrupted.
 2. The worker claims one request through `claim_account_deletion_request()`.
-3. The queue issues a random lease token with a five-minute expiry. Every resource step renews the lease before and after execution. A stale worker stops immediately and must not retry using a lost token.
-4. All resource adapters inventory first. Each adapter declares a stable resource key, record count, and disposition: `delete`, `anonymize`, `retain`, or `block`.
-5. Retained resources must carry a non-empty retention basis. Financial ledger, tax, fraud, and legally required audit records must never be deleted merely because an account is closed.
-6. A `block` result stops the request after the complete inventory and before the first mutation. This is required for sole-owner organizations, unresolved organization conversations, unknown Storage ownership, or missing policy decisions.
-7. Delete/anonymize operations receive the inventory count, must be idempotent, and must report an affected count between zero and the inventory count.
-8. Every adapter verifies its result. The Auth finalizer is called only after every resource verifies successfully.
-9. The finalizer records `finalization_started_at` under the active lease, then deletes the identity through the Supabase Auth Admin API using a server-only service-role credential. The executor marks the request completed only after the Auth identity's FK has set `user_id` to NULL.
-10. If the process crashes after Auth deletion but before completion, the next worker run completes the request through the recovery RPC. A request with a NULL user ID but no finalization marker is deliberately not auto-completed and requires manual reconciliation.
-11. A safety/verification failure is sent to manual review. Timeouts and transient adapter errors use bounded retry. A lost lease is never retried by the stale worker. A request whose identity has already disappeared is never re-queued with a NULL user ID.
+3. Before resource inventory or mutation, the worker calls the service-role-only `inspect_account_deletion_preconditions()` RPC. It blocks deletion for organization creator transfer, last-owner transfer, organization conversation handoff, or unresolved Storage ownership.
+4. The queue issues a random lease token with a five-minute expiry. Every resource step renews the lease before and after execution. A stale worker stops immediately and must not retry using a lost token.
+5. All resource adapters inventory first. Each adapter declares a stable resource key, record count, and disposition: `delete`, `anonymize`, `retain`, or `block`.
+6. Retained resources must carry a non-empty retention basis. Financial ledger, tax, fraud, and legally required audit records must never be deleted merely because an account is closed.
+7. A `block` result stops the request after the complete inventory and before the first mutation. This is required for sole-owner organizations, unresolved organization conversations, unknown Storage ownership, or missing policy decisions.
+8. Delete/anonymize operations receive the inventory count, must be idempotent, and must report an affected count between zero and the inventory count.
+9. Every adapter verifies its result. The Auth finalizer is called only after every resource verifies successfully.
+10. The database preflight checks live FK-sensitive ownership before any resource operation. The finalizer records `finalization_started_at` under the active lease, then deletes the identity through the Supabase Auth Admin API using a server-only service-role credential. The executor marks the request completed only after the Auth identity's FK has set `user_id` to NULL.
+11. If the process crashes after Auth deletion but before completion, the next worker run completes the request through the recovery RPC. A request with a NULL user ID but no finalization marker is deliberately not auto-completed and requires manual reconciliation.
+12. A safety/verification failure is sent to manual review. Timeouts and transient adapter errors use bounded retry. A lost lease is never retried by the stale worker. A request whose identity has already disappeared is never re-queued with a NULL user ID.
 
 ## Required adapter coverage before enabling execution
 
@@ -58,6 +59,8 @@ The sequence has disposable SQL and Python tests, but still requires an end-to-e
 - [ ] Produce a table/foreign-key/storage inventory from the deployed schema.
 - [ ] Approve the per-resource delete/anonymize/retain/block policy.
 - [ ] Implement and test every required adapter, including organization-owner handling.
+- [ ] Implement explicit organization creator/last-owner transfer and organization conversation handoff workflows; until then the database preflight must block these cases.
+- [ ] Verify Storage ownership metadata for every bucket before relaxing the Storage blocker.
 - [ ] Test Auth Admin deletion and crash recovery against a disposable Supabase Auth project.
 - [ ] Test retries, stale leases, partial failure, duplicate delivery, and process restart.
 - [ ] Verify deletion across primary DB, object storage, processors, logs, and backup expiry.

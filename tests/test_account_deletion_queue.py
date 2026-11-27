@@ -89,3 +89,26 @@ async def test_begin_and_complete_finalization_use_fenced_rpc_contracts():
         ("begin_account_deletion_finalization", {"p_request_id": str(REQUEST), "p_lease_token": str(LEASE)}, {}),
         ("complete_account_deletion_finalization", {"p_request_id": str(REQUEST), "p_lease_token": str(LEASE)}, {}),
     ]
+
+
+async def test_preflight_returns_blocker_codes_for_database_safety_gate():
+    result = {"can_finalize": False, "blockers": [{"code": "ORGANIZATION_LAST_OWNER_TRANSFER_REQUIRED", "count": 1}]}
+    queue = SupabaseAccountDeletionQueue(FakeSupabase([result]))
+    assert await queue.preflight(USER) == ("ORGANIZATION_LAST_OWNER_TRANSFER_REQUIRED",)
+
+
+async def test_preflight_accepts_clear_account_with_no_blockers():
+    queue = SupabaseAccountDeletionQueue(FakeSupabase([{"can_finalize": True, "blockers": []}]))
+    assert await queue.preflight(USER) == ()
+
+
+@pytest.mark.parametrize("payload", [
+    {"can_finalize": True, "blockers": [{"code": "BLOCKED", "count": 1}]},
+    {"can_finalize": False, "blockers": [{"code": "BLOCKED", "count": 0}]},
+    {"can_finalize": False, "blockers": [{"code": "bad-code", "count": 1}]},
+    None,
+])
+async def test_preflight_rejects_inconsistent_or_malformed_results(payload):
+    queue = SupabaseAccountDeletionQueue(FakeSupabase([payload]))
+    with pytest.raises(TypeError):
+        await queue.preflight(USER)
