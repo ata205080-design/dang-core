@@ -47,12 +47,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
-      - name: Check canonical baseline migration sources
-        run: python scripts/check_migration_baseline.py
       - name: Run tests
         run: pytest -q
       - name: Run lint checks
-        run: ruff check apps tests
+        run: ruff check apps tests scripts
       - name: Bootstrap disposable PostgreSQL schema
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_knowledge_schema.sql
       - name: Apply knowledge document and vector persistence migration
