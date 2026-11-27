@@ -10,7 +10,6 @@ from dang.billing.contracts import SubscriptionStatus
 from dang.billing.google_play import (
     GooglePlayPurchaseVerifier,
     PurchaseVerificationRejectedError,
-    PurchaseVerificationUnavailableError,
 )
 from dang.integrations.supabase_rest import SupabaseRestClient
 
@@ -94,7 +93,7 @@ class GooglePlaySubscriptionService:
                     "Google Play product is not configured for this application"
                 ) from exc
             raise GooglePlaySubscriptionUnavailableError("Subscription persistence failed") from exc
-        except (httpx.HTTPError, PurchaseVerificationUnavailableError, RuntimeError) as exc:
+        except (httpx.HTTPError, RuntimeError) as exc:
             raise GooglePlaySubscriptionUnavailableError(
                 "Google Play subscription service is unavailable"
             ) from exc
