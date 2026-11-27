@@ -119,3 +119,6 @@ The new source-only migration `20261128130000_dang_account_deletion_preflight.sq
 
 
 The code-level adapter registry is versioned in `apps/api/src/dang/privacy/manifest.py`. The executor refuses to start with a partial or unexpected adapter set; the Auth identity finalizer is separately pinned as `supabase_auth_admin`.
+
+
+The source-only migration `20261128140000_dang_account_deletion_resource_adapters.sql` implements inventory/mutate/verify RPCs for all ten manifest keys. `apps/api/src/dang/privacy/adapters.py` and `factory.py` provide the concrete Supabase adapters and disabled-by-default composition. The SQL test exercises deletion, anonymization, idempotent replay, tenant preservation, and verification. None of these migrations have been applied to the canonical database.

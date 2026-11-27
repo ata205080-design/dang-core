@@ -11,6 +11,7 @@ declare
     v_last_owner_count integer;
     v_org_conversation_count integer;
     v_storage_count integer;
+    v_unknown_storage_count integer;
     v_blockers jsonb := '[]'::jsonb;
 begin
     if auth.role() <> 'service_role' then
@@ -58,9 +59,18 @@ begin
           from storage.objects o
          where coalesce(to_jsonb(o)->>'owner', '') = p_user_id::text
             or coalesce(to_jsonb(o)->>'owner_id', '') = p_user_id::text;
+        select count(*)::integer into v_unknown_storage_count
+          from storage.objects o
+         where coalesce(to_jsonb(o)->>'owner', '') = ''
+           and coalesce(to_jsonb(o)->>'owner_id', '') = '';
         if v_storage_count > 0 then
             v_blockers := v_blockers || jsonb_build_array(
                 jsonb_build_object('code', 'USER_STORAGE_OBJECT_HANDOFF_REQUIRED', 'count', v_storage_count)
+            );
+        end if;
+        if v_unknown_storage_count > 0 then
+            v_blockers := v_blockers || jsonb_build_array(
+                jsonb_build_object('code', 'STORAGE_OBJECT_OWNERSHIP_UNVERIFIED', 'count', v_unknown_storage_count)
             );
         end if;
     end if;

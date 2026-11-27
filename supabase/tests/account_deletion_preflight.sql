@@ -70,6 +70,15 @@ begin
     if clear_user->>'can_finalize' <> 'true' or clear_user->'blockers' <> '[]'::jsonb then
         raise exception 'Clean user should pass preflight: %', clear_user;
     end if;
+
+    insert into storage.objects (bucket_id, name, owner_id)
+    values ('deletion-preflight', 'unknown-owner.txt', null);
+    clear_user := public.inspect_account_deletion_preconditions('44444444-4444-4444-8444-444444444444');
+    if clear_user->>'can_finalize' <> 'false'
+       or not (clear_user->'blockers' @> '[{"code":"STORAGE_OBJECT_OWNERSHIP_UNVERIFIED"}]'::jsonb) then
+        raise exception 'Unowned Storage object must block deletion: %', clear_user;
+    end if;
+    delete from storage.objects where name = 'unknown-owner.txt';
 end;
 $preflight$;
 

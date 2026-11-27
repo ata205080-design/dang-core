@@ -1,0 +1,132 @@
+begin;
+
+insert into auth.users (id) values
+ ('11111111-1111-4111-8111-111111111111'),
+ ('22222222-2222-4222-8222-222222222222')
+on conflict (id) do nothing;
+
+insert into public.organizations (id, created_by) values
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '22222222-2222-4222-8222-222222222222');
+insert into public.organization_members (organization_id, user_id, role, status) values
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '11111111-1111-4111-8111-111111111111', 'viewer', 'active');
+insert into public.profiles (id, display_name) values
+ ('11111111-1111-4111-8111-111111111111', 'Disposable User');
+insert into public.user_settings (user_id, settings) values
+ ('11111111-1111-4111-8111-111111111111', '{"email":"private@example.invalid"}'::jsonb);
+insert into public.agents (organization_id, name, slug, instructions, model_provider, model_name, created_by) values
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Tenant Agent', 'tenant-agent', 'Keep tenant data', 'test', 'test-model', '11111111-1111-4111-8111-111111111111');
+insert into public.knowledge_documents (id, organization_id, title, source_type, created_by) values
+ ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Tenant Knowledge', 'text', '11111111-1111-4111-8111-111111111111');
+insert into public.agent_runs (organization_id, user_id, request_id, status, request_summary, result_summary, metadata) values
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '11111111-1111-4111-8111-111111111111', 'request-1', 'completed', 'private request', 'private result', '{"email":"private@example.invalid"}'::jsonb);
+insert into public.audit_events (organization_id, actor_user_id, event_type, target_type, target_id, details) values
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '11111111-1111-4111-8111-111111111111', 'user.updated', 'user', '11111111-1111-4111-8111-111111111111', '{"email":"private@example.invalid"}'::jsonb);
+insert into public.conversations (id, user_id, title, organization_id) values
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', '11111111-1111-4111-8111-111111111111', 'Personal chat', null);
+insert into public.messages (conversation_id, user_id, role, content) values
+ ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', '11111111-1111-4111-8111-111111111111', 'user', 'private message');
+
+set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
+do $resource_adapters$
+declare
+    v_key text;
+    v_expected_disposition text;
+    v_inventory jsonb;
+    v_count integer;
+    v_affected integer;
+    v_verified boolean;
+begin
+    for v_key, v_expected_disposition in
+        select * from (values
+            ('profile', 'delete'),
+            ('user_settings', 'delete'),
+            ('personal_conversations', 'delete'),
+            ('organization_memberships', 'delete'),
+            ('organization_ownership', 'retain'),
+            ('organization_conversations', 'retain'),
+            ('storage_ownership', 'retain'),
+            ('agent_run_attribution', 'anonymize'),
+            ('audit_actor_attribution', 'anonymize'),
+            ('tenant_creator_attribution', 'anonymize')
+        ) as resources(resource_key, disposition)
+    loop
+        v_inventory := public.inventory_account_deletion_resource(
+            '11111111-1111-4111-8111-111111111111', v_key
+        );
+        if v_inventory->>'disposition' <> v_expected_disposition then
+            raise exception 'Unexpected disposition for %: %', v_key, v_inventory;
+        end if;
+        v_count := (v_inventory->>'record_count')::integer;
+        if v_expected_disposition in ('delete', 'anonymize') then
+            v_affected := public.mutate_account_deletion_resource(
+                '11111111-1111-4111-8111-111111111111', v_key, v_count, v_expected_disposition
+            );
+            if v_affected <> v_count then
+                raise exception 'Unexpected affected count for %: expected %, got %', v_key, v_count, v_affected;
+            end if;
+        elsif v_count <> 0 then
+            raise exception 'Retained resource % unexpectedly has records: %', v_key, v_inventory;
+        end if;
+        v_verified := public.verify_account_deletion_resource(
+            '11111111-1111-4111-8111-111111111111', v_key
+        );
+        if v_verified is not true then
+            raise exception 'Resource verification failed for %', v_key;
+        end if;
+    end loop;
+
+    -- Mutations are idempotent when replayed with the original inventory count.
+    if public.mutate_account_deletion_resource(
+        '11111111-1111-4111-8111-111111111111', 'profile', 1, 'delete'
+    ) <> 0 then
+        raise exception 'Repeated profile deletion was not idempotent';
+    end if;
+
+    if exists (select 1 from public.profiles where id = '11111111-1111-4111-8111-111111111111') then
+        raise exception 'Profile was not deleted';
+    end if;
+    if exists (select 1 from public.user_settings where user_id = '11111111-1111-4111-8111-111111111111') then
+        raise exception 'User settings were not deleted';
+    end if;
+    if exists (select 1 from public.conversations where id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc') then
+        raise exception 'Personal conversation was not deleted';
+    end if;
+    if exists (select 1 from public.messages where conversation_id = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc') then
+        raise exception 'Personal messages were not cascade-deleted';
+    end if;
+    if exists (select 1 from public.organization_members where user_id = '11111111-1111-4111-8111-111111111111') then
+        raise exception 'Organization membership was not deleted';
+    end if;
+    if exists (
+        select 1 from public.agent_runs
+         where user_id = '11111111-1111-4111-8111-111111111111'
+            or request_summary is not null or result_summary is not null
+            or metadata->>'redacted' <> 'true'
+    ) then
+        raise exception 'Agent run attribution/payload was not anonymized';
+    end if;
+    if exists (
+        select 1 from public.audit_events
+         where actor_user_id = '11111111-1111-4111-8111-111111111111'
+            or target_id = '11111111-1111-4111-8111-111111111111'
+            or details->>'redacted' <> 'true'
+    ) then
+        raise exception 'Audit actor/details were not anonymized';
+    end if;
+    if exists (select 1 from public.agents where created_by = '11111111-1111-4111-8111-111111111111')
+       or exists (select 1 from public.knowledge_documents where created_by = '11111111-1111-4111-8111-111111111111') then
+        raise exception 'Tenant creator attribution was not anonymized';
+    end if;
+    if not exists (select 1 from public.organizations where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') then
+        raise exception 'Tenant organization was deleted unexpectedly';
+    end if;
+    if not exists (select 1 from public.agents where organization_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')
+       or not exists (select 1 from public.knowledge_documents where organization_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') then
+        raise exception 'Tenant-owned agent or knowledge document was deleted unexpectedly';
+    end if;
+end;
+$resource_adapters$;
+
+reset role;
+rollback;

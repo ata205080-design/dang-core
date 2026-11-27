@@ -2,7 +2,7 @@
 
 ## Current state
 
-The request API, service-role queue RPCs, lease heartbeat, bounded retry policy, manual-review queue, inventory-first execution engine, and concrete Supabase Auth Admin finalizer are implemented in the feature branch. The executor remains disabled by default (`execution_enabled=False`); no production worker process, resource adapters, or schedule are registered by this change.
+The request API, service-role queue RPCs, lease heartbeat, bounded retry policy, manual-review queue, inventory-first execution engine, concrete Supabase Auth Admin finalizer, and ten manifest-pinned Supabase resource adapters are implemented in the feature branch. The executor remains disabled by default (`execution_enabled=False`); the concrete adapter factory exists, but no production worker process or schedule is deployed. The new SQL RPCs and adapters are source-only until the full baseline and release gates are satisfied.
 
 ## Processing contract
 
@@ -66,3 +66,8 @@ The sequence has disposable SQL and Python tests, but still requires an end-to-e
 - [ ] Verify deletion across primary DB, object storage, processors, logs, and backup expiry.
 - [ ] Review jurisdiction-specific retention and account-deletion disclosures.
 - [ ] Enable the worker only after explicit production release approval.
+
+
+## Concrete resource adapter behavior
+
+The manifest adapters now use three service-role-only RPCs: `inventory_account_deletion_resource`, `mutate_account_deletion_resource`, and `verify_account_deletion_resource`. Personal conversations and their messages are deleted; memberships are removed only after owner preflight; profile/settings are deleted; agent-run summaries/metadata and audit details are redacted while preserving event/run metadata; tenant agents and knowledge documents are preserved with `created_by` anonymized. Organization creator/last-owner, organization conversations, and any user-owned or unowned Storage objects return `block`. Each mutation rechecks the global preflight and refuses a record count that grew after inventory. The factory registers exactly the ten keys in the reviewed manifest.
