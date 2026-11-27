@@ -28,7 +28,13 @@ def _envelope():
 
 
 def _app(*, processor=None):
-    from tests.test_billing_api import SupabaseRpcFake, IdentityFake
+    class SupabaseRpcFake:
+        async def rpc(self, function_name, payload, *, access_token=None):
+            return []
+
+    class IdentityFake:
+        async def authenticate(self, **kwargs):
+            raise AssertionError("Pub/Sub webhook must not use user identity")
 
     app = create_app(
         supabase_client=SupabaseRpcFake(),
@@ -76,6 +82,16 @@ async def test_rtdn_endpoint_authenticates_and_hands_off_before_acknowledging():
 @pytest.mark.asyncio
 async def test_rtdn_endpoint_rejects_invalid_oidc_token():
     app = _app()
+    app.state.google_play_rtdn_receiver = GooglePlayRtdnReceiver(
+        audience="https://api.example.test/v1/billing/google-play/notifications",
+        expected_service_account_email="pubsub@example.iam.gserviceaccount.com",
+        token_verifier=lambda *_: {
+            "iss": "https://accounts.google.com",
+            "aud": "https://api.example.test/v1/billing/google-play/notifications",
+            "email": "attacker@example.com",
+            "email_verified": True,
+        },
+    )
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app),
         base_url="http://test",
