@@ -25,7 +25,7 @@ services:
     expose:
       - "3310"
     healthcheck:
-      test: ["CMD", "clamdscan", "--ping", "1"]
+      test: ["CMD", "clamdscan", "--ping=1"]
       interval: 20s
       timeout: 10s
       retries: 30

@@ -69,7 +69,7 @@ Then submit a Persian, Arabic and English embedding request to the internal TEI 
 Check ClamAV readiness:
 
 ```bash
-docker compose -f compose.knowledge.yaml exec clamav clamdscan --ping 1
+docker compose -f compose.knowledge.yaml exec clamav clamdscan --ping=1
 ```
 
 A failed malware scan is fail-closed: the document must not be ingested while ClamAV is unavailable.
