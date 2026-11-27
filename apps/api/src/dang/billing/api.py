@@ -2,11 +2,9 @@ from __future__ import annotations
 
 import logging
 from decimal import Decimal
-from typing import Annotated
 from uuid import UUID
 
-import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -20,7 +18,6 @@ from dang.integrations.supabase_identity import (
     IdentityAuthenticationError,
     IdentityAuthorizationError,
     IdentityProviderUnavailableError,
-    SupabaseIdentityProvider,
 )
 
 logger = logging.getLogger(__name__)
@@ -33,7 +30,9 @@ class UsageRecordBody(BaseModel):
 
     organization_id: UUID
     idempotency_key: str = Field(min_length=1, max_length=200)
-    category: str = Field(pattern="^(model_input|model_output|tool_execution|memory_storage|knowledge_storage|workflow_execution|compute)$")
+    category: str = Field(
+        pattern="^(model_input|model_output|tool_execution|memory_storage|knowledge_storage|workflow_execution|compute)$"
+    )
     quantity: Decimal = Field(gt=0, max_digits=24, decimal_places=8)
     unit: str = Field(min_length=1, max_length=64)
     provider: str | None = Field(default=None, max_length=100)
@@ -41,7 +40,7 @@ class UsageRecordBody(BaseModel):
     metadata: dict[str, str] = Field(default_factory=dict, max_length=32)
 
 
-def get_billing_service(request) -> BillingService:
+def get_billing_service(request: Request) -> BillingService:
     service = getattr(request.app.state, "billing_service", None)
     if not isinstance(service, BillingService):
         raise HTTPException(
@@ -54,16 +53,15 @@ def get_billing_service(request) -> BillingService:
 @router.post("/usage", status_code=status.HTTP_201_CREATED)
 async def record_billing_usage(
     body: UsageRecordBody,
+    request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
     service: BillingService = Depends(get_billing_service),  # noqa: B008
 ) -> dict:
-    from fastapi import Request
-
-    request_identity = getattr(record_billing_usage, "_identity_provider", None)
-    if request_identity is None:
+    identity_provider = getattr(request.app.state, "identity_provider", None)
+    if identity_provider is None:
         raise HTTPException(status_code=503, detail="Billing identity provider is not configured")
     try:
-        identity = await request_identity.authenticate(
+        identity = await identity_provider.authenticate(
             access_token=credentials.credentials,
             organization_id=body.organization_id,
         )
