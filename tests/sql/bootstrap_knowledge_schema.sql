@@ -45,6 +45,16 @@ create table public.organizations (
     id uuid primary key
 );
 
+-- Minimal membership shape used by the Google Play billing owner/admin guard
+-- in disposable integration tests. Production schema is managed separately.
+create table public.organization_members (
+    organization_id uuid not null references public.organizations(id) on delete cascade,
+    user_id uuid not null references auth.users(id) on delete cascade,
+    role text not null,
+    status text not null,
+    primary key (organization_id, user_id)
+);
+
 create table public.conversations (
     id uuid primary key default gen_random_uuid(),
     user_id uuid not null,
