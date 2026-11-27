@@ -119,9 +119,7 @@ class GooglePlayPurchaseVerifier:
             raise PurchaseVerificationRejectedError("Purchased product does not match the requested product")
 
         try:
-            expiry = datetime.fromisoformat(
-                str(matching[0]["expiryTime"])
-            )
+            expiry = datetime.fromisoformat(str(matching[0]["expiryTime"]))
         except (KeyError, TypeError, ValueError) as exc:
             raise PurchaseVerificationRejectedError("Google Play returned an invalid expiry time") from exc
         if expiry.tzinfo is None:
@@ -142,6 +140,7 @@ class GooglePlayPurchaseVerifier:
             event_type=f"subscription_{status.value}",
             organization_id=organization_id,
             subscription_status=status,
+            current_period_end=expiry.astimezone(UTC),
         )
 
 
