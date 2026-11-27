@@ -1,0 +1,110 @@
+services:
+  embeddings:
+    image: ${DANG_EMBEDDING_IMAGE:-ghcr.io/huggingface/text-embeddings-inference:cpu-1.10}
+    command: ["--model-id", "/model"]
+    environment:
+      HF_HUB_OFFLINE: "1"
+    volumes:
+      - ${DANG_MODEL_DIR:-./models/bge-m3}:/model:ro
+    expose:
+      - "80"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:80/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 5m
+    restart: unless-stopped
+
+  clamav:
+    image: ${DANG_CLAMAV_IMAGE:-clamav/clamav:stable}
+    environment:
+      CLAMAV_NO_MILTERD: "true"
+    volumes:
+      - clamav-db:/var/lib/clamav
+    expose:
+      - "3310"
+    healthcheck:
+      test: ["CMD", "clamdscan", "--ping", "1"]
+      interval: 20s
+      timeout: 10s
+      retries: 30
+      start_period: 5m
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      DANG_KNOWLEDGE_ENABLED: "true"
+      DANG_EMBEDDING_BASE_URL: http://embeddings:80
+      DANG_EMBEDDING_ALLOW_INSECURE_HTTP: "true"
+      DANG_EMBEDDING_DIMENSIONS: "1024"
+      DANG_TOKENIZER_JSON: /model/tokenizer.json
+      DANG_CLAMAV_HOST: clamav
+      DANG_CLAMAV_PORT: "3310"
+      DANG_OCR_ENGINE: ocrmypdf
+      DANG_OCR_LANGUAGES: eng+fas+ara
+    volumes:
+      - ${DANG_MODEL_DIR:-./models/bge-m3}:/model:ro
+    command:
+      - uvicorn
+      - dang.app:create_app
+      - --factory
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+    ports:
+      - ${DANG_API_BIND:-127.0.0.1}:${DANG_API_PORT:-8000}:8000
+    depends_on:
+      embeddings:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3).read()"
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  knowledge-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      DANG_KNOWLEDGE_ENABLED: "true"
+      DANG_EMBEDDING_BASE_URL: http://embeddings:80
+      DANG_EMBEDDING_ALLOW_INSECURE_HTTP: "true"
+      DANG_EMBEDDING_DIMENSIONS: "1024"
+      DANG_TOKENIZER_JSON: /model/tokenizer.json
+      DANG_CLAMAV_HOST: clamav
+      DANG_CLAMAV_PORT: "3310"
+      DANG_OCR_ENGINE: ocrmypdf
+      DANG_OCR_LANGUAGES: eng+fas+ara
+      DANG_KNOWLEDGE_WORKER_BATCH_SIZE: "4"
+      DANG_KNOWLEDGE_WORKER_POLL_SECONDS: "2"
+      DANG_KNOWLEDGE_WORKER_CONCURRENCY: "2"
+    volumes:
+      - ${DANG_MODEL_DIR:-./models/bge-m3}:/model:ro
+    command: ["python", "-m", "dang.knowledge.worker_main"]
+    depends_on:
+      embeddings:
+        condition: service_healthy
+      clamav:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  clamav-db:

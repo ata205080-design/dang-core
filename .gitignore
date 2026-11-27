@@ -9,3 +9,7 @@ venv/
 !.env.example
 dist/
 build/
+
+# Local model artifacts and deployment secrets
+/models/
+/data/
