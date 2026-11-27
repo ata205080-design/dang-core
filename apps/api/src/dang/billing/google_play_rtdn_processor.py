@@ -45,7 +45,7 @@ class GooglePlayRtdnProcessor:
 
         expiry = event.current_period_end.isoformat()
         payload_digest = hashlib.sha256(
-            f"{notification.subscription_id}:{event.subscription_status.value}:{expiry}".encode()
+            f"{notification.subscription_id}:{event.subscription_status.value}:{expiry}:{event.cancel_at_period_end}".encode()
         ).hexdigest()
         result = await self._client.rpc(
             "apply_google_play_rtdn",
