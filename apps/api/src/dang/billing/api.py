@@ -201,3 +201,8 @@ async def activate_google_play_purchase(
         raise HTTPException(status_code=502, detail="Google Play billing is temporarily unavailable") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="Invalid Google Play purchase request") from exc
+
+
+from dang.billing.google_play_rtdn_api import router as google_play_rtdn_router
+
+router.include_router(google_play_rtdn_router)
