@@ -195,95 +195,98 @@ class ToolDispatcher:
                     status=ExecutionStatus.REJECTED,
                     error_code="IDEMPOTENCY_CONFLICT",
                 )
+            if reservation.outcome == ReservationOutcome.REPLAYED:
+                if reservation.response is None:
+                    return ToolExecutionResult(
+                        request_id=context.request_id,
+                        status=ExecutionStatus.FAILED,
+                        error_code="IDEMPOTENCY_REPLAY_INVALID",
+                    )
+                return ToolExecutionResult.model_validate(reservation.response)
+            if reservation.outcome == ReservationOutcome.ACQUIRED:
+                lease_token = reservation.lease_token
+                if lease_token is None:
+                    return ToolExecutionResult(
+                        request_id=context.request_id,
+                        status=ExecutionStatus.FAILED,
+                        error_code="IDEMPOTENCY_LEASE_INVALID",
+                    )
             if reservation.outcome == ReservationOutcome.IN_PROGRESS:
                 return ToolExecutionResult(
                     request_id=context.request_id,
                     status=ExecutionStatus.ACCEPTED,
-                    error_code="EXECUTION_IN_PROGRESS",
+                    message="An execution with this idempotency key is already in progress",
                 )
-            if reservation.outcome == ReservationOutcome.REPLAYED:
-                return ToolExecutionResult.model_validate(reservation.response)
-            lease_token = reservation.lease_token
+        elif not await self._idempotency.reserve(request.idempotency_key, fingerprint):
+            return ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.ACCEPTED,
+                message="An execution with this idempotency key is already in progress",
+            )
+
+        payload = {
+            "contract_version": "1.0",
+            "request_id": str(context.request_id),
+            "trace_id": str(context.trace_id),
+            "organization_id": str(context.organization_id),
+            "actor": {"user_id": str(context.user_id), "role": context.role},
+            "tool": {
+                "tool_id": tool.tool_id,
+                "version": tool.version,
+                "workflow_id": tool.workflow_id,
+            },
+            "input": request.arguments,
+            "execution": {
+                "idempotency_key": request.idempotency_key,
+                "approval_id": str(request.approval_id) if request.approval_id else None,
+            },
+        }
 
         try:
-            payload = {
-                "organization_id": str(context.organization_id),
-                "user_id": str(context.user_id),
-                "request_id": str(context.request_id),
-                "trace_id": str(context.trace_id),
-                "tool_id": tool.tool_id,
-                "tool_version": tool.version,
-                "workflow_id": tool.workflow_id,
-                "input": request.arguments,
-                "approval_id": str(request.approval_id) if request.approval_id else None,
-            }
             result = await self._executor.execute(payload)
-        except (httpx.HTTPError, TimeoutError) as exc:
-            if self._execution_persistence is not None:
-                await self._execution_persistence.complete_idempotency(
-                    organization_id=context.organization_id,
-                    idempotency_key=request.idempotency_key,
-                    lease_token=lease_token,
-                    status="failed",
-                    response={
-                        "request_id": str(context.request_id),
-                        "status": ExecutionStatus.FAILED.value,
-                        "error_code": "EXECUTOR_UNAVAILABLE",
-                    },
-                )
-            return ToolExecutionResult(
+            if result.status not in {"succeeded", "failed", "accepted"}:
+                raise ValueError("Unsupported executor status")
+            if result.status == "succeeded" and result.result is None:
+                raise ValueError("Executor reported success without a result payload")
+            final = ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus(result.status),
+                result=result.result,
+                error_code=result.error_code,
+                message=result.message,
+                workflow_execution_id=result.execution_id,
+            )
+        except (httpx.HTTPError, ValidationError, ValueError, AttributeError, KeyError, TypeError):
+            final = ToolExecutionResult(
                 request_id=context.request_id,
                 status=ExecutionStatus.FAILED,
-                error_code="EXECUTOR_UNAVAILABLE",
-                message=str(exc),
+                error_code="EXECUTOR_FAILURE",
             )
-
-        execution_status = getattr(result, "status", None)
-        if execution_status != "succeeded":
-            if self._execution_persistence is not None:
-                await self._execution_persistence.complete_idempotency(
-                    organization_id=context.organization_id,
-                    idempotency_key=request.idempotency_key,
-                    lease_token=lease_token,
-                    status="failed",
-                    response={
-                        "request_id": str(context.request_id),
-                        "status": ExecutionStatus.FAILED.value,
-                        "error_code": "EXECUTOR_REPORTED_FAILURE",
-                    },
-                )
-            return ToolExecutionResult(
+        except Exception:  # noqa: BLE001
+            final = ToolExecutionResult(
                 request_id=context.request_id,
                 status=ExecutionStatus.FAILED,
-                error_code="EXECUTOR_REPORTED_FAILURE",
-                message=getattr(result, "message", None),
+                error_code="EXECUTOR_UNEXPECTED_FAILURE",
             )
 
-        response = ToolExecutionResult(
-            request_id=context.request_id,
-            status=ExecutionStatus.SUCCEEDED,
-            result=getattr(result, "result", None),
-            workflow_execution_id=getattr(result, "execution_id", None),
-            message=getattr(result, "message", None),
-        )
+        response = final.model_dump(mode="json")
         if self._execution_persistence is not None:
-            completed = await self._execution_persistence.complete_idempotency(
-                organization_id=context.organization_id,
-                idempotency_key=request.idempotency_key,
-                lease_token=lease_token,
-                status="succeeded",
-                response=response.model_dump(mode="json"),
-            )
-            if not completed:
-                return ToolExecutionResult(
-                    request_id=context.request_id,
-                    status=ExecutionStatus.ACCEPTED,
-                    error_code="IDEMPOTENCY_LEASE_LOST",
+            if final.status in {ExecutionStatus.SUCCEEDED, ExecutionStatus.FAILED}:
+                persisted = await self._execution_persistence.complete_idempotency(
+                    organization_id=context.organization_id,
+                    idempotency_key=request.idempotency_key,
+                    payload_fingerprint=fingerprint,
+                    lease_token=lease_token,
+                    status=final.status.value,
+                    response=response,
                 )
+                if not persisted:
+                    return ToolExecutionResult(
+                        request_id=context.request_id,
+                        status=ExecutionStatus.ACCEPTED,
+                        error_code="IDEMPOTENCY_LEASE_LOST",
+                        message="The execution lease was reclaimed; this worker cannot publish a final result",
+                    )
         else:
-            await self._idempotency.save(
-                request.idempotency_key,
-                fingerprint,
-                response.model_dump(mode="json"),
-            )
-        return response
+            await self._idempotency.complete(request.idempotency_key, response)
+        return final
