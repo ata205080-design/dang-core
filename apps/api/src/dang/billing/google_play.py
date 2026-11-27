@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
 from uuid import UUID
@@ -130,7 +130,7 @@ class GooglePlayPurchaseVerifier:
         status = self._STATE_MAP.get(payload.get("subscriptionState"))
         if status is None:
             raise PurchaseVerificationRejectedError("Google Play subscription state is unsupported")
-        if expiry.astimezone(timezone.utc) <= datetime.now(timezone.utc):
+        if expiry.astimezone(UTC) <= datetime.now(timezone.utc):
             status = SubscriptionStatus.EXPIRED
 
         token_digest = hashlib.sha256(

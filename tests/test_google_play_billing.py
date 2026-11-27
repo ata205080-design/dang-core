@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import httpx
@@ -28,7 +28,7 @@ async def test_google_play_verifier_checks_package_product_and_maps_active_state
                 "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
                 "lineItems": [{
                     "productId": "dang_pro_monthly",
-                    "expiryTime": (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
+                    "expiryTime": (datetime.now(UTC) + timedelta(days=30)).isoformat(),
                 }],
             },
         )
