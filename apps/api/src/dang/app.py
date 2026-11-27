@@ -11,6 +11,8 @@ from fastapi import Depends, FastAPI, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
+from dang.billing.api import router as billing_router
+from dang.billing.service import BillingService
 from dang.conversations.runtime_factory import build_conversation_memory_service
 from dang.conversations.service import ConversationMemoryService
 from dang.conversations.store import (
@@ -149,12 +151,15 @@ def create_app(
         redoc_url=None,
     )
     application.state.supabase_rest = supabase_client
+    application.state.identity_provider = identity_provider
+    application.state.billing_service = BillingService(supabase_client)
     application.state.recovery_batch_runner = recovery_batch_runner
     application.state.knowledge_runtime = knowledge_runtime
     application.state.agent_core = agent_core
     application.state.conversation_store = conversation_store
     application.state.conversation_memory_service = conversation_memory_service
     application.include_router(approval_router)
+    application.include_router(billing_router)
     application.include_router(knowledge_router)
 
     @application.post("/v1/agent/run", tags=["agent"])

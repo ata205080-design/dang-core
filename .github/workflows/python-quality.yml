@@ -89,3 +89,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127090000_dang_billing_foundation.sql
       - name: Test billing RLS, idempotency, and append-only ledger
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/billing_foundation.sql
+      - name: Apply trusted billing usage metering RPC
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127093000_dang_billing_usage_metering.sql
+      - name: Test server-priced usage metering and idempotent ledgering
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/billing_usage_metering.sql
