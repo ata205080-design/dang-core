@@ -1,5 +1,6 @@
 from uuid import uuid4
 
+import httpx
 import pytest
 
 from dang.knowledge.contracts import KnowledgeHit, KnowledgeRetrievalError
@@ -10,6 +11,11 @@ class EmbeddingsFake:
     async def embed_query(self, text):
         assert text == "find the policy"
         return [0.1] * 1024
+
+
+class UnavailableEmbeddingsFake:
+    async def embed_query(self, text):
+        raise httpx.ConnectError("embedding service unavailable")
 
 
 class RepositoryFake:
@@ -101,6 +107,25 @@ async def test_hybrid_search_degrades_to_available_channel():
 
     assert [item.chunk_id for item in result.hits] == [chunk_id]
     assert result.degraded_sources == ("dense",)
+
+
+@pytest.mark.asyncio
+async def test_hybrid_search_falls_back_to_lexical_when_embedding_service_is_unavailable():
+    organization_id, chunk_id = uuid4(), uuid4()
+    repository = RepositoryFake(lexical=[hit(organization_id, chunk_id)])
+    service = HybridKnowledgeSearch(
+        repository=repository,
+        embeddings=UnavailableEmbeddingsFake(),
+    )
+
+    result = await service.search(
+        organization_id=organization_id,
+        query="find the policy",
+    )
+
+    assert [item.chunk_id for item in result.hits] == [chunk_id]
+    assert result.degraded_sources == ("dense",)
+    assert [name for name, _ in repository.calls] == ["lexical"]
 
 
 @pytest.mark.asyncio

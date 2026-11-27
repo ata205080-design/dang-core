@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+
+import httpx
 from collections import defaultdict
 from collections.abc import Sequence
 from uuid import UUID
