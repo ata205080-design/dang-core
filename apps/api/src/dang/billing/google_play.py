@@ -130,7 +130,7 @@ class GooglePlayPurchaseVerifier:
         status = self._STATE_MAP.get(payload.get("subscriptionState"))
         if status is None:
             raise PurchaseVerificationRejectedError("Google Play subscription state is unsupported")
-        if expiry.astimezone(UTC) <= datetime.now(timezone.utc):
+        if expiry.astimezone(UTC) <= datetime.now(UTC):
             status = SubscriptionStatus.EXPIRED
 
         token_digest = hashlib.sha256(
