@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 from uuid import UUID
 
+from dang.privacy.manifest import USER_DELETION_REQUIRED_RESOURCES
 from dang.privacy.queue import AccountDeletionJob
 
 Disposition = Literal["delete", "anonymize", "retain", "block"]
@@ -107,16 +108,22 @@ class AccountDeletionExecutor:
         execution_enabled: bool = False,
         step_timeout_seconds: float = 240.0,
     ) -> None:
-        if not required_resources:
-            raise ValueError("At least one required deletion resource must be declared")
+        if required_resources != USER_DELETION_REQUIRED_RESOURCES:
+            raise ValueError("Required resources must exactly match the reviewed user-deletion manifest")
         if not 1 <= step_timeout_seconds <= 240:
             raise ValueError("Step timeout must be between 1 and 240 seconds")
         keys = [adapter.resource_key for adapter in adapters]
         if len(keys) != len(set(keys)):
             raise ValueError("Deletion resource adapters must have unique keys")
         missing = required_resources.difference(keys)
-        if missing:
-            raise ValueError(f"Deletion resource coverage is incomplete: {','.join(sorted(missing))}")
+        unexpected = set(keys).difference(required_resources)
+        if missing or unexpected:
+            details = []
+            if missing:
+                details.append(f"missing={','.join(sorted(missing))}")
+            if unexpected:
+                details.append(f"unexpected={','.join(sorted(unexpected))}")
+            raise ValueError(f"Deletion resource coverage is incomplete: {';'.join(details)}")
         if any(not re.fullmatch(r"[a-z][a-z0-9_]{1,63}", key) for key in keys):
             raise ValueError("Deletion adapter keys must be stable lowercase identifiers")
         self._queue = queue

@@ -116,3 +116,6 @@ The worker must also block when the user is an organization's `created_by` value
 The Storage catalog currently contains the `storage.objects` and `storage.buckets` tables, but the canonical project returned **zero buckets**. The preflight still checks both `owner` and `owner_id` metadata and blocks if Storage ownership cannot be inventoried or user-owned objects exist. Zero buckets is an audit-time observation, not a permanent assumption.
 
 The new source-only migration `20261128130000_dang_account_deletion_preflight.sql` implements `inspect_account_deletion_preconditions()` as a service-role-only, read-only JSON report. The worker calls it before resource inventory and mutation. This migration is covered by disposable CI tests and is not applied to the canonical database.
+
+
+The code-level adapter registry is versioned in `apps/api/src/dang/privacy/manifest.py`. The executor refuses to start with a partial or unexpected adapter set; the Auth identity finalizer is separately pinned as `supabase_auth_admin`.

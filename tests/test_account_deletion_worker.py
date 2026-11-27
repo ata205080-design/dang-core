@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 
+from dang.privacy.manifest import USER_DELETION_REQUIRED_RESOURCES
 from dang.privacy.queue import AccountDeletionJob
 from dang.privacy.worker import (
     AccountDeletionExecutor,
@@ -58,7 +59,7 @@ class AdapterFake:
 
     async def inventory(self, user_id):
         self.calls.append("inventory")
-        basis = "statutory_financial_retention" if self.disposition == "retain" else None
+        basis = "security_audit_retention" if self.disposition == "retain" else None
         return ResourceInventory(self.resource_key, self.count, self.disposition, basis, self.block_reason)
 
     async def delete(self, user_id, expected_count):
@@ -87,10 +88,14 @@ def job():
 
 
 def executor(queue, adapters, finalizer=None, enabled=True):
+    adapters = list(adapters)
+    supplied_keys = {adapter.resource_key for adapter in adapters}
+    for key in sorted(USER_DELETION_REQUIRED_RESOURCES - supplied_keys):
+        adapters.append(AdapterFake(key, disposition="retain", count=0))
     return AccountDeletionExecutor(
         queue=queue,
         adapters=tuple(adapters),
-        required_resources=frozenset(adapter.resource_key for adapter in adapters),
+        required_resources=USER_DELETION_REQUIRED_RESOURCES,
         finalizer=finalizer or FinalizerFake(),
         execution_enabled=enabled,
     )
@@ -99,7 +104,7 @@ def executor(queue, adapters, finalizer=None, enabled=True):
 def test_executor_fails_closed_without_complete_resource_coverage():
     with pytest.raises(ValueError, match="coverage is incomplete"):
         AccountDeletionExecutor(
-            queue=QueueFake(), adapters=(), required_resources=frozenset({"identity"}),
+            queue=QueueFake(), adapters=(), required_resources=USER_DELETION_REQUIRED_RESOURCES,
             finalizer=FinalizerFake(), execution_enabled=True,
         )
 
@@ -108,7 +113,7 @@ def test_executor_rejects_duplicate_resource_adapters():
     with pytest.raises(ValueError, match="unique keys"):
         AccountDeletionExecutor(
             queue=QueueFake(), adapters=(AdapterFake("profile"), AdapterFake("profile")),
-            required_resources=frozenset({"profile"}), finalizer=FinalizerFake(),
+            required_resources=USER_DELETION_REQUIRED_RESOURCES, finalizer=FinalizerFake(),
         )
 
 
@@ -129,22 +134,23 @@ async def test_inventory_precedes_mutation_and_verification_precedes_finalizer()
     assert adapter.calls == ["inventory", ("delete", 2), "verify"]
     assert outcomes[0].verified is True and outcomes[0].affected == 2
     assert len(finalizer.calls) == 1
-    assert queue.heartbeats == 10
+    assert queue.heartbeats == 46
 
 
 @pytest.mark.asyncio
 async def test_retained_financial_resource_is_never_mutated():
-    adapter = AdapterFake("billing_ledger", disposition="retain", count=4)
+    adapter = AdapterFake("audit_actor_attribution", disposition="retain", count=4)
     engine = executor(QueueFake(), [adapter])
     outcomes = await engine.execute(job())
     assert adapter.calls == ["inventory", "verify"]
-    assert outcomes[0].affected == 0
-    assert outcomes[0].retention_basis == "statutory_financial_retention"
+    outcome = next(item for item in outcomes if item.resource_key == "audit_actor_attribution")
+    assert outcome.affected == 0
+    assert outcome.retention_basis == "security_audit_retention"
 
 
 @pytest.mark.asyncio
 async def test_anonymize_disposition_uses_anonymize_adapter_path():
-    adapter = AdapterFake("audit_events", disposition="anonymize", count=3)
+    adapter = AdapterFake("audit_actor_attribution", disposition="anonymize", count=3)
     outcomes = await executor(QueueFake(), [adapter]).execute(job())
     assert adapter.calls == ["inventory", ("anonymize", 3), "verify"]
     assert outcomes[0].affected == 3
@@ -328,3 +334,12 @@ async def test_process_one_routes_database_preflight_blocker_to_manual_review():
         "error_code": "SAFETY_CHECK_FAILED",
         "retryable": False,
     }]
+
+
+def test_executor_rejects_a_caller_supplied_partial_resource_manifest():
+    with pytest.raises(ValueError, match="exactly match the reviewed user-deletion manifest"):
+        AccountDeletionExecutor(
+            queue=QueueFake(), adapters=(AdapterFake("profile"),),
+            required_resources=frozenset({"profile"}), finalizer=FinalizerFake(),
+            execution_enabled=True,
+        )
