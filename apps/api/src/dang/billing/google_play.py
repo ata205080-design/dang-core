@@ -174,7 +174,61 @@ class GooglePlayPurchaseVerifier:
             current_period_end=verified_expiry,
             provider_subscription_id=provider_subscription_id,
             cancel_at_period_end=cancel_at_period_end,
+            purchase_acknowledged=(
+                payload.get("acknowledgementState")
+                == "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED"
+            ),
         )
+
+
+    async def acknowledge_subscription(
+        self, *, product_id: str, purchase_token: str
+    ) -> None:
+        if not product_id or len(product_id) > 200:
+            raise ValueError("A valid Google Play product ID is required")
+        if not purchase_token or len(purchase_token) > 4096:
+            raise ValueError("A valid Google Play purchase token is required")
+
+        try:
+            access_token = await self._access_token_provider()
+            if not access_token or any(char.isspace() for char in access_token):
+                raise PurchaseVerificationUnavailableError(
+                    "Google Play credentials are unavailable"
+                )
+            url = (
+                "https://androidpublisher.googleapis.com/androidpublisher/v3/"
+                f"applications/{quote(self._package_name, safe='')}/"
+                f"purchases/subscriptions/{quote(product_id, safe='')}/"
+                f"tokens/{quote(purchase_token, safe='')}:acknowledge"
+            )
+            async with httpx.AsyncClient(
+                timeout=self._timeout,
+                transport=self._transport,
+                follow_redirects=False,
+            ) as client:
+                response = await client.post(
+                    url,
+                    headers={
+                        "Authorization": f"Bearer {access_token}",
+                        "Accept": "application/json",
+                    },
+                    json={},
+                )
+            if response.status_code in {200, 204, 409}:
+                return
+            if response.status_code in {400, 404}:
+                raise PurchaseVerificationRejectedError(
+                    "Google Play rejected purchase acknowledgement"
+                )
+            raise PurchaseVerificationUnavailableError(
+                "Google Play acknowledgement service is unavailable"
+            )
+        except (PurchaseVerificationRejectedError, PurchaseVerificationUnavailableError):
+            raise
+        except (httpx.HTTPError, RuntimeError, ValueError) as exc:
+            raise PurchaseVerificationUnavailableError(
+                "Google Play acknowledgement could not be completed"
+            ) from exc
 
 
 class GooglePlayServiceAccountTokenProvider:

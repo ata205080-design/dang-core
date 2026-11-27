@@ -55,8 +55,8 @@ Provider subscription identifiers, purchase tokens, service credentials and prov
 
 `GET /v1/billing/ledger/{organization_id}?limit=50&offset=0`
 
-- `limit`: 1â100, defaults to 50.
-- `offset`: 0â10000, defaults to 0.
+- `limit`: 1Ã¢ÂÂ100, defaults to 50.
+- `offset`: 0Ã¢ÂÂ10000, defaults to 0.
 - Entries are ordered newest first by creation time and ID.
 - `has_more` indicates whether another page exists.
 - When `has_more` is true, request the returned `next_offset`.
@@ -113,7 +113,7 @@ Request:
 
 The package name and product ID are deployment configuration. They are deliberately not hard-coded while the Android application is under development.
 
-The Android client must first set the returned obfuscated account ID on the Play Billing purchase flow. The server verifies the purchase with Google Play, checks that binding against the authenticated organization, and persists the entitlement idempotently. The raw purchase token must remain transient and must not be placed in analytics, logs, crash reports or application storage.
+The Android client must first set the returned obfuscated account ID on the Play Billing purchase flow. The server verifies the purchase with Google Play, checks that binding against the authenticated organization, and persists the entitlement idempotently. After persistence it acknowledges the purchase with Google Play. If acknowledgement is temporarily unavailable, the API reports a retryable error; submitting the same purchase again safely replays the entitlement and retries acknowledgement. The raw purchase token must remain transient and must not be placed in analytics, logs, crash reports or application storage.
 
 ## Record usage
 

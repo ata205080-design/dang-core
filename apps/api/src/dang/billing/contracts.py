@@ -101,6 +101,7 @@ class VerifiedProviderEvent:
     current_period_end: datetime | None = None
     provider_subscription_id: str | None = None
     cancel_at_period_end: bool = False
+    purchase_acknowledged: bool = False
 
     def __post_init__(self) -> None:
         if not self.provider.strip() or not self.event_id.strip() or not self.event_type.strip():

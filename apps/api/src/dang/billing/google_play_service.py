@@ -123,6 +123,17 @@ class GooglePlaySubscriptionService:
         ):
             raise GooglePlaySubscriptionUnavailableError("Subscription RPC returned invalid values")
 
+        if not event.purchase_acknowledged:
+            try:
+                await self._verifier.acknowledge_subscription(
+                    product_id=product_id,
+                    purchase_token=purchase_token,
+                )
+            except (httpx.HTTPError, RuntimeError, ValueError) as exc:
+                raise GooglePlaySubscriptionUnavailableError(
+                    "Purchase was recorded but Google Play acknowledgement is pending"
+                ) from exc
+
         return {
             "subscription_id": str(subscription_uuid),
             "plan_id": str(plan_uuid),

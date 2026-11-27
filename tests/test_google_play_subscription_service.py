@@ -12,10 +12,17 @@ class FakeVerifier:
     def __init__(self, event):
         self.event = event
         self.calls = []
+        self.acknowledgements = []
+        self.ack_error = None
 
     async def verify_subscription(self, **kwargs):
         self.calls.append(kwargs)
         return self.event
+
+    async def acknowledge_subscription(self, **kwargs):
+        self.acknowledgements.append(kwargs)
+        if self.ack_error:
+            raise self.ack_error
 
 
 class FakeSupabase:
@@ -83,6 +90,10 @@ async def test_verified_purchase_is_atomically_attached_without_persisting_raw_t
     assert payload["p_cancel_at_period_end"] is True
     assert access_token == "user-access-token"
     assert token not in repr(payload)
+    assert verifier.acknowledgements == [{
+        "product_id": "dingdang.monthly",
+        "purchase_token": token,
+    }]
 
 
 @pytest.mark.asyncio

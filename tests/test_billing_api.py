@@ -73,6 +73,10 @@ class PlayVerifierFake:
             cancel_at_period_end=False,
         )
 
+    async def acknowledge_subscription(self, **kwargs):
+        self.acknowledgements = getattr(self, "acknowledgements", [])
+        self.acknowledgements.append(kwargs)
+
 
 def make_app(organization_id, *, role="manager", identity_error=None, rpc_result=None, rpc_error=None):
     identity = IdentityFake(organization_id, role=role, error=identity_error)
