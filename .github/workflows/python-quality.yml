@@ -95,6 +95,14 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/billing_usage_metering.sql
       - name: Apply Google Play subscription lifecycle migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127120000_dang_google_play_subscription_lifecycle.sql
+      - name: Apply Google Play purchase cancellation migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127140000_dang_google_play_purchase_cancellation.sql
+      - name: Apply Google Play billing owner and admin guard
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127150000_dang_google_play_billing_admin_guard.sql
+      - name: Restrict internal billing role helper privileges
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127151000_dang_billing_admin_helper_privileges.sql
+      - name: Test Google Play subscription RPC contract
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_subscription_rpc_contract.sql
       - name: Test Google Play subscription lifecycle, replay and tenant binding
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_subscription_lifecycle.sql
       - name: Apply Google Play RTDN processing migration

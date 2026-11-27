@@ -10,6 +10,25 @@ create table public.billing_play_test_memberships (
     organization_id uuid not null
 );
 
+-- The production billing RPC requires an active owner/admin membership.
+-- Keep this isolated fixture table minimal and explicit for disposable CI.
+create table if not exists public.organization_members (
+    organization_id uuid not null,
+    user_id uuid not null,
+    role text not null,
+    status text not null,
+    primary key (organization_id, user_id)
+);
+
+insert into public.organization_members (organization_id, user_id, role, status)
+values
+    ('44444444-4444-4444-8444-444444444444',
+     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'owner', 'active'),
+    ('55555555-5555-4555-8555-555555555555',
+     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'admin', 'active')
+on conflict (organization_id, user_id) do update
+set role = excluded.role, status = excluded.status;
+
 insert into public.billing_play_test_memberships (user_id, organization_id)
 values
     ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '44444444-4444-4444-8444-444444444444'),
