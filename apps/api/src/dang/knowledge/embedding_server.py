@@ -64,6 +64,11 @@ def create_app(
     batch_size: int | None = None,
 ) -> FastAPI:
     configured_key = api_key if api_key is not None else os.getenv("DANG_EMBEDDING_API_KEY", "")
+    if not configured_key or not configured_key.strip():
+        raise RuntimeError(
+            "DANG_EMBEDDING_API_KEY must be configured; refusing to start an unauthenticated "
+            "embedding service"
+        )
     configured_model_dir = model_dir or os.getenv("DANG_MODEL_DIR", "./models/bge-m3")
     configured_device = device or os.getenv("DANG_EMBEDDING_DEVICE", "cpu")
     configured_max_length = max_length or int(os.getenv("DANG_EMBEDDING_MAX_LENGTH", "1024"))
@@ -105,13 +110,12 @@ def create_app(
         payload: EmbeddingRequest,
         authorization: str | None = Header(default=None),
     ) -> list[list[float]]:
-        if configured_key:
-            expected = f"Bearer {configured_key}"
-            if authorization is None or not compare_digest(authorization, expected):
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid embedding service credentials",
-                )
+        expected = f"Bearer {configured_key}"
+        if authorization is None or not compare_digest(authorization, expected):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid embedding service credentials",
+            )
         active_model = application.state.model
         if active_model is None:
             raise HTTPException(
