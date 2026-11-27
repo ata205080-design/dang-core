@@ -97,3 +97,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127120000_dang_google_play_subscription_lifecycle.sql
       - name: Test Google Play subscription lifecycle, replay and tenant binding
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_subscription_lifecycle.sql
+      - name: Apply Google Play RTDN processing migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127130000_dang_google_play_rtdn_processing.sql
+      - name: Test Google Play RTDN service-role lifecycle processing
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_rtdn_processing.sql
