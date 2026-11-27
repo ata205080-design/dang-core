@@ -92,7 +92,9 @@ jobs:
         uses: actions/checkout@v4
       - name: Prepare deployment environment
         run: cp .env.example .env
-      - name: Validate knowledge Compose configuration
-        run: docker compose -f compose.knowledge.yaml config --quiet
+      - name: Validate knowledge Compose configurations
+        run: |
+          docker compose -f compose.knowledge.yaml config --quiet
+          docker compose -f compose.knowledge.yaml -f compose.knowledge-reranker.yaml config --quiet
       - name: Build knowledge API and worker image
         run: docker build --file Dockerfile --tag dang-knowledge:ci .

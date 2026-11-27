@@ -100,6 +100,20 @@ curl --fail-with-body -X POST -H "Authorization: Bearer $ACCESS_TOKEN" -H "Conte
 
 The response contains retrieved chunk IDs, document IDs, scores and any degraded retrieval sources. Agent responses also expose the source references used in the model context.
 
+## Optional multilingual reranking
+
+The default stack uses dense + lexical retrieval with reciprocal-rank fusion. To enable the optional cross-encoder reranker when CPU and memory capacity allow, provision the TEI-supported multilingual GTE reranker:
+
+```bash
+hf download Alibaba-NLP/gte-multilingual-reranker-base --local-dir ./models/gte-multilingual-reranker-base
+docker compose -f compose.knowledge.yaml -f compose.knowledge-reranker.yaml config --quiet
+docker compose -f compose.knowledge.yaml -f compose.knowledge-reranker.yaml up -d --build
+```
+
+The reranker is a private, un-published TEI service. The overlay opts in to HTTP only across the private Compose bridge; remote HTTP remains rejected by default. The API and worker activate reranking only when `DANG_RERANKER_BASE_URL` is configured. If the reranker is unavailable or returns an invalid ranking, search keeps the validated RRF results and reports `reranker` in `degraded_sources` rather than failing the whole search. Evaluate Persian, Arabic and English ranking quality on a representative, tenant-safe dataset before making it a production default.
+
+TEI documents `Alibaba-NLP/gte-multilingual-reranker-base` as a supported reranker model and publishes a CPU image. See the [TEI supported models and hardware list](https://huggingface.co/docs/text-embeddings-inference/en/supported_models) and the [TEI reranking API contract](https://huggingface.co/docs/text-embeddings-inference/en/quick_tour#re-rankers).
+
 ## 6. Operations
 
 ```bash

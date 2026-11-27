@@ -86,8 +86,14 @@ class HybridKnowledgeSearch:
             organization_id=organization_id, dense_hits=dense_hits, lexical_hits=lexical_hits,
         )
         if self._reranker is not None and fused:
-            reranked = await self._reranker.rerank(query=normalized_query, hits=fused, limit=limit)
-            fused = self._validate_reranked(fused, reranked)
+            try:
+                reranked = await self._reranker.rerank(
+                    query=normalized_query, hits=fused, limit=limit
+                )
+            except (httpx.HTTPError, KnowledgeRetrievalError):
+                degraded.append("reranker")
+            else:
+                fused = self._validate_reranked(fused, reranked)
         return KnowledgeSearchResult(tuple(fused[:limit]), tuple(degraded))
 
     async def _safe_dense(self, **kwargs):

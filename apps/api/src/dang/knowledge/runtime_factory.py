@@ -11,6 +11,7 @@ from dang.knowledge.extractors import DocumentTextExtractor
 from dang.knowledge.ingestion import KnowledgeIngestionPipeline, TokenAwareChunker
 from dang.knowledge.ocr import OCRDocumentTextExtractor, TesseractPdfOCRProvider
 from dang.knowledge.queue import SupabaseKnowledgeIngestionQueue
+from dang.knowledge.reranker import TEIReranker
 from dang.knowledge.retrieval import HybridKnowledgeSearch
 from dang.knowledge.runtime import KnowledgeRuntime
 from dang.knowledge.supabase_repository import SupabaseKnowledgeRepository
@@ -150,9 +151,6 @@ def build_knowledge_runtime(
         base_url=embedding_url,
         dimensions=dimensions,
         api_key=os.getenv("DANG_EMBEDDING_API_KEY") or None,
-        allow_insecure_http=(
-            os.getenv("DANG_EMBEDDING_ALLOW_INSECURE_HTTP", "").lower() == "true"
-        ),
         batch_size=batch_size,
     )
     repository = SupabaseKnowledgeRepository(supabase_client)
@@ -182,9 +180,20 @@ def build_knowledge_runtime(
         malware_scanner=scanner,
         pdf_ocr=pdf_ocr,
     )
+    reranker_url = os.getenv("DANG_RERANKER_BASE_URL", "").strip()
+    reranker = None
+    if reranker_url:
+        reranker = TEIReranker(
+            base_url=reranker_url,
+            api_key=os.getenv("DANG_RERANKER_API_KEY") or None,
+            allow_insecure_http=(
+                os.getenv("DANG_RERANKER_ALLOW_INSECURE_HTTP", "").lower() == "true"
+            ),
+        )
     search = HybridKnowledgeSearch(
         repository=repository,
         embeddings=embeddings,
+        reranker=reranker,
         embedding_dimensions=dimensions,
     )
     queue = SupabaseKnowledgeIngestionQueue(supabase_client)

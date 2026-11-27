@@ -1,0 +1,33 @@
+services:
+  reranker:
+    image: ${DANG_RERANKER_IMAGE:-ghcr.io/huggingface/text-embeddings-inference:cpu-1.10}
+    command: ["--model-id", "/model"]
+    environment:
+      HF_HUB_OFFLINE: "1"
+    volumes:
+      - ${DANG_RERANKER_MODEL_DIR:-./models/gte-multilingual-reranker-base}:/model:ro
+    expose:
+      - "80"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:80/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 5m
+    restart: unless-stopped
+
+  api:
+    environment:
+      DANG_RERANKER_BASE_URL: http://reranker:80
+      DANG_RERANKER_ALLOW_INSECURE_HTTP: "true"
+    depends_on:
+      reranker:
+        condition: service_healthy
+
+  knowledge-worker:
+    environment:
+      DANG_RERANKER_BASE_URL: http://reranker:80
+      DANG_RERANKER_ALLOW_INSECURE_HTTP: "true"
+    depends_on:
+      reranker:
+        condition: service_healthy

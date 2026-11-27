@@ -177,3 +177,25 @@ async def test_hybrid_search_validates_query_and_result_limit():
         await service.search(organization_id=uuid4(), query="  ")
     with pytest.raises(ValueError, match="between 1 and 50"):
         await service.search(organization_id=uuid4(), query="find the policy", limit=0)
+
+
+@pytest.mark.asyncio
+async def test_hybrid_search_degrades_to_rrf_when_reranker_is_unavailable():
+    organization_id, chunk_id = uuid4(), uuid4()
+    repository = RepositoryFake(dense=[hit(organization_id, chunk_id)])
+
+    class UnavailableReranker:
+        async def rerank(self, *, query, hits, limit):
+            raise httpx.ConnectError("reranker unavailable")
+
+    service = HybridKnowledgeSearch(
+        repository=repository,
+        embeddings=EmbeddingsFake(),
+        reranker=UnavailableReranker(),
+    )
+    result = await service.search(
+        organization_id=organization_id,
+        query="find the policy",
+    )
+    assert [item.chunk_id for item in result.hits] == [chunk_id]
+    assert result.degraded_sources == ("reranker",)
