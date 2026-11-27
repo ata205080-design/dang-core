@@ -35,6 +35,29 @@ class SupabaseIdentityProvider:
     def __init__(self, client: SupabaseRestClient) -> None:
         self._client = client
 
+    async def authenticate_user(self, *, access_token: str) -> UUID:
+        """Verify a Supabase user token without requiring organization membership."""
+        try:
+            user = await self._client.get_auth_user(access_token)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in {400, 401, 403}:
+                raise IdentityAuthenticationError(
+                    "Access token is invalid or expired"
+                ) from exc
+            raise IdentityProviderUnavailableError(
+                "Supabase Auth is unavailable"
+            ) from exc
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            raise IdentityProviderUnavailableError(
+                "Supabase Auth is unavailable"
+            ) from exc
+        try:
+            return UUID(user["id"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise IdentityAuthenticationError(
+                "Supabase Auth returned an invalid user ID"
+            ) from exc
+
     async def authenticate(
         self,
         *,

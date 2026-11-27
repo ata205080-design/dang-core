@@ -31,6 +31,7 @@ from dang.integrations.supabase_identity import (
 )
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.api import router as knowledge_router
+from dang.privacy.api import router as privacy_router
 from dang.knowledge.runtime import KnowledgeRuntime
 from dang.knowledge.runtime_factory import build_knowledge_runtime
 from dang.tools.adapters.n8n_observer import N8nExecutionObserver
@@ -160,6 +161,7 @@ def create_app(
     application.state.conversation_memory_service = conversation_memory_service
     application.include_router(approval_router)
     application.include_router(billing_router)
+    application.include_router(privacy_router)
     application.include_router(knowledge_router)
 
     @application.post("/v1/agent/run", tags=["agent"])
