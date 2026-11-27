@@ -206,29 +206,44 @@ class GooglePlayPurchaseVerifier:
                 transport=self._transport,
                 follow_redirects=False,
             ) as client:
-                response = await client.post(
-                    url,
-                    headers={
-                        "Authorization": f"Bearer {access_token}",
-                        "Accept": "application/json",
-                    },
-                    json={},
-                )
-            if response.status_code in {200, 204, 409}:
-                return
-            if response.status_code in {400, 404}:
-                raise PurchaseVerificationRejectedError(
-                    "Google Play rejected purchase acknowledgement"
-                )
-            raise PurchaseVerificationUnavailableError(
-                "Google Play acknowledgement service is unavailable"
-            )
+                for attempt in range(3):
+                    response = await client.post(
+                        url,
+                        headers={
+                            "Authorization": f"Bearer {access_token}",
+                            "Accept": "application/json",
+                        },
+                        json={},
+                    )
+                    if response.status_code in {200, 204}:
+                        return
+                    if response.status_code in {400, 404, 410}:
+                        raise PurchaseVerificationRejectedError(
+                            "Google Play rejected purchase acknowledgement"
+                        )
+                    if response.status_code in {408, 409, 429} or 500 <= response.status_code < 600:
+                        if attempt < 2:
+                            retry_after = response.headers.get("Retry-After")
+                            try:
+                                delay = float(retry_after) if retry_after else 0.1 * (2 ** attempt)
+                            except ValueError:
+                                delay = 0.1 * (2 ** attempt)
+                            await asyncio.sleep(min(max(delay, 0.0), 2.0))
+                            continue
+                        raise PurchaseVerificationUnavailableError(
+                            "Google Play acknowledgement is temporarily unavailable"
+                        )
+                    raise PurchaseVerificationUnavailableError(
+                        "Google Play acknowledgement service is unavailable"
+                    )
         except (PurchaseVerificationRejectedError, PurchaseVerificationUnavailableError):
             raise
         except (httpx.HTTPError, RuntimeError, ValueError) as exc:
             raise PurchaseVerificationUnavailableError(
                 "Google Play acknowledgement could not be completed"
             ) from exc
+
+
 
 
 class GooglePlayServiceAccountTokenProvider:

@@ -174,3 +174,51 @@ async def test_google_play_verifier_rejects_purchase_bound_to_another_organizati
             product_id="dingdang_pro_monthly",
             purchase_token="opaque-token",
         )
+
+@pytest.mark.asyncio
+async def test_google_play_acknowledgement_retries_concurrent_update():
+    requests = []
+    responses = [409, 200]
+
+    async def handler(request):
+        requests.append(request)
+        return httpx.Response(responses.pop(0), request=request)
+
+    verifier = GooglePlayPurchaseVerifier(
+        package_name="com.example.dang",
+        access_token_provider=_token,
+        transport=httpx.MockTransport(handler),
+    )
+    await verifier.acknowledge_subscription(
+        product_id="dingdang_pro_monthly",
+        purchase_token="opaque-purchase-token",
+    )
+
+    assert len(requests) == 2
+    assert requests[0].method == "POST"
+    assert requests[0].headers["Authorization"] == "Bearer test-access-token"
+    assert requests[0].url.path.endswith(
+        "/purchases/subscriptions/dingdang_pro_monthly/tokens/opaque-purchase-token:acknowledge"
+    )
+
+
+@pytest.mark.asyncio
+async def test_google_play_acknowledgement_does_not_treat_persistent_409_as_success():
+    requests = []
+
+    async def handler(request):
+        requests.append(request)
+        return httpx.Response(409, request=request)
+
+    verifier = GooglePlayPurchaseVerifier(
+        package_name="com.example.dang",
+        access_token_provider=_token,
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(PurchaseVerificationUnavailableError):
+        await verifier.acknowledge_subscription(
+            product_id="dingdang_pro_monthly",
+            purchase_token="opaque-purchase-token",
+        )
+
+    assert len(requests) == 3
