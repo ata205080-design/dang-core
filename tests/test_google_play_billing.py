@@ -141,3 +141,36 @@ async def test_google_play_verifier_rejects_expired_subscription_and_handles_api
             product_id="dingdang_pro_monthly",
             purchase_token="token",
         )
+
+
+@pytest.mark.asyncio
+async def test_google_play_verifier_rejects_purchase_bound_to_another_organization():
+    organization_id = uuid4()
+
+    async def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                "externalAccountIdentifiers": {
+                    "obfuscatedExternalAccountId": "0" * 64,
+                },
+                "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
+                "lineItems": [{
+                    "productId": "dingdang_pro_monthly",
+                    "expiryTime": (datetime.now(UTC) + timedelta(days=30)).isoformat(),
+                }],
+            },
+        )
+
+    verifier = GooglePlayPurchaseVerifier(
+        package_name="com.example.dang",
+        access_token_provider=_token,
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(PurchaseVerificationRejectedError, match="not bound"):
+        await verifier.verify_subscription(
+            organization_id=organization_id,
+            package_name="com.example.dang",
+            product_id="dingdang_pro_monthly",
+            purchase_token="opaque-token",
+        )
