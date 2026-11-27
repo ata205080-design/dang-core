@@ -96,8 +96,12 @@ class BillingService:
             isinstance(amount, bool)
             or not isinstance(amount, int)
             or amount < 0
+            or amount > 9_223_372_036_854_775_807
             or not isinstance(currency, str)
             or len(currency) != 3
+            or not currency.isascii()
+            or not currency.isalpha()
+            or not currency.isupper()
             or not isinstance(replayed, bool)
         ):
             raise BillingUnavailableError("Billing RPC returned invalid billing values")

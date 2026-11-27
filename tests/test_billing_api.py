@@ -277,3 +277,43 @@ async def test_subscription_read_rejects_non_member_without_database_read():
         )
     assert response.status_code == 403
     assert db.read_calls == []
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("amount_minor", "currency"),
+    [
+        (125, "eur"),
+        (125, "1UR"),
+        (125, "éUR"),
+        (9_223_372_036_854_775_808, "EUR"),
+    ],
+)
+async def test_billing_usage_endpoint_fails_closed_on_invalid_server_billing_values(
+    amount_minor, currency
+):
+    organization_id = uuid4()
+    rpc_result = [{
+        "usage_record_id": str(uuid4()),
+        "ledger_entry_id": str(uuid4()),
+        "amount_minor": amount_minor,
+        "currency": currency,
+        "was_replayed": False,
+    }]
+    app, _, db = make_app(organization_id, rpc_result=rpc_result)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/billing/usage",
+            headers={"Authorization": "Bearer user-token"},
+            json={
+                "organization_id": str(organization_id),
+                "idempotency_key": "usage-invalid-server-result",
+                "category": "compute",
+                "quantity": "1",
+                "unit": "second",
+            },
+        )
+    assert response.status_code == 502
+    assert db.calls[0][0] == "record_billing_usage"
+
