@@ -98,6 +98,29 @@ $test$;
 reset role;
 set local role service_role;
 
+do $service_role_permissions$
+begin
+    begin
+        update public.billing_ledger_entries
+           set description = 'service-role-tamper'
+         where idempotency_key = 'billing-ledger-001';
+        raise exception 'Service role unexpectedly updated the ledger';
+    exception
+        when insufficient_privilege then null;
+    end;
+
+    begin
+        delete from public.billing_ledger_entries
+         where idempotency_key = 'billing-ledger-001';
+        raise exception 'Service role unexpectedly deleted the ledger';
+    exception
+        when insufficient_privilege then null;
+    end;
+end;
+$service_role_permissions$;
+
+reset role;
+
 do $append_only$
 begin
     begin
