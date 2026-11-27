@@ -31,6 +31,11 @@ drop policy if exists dang_knowledge_insert_operator on storage.objects;
 drop policy if exists dang_knowledge_update_operator on storage.objects;
 drop policy if exists dang_knowledge_delete_operator on storage.objects;
 
+-- Remove the earlier bootstrap policies before installing the canonical policy set.
+drop policy if exists dang_knowledge_objects_insert on storage.objects;
+drop policy if exists dang_knowledge_objects_select on storage.objects;
+drop policy if exists dang_knowledge_objects_delete on storage.objects;
+
 create policy dang_knowledge_select_member
 on storage.objects for select to authenticated
 using (

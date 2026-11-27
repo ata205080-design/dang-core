@@ -137,7 +137,7 @@ create or replace function public.replace_knowledge_document_chunks(
     p_document_id uuid,
     p_chunks jsonb
 )
-returns void
+returns integer
 language plpgsql
 security invoker
 set search_path = pg_catalog, public, extensions, private, auth
@@ -252,6 +252,13 @@ begin
            updated_at = now()
      where id = p_document_id
        and organization_id = p_organization_id;
+
+    return (
+        select count(*)::integer
+          from public.knowledge_chunks chunk
+         where chunk.organization_id = p_organization_id
+           and chunk.document_id = p_document_id
+    );
 end;
 $function$;
 

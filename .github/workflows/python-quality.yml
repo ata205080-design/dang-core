@@ -53,6 +53,8 @@ jobs:
         run: ruff check apps tests
       - name: Bootstrap disposable PostgreSQL schema
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_knowledge_schema.sql
+      - name: Apply knowledge document and vector persistence migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126260000_dang_knowledge_persistence_and_retrieval.sql
       - name: Apply knowledge document and vector RPC contracts
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126265000_dang_knowledge_rpc_contracts.sql
       - name: Apply durable knowledge ingestion queue
