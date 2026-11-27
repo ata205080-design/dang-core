@@ -22,7 +22,7 @@ The dispatcher sends contract version `1.0` with:
 - schema-validated `input`
 - `execution.idempotency_key` and optional `approval_id`
 
-The gateway validates identifiers and input shape before invoking the registered workflow ID. The child workflow must use an Execute Workflow Trigger configured to accept all data.
+The gateway validates identifiers and input shape before invoking the registered workflow ID. Each child workflow must have an **Execute Workflow Trigger** configured to accept all data. The child workflow must be published/available to n8n's Execute Sub-workflow node before it can be invoked. Child workflows should not expose public webhooks unless separately required.
 
 ## Response contract
 
@@ -37,10 +37,11 @@ An HTTP 2xx response alone is not business-operation success. Missing or ambiguo
 ## Deployment gate
 
 1. Configure the n8n Header Auth credential with the same server-side secret as `DANG_N8N_SHARED_SECRET`.
-2. Configure `DANG_N8N_WEBHOOK_URL` to the production URL only after the workflow is published.
-3. Confirm each registered child workflow ID exists, is available to the n8n project, and accepts the DANG execution payload.
-4. Test with a disposable tenant and a read-only child workflow.
-5. Verify the persisted execution result and audit evidence in the Core.
-6. Only then enable the Core runtime and publish the gateway workflow.
+2. Publish the registered child workflows required by the tenant tool registry; keep the gateway unpublished until its own gate passes.
+3. Configure `DANG_N8N_WEBHOOK_URL` to the gateway production URL only after the gateway is published.
+4. Confirm each registered child workflow ID exists, is available to the n8n project, and accepts the DANG execution payload.
+5. Test with a disposable tenant and a read-only child workflow.
+6. Verify the persisted execution result and audit evidence in the Core.
+7. Only then enable the Core runtime and publish the gateway workflow.
 
 No production workflow is activated by this integration change.
