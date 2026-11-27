@@ -48,6 +48,7 @@ class N8nAdapter:
             raise ValueError("The n8n timeout must be between 1 and 300 seconds")
         self._url = webhook_url
         self._secret = shared_secret.encode("utf-8")
+        self._gateway_key = shared_secret
         self._timeout = httpx.Timeout(
             timeout_seconds, connect=min(timeout_seconds, 5)
         )
@@ -56,16 +57,22 @@ class N8nAdapter:
         message = timestamp.encode("ascii") + b"." + body
         return hmac.new(self._secret, message, hashlib.sha256).hexdigest()
 
+    def _headers(self, body: bytes, timestamp: str) -> dict[str, str]:
+        return {
+            "Content-Type": "application/json",
+            # Existing n8n workflows authenticate this shared credential header.
+            "X-DANG-Gateway-Key": self._gateway_key,
+            # Keep request integrity metadata for workflows that validate HMAC.
+            "X-DANG-Timestamp": timestamp,
+            "X-DANG-Signature": self._signature(body, timestamp),
+        }
+
     async def execute(self, payload: dict[str, Any]) -> N8nResult:
         body = json.dumps(
             payload, separators=(",", ":"), sort_keys=True, allow_nan=False
         ).encode("utf-8")
         timestamp = str(int(time.time()))
-        headers = {
-            "Content-Type": "application/json",
-            "X-DANG-Timestamp": timestamp,
-            "X-DANG-Signature": self._signature(body, timestamp),
-        }
+        headers = self._headers(body, timestamp)
         async with httpx.AsyncClient(
             timeout=self._timeout, follow_redirects=False
         ) as client:
