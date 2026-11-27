@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import asyncio
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
-from collections.abc import Awaitable, Callable
 from uuid import UUID
 
 from dang.privacy.queue import AccountDeletionJob

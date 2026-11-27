@@ -47,3 +47,11 @@ def test_manifest_rejects_invalid_version(tmp_path):
     (tmp_path / "docs/database/baseline-migrations.json").write_text(json.dumps(payload))
     with pytest.raises(ValueError, match="14-digit"):
         load_baseline_manifest(tmp_path)
+
+
+def test_manifest_rejects_non_object_entry(tmp_path):
+    (tmp_path / "docs/database").mkdir(parents=True)
+    payload = {"applied_baseline": ["not-an-object"]}
+    (tmp_path / "docs/database/baseline-migrations.json").write_text(json.dumps(payload))
+    with pytest.raises(TypeError, match="entries must be objects"):
+        load_baseline_manifest(tmp_path)

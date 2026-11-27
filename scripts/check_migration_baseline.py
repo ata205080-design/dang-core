@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dang.database.migration_baseline import main
 
 

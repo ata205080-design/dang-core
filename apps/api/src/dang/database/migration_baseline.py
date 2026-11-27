@@ -16,7 +16,7 @@ def load_baseline_manifest(repo_root: Path) -> tuple[tuple[str, str], ...]:
     parsed: list[tuple[str, str]] = []
     for entry in entries:
         if not isinstance(entry, dict):
-            raise ValueError("Baseline migration entries must be objects")
+            raise TypeError("Baseline migration entries must be objects")
         version, name = entry.get("version"), entry.get("name")
         if not isinstance(version, str) or not re.fullmatch(r"[0-9]{14}", version):
             raise ValueError("Baseline migration version must be a 14-digit timestamp")

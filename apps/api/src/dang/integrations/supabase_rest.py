@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import re
 from typing import Any
-from uuid import UUID
 from urllib.parse import quote, urljoin
+from uuid import UUID
 
 import httpx
 
