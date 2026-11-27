@@ -53,7 +53,7 @@ def get_rtdn_receiver(request: Request) -> GooglePlayRtdnReceiver:
 
 def get_rtdn_processor(request: Request) -> GooglePlayRtdnProcessor:
     configured = getattr(request.app.state, "google_play_rtdn_processor", None)
-    if isinstance(configured, GooglePlayRtdnProcessor):
+    if callable(configured):
         return configured
     package_name = os.getenv("GOOGLE_PLAY_PACKAGE_NAME", "").strip()
     service_account_json = os.getenv("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON", "")
