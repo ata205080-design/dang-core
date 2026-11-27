@@ -120,8 +120,12 @@ class GooglePlaySubscriptionService:
             or not isinstance(replayed, bool)
             or not isinstance(persisted_cancel_at_period_end, bool)
             or persisted_cancel_at_period_end != cancel_at_period_end
+            or subscription_status != event.subscription_status
+            or period_end != event.current_period_end
         ):
-            raise GooglePlaySubscriptionUnavailableError("Subscription RPC returned invalid values")
+            raise GooglePlaySubscriptionUnavailableError(
+                "Subscription RPC state does not match authoritative Google Play verification"
+            )
 
         if not event.purchase_acknowledged and subscription_entitled(event.subscription_status):
             try:
