@@ -115,3 +115,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127180000_dang_account_deletion_write_guard.sql
       - name: Test account deletion request idempotency and user isolation
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_requests.sql
+      - name: Apply account deletion worker lease migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128100000_dang_account_deletion_worker_leases.sql
+      - name: Test account deletion worker lease security and recovery
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_worker_leases.sql
