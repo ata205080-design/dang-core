@@ -8,14 +8,12 @@ from pydantic import ValidationError
 
 from dang.tools.adapters.n8n import N8nAdapter, N8nResult
 
-
 SECRET = "test-shared-secret-with-at-least-32-bytes"
 
 
 def test_n8n_adapter_requires_https_and_strong_secret() -> None:
     with pytest.raises(ValueError, match="HTTPS"):
         N8nAdapter(webhook_url="http://n8n.example/webhook/dang", shared_secret=SECRET)
-
     with pytest.raises(ValueError, match="32 characters"):
         N8nAdapter(webhook_url="https://n8n.example/webhook/dang", shared_secret="short")
 
@@ -34,7 +32,6 @@ def test_n8n_adapter_uses_existing_gateway_header_authentication() -> None:
         webhook_url="https://n8n.example/webhook/dang-tool-execute",
         shared_secret=SECRET,
     )
-
     assert adapter._headers() == {
         "Content-Type": "application/json",
         "X-DANG-Gateway-Key": SECRET,
@@ -65,7 +62,6 @@ async def test_n8n_adapter_executes_request_and_validates_response() -> None:
     result = await adapter.execute(
         {"contract_version": "1.0", "tool": {"tool_id": "inventory.update"}}
     )
-
     assert received["gateway_key"] == SECRET
     assert received["body"] == {
         "contract_version": "1.0",
@@ -86,7 +82,6 @@ async def test_n8n_adapter_does_not_follow_redirects() -> None:
         shared_secret=SECRET,
         transport=httpx.MockTransport(handle),
     )
-
     with pytest.raises(httpx.HTTPStatusError):
         await adapter.execute({"contract_version": "1.0"})
 
@@ -100,7 +95,6 @@ async def test_n8n_adapter_rejects_non_finite_payload_values() -> None:
             lambda _: httpx.Response(200, json={"status": "accepted"})
         ),
     )
-
     with pytest.raises(ValueError, match="Out of range float values"):
         await adapter.execute({"quantity": float("nan")})
 
@@ -119,7 +113,6 @@ def test_n8n_result_requires_payload_for_success() -> None:
 def test_n8n_result_requires_stable_error_code_for_failure() -> None:
     with pytest.raises(ValidationError, match="stable error code"):
         N8nResult(status="failed", message="failed")
-
     result = N8nResult(status="failed", error_code="WORKFLOW_FAILED")
     assert result.status == "failed"
 
@@ -127,9 +120,7 @@ def test_n8n_result_requires_stable_error_code_for_failure() -> None:
 def test_n8n_result_rejects_conflicting_or_unknown_outcomes() -> None:
     with pytest.raises(ValidationError, match="cannot include a success result"):
         N8nResult(status="failed", error_code="FAILED", result={"deleted": True})
-
     with pytest.raises(ValidationError, match="cannot claim a terminal outcome"):
         N8nResult(status="accepted", result={"done": True})
-
     with pytest.raises(ValidationError):
         N8nResult(status="completed")
