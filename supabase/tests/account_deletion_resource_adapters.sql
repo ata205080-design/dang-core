@@ -83,6 +83,8 @@ begin
         raise exception 'Repeated profile deletion was not idempotent';
     end if;
 
+    -- Direct postcondition reads run as the database owner; service_role only calls the RPCs.
+    reset role;
     if exists (select 1 from public.profiles where id = '11111111-1111-4111-8111-111111111111') then
         raise exception 'Profile was not deleted';
     end if;
