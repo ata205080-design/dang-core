@@ -46,6 +46,7 @@ begin
        or length(p_provider_event_id) not between 1 and 200
        or p_payload_digest is null
        or length(p_payload_digest) not between 1 and 128
+       or p_subscription_status is null
        or p_subscription_status not in (
            'pending', 'active', 'past_due', 'grace_period',
            'suspended', 'canceled', 'expired'
