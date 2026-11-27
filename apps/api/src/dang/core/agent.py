@@ -102,15 +102,9 @@ class AgentCore:
         access_token: str | None = None,
     ) -> AgentRunResult:
         tools = await self._tool_registry.list_available(context.organization_id)
-        effective_permissions = set(context.permissions)
-        effective_permissions.update(
-            f"tool:{tool.tool_id}:execute"
-            for tool in tools
-            if context.role in tool.allowed_roles
-        )
-        trusted_context = context.model_copy(
-            update={"permissions": effective_permissions}
-        )
+        # Role eligibility filters the planner catalog; it never grants permissions.
+        # Execution permissions must come from the trusted identity/authorization layer.
+        trusted_context = context
 
         knowledge_sources: tuple[KnowledgeSourceReference, ...] = ()
         if self._knowledge_search is not None:
@@ -190,15 +184,8 @@ class AgentCore:
                     source_result = successful_results.get(binding.source_step_id)
                     if source_result is None or source_result.result is None:
                         raise ArgumentBindingError("Binding source result is unavailable")
-                    value = get_json_pointer(
-                        source_result.result,
-                        binding.source_pointer,
-                    )
-                    set_json_pointer(
-                        resolved_arguments,
-                        binding.target_pointer,
-                        value,
-                    )
+                    value = get_json_pointer(source_result.result, binding.source_pointer)
+                    set_json_pointer(resolved_arguments, binding.target_pointer, value)
             except ArgumentBindingError:
                 return AgentRunResult(
                     status="failed",
@@ -253,11 +240,7 @@ class AgentCore:
                     knowledge_sources=knowledge_sources,
                 )
             return AgentRunResult(
-                status=(
-                    "rejected"
-                    if result.status == ExecutionStatus.REJECTED
-                    else "failed"
-                ),
+                status=("rejected" if result.status == ExecutionStatus.REJECTED else "failed"),
                 plan=plan,
                 guardrails=guardrail_decision,
                 step_results=tuple(results),

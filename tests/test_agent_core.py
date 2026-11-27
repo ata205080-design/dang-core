@@ -185,7 +185,7 @@ async def test_core_plans_authorizes_executes_and_synthesizes_final_answer():
 
 
 @pytest.mark.asyncio
-async def test_core_retrieves_tenant_knowledge_and_derives_tool_permission_from_role():
+async def test_core_retrieves_tenant_knowledge_without_granting_missing_tool_permission():
     definition = make_tool()
     plan = make_plan(definition)
     context = make_context(permissions=set())
@@ -208,8 +208,8 @@ async def test_core_retrieves_tenant_knowledge_and_derives_tool_permission_from_
     dispatcher = DispatcherFake([
         ToolExecutionResult(
             request_id=context.request_id,
-            status=ExecutionStatus.SUCCEEDED,
-            result={"employee_id": "E-1"},
+            status=ExecutionStatus.REJECTED,
+            error_code="POLICY_DENIED",
         )
     ])
     planner = PlannerFake(plan)
@@ -236,7 +236,9 @@ async def test_core_retrieves_tenant_knowledge_and_derives_tool_permission_from_
     assert result.knowledge_sources[0].document_id == document_id
     assert result.knowledge_sources[0].chunk_id == chunk_id
     assert result.knowledge_sources[0].score == 0.92
-    assert "tool:hr.lookup:execute" in dispatcher.calls[0][1].permissions
+    assert "tool:hr.lookup:execute" not in dispatcher.calls[0][1].permissions
+    assert result.status == "rejected"
+    assert result.error_code == "POLICY_DENIED"
 
 
 @pytest.mark.asyncio
