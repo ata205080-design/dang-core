@@ -38,7 +38,12 @@ class N8nResult(BaseModel):
 
 class N8nAdapter:
     def __init__(
-        self, *, webhook_url: str, shared_secret: str, timeout_seconds: int = 30
+        self,
+        *,
+        webhook_url: str,
+        shared_secret: str,
+        timeout_seconds: int = 30,
+        transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         if not webhook_url.startswith("https://"):
             raise ValueError("The n8n webhook URL must use HTTPS")
@@ -52,6 +57,7 @@ class N8nAdapter:
         self._timeout = httpx.Timeout(
             timeout_seconds, connect=min(timeout_seconds, 5)
         )
+        self._transport = transport
 
     def _signature(self, body: bytes, timestamp: str) -> str:
         message = timestamp.encode("ascii") + b"." + body
@@ -67,12 +73,17 @@ class N8nAdapter:
 
     async def execute(self, payload: dict[str, Any]) -> N8nResult:
         body = json.dumps(
-            payload, separators=(",", ":"), sort_keys=True, allow_nan=False
+            payload,
+            separators=(",", ":"),
+            sort_keys=True,
+            allow_nan=False,
         ).encode("utf-8")
         timestamp = str(int(time.time()))
         headers = self._headers(body, timestamp)
         async with httpx.AsyncClient(
-            timeout=self._timeout, follow_redirects=False
+            timeout=self._timeout,
+            follow_redirects=False,
+            transport=self._transport,
         ) as client:
             response = await client.post(self._url, content=body, headers=headers)
             response.raise_for_status()
