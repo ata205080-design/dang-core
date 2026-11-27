@@ -44,11 +44,12 @@ async def test_verified_purchase_is_atomically_attached_without_persisting_raw_t
     expiry = datetime.now(UTC) + timedelta(days=30)
     event = VerifiedProviderEvent(
         provider="google_play",
-        event_id="purchase:sha256-token-digest",
+        event_id="purchase-event:sha256-event-digest",
         event_type="subscription_active",
         organization_id=organization_id,
         subscription_status=SubscriptionStatus.ACTIVE,
         current_period_end=expiry,
+        provider_subscription_id="play-subscription:sha256-token-digest",
     )
     verifier = FakeVerifier(event)
     database = FakeSupabase()
@@ -72,7 +73,8 @@ async def test_verified_purchase_is_atomically_attached_without_persisting_raw_t
     }]
     function_name, payload, access_token = database.calls[0]
     assert function_name == "apply_google_play_subscription"
-    assert payload["p_provider_subscription_id"] == event.event_id
+    assert payload["p_provider_subscription_id"] == event.provider_subscription_id
+    assert payload["p_provider_event_id"] == event.event_id
     assert payload["p_product_id"] == "dingdang.monthly"
     assert payload["p_organization_id"] == str(organization_id)
     assert access_token == "user-access-token"
@@ -84,10 +86,11 @@ async def test_purchase_activation_rejects_untrusted_verifier_without_expiry():
     organization_id = uuid4()
     event = VerifiedProviderEvent(
         provider="google_play",
-        event_id="purchase:digest",
+        event_id="purchase-event:digest",
         event_type="subscription_active",
         organization_id=organization_id,
         subscription_status=SubscriptionStatus.ACTIVE,
+        provider_subscription_id="play-subscription:digest",
     )
     database = FakeSupabase()
     service = GooglePlaySubscriptionService(client=database, verifier=FakeVerifier(event))
@@ -108,11 +111,12 @@ async def test_purchase_activation_requires_authenticated_user_token():
     organization_id = uuid4()
     event = VerifiedProviderEvent(
         provider="google_play",
-        event_id="purchase:digest",
+        event_id="purchase-event:digest",
         event_type="subscription_active",
         organization_id=organization_id,
         subscription_status=SubscriptionStatus.ACTIVE,
         current_period_end=datetime.now(UTC) + timedelta(days=30),
+        provider_subscription_id="play-subscription:digest",
     )
     database = FakeSupabase()
     service = GooglePlaySubscriptionService(client=database, verifier=FakeVerifier(event))
