@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 from uuid import UUID
 
@@ -63,7 +63,7 @@ class UsageRecord:
     @property
     def amount_minor(self) -> int:
         amount = self.quantity * Decimal(self.unit_price_minor)
-        return int(amount.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+        return int(amount.quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
 @dataclass(frozen=True, slots=True)
