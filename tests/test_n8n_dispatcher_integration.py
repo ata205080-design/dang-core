@@ -18,7 +18,6 @@ from dang.tools.dispatcher import ToolDispatcher
 from dang.tools.idempotency import InMemoryIdempotencyStore
 from dang.tools.registry import InMemoryToolRegistry
 
-
 SECRET = "test-shared-secret-with-at-least-32-bytes"
 
 
