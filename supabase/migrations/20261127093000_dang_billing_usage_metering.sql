@@ -63,6 +63,30 @@ begin
         raise exception 'Usage metadata must be a JSON object' using errcode = '22023';
     end if;
 
+    select * into v_existing
+      from public.billing_usage_records u
+     where u.organization_id = p_organization_id
+       and u.idempotency_key = p_idempotency_key;
+    if found then
+        if v_existing.category <> p_category
+           or v_existing.quantity <> p_quantity
+           or v_existing.unit <> p_unit
+           or v_existing.provider is distinct from p_provider
+           or v_existing.model is distinct from p_model
+           or v_existing.metadata <> p_metadata then
+            raise exception 'Idempotency key was reused with different usage data' using errcode = '23505';
+        end if;
+        select l.id into v_ledger_id
+          from public.billing_ledger_entries l
+         where l.organization_id = p_organization_id
+           and l.idempotency_key = 'usage:' || p_idempotency_key;
+        if v_ledger_id is null then
+            raise exception 'Usage exists without its ledger entry; manual reconciliation required' using errcode = 'P0001';
+        end if;
+        return query select v_existing.id, v_ledger_id, v_existing.amount_minor, v_existing.currency, true;
+        return;
+    end if;
+
     select s.currency
       into v_currency
       from public.organization_subscriptions s
@@ -105,30 +129,7 @@ begin
     returning id, amount_minor into v_usage_id, v_amount;
 
     if v_usage_id is null then
-        select * into v_existing
-          from public.billing_usage_records u
-         where u.organization_id = p_organization_id
-           and u.idempotency_key = p_idempotency_key;
-        if v_existing.category <> p_category
-           or v_existing.quantity <> p_quantity
-           or v_existing.unit <> p_unit
-           or v_existing.provider is distinct from p_provider
-           or v_existing.model is distinct from p_model
-           or v_existing.currency <> v_currency
-           or v_existing.unit_price_minor <> v_unit_price_minor then
-            raise exception 'Idempotency key was reused with different usage data' using errcode = '22023';
-        end if;
-        v_usage_id := v_existing.id;
-        v_amount := v_existing.amount_minor;
-        select l.id into v_ledger_id
-          from public.billing_ledger_entries l
-         where l.organization_id = p_organization_id
-           and l.idempotency_key = 'usage:' || p_idempotency_key;
-        if v_ledger_id is null then
-            raise exception 'Usage exists without its ledger entry; manual reconciliation required' using errcode = 'P0001';
-        end if;
-        return query select v_usage_id, v_ledger_id, v_amount, v_currency, true;
-        return;
+        raise exception 'Concurrent usage insert detected; retry with the same idempotency key' using errcode = '40001';
     end if;
 
     insert into public.billing_ledger_entries (

@@ -87,7 +87,7 @@ begin
         );
         raise exception 'Changed payload unexpectedly reused an idempotency key';
     exception
-        when sqlstate '22023' then null;
+        when sqlstate '23505' then null;
     end;
 end;
 $metering$;
