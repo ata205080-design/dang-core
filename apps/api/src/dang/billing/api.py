@@ -205,9 +205,16 @@ async def get_organization_subscription(
 
     if not rows:
         return {"organization_id": str(identity.organization_id), "subscription": None}
+    row = rows[0]
+    allowed_fields = (
+        "id", "plan_id", "provider", "status", "currency",
+        "current_period_start", "current_period_end",
+        "cancel_at_period_end", "created_at", "updated_at", "plan",
+    )
+    safe_subscription = {key: row[key] for key in allowed_fields if key in row}
     return {
         "organization_id": str(identity.organization_id),
-        "subscription": rows[0],
+        "subscription": safe_subscription,
     }
 
 
