@@ -47,7 +47,7 @@ grant execute on function private.is_org_member(uuid) to authenticated;
 grant execute on function private.has_org_role(uuid, text[]) to authenticated;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('dang-knowledge', 'dang-knowledge', false, 104857600, array['text/plain']);
+values ('dang-knowledge', 'dang-knowledge', false, 104857600, array['text/plain'])
 on conflict (id) do nothing;
 
 insert into storage.objects (bucket_id, name)
