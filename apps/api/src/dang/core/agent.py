@@ -5,6 +5,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from typing import Literal, Protocol
+from uuid import UUID
 
 from dang.core.responder import FinalResponseGenerator
 from dang.guardrails.engine import GuardrailDecision, GuardrailEngine
@@ -42,6 +43,13 @@ class KnowledgeSearchService(Protocol):
 
 
 @dataclass(frozen=True)
+class KnowledgeSourceReference:
+    document_id: UUID
+    chunk_id: UUID
+    score: float
+
+
+@dataclass(frozen=True)
 class AgentRunResult:
     status: AgentRunStatus
     plan: ExecutionPlan
@@ -49,6 +57,7 @@ class AgentRunResult:
     step_results: tuple[tuple[str, ToolExecutionResult], ...]
     response: str | None = None
     error_code: str | None = None
+    knowledge_sources: tuple[KnowledgeSourceReference, ...] = ()
 
 
 class AgentCore:
@@ -103,6 +112,7 @@ class AgentCore:
             update={"permissions": effective_permissions}
         )
 
+        knowledge_sources: tuple[KnowledgeSourceReference, ...] = ()
         if self._knowledge_search is not None:
             search_result = await self._knowledge_search.search(
                 organization_id=trusted_context.organization_id,
@@ -110,17 +120,30 @@ class AgentCore:
                 limit=self._max_knowledge_hits,
                 access_token=access_token,
             )
-            retrieved_context = "\n\n".join(
-                f"[Document {hit.document_id}]\n{hit.content}"
-                for hit in search_result.hits
-            )
-            if retrieved_context:
-                knowledge_context = (
-                    f"{knowledge_context}\n\n{retrieved_context}".strip()
-                    if knowledge_context
-                    else retrieved_context
+            base_context = knowledge_context.strip()[: self._max_knowledge_context_chars]
+            remaining_chars = self._max_knowledge_context_chars - len(base_context)
+            retrieved_blocks: list[str] = []
+            source_references: list[KnowledgeSourceReference] = []
+            for hit in search_result.hits:
+                separator = "\n\n" if base_context or retrieved_blocks else ""
+                source_header = f"[Document {hit.document_id} | Chunk {hit.chunk_id}]\n"
+                source_block = f"{source_header}{hit.content}"
+                required_chars = len(separator) + len(source_block)
+                if required_chars > remaining_chars:
+                    continue
+                retrieved_blocks.append(source_block)
+                source_references.append(
+                    KnowledgeSourceReference(
+                        document_id=hit.document_id,
+                        chunk_id=hit.chunk_id,
+                        score=hit.score,
+                    )
                 )
-            knowledge_context = knowledge_context[: self._max_knowledge_context_chars]
+                remaining_chars -= required_chars
+            knowledge_context = "\n\n".join(
+                part for part in (base_context, *retrieved_blocks) if part
+            )
+            knowledge_sources = tuple(source_references)
 
         plan = await self._planner.plan(
             user_request=user_request,
@@ -148,6 +171,7 @@ class AgentCore:
                     plan=plan,
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
+                    knowledge_sources=knowledge_sources,
                     error_code="DEPENDENCY_NOT_MET",
                 )
             if step.tool is None:
@@ -156,6 +180,7 @@ class AgentCore:
                     plan=plan,
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
+                    knowledge_sources=knowledge_sources,
                     error_code="TOOL_DEFINITION_MISSING",
                 )
 
@@ -180,6 +205,7 @@ class AgentCore:
                     plan=plan,
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
+                    knowledge_sources=knowledge_sources,
                     error_code="ARGUMENT_BINDING_FAILED",
                 )
 
@@ -216,6 +242,7 @@ class AgentCore:
                     plan=plan,
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
+                    knowledge_sources=knowledge_sources,
                 )
             if result.status == ExecutionStatus.ACCEPTED:
                 return AgentRunResult(
@@ -223,6 +250,7 @@ class AgentCore:
                     plan=plan,
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
+                    knowledge_sources=knowledge_sources,
                 )
             return AgentRunResult(
                 status=(
@@ -233,6 +261,7 @@ class AgentCore:
                 plan=plan,
                 guardrails=guardrail_decision,
                 step_results=tuple(results),
+                knowledge_sources=knowledge_sources,
                 error_code=result.error_code,
             )
 
@@ -260,5 +289,6 @@ class AgentCore:
             plan=plan,
             guardrails=guardrail_decision,
             step_results=tuple(results),
+            knowledge_sources=knowledge_sources,
             response=response,
         )

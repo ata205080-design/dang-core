@@ -189,13 +189,14 @@ async def test_core_retrieves_tenant_knowledge_and_derives_tool_permission_from_
     definition = make_tool()
     plan = make_plan(definition)
     context = make_context(permissions=set())
+    chunk_id, document_id = uuid4(), uuid4()
     knowledge = KnowledgeSearchFake(
         KnowledgeSearchResult(
             hits=(
                 KnowledgeHit(
                     organization_id=context.organization_id,
-                    chunk_id=uuid4(),
-                    document_id=uuid4(),
+                    chunk_id=chunk_id,
+                    document_id=document_id,
                     content="Leave policy: 20 days.",
                     score=0.92,
                     metadata={},
@@ -220,7 +221,7 @@ async def test_core_retrieves_tenant_knowledge_and_derives_tool_permission_from_
         responder=ResponderFake(),
         knowledge_search=knowledge,
     )
-    await core.handle(
+    result = await core.handle(
         user_request="Find leave policy",
         context=context,
         language="en",
@@ -229,6 +230,12 @@ async def test_core_retrieves_tenant_knowledge_and_derives_tool_permission_from_
     assert knowledge.calls[0]["organization_id"] == context.organization_id
     assert knowledge.calls[0]["access_token"] == "user-token"
     assert "20 days" in planner.calls[0]["knowledge_context"]
+    assert f"Document {document_id}" in planner.calls[0]["knowledge_context"]
+    assert f"Chunk {chunk_id}" in planner.calls[0]["knowledge_context"]
+    assert len(result.knowledge_sources) == 1
+    assert result.knowledge_sources[0].document_id == document_id
+    assert result.knowledge_sources[0].chunk_id == chunk_id
+    assert result.knowledge_sources[0].score == 0.92
     assert "tool:hr.lookup:execute" in dispatcher.calls[0][1].permissions
 
 

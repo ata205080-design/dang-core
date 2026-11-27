@@ -334,6 +334,14 @@ def create_app(
             "response": result.response,
             "error_code": result.error_code,
             "approval_required": result.guardrails.status == "approval_required",
+            "knowledge_sources": [
+                {
+                    "document_id": str(source.document_id),
+                    "chunk_id": str(source.chunk_id),
+                    "score": source.score,
+                }
+                for source in result.knowledge_sources
+            ],
         }
 
     @application.post(
