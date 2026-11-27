@@ -11,7 +11,7 @@ create table public.account_deletion_requests (
     updated_at timestamptz not null default now(),
     check (
         (status in ('requested', 'processing') and processed_at is null)
-        or status in ('completed', 'rejected', 'cancelled')
+        or (status in ('completed', 'rejected', 'cancelled') and processed_at is not null)
     )
 );
 
