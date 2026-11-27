@@ -3,7 +3,8 @@ from __future__ import annotations
 import asyncio
 import re
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Literal, Protocol
+from typing import Any, Literal, Protocol
+from collections.abc import Awaitable, Callable
 from uuid import UUID
 
 from dang.privacy.queue import AccountDeletionJob
@@ -137,7 +138,7 @@ class AccountDeletionExecutor:
     async def build_inventory(self, job: AccountDeletionJob) -> tuple[ResourceInventory, ...]:
         inventory: list[ResourceInventory] = []
         for adapter in self._adapters:
-            item = await self._step(job, lambda: adapter.inventory(job.user_id))
+            item = await self._step(job, lambda adapter=adapter: adapter.inventory(job.user_id))
             if not isinstance(item, ResourceInventory) or item.resource_key != adapter.resource_key:
                 raise DeletionSafetyError("A resource adapter returned an invalid inventory")
             inventory.append(item)
@@ -195,11 +196,11 @@ class AccountDeletionExecutor:
             affected = 0
             if item.disposition == "delete":
                 affected = await self._step(
-                    job, lambda: adapter.delete(job.user_id, item.record_count)
+                    job, lambda adapter=adapter, item=item: adapter.delete(job.user_id, item.record_count)
                 )
             elif item.disposition == "anonymize":
                 affected = await self._step(
-                    job, lambda: adapter.anonymize(job.user_id, item.record_count)
+                    job, lambda adapter=adapter, item=item: adapter.anonymize(job.user_id, item.record_count)
                 )
             if (
                 isinstance(affected, bool)
@@ -208,7 +209,7 @@ class AccountDeletionExecutor:
                 or affected > item.record_count
             ):
                 raise DeletionSafetyError("A resource adapter returned an invalid affected count")
-            verified = await self._step(job, lambda: adapter.verify(job.user_id, item))
+            verified = await self._step(job, lambda adapter=adapter, item=item: adapter.verify(job.user_id, item))
             if verified is not True:
                 raise DeletionSafetyError(
                     f"Resource verification failed: {item.resource_key}"
