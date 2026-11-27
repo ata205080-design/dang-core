@@ -264,7 +264,7 @@ immutable
 as $function$
     select case
         when position('/' in name) > 0
-        then string_to_array(name, '/')[1:array_length(string_to_array(name, '/'), 1) - 1]
+        then (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1]
         else null
     end;
 $function$;
