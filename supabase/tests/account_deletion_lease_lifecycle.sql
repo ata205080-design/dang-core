@@ -56,4 +56,59 @@ end;
 $lease_lifecycle$;
 
 reset role;
+
+
+-- Retryable failures are bounded: the fifth claim is routed to manual review.
+reset role;
+insert into auth.users (id)
+values ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee')
+on conflict (id) do nothing;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', true);
+select * from public.request_account_deletion();
+reset role;
+set local role service_role;
+
+do $retry_ceiling$
+declare
+    c record;
+    attempt integer;
+    recorded boolean;
+begin
+    for attempt in 1..5 loop
+        select * into c from public.claim_account_deletion_request();
+        if c.request_id is null or c.attempt_count <> attempt then
+            raise exception 'Expected deletion claim attempt %, got %', attempt, c.attempt_count;
+        end if;
+        recorded := public.retry_account_deletion_request(
+            c.request_id, c.lease_token, 'TRANSIENT_FAILURE', true
+        );
+        if not recorded then
+            raise exception 'Current lease could not record retryable failure';
+        end if;
+        if attempt < 5 then
+            update public.account_deletion_requests
+               set next_attempt_at = now() - interval '1 second'
+             where id = c.request_id;
+        end if;
+    end loop;
+
+    if not exists (
+        select 1 from public.account_deletion_requests
+         where id = c.request_id
+           and attempt_count = 5
+           and manual_review_required = true
+           and lease_token is null
+           and lease_expires_at is null
+    ) then
+        raise exception 'Retry ceiling did not route request to manual review';
+    end if;
+    if exists (select 1 from public.claim_account_deletion_request()) then
+        raise exception 'Manual-review request was automatically claimed';
+    end if;
+end;
+$retry_ceiling$;
+
+reset role;
+
 rollback;
