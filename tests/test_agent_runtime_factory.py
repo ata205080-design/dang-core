@@ -64,7 +64,7 @@ def test_agent_runtime_factory_rejects_insecure_n8n_webhook(monkeypatch) -> None
 def test_agent_runtime_factory_injects_durable_n8n_execution_path(monkeypatch) -> None:
     configure_gemini(monkeypatch)
     monkeypatch.setenv(
-        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-agent-core"
+        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
     )
     monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "x" * 40)
 
@@ -79,4 +79,4 @@ def test_agent_runtime_factory_injects_durable_n8n_execution_path(monkeypatch) -
         runtime._dispatcher._execution_persistence,
         SupabaseExecutionPersistence,
     )
-    assert runtime._dispatcher._executor._url.endswith("/webhook/dang-agent-core")
+    assert runtime._dispatcher._executor._url.endswith("/webhook/dang-tool-execute")
