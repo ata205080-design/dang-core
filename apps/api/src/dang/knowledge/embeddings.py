@@ -15,15 +15,21 @@ class TextEmbeddingInferenceProvider:
         base_url: str,
         dimensions: int = 1024,
         api_key: str | None = None,
+        allow_insecure_http: bool = False,
         timeout_seconds: float = 15.0,
         transport: httpx.AsyncBaseTransport | None = None,
         batch_size: int = 16,
     ) -> None:
         normalized_url = base_url.rstrip("/")
-        if not normalized_url.startswith(
-            ("https://", "http://localhost", "http://127.0.0.1")
-        ):
-            raise ValueError("Embedding endpoint must use HTTPS or loopback HTTP")
+        secure_transport = normalized_url.startswith("https://")
+        loopback_http = normalized_url.startswith(
+            ("http://localhost", "http://127.0.0.1", "http://[::1]")
+        )
+        explicitly_trusted_http = allow_insecure_http and normalized_url.startswith("http://")
+        if not (secure_transport or loopback_http or explicitly_trusted_http):
+            raise ValueError(
+                "Embedding endpoint must use HTTPS, loopback HTTP, or explicitly trusted internal HTTP"
+            )
         if dimensions < 1:
             raise ValueError("Embedding dimensions must be positive")
         if not 1 <= timeout_seconds <= 120:

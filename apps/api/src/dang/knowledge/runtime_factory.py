@@ -150,6 +150,9 @@ def build_knowledge_runtime(
         base_url=embedding_url,
         dimensions=dimensions,
         api_key=os.getenv("DANG_EMBEDDING_API_KEY") or None,
+        allow_insecure_http=(
+            os.getenv("DANG_EMBEDDING_ALLOW_INSECURE_HTTP", "").lower() == "true"
+        ),
         batch_size=batch_size,
     )
     repository = SupabaseKnowledgeRepository(supabase_client)

@@ -12,8 +12,9 @@ async def test_tei_embedding_adapter_validates_and_returns_1024_dimensions():
         return httpx.Response(200, json=[[0.25] * 1024])
 
     provider = TextEmbeddingInferenceProvider(
-        base_url="http://127.0.0.1:8080",
+        base_url="http://embeddings:80",
         api_key="test-key",
+        allow_insecure_http=True,
         transport=httpx.MockTransport(handler),
     )
 
@@ -36,6 +37,13 @@ async def test_tei_embedding_adapter_rejects_wrong_dimensions():
 
     with pytest.raises(ValueError, match="Expected 1024"):
         await provider.embed_query("company policy")
+
+
+
+
+def test_tei_embedding_adapter_rejects_internal_http_without_explicit_opt_in():
+    with pytest.raises(ValueError, match="explicitly trusted internal HTTP"):
+        TextEmbeddingInferenceProvider(base_url="http://embeddings:80")
 
 
 def test_tei_embedding_adapter_rejects_insecure_remote_endpoint():
