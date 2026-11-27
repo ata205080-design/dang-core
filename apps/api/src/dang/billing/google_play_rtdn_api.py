@@ -16,7 +16,7 @@ from dang.billing.google_play_rtdn import (
 )
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/v1/billing/google-play", tags=["billing"])
+router = APIRouter(prefix="/google-play", tags=["billing"])
 MAX_PUBSUB_BODY_BYTES = 128 * 1024
 
 RtdnProcessor = Callable[[Any], Awaitable[None]]
