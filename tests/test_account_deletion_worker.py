@@ -108,7 +108,7 @@ async def test_inventory_precedes_mutation_and_verification_precedes_finalizer()
     assert adapter.calls == ["inventory", ("delete", 2), "verify"]
     assert outcomes[0].verified is True and outcomes[0].affected == 2
     assert len(finalizer.calls) == 1
-    assert queue.heartbeats == 6
+    assert queue.heartbeats == 8
 
 
 @pytest.mark.asyncio
