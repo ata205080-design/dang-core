@@ -299,6 +299,56 @@ async def test_core_resolves_dependent_step_arguments_from_verified_prior_result
 
 
 @pytest.mark.asyncio
+async def test_identical_tool_steps_receive_distinct_idempotency_keys():
+    definition = make_tool()
+    plan = make_plan(definition, step_count=2)
+    plan = plan.model_copy(
+        update={
+            "steps": (
+                plan.steps[0],
+                plan.steps[1].model_copy(update={"arguments": plan.steps[0].arguments}),
+            )
+        }
+    )
+    context = make_context()
+    dispatcher = DispatcherFake(
+        [
+            ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.SUCCEEDED,
+                result={"employee_id": "E-1"},
+            ),
+            ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.SUCCEEDED,
+                result={"employee_id": "E-1"},
+            ),
+        ]
+    )
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+    )
+
+    result = await core.handle(
+        user_request="Run the same lookup twice as separate steps",
+        context=context,
+        language="en",
+    )
+
+    assert result.status == "completed"
+    assert len(dispatcher.calls) == 2
+    assert dispatcher.calls[0][0].arguments == dispatcher.calls[1][0].arguments
+    assert (
+        dispatcher.calls[0][0].idempotency_key
+        != dispatcher.calls[1][0].idempotency_key
+    )
+
+
+@pytest.mark.asyncio
 async def test_core_stops_when_binding_source_value_is_missing():
     definition = make_tool()
     plan = ExecutionPlan(

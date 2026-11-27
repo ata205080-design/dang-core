@@ -187,6 +187,7 @@ class AgentCore:
                 {
                     "organization_id": str(trusted_context.organization_id),
                     "request_id": str(trusted_context.request_id),
+                    "step_id": step.step_id,
                     "tool_id": step.tool.tool_id,
                     "tool_version": step.tool.version,
                     "arguments": resolved_arguments,
