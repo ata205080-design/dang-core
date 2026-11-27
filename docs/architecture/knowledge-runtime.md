@@ -25,6 +25,6 @@ The tokenizer is loaded from disk and never downloaded at application startup. T
 
 `DANG_EMBEDDING_ALLOW_INSECURE_HTTP` defaults to `false`. Set it to `true` only when the embedding endpoint is an un-published service on a trusted private network (the supplied Compose file does this for the internal `embeddings` service). Do not use this flag for public or untrusted HTTP endpoints.
 
-`DANG_RERANKER_BASE_URL` optionally enables the TEI `/rerank` cross-encoder adapter. `DANG_RERANKER_API_KEY` is optional; `DANG_RERANKER_ALLOW_INSECURE_HTTP` defaults to `false` and must only be enabled for an internal, un-published reranker service. If the reranker fails or returns invalid data, the search keeps validated RRF results and adds `reranker` to `degraded_sources`.
+`DANG_RERANKER_BASE_URL` optionally enables the TEI `/rerank` cross-encoder adapter. `DANG_RERANKER_BATCH_SIZE` defaults to 16 (maximum 32) (the candidate ceiling is fixed at 200). `DANG_RERANKER_API_KEY` is optional; `DANG_RERANKER_ALLOW_INSECURE_HTTP` defaults to `false` and must only be enabled for an internal, un-published reranker service. If the reranker fails or returns invalid data, the search keeps validated RRF results and adds `reranker` to `degraded_sources`.
 
 The runtime exposes the source document and chunk identifiers used in the model context. Reranking can change order and relevance scores but cannot inject chunks that were not in the original tenant-scoped retrieval set.

@@ -78,3 +78,31 @@ async def test_tei_reranker_rejects_duplicate_candidate_indices():
             hits=[make_hit("first"), make_hit("second")],
             limit=2,
         )
+
+
+@pytest.mark.asyncio
+async def test_tei_reranker_batches_candidates_and_keeps_global_indices():
+    first, second = make_hit("first passage"), make_hit("second passage")
+    seen_texts = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        assert len(payload["texts"]) == 1
+        seen_texts.extend(payload["texts"])
+        score = 0.2 if payload["texts"][0] == first.content else 0.95
+        return httpx.Response(200, json=[{"index": 0, "score": score}])
+
+    reranker = TEIReranker(
+        base_url="http://127.0.0.1:8080",
+        batch_size=1,
+        transport=httpx.MockTransport(handler),
+    )
+    result = await reranker.rerank(
+        query="company policy",
+        hits=[first, second],
+        limit=2,
+    )
+
+    assert seen_texts == [first.content, second.content]
+    assert [item.chunk_id for item in result] == [second.chunk_id, first.chunk_id]
+    assert [item.score for item in result] == [0.95, 0.2]

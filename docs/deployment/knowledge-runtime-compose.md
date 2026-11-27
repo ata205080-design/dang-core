@@ -69,7 +69,7 @@ Then submit a Persian, Arabic and English embedding request to the internal TEI 
 Check ClamAV readiness:
 
 ```bash
-docker compose -f compose.knowledge.yaml exec clamav clamdscan --ping=1
+docker compose -f compose.knowledge.yaml exec clamav clamdscan --ping 1
 ```
 
 A failed malware scan is fail-closed: the document must not be ingested while ClamAV is unavailable.
@@ -110,7 +110,7 @@ docker compose -f compose.knowledge.yaml -f compose.knowledge-reranker.yaml conf
 docker compose -f compose.knowledge.yaml -f compose.knowledge-reranker.yaml up -d --build
 ```
 
-The reranker is a private, un-published TEI service. The overlay opts in to HTTP only across the private Compose bridge; remote HTTP remains rejected by default. The API and worker activate reranking only when `DANG_RERANKER_BASE_URL` is configured. If the reranker is unavailable or returns an invalid ranking, search keeps the validated RRF results and reports `reranker` in `degraded_sources` rather than failing the whole search. Evaluate Persian, Arabic and English ranking quality on a representative, tenant-safe dataset before making it a production default.
+Rerank requests are sent in bounded batches (default 16, maximum 32; up to 200 candidates) to avoid oversized TEI requests. The reranker is a private, un-published TEI service. The overlay opts in to HTTP only across the private Compose bridge; remote HTTP remains rejected by default. The API and worker activate reranking only when `DANG_RERANKER_BASE_URL` is configured. If the reranker is unavailable or returns an invalid ranking, search keeps the validated RRF results and reports `reranker` in `degraded_sources` rather than failing the whole search. Evaluate Persian, Arabic and English ranking quality on a representative, tenant-safe dataset before making it a production default.
 
 TEI documents `Alibaba-NLP/gte-multilingual-reranker-base` as a supported reranker model and publishes a CPU image. See the [TEI supported models and hardware list](https://huggingface.co/docs/text-embeddings-inference/en/supported_models) and the [TEI reranking API contract](https://huggingface.co/docs/text-embeddings-inference/en/quick_tour#re-rankers).
 

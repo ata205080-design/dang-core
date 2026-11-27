@@ -189,6 +189,7 @@ def build_knowledge_runtime(
             allow_insecure_http=(
                 os.getenv("DANG_RERANKER_ALLOW_INSECURE_HTTP", "").lower() == "true"
             ),
+            batch_size=_integer_setting("DANG_RERANKER_BATCH_SIZE", 16, 1, 32),
         )
     search = HybridKnowledgeSearch(
         repository=repository,
