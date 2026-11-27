@@ -25,7 +25,7 @@ def test_usage_cost_rounds_minor_units_deterministically():
 
 
 def test_usage_rejects_negative_or_non_finite_quantities():
-    for quantity in (Decimal("0"), Decimal("-1"), Decimal("NaN"), Decimal("Infinity")):
+    for quantity in (Decimal(0), Decimal(-1), Decimal("NaN"), Decimal("Infinity")):
         with pytest.raises(ValueError):
             UsageRecord(uuid4(), "usage-002", UsageCategory.COMPUTE, quantity, "second", 1)
 
