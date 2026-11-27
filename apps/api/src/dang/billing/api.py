@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import logging
+import os
 from decimal import Decimal
 from uuid import UUID
 
@@ -8,7 +10,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
-from dang.billing.google_play import PurchaseVerificationRejectedError
+from dang.billing.google_play import (
+    GooglePlayPurchaseVerifier,
+    GooglePlayServiceAccountTokenProvider,
+    PurchaseVerificationRejectedError,
+)
 from dang.billing.google_play_service import (
     GooglePlaySubscriptionConflictError,
     GooglePlaySubscriptionService,
@@ -63,6 +69,40 @@ def get_billing_service(request: Request) -> BillingService:
             detail="Billing service is not configured",
         )
     return service
+
+
+def get_google_play_subscription_service(request: Request) -> GooglePlaySubscriptionService | None:
+    configured = getattr(request.app.state, "google_play_subscription_service", None)
+    if isinstance(configured, GooglePlaySubscriptionService):
+        return configured
+
+    package_name = os.getenv("GOOGLE_PLAY_PACKAGE_NAME", "").strip()
+    service_account_json = os.getenv("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON", "")
+    supabase_client = getattr(request.app.state, "supabase_rest", None)
+    if not package_name or not service_account_json or supabase_client is None:
+        return None
+
+    try:
+        service_account_info = json.loads(service_account_json)
+        if not isinstance(service_account_info, dict):
+            return None
+        token_provider = GooglePlayServiceAccountTokenProvider.from_service_account_info(
+            service_account_info
+        )
+        verifier = GooglePlayPurchaseVerifier(
+            package_name=package_name,
+            access_token_provider=token_provider,
+        )
+        configured = GooglePlaySubscriptionService(
+            client=supabase_client,
+            verifier=verifier,
+        )
+    except (ValueError, RuntimeError, ImportError):
+        logger.exception("Google Play billing configuration could not be initialized")
+        return None
+
+    request.app.state.google_play_subscription_service = configured
+    return configured
 
 
 @router.post("/usage", status_code=status.HTTP_201_CREATED)
@@ -125,9 +165,7 @@ async def activate_google_play_purchase(
     credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
 ) -> dict:
     identity_provider = getattr(request.app.state, "identity_provider", None)
-    service: GooglePlaySubscriptionService | None = getattr(
-        request.app.state, "google_play_subscription_service", None
-    )
+    service = get_google_play_subscription_service(request)
     if identity_provider is None:
         raise HTTPException(status_code=503, detail="Billing identity provider is not configured")
     if service is None:
