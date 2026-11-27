@@ -1,3 +1,4 @@
+from dataclasses import replace
 from uuid import uuid4
 
 import pytest
@@ -302,13 +303,12 @@ async def test_core_resolves_dependent_step_arguments_from_verified_prior_result
 async def test_identical_tool_steps_receive_distinct_idempotency_keys():
     definition = make_tool()
     plan = make_plan(definition, step_count=2)
-    plan = plan.model_copy(
-        update={
-            "steps": (
-                plan.steps[0],
-                plan.steps[1].model_copy(update={"arguments": plan.steps[0].arguments}),
-            )
-        }
+    plan = replace(
+        plan,
+        steps=(
+            plan.steps[0],
+            replace(plan.steps[1], arguments=plan.steps[0].arguments),
+        ),
     )
     context = make_context()
     dispatcher = DispatcherFake(
