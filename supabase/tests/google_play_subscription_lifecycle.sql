@@ -1,0 +1,130 @@
+begin;
+
+insert into public.organizations (id)
+values
+    ('44444444-4444-4444-8444-444444444444'),
+    ('55555555-5555-4555-8555-555555555555');
+
+create table public.billing_play_test_memberships (
+    user_id uuid not null,
+    organization_id uuid not null
+);
+
+insert into public.billing_play_test_memberships (user_id, organization_id)
+values
+    ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '44444444-4444-4444-8444-444444444444'),
+    ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', '55555555-5555-4555-8555-555555555555');
+
+create or replace function private.is_org_member(p_org_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = pg_catalog, public, auth
+as $function$
+    select exists (
+        select 1
+          from public.billing_play_test_memberships m
+         where m.user_id = auth.uid()
+           and m.organization_id = p_org_id
+    );
+$function$;
+
+insert into public.billing_plans (
+    code, name, currency, interval, price_minor, is_active, google_play_product_id
+)
+values (
+    'google-play-lifecycle-test',
+    'Google Play Lifecycle Test',
+    'EUR',
+    'month',
+    999,
+    true,
+    'dingdang.monthly.test'
+);
+
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true);
+
+do $lifecycle$
+declare
+    first_result record;
+    replay_result record;
+    update_result record;
+    v_count integer;
+begin
+    select * into first_result
+      from public.apply_google_play_subscription(
+        '44444444-4444-4444-8444-444444444444',
+        'dingdang.monthly.test',
+        'play-subscription:stable-token-digest',
+        'purchase-event:initial-active',
+        'active',
+        '2026-12-27T00:00:00Z',
+        'payload-digest-active'
+      );
+
+    if first_result.subscription_status <> 'active' or first_result.was_replayed then
+        raise exception 'Unexpected first Google Play activation result: %', row_to_json(first_result);
+    end if;
+
+    select * into replay_result
+      from public.apply_google_play_subscription(
+        '44444444-4444-4444-8444-444444444444',
+        'dingdang.monthly.test',
+        'play-subscription:stable-token-digest',
+        'purchase-event:initial-active',
+        'active',
+        '2026-12-27T00:00:00Z',
+        'payload-digest-active'
+      );
+
+    if not replay_result.was_replayed
+       or replay_result.subscription_id <> first_result.subscription_id then
+        raise exception 'Google Play replay was not idempotent';
+    end if;
+
+    select * into update_result
+      from public.apply_google_play_subscription(
+        '44444444-4444-4444-8444-444444444444',
+        'dingdang.monthly.test',
+        'play-subscription:stable-token-digest',
+        'rtdn-event:later-canceled',
+        'canceled',
+        '2026-12-27T00:00:00Z',
+        'payload-digest-canceled'
+      );
+
+    if update_result.was_replayed or update_result.subscription_status <> 'canceled'
+       or update_result.subscription_id <> first_result.subscription_id then
+        raise exception 'Google Play lifecycle update did not update the existing subscription';
+    end if;
+
+    begin
+        perform * from public.apply_google_play_subscription(
+            '55555555-5555-4555-8555-555555555555',
+            'dingdang.monthly.test',
+            'play-subscription:stable-token-digest',
+            'purchase-event:cross-tenant',
+            'active',
+            '2026-12-27T00:00:00Z',
+            'payload-digest-cross-tenant'
+        );
+        raise exception 'A purchase was unexpectedly reassigned across organizations';
+    exception
+        when unique_violation then null;
+    end;
+
+    select count(*) into v_count
+      from public.organization_subscriptions
+     where provider = 'google_play'
+       and provider_subscription_id = 'play-subscription:stable-token-digest';
+
+    if v_count <> 1 then
+        raise exception 'Expected one tenant-bound Google Play subscription, got %', v_count;
+    end if;
+end;
+$lifecycle$;
+
+reset role;
+rollback;
