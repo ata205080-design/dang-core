@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
 from uuid import UUID
+from datetime import datetime
 
 
 class SubscriptionStatus(StrEnum):
@@ -83,7 +84,11 @@ class CostBreakdown:
 
 def subscription_entitled(status: SubscriptionStatus) -> bool:
     """Only explicitly billable access states grant entitlements."""
-    return status in {SubscriptionStatus.TRIALING, SubscriptionStatus.ACTIVE, SubscriptionStatus.GRACE_PERIOD}
+    return status in {
+        SubscriptionStatus.TRIALING,
+        SubscriptionStatus.ACTIVE,
+        SubscriptionStatus.GRACE_PERIOD,
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,6 +98,7 @@ class VerifiedProviderEvent:
     event_type: str
     organization_id: UUID
     subscription_status: SubscriptionStatus | None = None
+    current_period_end: datetime | None = None
 
     def __post_init__(self) -> None:
         if not self.provider.strip() or not self.event_id.strip() or not self.event_type.strip():
@@ -102,5 +108,7 @@ class VerifiedProviderEvent:
 class GooglePlayPurchaseVerifier:
     """Adapter contract. Production verification must call Google from a trusted backend."""
 
-    async def verify_subscription(self, *, package_name: str, product_id: str, purchase_token: str) -> VerifiedProviderEvent:
+    async def verify_subscription(
+        self, *, package_name: str, product_id: str, purchase_token: str
+    ) -> VerifiedProviderEvent:
         raise NotImplementedError("Configure the Google Play Developer API adapter before enabling purchases")
