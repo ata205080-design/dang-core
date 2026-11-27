@@ -1,9 +1,12 @@
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import httpx
 import pytest
 
 from dang.app import create_app
+from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
+from dang.billing.google_play_service import GooglePlaySubscriptionService
 from dang.billing.service import BillingService
 from dang.integrations.supabase_identity import (
     AuthenticatedOrganizationUser,
@@ -12,8 +15,9 @@ from dang.integrations.supabase_identity import (
 
 
 class IdentityFake:
-    def __init__(self, organization_id, error=None):
+    def __init__(self, organization_id, role="manager", error=None):
         self.organization_id = organization_id
+        self.role = role
         self.error = error
         self.calls = []
 
@@ -22,7 +26,7 @@ class IdentityFake:
         if self.error:
             raise self.error
         return AuthenticatedOrganizationUser(
-            user_id=uuid4(), organization_id=self.organization_id, role="manager"
+            user_id=uuid4(), organization_id=self.organization_id, role=self.role
         )
 
 
@@ -45,11 +49,34 @@ class SupabaseRpcFake:
         return self.result
 
 
-def make_app(organization_id, *, identity_error=None, rpc_result=None, rpc_error=None):
-    identity = IdentityFake(organization_id, error=identity_error)
+class PlayVerifierFake:
+    def __init__(self, organization_id):
+        self.organization_id = organization_id
+        self.calls = []
+
+    async def verify_subscription(self, **kwargs):
+        self.calls.append(kwargs)
+        return VerifiedProviderEvent(
+            provider="google_play",
+            event_id="purchase-event:test-digest",
+            event_type="subscription_active",
+            organization_id=self.organization_id,
+            subscription_status=SubscriptionStatus.ACTIVE,
+            current_period_end=datetime.now(UTC) + timedelta(days=30),
+            provider_subscription_id="play-subscription:test-digest",
+            cancel_at_period_end=False,
+        )
+
+
+def make_app(organization_id, *, role="manager", identity_error=None, rpc_result=None, rpc_error=None):
+    identity = IdentityFake(organization_id, role=role, error=identity_error)
     db = SupabaseRpcFake(result=rpc_result, error=rpc_error)
     app = create_app(supabase_client=db, identity_provider=identity)
     app.state.billing_service = BillingService(db)
+    app.state.google_play_subscription_service = GooglePlaySubscriptionService(
+        client=db,
+        verifier=PlayVerifierFake(organization_id),
+    )
     return app, identity, db
 
 
@@ -131,3 +158,58 @@ async def test_billing_usage_endpoint_rejects_client_supplied_price_fields():
         )
     assert response.status_code == 422
     assert db.calls == []
+
+
+@pytest.mark.asyncio
+async def test_google_play_purchase_activation_requires_owner_or_admin():
+    organization_id = uuid4()
+    app, _, db = make_app(organization_id, role="manager")
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/billing/google-play/purchases",
+            headers={"Authorization": "Bearer user-token"},
+            json={
+                "organization_id": str(organization_id),
+                "package_name": "com.example.dingdang",
+                "product_id": "dingdang.monthly",
+                "purchase_token": "opaque-token",
+            },
+        )
+    assert response.status_code == 403
+    assert db.calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role", ["owner", "admin"])
+async def test_google_play_purchase_activation_allows_owner_and_admin(role):
+    organization_id = uuid4()
+    rpc_result = [{
+        "subscription_id": str(uuid4()),
+        "plan_id": str(uuid4()),
+        "subscription_status": "active",
+        "current_period_end": (datetime.now(UTC) + timedelta(days=30)).isoformat(),
+        "cancel_at_period_end": False,
+        "was_replayed": False,
+    }]
+    app, identity, db = make_app(organization_id, role=role, rpc_result=rpc_result)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/billing/google-play/purchases",
+            headers={"Authorization": "Bearer user-token"},
+            json={
+                "organization_id": str(organization_id),
+                "package_name": "com.example.dingdang",
+                "product_id": "dingdang.monthly",
+                "purchase_token": "opaque-token",
+            },
+        )
+    assert response.status_code == 200
+    assert response.json()["status"] == "active"
+    assert identity.calls == [("user-token", organization_id)]
+    assert db.calls[0][0] == "apply_google_play_subscription"
+    assert db.calls[0][2] == "user-token"
+    assert "opaque-token" not in repr(db.calls[0][1])

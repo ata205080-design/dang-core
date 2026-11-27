@@ -184,6 +184,12 @@ async def activate_google_play_purchase(
         logger.exception("Google Play identity verification failed")
         raise HTTPException(status_code=502, detail="Identity verification service is unavailable") from exc
 
+    if identity.role not in {"owner", "admin"}:
+        raise HTTPException(
+            status_code=403,
+            detail="Organization owner or admin role is required to manage subscriptions",
+        )
+
     try:
         return await service.activate(
             organization_id=identity.organization_id,
