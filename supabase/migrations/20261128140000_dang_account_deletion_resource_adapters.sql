@@ -163,7 +163,7 @@ begin
     if p_user_id is null or p_resource_key is null or p_expected_count is null or p_expected_count < 0 then
         raise exception 'Invalid deletion mutation arguments' using errcode = '22023';
     end if;
-    if p_disposition not in ('delete', 'anonymize') then
+    if p_disposition is null or p_disposition not in ('delete', 'anonymize') then
         raise exception 'Only delete or anonymize mutations are permitted' using errcode = '22023';
     end if;
 

@@ -6,7 +6,6 @@ from dang.privacy.adapters import SupabaseDeletionResourceAdapter, build_supabas
 from dang.privacy.manifest import USER_DELETION_REQUIRED_RESOURCES
 from dang.privacy.worker import ResourceInventory
 
-
 USER_ID = uuid4()
 
 
