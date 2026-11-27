@@ -4,7 +4,7 @@ import asyncio
 import hashlib
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, ClassVar
 from urllib.parse import quote
 from uuid import UUID
 
@@ -32,7 +32,7 @@ class GooglePlayPurchaseVerifier:
     """
 
     _SCOPE = "https://www.googleapis.com/auth/androidpublisher"
-    _STATE_MAP = {
+    _STATE_MAP: ClassVar[dict[str, SubscriptionStatus]] = {
         "SUBSCRIPTION_STATE_ACTIVE": SubscriptionStatus.ACTIVE,
         "SUBSCRIPTION_STATE_IN_GRACE_PERIOD": SubscriptionStatus.GRACE_PERIOD,
         "SUBSCRIPTION_STATE_CANCELED": SubscriptionStatus.ACTIVE,
@@ -120,7 +120,7 @@ class GooglePlayPurchaseVerifier:
 
         try:
             expiry = datetime.fromisoformat(
-                str(matching[0]["expiryTime"]).replace("Z", "+00:00")
+                str(matching[0]["expiryTime"])
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise PurchaseVerificationRejectedError("Google Play returned an invalid expiry time") from exc
