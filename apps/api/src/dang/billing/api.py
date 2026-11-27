@@ -8,6 +8,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
+from dang.billing.google_play import PurchaseVerificationRejectedError
+from dang.billing.google_play_service import (
+    GooglePlaySubscriptionConflictError,
+    GooglePlaySubscriptionService,
+    GooglePlaySubscriptionUnavailableError,
+)
 from dang.billing.service import (
     BillingAccessError,
     BillingConflictError,
@@ -38,6 +44,15 @@ class UsageRecordBody(BaseModel):
     provider: str | None = Field(default=None, max_length=100)
     model: str | None = Field(default=None, max_length=160)
     metadata: dict[str, str] = Field(default_factory=dict, max_length=32)
+
+
+class GooglePlayPurchaseBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    organization_id: UUID
+    package_name: str = Field(min_length=3, max_length=255)
+    product_id: str = Field(min_length=1, max_length=200)
+    purchase_token: str = Field(min_length=1, max_length=4096)
 
 
 def get_billing_service(request: Request) -> BillingService:
@@ -101,3 +116,50 @@ async def record_billing_usage(
         "currency": result.currency,
         "was_replayed": result.was_replayed,
     }
+
+
+@router.post("/google-play/purchases", status_code=status.HTTP_200_OK)
+async def activate_google_play_purchase(
+    body: GooglePlayPurchaseBody,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
+) -> dict:
+    identity_provider = getattr(request.app.state, "identity_provider", None)
+    service: GooglePlaySubscriptionService | None = getattr(
+        request.app.state, "google_play_subscription_service", None
+    )
+    if identity_provider is None:
+        raise HTTPException(status_code=503, detail="Billing identity provider is not configured")
+    if service is None:
+        raise HTTPException(status_code=503, detail="Google Play billing is not configured")
+
+    try:
+        identity = await identity_provider.authenticate(
+            access_token=credentials.credentials,
+            organization_id=body.organization_id,
+        )
+    except IdentityAuthenticationError as exc:
+        raise HTTPException(status_code=401, detail="Invalid or expired access token") from exc
+    except IdentityAuthorizationError as exc:
+        raise HTTPException(status_code=403, detail="Active organization membership is required") from exc
+    except IdentityProviderUnavailableError as exc:
+        logger.exception("Google Play identity verification failed")
+        raise HTTPException(status_code=502, detail="Identity verification service is unavailable") from exc
+
+    try:
+        return await service.activate(
+            organization_id=identity.organization_id,
+            package_name=body.package_name,
+            product_id=body.product_id,
+            purchase_token=body.purchase_token,
+            access_token=credentials.credentials,
+        )
+    except PurchaseVerificationRejectedError as exc:
+        raise HTTPException(status_code=422, detail="Google Play purchase could not be verified") from exc
+    except GooglePlaySubscriptionConflictError as exc:
+        raise HTTPException(status_code=409, detail="Purchase is already linked to another organization") from exc
+    except GooglePlaySubscriptionUnavailableError as exc:
+        logger.exception("Google Play subscription activation failed")
+        raise HTTPException(status_code=502, detail="Google Play billing is temporarily unavailable") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid Google Play purchase request") from exc
