@@ -25,6 +25,7 @@ class FakeSupabase:
             "plan_id": str(uuid4()),
             "subscription_status": "active",
             "current_period_end": "2026-12-27T00:00:00+00:00",
+            "cancel_at_period_end": True,
             "was_replayed": False,
         }]
         self.error = error
@@ -50,6 +51,7 @@ async def test_verified_purchase_is_atomically_attached_without_persisting_raw_t
         subscription_status=SubscriptionStatus.ACTIVE,
         current_period_end=expiry,
         provider_subscription_id="play-subscription:sha256-token-digest",
+        cancel_at_period_end=True,
     )
     verifier = FakeVerifier(event)
     database = FakeSupabase()
@@ -64,6 +66,7 @@ async def test_verified_purchase_is_atomically_attached_without_persisting_raw_t
     )
 
     assert result["status"] == "active"
+    assert result["cancel_at_period_end"] is True
     assert result["was_replayed"] is False
     assert verifier.calls == [{
         "organization_id": organization_id,
@@ -77,6 +80,7 @@ async def test_verified_purchase_is_atomically_attached_without_persisting_raw_t
     assert payload["p_provider_event_id"] == event.event_id
     assert payload["p_product_id"] == "dingdang.monthly"
     assert payload["p_organization_id"] == str(organization_id)
+    assert payload["p_cancel_at_period_end"] is True
     assert access_token == "user-access-token"
     assert token not in repr(payload)
 

@@ -67,8 +67,12 @@ class GooglePlaySubscriptionService:
                     "Google Play verifier did not return a timezone-aware expiry"
                 )
 
+            cancel_at_period_end = event.cancel_at_period_end
             payload_digest = hashlib.sha256(
-                f"{product_id}:{event.subscription_status.value}:{event.current_period_end.isoformat()}".encode()
+                (
+                    f"{product_id}:{event.subscription_status.value}:"
+                    f"{event.current_period_end.isoformat()}:{cancel_at_period_end}"
+                ).encode()
             ).hexdigest()
             result = await self._client.rpc(
                 "apply_google_play_subscription",
@@ -79,6 +83,7 @@ class GooglePlaySubscriptionService:
                     "p_provider_event_id": event.event_id,
                     "p_subscription_status": event.subscription_status.value,
                     "p_current_period_end": event.current_period_end.isoformat(),
+                    "p_cancel_at_period_end": cancel_at_period_end,
                     "p_payload_digest": payload_digest,
                 },
                 access_token=access_token,
@@ -107,9 +112,15 @@ class GooglePlaySubscriptionService:
             subscription_status = SubscriptionStatus(str(row["subscription_status"]))
             period_end = datetime.fromisoformat(str(row["current_period_end"]))
             replayed = row["was_replayed"]
+            persisted_cancel_at_period_end = row["cancel_at_period_end"]
         except (KeyError, TypeError, ValueError) as exc:
             raise GooglePlaySubscriptionUnavailableError("Subscription RPC returned invalid fields") from exc
-        if period_end.tzinfo is None or not isinstance(replayed, bool):
+        if (
+            period_end.tzinfo is None
+            or not isinstance(replayed, bool)
+            or not isinstance(persisted_cancel_at_period_end, bool)
+            or persisted_cancel_at_period_end != cancel_at_period_end
+        ):
             raise GooglePlaySubscriptionUnavailableError("Subscription RPC returned invalid values")
 
         return {
@@ -117,5 +128,6 @@ class GooglePlaySubscriptionService:
             "plan_id": str(plan_uuid),
             "status": subscription_status.value,
             "current_period_end": period_end.isoformat(),
+            "cancel_at_period_end": persisted_cancel_at_period_end,
             "was_replayed": replayed,
         }
