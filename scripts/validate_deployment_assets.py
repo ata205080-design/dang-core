@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Validate sanitized DANG deployment snapshots without contacting live services."""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW_DIR = ROOT / "deploy" / "n8n" / "workflows"
+ALL_MANIFEST = WORKFLOW_DIR / "manifest-all-2026-11-28.json"
+DB_SNAPSHOT = ROOT / "supabase" / "baseline" / "catalog-snapshot-2026-11-28.json"
+
+SECRET_PATTERNS = (
+    re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
+    re.compile(r"Bearer\\s+[A-Za-z0-9._-]{20,}", re.IGNORECASE),
+    re.compile(r"sk-[A-Za-z0-9]{20,}"),
+    re.compile(r"-----BEGIN (?:RSA |EC )?PRIVATE KEY-----"),
+)
+SENSITIVE_KEY = re.compile(
+    r"(?:password|secret|api.?key|authorization|access.?token|refresh.?token|client.?secret)",
+    re.IGNORECASE,
+)
+
+
+def walk(value: Any, path: str = "$"):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            child_path = f"{path}.{key}"
+            yield child_path, key, child
+            yield from walk(child, child_path)
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            yield from walk(child, f"{path}[{index}]")
+
+
+def fail(message: str) -> None:
+    print(f"ERROR: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+
+def main() -> None:
+    files = sorted(WORKFLOW_DIR.glob("core-workflows*.json"))
+    if not files:
+        fail("no n8n workflow export batches found")
+
+    workflows = []
+    for path in files:
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            fail(f"invalid workflow export {path.relative_to(ROOT)}: {exc}")
+        if not isinstance(payload, list):
+            fail(f"{path.name} must contain a JSON array")
+        workflows.extend(payload)
+
+    ids = [item.get("id") for item in workflows if isinstance(item, dict)]
+    if len(ids) != len(workflows) or any(not item for item in ids):
+        fail("every workflow must be an object with a non-empty id")
+    if len(set(ids)) != len(ids):
+        fail("duplicate workflow IDs found across export batches")
+    if any(item.get("active") is not False for item in workflows):
+        fail("a workflow snapshot is active; deployment exports must remain inactive")
+
+    try:
+        manifest = json.loads(ALL_MANIFEST.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        fail(f"invalid consolidated n8n manifest: {exc}")
+    if manifest.get("totalWorkflows") != len(workflows):
+        fail("consolidated manifest count does not match exported workflow count")
+    if manifest.get("uniqueWorkflowIds") != len(set(ids)):
+        fail("consolidated manifest unique ID count does not match exports")
+    if manifest.get("duplicateIds"):
+        fail("consolidated manifest reports duplicate workflow IDs")
+    if manifest.get("allObservedInactive") is not True:
+        fail("consolidated manifest does not confirm inactive workflow snapshots")
+
+    serialized = json.dumps(workflows, ensure_ascii=False)
+    for pattern in SECRET_PATTERNS:
+        if pattern.search(serialized):
+            fail(f"secret-like value detected by pattern: {pattern.pattern}")
+    for path, key, value in walk(workflows):
+        if SENSITIVE_KEY.search(key) and isinstance(value, str):
+            if value not in ("[REDACTED]", "") and len(value) > 8:
+                fail(f"unredacted sensitive field at {path}")
+
+    try:
+        snapshot = json.loads(DB_SNAPSHOT.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        fail(f"invalid Supabase catalog snapshot: {exc}")
+    required = ("tables", "constraints", "indexes", "policies", "triggers", "functions", "grants")
+    missing = [key for key in required if not isinstance(snapshot.get(key), list)]
+    if missing:
+        fail(f"Supabase catalog snapshot missing arrays: {', '.join(missing)}")
+    if snapshot.get("metadata", {}).get("kind") != "read-only-live-catalog-snapshot":
+        fail("Supabase snapshot is not labelled as a read-only catalog capture")
+
+    print(
+        "Deployment assets validated: "
+        f"{len(files)} n8n batches, {len(workflows)} unique inactive workflows, "
+        f"{len(snapshot['tables'])} Supabase tables, "
+        f"{len(snapshot['policies'])} RLS policies; no secret patterns detected."
+    )
+
+
+if __name__ == "__main__":
+    main()
