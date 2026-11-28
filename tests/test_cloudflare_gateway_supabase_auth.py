@@ -160,7 +160,10 @@ def test_worker_replay_guard_uses_sqlite_durable_object_and_one_time_jti():
     assert "export class GatewayReplayGuard extends DurableObject" in source
     assert "transactionSync" in source
     assert "INSERT OR IGNORE INTO replay_proofs" in source
-    assert "DANG_REPLAY.idFromName(proof.jti)" in source
+    assert 'DANG_REPLAY.idFromName(proof.tenantId+"|"+proof.userId)' in source
+    assert 'idempotency_key TEXT PRIMARY KEY' in source
+    assert 'jti TEXT NOT NULL UNIQUE' in source
+    assert 'body.idempotencyKey' in source
     assert 'name = "DANG_REPLAY"' in config
     assert "[exports.GatewayReplayGuard]" in config
     assert 'type = "durable-object"' in config
