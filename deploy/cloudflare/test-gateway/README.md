@@ -4,9 +4,9 @@ Captured from Cloudflare Workers script content API on 2026-11-28.
 
 ## Authoritative source export
 
-- `bundle-2026-11-28.json` contains the complete multipart response for the test Worker source.
-- `worker.js` is the current test entrypoint snapshot.
-- `wrangler.toml` is test-only configuration.
+- `bundle-2026-11-28.json` is the immutable capture of the live test Worker source as observed on 2026-11-28 (16 files).
+- `worker.js` is the updated PR-branch entrypoint; it is ahead of the live Worker and must not be described as deployed.
+- `wrangler.toml` is test-only configuration, including a not-yet-provisioned SQLite Durable Object migration for replay protection.
 - No secret values are included.
 
 ## Local Supabase-auth test configuration
@@ -21,6 +21,8 @@ Required bindings:
 
 The Worker does not need a Supabase service-role key. The agent execution route calls Supabase Auth `/auth/v1/user`, then queries `organization_members` using the same user token. RLS restricts the row to the authenticated user; the Worker additionally filters by requested organization and authenticated user ID, requires exactly one active membership, and derives role/department from that row.
 
+The PR branch also contains `POST /v1/gateway/verify`, which checks the canonical HMAC proof with Web Crypto and consumes its JTI through the SQLite-backed `GatewayReplayGuard` Durable Object. The inactive n8n Central Agent draft calls this verifier using its existing Header Auth credential reference and applies identity only from the verified response.
+
 ## Migration status
 
-This is a test-only partial migration. Conversation routes still use the legacy Neon test auth/database path. The HMAC proof is emitted but the n8n receiver has not yet been changed to verify it. No Cloudflare deployment was performed.
+This is still a test-only partial migration. Conversation routes use the legacy Neon test auth/database path. The new verifier and replay guard exist only in the GitHub PR branch; the live Worker has not been redeployed and its Durable Object namespace has not been provisioned. The inactive n8n workflow has not been published. The two Supabase bindings remain absent on the live Worker. Do not deploy until the credential header name, valid/invalid signature behavior, replay behavior and Supabase token path have passed test-environment E2E.
