@@ -1,0 +1,236 @@
+from uuid import uuid4
+
+from fastapi.testclient import TestClient
+
+from dang.app import create_app
+from dang.audio.contracts import (
+    AudioAnalysis,
+    AudioTranscription,
+    SpeechSynthesisResult,
+    TranscriptSegment,
+)
+from dang.audio.runtime import AudioRuntime
+from dang.integrations.supabase_identity import (
+    AuthenticatedOrganizationUser,
+    IdentityAuthorizationError,
+)
+
+
+class IdentityFake:
+    def __init__(self, *, error=None):
+        self.error = error
+        self.calls = []
+
+    async def authenticate(self, *, access_token, organization_id):
+        self.calls.append((access_token, organization_id))
+        if self.error:
+            raise self.error
+        return AuthenticatedOrganizationUser(
+            user_id=uuid4(),
+            organization_id=organization_id,
+            role="manager",
+        )
+
+
+class TranscriberFake:
+    def __init__(self):
+        self.calls = []
+
+    async def transcribe(self, audio):
+        self.calls.append(audio)
+        return AudioTranscription(
+            text="Hallo zusammen.",
+            language="de-DE",
+            segments=(
+                TranscriptSegment(
+                    text="Hallo zusammen.",
+                    language="de-DE",
+                    start_seconds=0.1,
+                    end_seconds=0.8,
+                    speaker_id="speaker_1",
+                ),
+            ),
+            provider_id="google-agent-platform",
+            model_id="gemini-3.5-transcribe",
+        )
+
+
+class TTSFake:
+    def __init__(self):
+        self.calls = []
+
+    async def synthesize(self, request):
+        self.calls.append(request)
+        return SpeechSynthesisResult(
+            audio=b"RIFF-audio",
+            mime_type="audio/wav",
+            provider_id="google-agent-platform",
+            model_id=request.model_id,
+            sample_rate_hz=24000,
+        )
+
+
+class UnderstandingFake:
+    def __init__(self):
+        self.calls = []
+
+    async def analyze(self, audio, prompt):
+        self.calls.append((audio, prompt))
+        return AudioAnalysis(
+            text="The speaker asks for a stock count.",
+            provider_id="gemini",
+            model_id="gemini-3.6-flash",
+        )
+
+
+def build_audio_client(*, identity=None, understanding=True, max_upload_bytes=1024):
+    transcriber = TranscriberFake()
+    tts = TTSFake()
+    audio_understanding = UnderstandingFake() if understanding else None
+    runtime = AudioRuntime(
+        transcriber=transcriber,
+        live_transcriber=object(),
+        live_audio=object(),
+        enterprise_tts=tts,
+        legacy_tts=tts,
+        understanding=audio_understanding,
+        tts_model_id="gemini-3.8-flash-lite-tts",
+        max_upload_bytes=max_upload_bytes,
+    )
+    identity_provider = identity or IdentityFake()
+    client = TestClient(
+        create_app(
+            supabase_client=object(),
+            audio_runtime=runtime,
+            identity_provider=identity_provider,
+        )
+    )
+    return client, identity_provider, runtime, transcriber, tts, audio_understanding
+
+
+def test_transcription_endpoint_authenticates_tenant_and_preserves_auto_language():
+    client, identity, _, transcriber, _, _ = build_audio_client()
+    organization_id = uuid4()
+    response = client.post(
+        f"/v1/audio/transcriptions?organization_id={organization_id}&word_timestamps=true&diarization=true",
+        content=b"wav-data",
+        headers={
+            "Authorization": "Bearer verified-token",
+            "Content-Type": "audio/wav",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["text"] == "Hallo zusammen."
+    assert body["language"] == "de-DE"
+    assert body["segments"][0]["speaker_id"] == "speaker_1"
+    assert body["model_id"] == "gemini-3.5-transcribe"
+    assert identity.calls == [("verified-token", organization_id)]
+    assert transcriber.calls[0].language == "auto"
+    assert transcriber.calls[0].enable_word_timestamps is True
+    assert transcriber.calls[0].enable_speaker_diarization is True
+
+
+def test_audio_endpoints_reject_members_without_active_tenant_membership():
+    identity = IdentityFake(error=IdentityAuthorizationError("not a member"))
+    client, _, _, transcriber, _, _ = build_audio_client(identity=identity)
+    response = client.post(
+        f"/v1/audio/transcriptions?organization_id={uuid4()}",
+        content=b"wav-data",
+        headers={
+            "Authorization": "Bearer user-token",
+            "Content-Type": "audio/wav",
+        },
+    )
+    assert response.status_code == 403
+    assert transcriber.calls == []
+
+
+def test_transcription_endpoint_enforces_upload_and_mime_limits():
+    client, _, _, transcriber, _, _ = build_audio_client(max_upload_bytes=1024)
+    oversized = client.post(
+        f"/v1/audio/transcriptions?organization_id={uuid4()}",
+        content=b"x" * 1025,
+        headers={
+            "Authorization": "Bearer user-token",
+            "Content-Type": "audio/wav",
+        },
+    )
+    assert oversized.status_code == 413
+
+    invalid_mime = client.post(
+        f"/v1/audio/transcriptions?organization_id={uuid4()}",
+        content=b"audio",
+        headers={
+            "Authorization": "Bearer user-token",
+            "Content-Type": "application/x-unknown",
+        },
+    )
+    assert invalid_mime.status_code == 422
+    assert transcriber.calls == []
+
+
+def test_speech_endpoint_returns_binary_audio_and_provider_metadata():
+    client, identity, _, _, tts, _ = build_audio_client()
+    organization_id = uuid4()
+    response = client.post(
+        "/v1/audio/speech",
+        headers={"Authorization": "Bearer verified-token"},
+        json={
+            "organization_id": str(organization_id),
+            "text": "Guten Morgen",
+            "language": "de-DE",
+            "voice_name": "Kore",
+            "style_prompt": "Warm and natural",
+        },
+    )
+    assert response.status_code == 200
+    assert response.content == b"RIFF-audio"
+    assert response.headers["content-type"] == "audio/wav"
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-dang-audio-model"] == "gemini-3.8-flash-lite-tts"
+    assert tts.calls[0].language == "de-DE"
+    assert identity.calls == [("verified-token", organization_id)]
+
+
+def test_speech_endpoint_rejects_non_google_or_unenabled_models():
+    client, _, _, _, tts, _ = build_audio_client()
+    response = client.post(
+        "/v1/audio/speech",
+        headers={"Authorization": "Bearer verified-token"},
+        json={
+            "organization_id": str(uuid4()),
+            "text": "Hello",
+            "language": "en-US",
+            "model_id": "other-provider-tts",
+        },
+    )
+    assert response.status_code == 422
+    assert tts.calls == []
+
+
+def test_audio_understanding_endpoint_requires_google_gemini_key_configuration():
+    client, _, _, _, _, understanding = build_audio_client(understanding=False)
+    response = client.post(
+        f"/v1/audio/understanding?organization_id={uuid4()}&prompt=Describe%20the%20speech",
+        content=b"wav-data",
+        headers={
+            "Authorization": "Bearer verified-token",
+            "Content-Type": "audio/wav",
+        },
+    )
+    assert response.status_code == 503
+    assert understanding is None
+
+
+def test_audio_endpoints_are_disabled_by_default():
+    client = TestClient(create_app(supabase_client=object()))
+    response = client.post(
+        f"/v1/audio/transcriptions?organization_id={uuid4()}",
+        content=b"wav-data",
+        headers={
+            "Authorization": "Bearer user-token",
+            "Content-Type": "audio/wav",
+        },
+    )
+    assert response.status_code == 503
