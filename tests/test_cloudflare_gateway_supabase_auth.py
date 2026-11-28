@@ -98,3 +98,18 @@ def test_cloudflare_supabase_bindings_are_documented_in_local_template():
     assert "DANG_SUPABASE_PUBLISHABLE_KEY=" in template
     assert "DANG_GATEWAY_HMAC_KEY=" in template
     assert "DANG_N8N_WEBHOOK_KEY=" in template
+
+
+def test_n8n_receiver_routes_unverified_gateway_to_blocked_response():
+    workflows = json.loads(N8N_BATCH.read_text(encoding="utf-8"))
+    central = next(item for item in workflows if item["id"] == "M7cQ53bNKkUCEHto")
+    assert central["active"] is False
+    connections = central["connections"]
+    assert connections["DANG Normalize API Envelope"]["main"][0][0]["node"] == "DANG Gateway Verified?"
+    branches = connections["DANG Gateway Verified?"]["main"]
+    assert branches[0][0]["node"] == "DANG Execute WF-040 Orchestrator"
+    assert branches[1][0]["node"] == "DANG Reject Unverified Gateway"
+    reject = next(item for item in central["nodes"] if item["name"] == "DANG Reject Unverified Gateway")
+    code = reject["parameters"]["jsCode"]
+    assert "GATEWAY_NOT_VERIFIED" in code
+    assert "businessOperationExecuted:false" in code
