@@ -71,18 +71,35 @@ def test_worker_javascript_module_syntax():
     assert result.returncode == 0, result.stderr
 
 
-def test_n8n_receiver_snapshot_fails_closed_without_consistent_gateway_proof():
+def test_n8n_receiver_keeps_identity_untrusted_until_worker_verification():
     workflows = json.loads(N8N_BATCH.read_text(encoding="utf-8"))
     central = next(item for item in workflows if item["id"] == "M7cQ53bNKkUCEHto")
     assert central["active"] is False
-    node = next(item for item in central["nodes"] if item["name"] == "DANG Normalize API Envelope")
-    code = node["parameters"]["jsCode"]
-    assert "proofEnvelopeConsistent" in code
-    assert "proof.expiresAt>now" in code
-    assert "proof.userId===security.userId" in code
-    assert "proof.tenantId===security.tenantId" in code
-    assert "gatewayProofEnvelopeConsistent:proofEnvelopeConsistent" in code
-    assert "cryptographic HMAC verification and replay storage remain separate release gates" in code
+    normalize = next(item for item in central["nodes"] if item["name"] == "DANG Normalize API Envelope")
+    normalize_code = normalize["parameters"]["jsCode"]
+    assert "verified:false" in normalize_code
+    assert "PENDING_VERIFICATION" in normalize_code
+    assert "gatewayProof:proof" in normalize_code
+
+    verifier = next(item for item in central["nodes"] if item["name"] == "DANG Verify HMAC and Replay")
+    assert verifier["type"] == "n8n-nodes-base.httpRequest"
+    assert verifier["parameters"]["url"].endswith("/v1/gateway/verify")
+    assert verifier["parameters"]["authentication"] == "genericCredentialType"
+    assert verifier["credentials"]["httpHeaderAuth"]["id"] == "C5EYoCkLZMfhqbqD"
+
+    apply_identity = next(item for item in central["nodes"] if item["name"] == "DANG Apply Verified Identity")
+    apply_code = apply_identity["parameters"]["jsCode"]
+    assert "result?.verified===true" in apply_code
+    assert "result?.code==='VERIFIED'" in apply_code
+    assert "securityContext:" in apply_code
+
+    connections = central["connections"]
+    assert connections["DANG Normalize API Envelope"]["main"][0][0]["node"] == "DANG Verify HMAC and Replay"
+    assert connections["DANG Verify HMAC and Replay"]["main"][0][0]["node"] == "DANG Apply Verified Identity"
+    assert connections["DANG Apply Verified Identity"]["main"][0][0]["node"] == "DANG Gateway Verified?"
+    branches = connections["DANG Gateway Verified?"]["main"]
+    assert branches[0][0]["node"] == "DANG Execute WF-040 Orchestrator"
+    assert branches[1][0]["node"] == "DANG Reject Unverified Gateway"
 
 
 def test_cloudflare_local_secrets_are_ignored_but_template_is_tracked():
@@ -113,3 +130,31 @@ def test_n8n_receiver_routes_unverified_gateway_to_blocked_response():
     code = reject["parameters"]["jsCode"]
     assert "GATEWAY_NOT_VERIFIED" in code
     assert "businessOperationExecuted:false" in code
+
+
+def test_worker_cryptographically_verifies_gateway_hmac():
+    source = WORKER.read_text(encoding="utf-8")
+    assert 'if(url.pathname==="/v1/gateway/verify")' in source
+    assert 'request.headers.get("x-dang-gateway-key")!==env.DANG_N8N_WEBHOOK_KEY' in source
+    assert 'crypto.subtle.verify("HMAC"' in source
+    assert 'proof.idempotencyKey===requestId' in source
+    assert 'proof.tenantId===security.tenantId' in source
+    assert 'proof.userId===security.userId' in source
+
+
+def test_worker_replay_guard_uses_sqlite_durable_object_and_one_time_jti():
+    source = WORKER.read_text(encoding="utf-8")
+    config = (ROOT / "deploy" / "cloudflare" / "test-gateway" / "wrangler.toml").read_text(encoding="utf-8")
+    assert "export class GatewayReplayGuard" in source
+    assert "transactionSync" in source
+    assert "INSERT OR IGNORE INTO replay_proofs" in source
+    assert "DANG_REPLAY.idFromName(proof.jti)" in source
+    assert 'name = "DANG_REPLAY"' in config
+    assert 'new_sqlite_classes = ["GatewayReplayGuard"]' in config
+
+
+def test_worker_signature_verification_fails_closed_when_replay_guard_missing():
+    source = WORKER.read_text(encoding="utf-8")
+    assert 'if(!env.DANG_REPLAY)return {verified:false,code:"REPLAY_GUARD_UNAVAILABLE",status:503}' in source
+    assert 'if(!validSignature)return {verified:false,code:"SIGNATURE_INVALID"}' in source
+    assert 'code:"REPLAY_DETECTED"' in source
