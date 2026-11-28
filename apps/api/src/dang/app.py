@@ -7,7 +7,7 @@ from hmac import compare_digest
 from uuid import UUID, uuid4
 
 import httpx
-from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -91,6 +91,7 @@ def create_app(
     recovery_batch_runner: RecoveryBatchRunner | None = None,
     recovery_webhook_key: str | None = None,
     knowledge_runtime: KnowledgeRuntime | None = None,
+    knowledge_worker_webhook_key: str | None = None,
     agent_core: AgentCore | None = None,
     identity_provider: SupabaseIdentityProvider | None = None,
     conversation_store: SupabaseConversationStore | None = None,
@@ -106,6 +107,8 @@ def create_app(
 
     if recovery_webhook_key is None:
         recovery_webhook_key = os.getenv("DANG_RECOVERY_WEBHOOK_KEY")
+    if knowledge_worker_webhook_key is None:
+        knowledge_worker_webhook_key = os.getenv("DANG_KNOWLEDGE_WORKER_WEBHOOK_KEY")
 
     recovery_enabled = os.getenv("DANG_RECOVERY_ENABLED", "").lower() == "true"
     if recovery_batch_runner is None and recovery_enabled:
@@ -364,6 +367,36 @@ def create_app(
         if not x_dang_recovery_key or not compare_digest(x_dang_recovery_key, recovery_webhook_key):
             raise HTTPException(status_code=401, detail="Unauthorized")
         result = await recovery_batch_runner.run_batch()
+        return asdict(result)
+
+    @application.post(
+        "/internal/knowledge/run-batch",
+        tags=["internal"],
+        include_in_schema=False,
+    )
+    async def run_knowledge_ingestion_batch(
+        x_dang_knowledge_worker_key: str | None = Header(default=None),
+        limit: int = Query(default=10, ge=1, le=50),
+    ) -> dict:
+        if (
+            knowledge_runtime is None
+            or knowledge_runtime.worker is None
+            or not knowledge_worker_webhook_key
+        ):
+            raise HTTPException(status_code=503, detail="Knowledge worker is not configured")
+        if (
+            not x_dang_knowledge_worker_key
+            or not compare_digest(x_dang_knowledge_worker_key, knowledge_worker_webhook_key)
+        ):
+            raise HTTPException(status_code=401, detail="Unauthorized")
+        try:
+            result = await knowledge_runtime.worker.run_batch(limit=limit)
+        except httpx.HTTPError as exc:
+            logger.exception("Knowledge ingestion worker dependency failed")
+            raise HTTPException(status_code=502, detail="Knowledge worker dependency failed") from exc
+        except Exception as exc:
+            logger.exception("Knowledge ingestion worker batch failed")
+            raise HTTPException(status_code=502, detail="Knowledge worker batch failed") from exc
         return asdict(result)
 
     @application.get("/health", tags=["system"])
