@@ -15,6 +15,7 @@ from dang.audio.contracts import (
     AudioInput,
     AudioTranscription,
     GoogleAccessTokenSource,
+    LiveModelEvent,
     LiveTranscriptionEvent,
     SpeechSynthesisRequest,
     SpeechSynthesisResult,
@@ -597,6 +598,147 @@ class GoogleGemini35LiveTranscribe:
             config=config,
             setup_timeout_seconds=self.setup_timeout_seconds,
         )
+
+
+class GoogleGemini38Live:
+    """Gemini 3.8 Live bidirectional audio conversation session factory."""
+
+    model_id = "gemini-3.8-live"
+
+    def __init__(
+        self,
+        *,
+        project_id: str,
+        region: str,
+        client: Any | None = None,
+        setup_timeout_seconds: float = 30.0,
+    ) -> None:
+        if not _PROJECT_ID.fullmatch(project_id):
+            raise ValueError("A valid Google Cloud project ID is required")
+        if region not in {"us", "eu"}:
+            raise ValueError("Gemini 3.8 Live currently requires the us or eu multi-region")
+        _agent_platform_host(region)
+        if not 1 <= setup_timeout_seconds <= 120:
+            raise ValueError("Gemini Live setup timeout must be between 1 and 120 seconds")
+        self.project_id = project_id
+        self.region = region
+        self.client = client
+        self.setup_timeout_seconds = setup_timeout_seconds
+
+    def connect(
+        self,
+        *,
+        voice_name: str = "Kore",
+        system_instruction: str = "",
+        include_transcripts: bool = True,
+    ) -> _GoogleGeminiLiveAudioSession:
+        if not voice_name.strip() or len(voice_name) > 128:
+            raise ValueError("A valid Google Live voice name is required")
+        if len(system_instruction.encode("utf-8")) > 16_000:
+            raise ValueError("Gemini Live system instruction exceeds 16,000 bytes")
+        config: dict[str, Any] = {
+            "response_modalities": ["AUDIO"],
+            "speech_config": {
+                "voice_config": {
+                    "prebuilt_voice_config": {"voice_name": voice_name}
+                }
+            },
+        }
+        if system_instruction.strip():
+            config["system_instruction"] = system_instruction.strip()
+        if include_transcripts:
+            config["input_audio_transcription"] = {}
+            config["output_audio_transcription"] = {}
+        client = self.client
+        if client is None:
+            try:
+                from google import genai
+            except ImportError as exc:
+                raise RuntimeError(
+                    "Install the optional google_genai dependency for Gemini Live sessions"
+                ) from exc
+            client = genai.Client(
+                enterprise=True,
+                project=self.project_id,
+                location=self.region,
+            )
+        return _GoogleGeminiLiveAudioSession(
+            client=client,
+            model_id=self.model_id,
+            config=config,
+            setup_timeout_seconds=self.setup_timeout_seconds,
+        )
+
+
+class _GoogleGeminiLiveAudioSession(_GoogleGeminiLiveTranscriptionSession):
+    async def receive_events(self):
+        if not self._ready or self._messages is None:
+            raise RuntimeError("Gemini Live session is not ready")
+        async for message in self._messages:
+            server_content = getattr(message, "server_content", None)
+            if server_content is None:
+                server_content = getattr(message, "serverContent", None)
+            if server_content is not None:
+                interim = getattr(server_content, "interim_input_transcription", None)
+                if interim is None:
+                    interim = getattr(server_content, "interimInputTranscription", None)
+                final = getattr(server_content, "input_transcription", None)
+                if final is None:
+                    final = getattr(server_content, "inputTranscription", None)
+                output = getattr(server_content, "output_transcription", None)
+                if output is None:
+                    output = getattr(server_content, "outputTranscription", None)
+                for event_type, transcription in (
+                    ("input_interim", interim),
+                    ("input_final", final),
+                    ("output_transcript", output),
+                ):
+                    text = getattr(transcription, "text", "") if transcription else ""
+                    if text:
+                        yield LiveModelEvent(event_type=event_type, text=text)
+                model_turn = getattr(server_content, "model_turn", None)
+                if model_turn is None:
+                    model_turn = getattr(server_content, "modelTurn", None)
+                parts = getattr(model_turn, "parts", None) if model_turn else None
+                for part in parts or []:
+                    text = getattr(part, "text", "")
+                    if text:
+                        yield LiveModelEvent(event_type="text", text=text)
+                    inline_data = getattr(part, "inline_data", None)
+                    if inline_data is None:
+                        inline_data = getattr(part, "inlineData", None)
+                    if inline_data is not None:
+                        data = getattr(inline_data, "data", None)
+                        mime_type = getattr(inline_data, "mime_type", None) or "audio/pcm;rate=24000"
+                        if isinstance(data, str):
+                            try:
+                                data = base64.b64decode(data, validate=True)
+                            except ValueError as exc:
+                                raise ProviderResponseInvalidError(
+                                    "Gemini Live returned invalid base64 audio"
+                                ) from exc
+                        if isinstance(data, bytes) and data:
+                            yield LiveModelEvent(
+                                event_type="audio",
+                                audio=data,
+                                mime_type=mime_type,
+                            )
+                if getattr(server_content, "interrupted", False):
+                    yield LiveModelEvent(event_type="interrupted")
+                if getattr(server_content, "turn_complete", False):
+                    yield LiveModelEvent(event_type="turn_complete")
+                continue
+            for event_type, key in (
+                ("input_final", "input_transcription"),
+                ("output_transcript", "output_transcription"),
+            ):
+                transcription = getattr(message, key, None)
+                if transcription is None:
+                    camel_key = "inputTranscription" if key == "input_transcription" else "outputTranscription"
+                    transcription = getattr(message, camel_key, None)
+                text = getattr(transcription, "text", "") if transcription else ""
+                if text:
+                    yield LiveModelEvent(event_type=event_type, text=text)
 
 
 class _GoogleGeminiLiveTranscriptionSession:
