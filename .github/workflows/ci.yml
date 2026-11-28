@@ -90,7 +90,10 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_ingestion_completion.sql
 
       - name: Validate deployment snapshots and secret hygiene
-        run: python scripts/validate_deployment_assets.py
+        run: |
+          python scripts/validate_deployment_assets.py
+          python scripts/restore_cloudflare_bundle.py --output "$RUNNER_TEMP/dang-gateway-source"
+          test "$(find "$RUNNER_TEMP/dang-gateway-source" -type f | wc -l)" -eq 16
 
       - name: Run test suite
         run: pytest -q
