@@ -75,3 +75,15 @@ No production settings, schema, data, or Worker deployment were changed by this 
 
 ## Snapshot coverage extension
 The catalog snapshot was extended with 132 column metadata records, 322 table privilege grant records, and per-table RLS enabled/forced flags. The live project reports no user-defined public enums or public sequences. This remains metadata-only and does not include full role definitions, default privileges, Auth configuration, Storage, Edge Functions, or project-level settings.
+
+
+## Historical migration source recovery result
+
+A recursive Git tree scan was run against the current development head, its PR base branch, and `main`. None of the seven migration filenames recorded in the canonical Supabase migration history exists anywhere in those three repository trees. The canonical Supabase migration ledger independently confirms exactly those seven versions.
+
+The repository does contain later migration files beginning at `20261126180000`, but those are later additive changes and cannot reconstruct the missing initial schema/security/tenant migrations. Do not reorder or relabel them to fill the gap.
+
+Next recovery options, in order:
+1. Locate the original migration source in the original development workspace or a verified backup.
+2. If unavailable, generate a new baseline from the live catalog using reviewed DDL, explicitly marked as a newly generated baseline and tested against a clean disposable PostgreSQL/Supabase-compatible environment.
+3. Keep the historical migration ledger as historical evidence; do not invent source SQL or claim a clean historical replay.
