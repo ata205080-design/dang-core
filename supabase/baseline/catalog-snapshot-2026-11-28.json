@@ -1,0 +1,2389 @@
+{
+  "metadata": {
+    "kind": "read-only-live-catalog-snapshot",
+    "generated_at": "2026-11-28",
+    "source": "canonical Supabase project",
+    "purpose": "reconciliation and disposable-environment baseline; not historical migrations and not directly executable",
+    "contains_customer_rows": false
+  },
+  "tables": [
+    {
+      "table": "agent_runs",
+      "schema": "public",
+      "columns": [
+        {
+          "udt": "uuid",
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "organization_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "agent_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "uuid",
+          "name": "user_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "text",
+          "name": "request_id",
+          "type": "text",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "status",
+          "type": "text",
+          "default": "'queued'::text",
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "request_summary",
+          "type": "text",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "text",
+          "name": "result_summary",
+          "type": "text",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "text",
+          "name": "model_provider",
+          "type": "text",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "text",
+          "name": "model_name",
+          "type": "text",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "int4",
+          "name": "input_tokens",
+          "type": "integer",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "int4",
+          "name": "output_tokens",
+          "type": "integer",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "int4",
+          "name": "latency_ms",
+          "type": "integer",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "text",
+          "name": "error_code",
+          "type": "text",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "jsonb",
+          "name": "metadata",
+          "type": "jsonb",
+          "default": "'{}'::jsonb",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "default": null,
+          "nullable": "YES"
+        }
+      ],
+      "rls_enabled": true
+    },
+    {
+      "table": "agents",
+      "schema": "public",
+      "columns": [
+        {
+          "udt": "uuid",
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "organization_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "name",
+          "type": "text",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "slug",
+          "type": "text",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "description",
+          "type": "text",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "text",
+          "name": "instructions",
+          "type": "text",
+          "default": "''::text",
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "model_provider",
+          "type": "text",
+          "default": "'managed'::text",
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "model_name",
+          "type": "text",
+          "default": "'default'::text",
+          "nullable": "NO"
+        },
+        {
+          "udt": "jsonb",
+          "name": "config",
+          "type": "jsonb",
+          "default": "'{}'::jsonb",
+          "nullable": "NO"
+        },
+        {
+          "udt": "bool",
+          "name": "is_enabled",
+          "type": "boolean",
+          "default": "false",
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "created_by",
+          "type": "uuid",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        }
+      ],
+      "rls_enabled": true
+    },
+    {
+      "table": "audit_events",
+      "schema": "public",
+      "columns": [
+        {
+          "udt": "int8",
+          "name": "id",
+          "type": "bigint",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "organization_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "actor_user_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "text",
+          "name": "event_type",
+          "type": "text",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "target_type",
+          "type": "text",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "text",
+          "name": "target_id",
+          "type": "text",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "text",
+          "name": "outcome",
+          "type": "text",
+          "default": "'success'::text",
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "trace_id",
+          "type": "text",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "jsonb",
+          "name": "details",
+          "type": "jsonb",
+          "default": "'{}'::jsonb",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        }
+      ],
+      "rls_enabled": true
+    },
+    {
+      "table": "conversations",
+      "schema": "public",
+      "columns": [
+        {
+          "udt": "uuid",
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "user_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "title",
+          "type": "text",
+          "default": "'New conversation'::text",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "organization_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "uuid",
+          "name": "agent_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "YES"
+        }
+      ],
+      "rls_enabled": true
+    },
+    {
+      "table": "departments",
+      "schema": "public",
+      "columns": [
+        {
+          "udt": "uuid",
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "organization_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "name",
+          "type": "text",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "slug",
+          "type": "text",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "description",
+          "type": "text",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        }
+      ],
+      "rls_enabled": true
+    },
+    {
+      "table": "knowledge_chunks",
+      "schema": "public",
+      "columns": [
+        {
+          "udt": "uuid",
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "organization_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "document_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "int4",
+          "name": "chunk_index",
+          "type": "integer",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "content",
+          "type": "text",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "vector",
+          "name": "embedding",
+          "type": "USER-DEFINED",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "int4",
+          "name": "token_count",
+          "type": "integer",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "jsonb",
+          "name": "metadata",
+          "type": "jsonb",
+          "default": "'{}'::jsonb",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        }
+      ],
+      "rls_enabled": true
+    },
+    {
+      "table": "knowledge_documents",
+      "schema": "public",
+      "columns": [
+        {
+          "udt": "uuid",
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "organization_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "agent_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "text",
+          "name": "title",
+          "type": "text",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "source_type",
+          "type": "text",
+          "default": "'text'::text",
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "source_uri",
+          "type": "text",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "text",
+          "name": "content_hash",
+          "type": "text",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "text",
+          "name": "status",
+          "type": "text",
+          "default": "'pending'::text",
+          "nullable": "NO"
+        },
+        {
+          "udt": "jsonb",
+          "name": "metadata",
+          "type": "jsonb",
+          "default": "'{}'::jsonb",
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "created_by",
+          "type": "uuid",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        }
+      ],
+      "rls_enabled": true
+    },
+    {
+      "table": "messages",
+      "schema": "public",
+      "columns": [
+        {
+          "udt": "uuid",
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "conversation_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "user_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "role",
+          "type": "text",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "content",
+          "type": "text",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        }
+      ],
+      "rls_enabled": true
+    },
+    {
+      "table": "messages",
+      "schema": "public",
+      "columns": [
+        {
+          "udt": "uuid",
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "conversation_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "user_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "role",
+          "type": "text",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "content",
+          "type": "text",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        }
+      ],
+      "rls_enabled": true
+    },
+    {
+      "table": "organization_members",
+      "schema": "public",
+      "columns": [
+        {
+          "udt": "uuid",
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "organization_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "user_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "role",
+          "type": "text",
+          "default": "'viewer'::text",
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "status",
+          "type": "text",
+          "default": "'active'::text",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "joined_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "department_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "YES"
+        }
+      ],
+      "rls_enabled": true
+    },
+    {
+      "table": "organizations",
+      "schema": "public",
+      "columns": [
+        {
+          "udt": "uuid",
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "name",
+          "type": "text",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "slug",
+          "type": "text",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "status",
+          "type": "text",
+          "default": "'active'::text",
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "default_locale",
+          "type": "text",
+          "default": "'fa'::text",
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "timezone",
+          "type": "text",
+          "default": "'Asia/Tehran'::text",
+          "nullable": "NO"
+        },
+        {
+          "udt": "jsonb",
+          "name": "settings",
+          "type": "jsonb",
+          "default": "'{}'::jsonb",
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "created_by",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        }
+      ],
+      "rls_enabled": true
+    },
+    {
+      "table": "profiles",
+      "schema": "public",
+      "columns": [
+        {
+          "udt": "uuid",
+          "name": "id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "display_name",
+          "type": "text",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        }
+      ],
+      "rls_enabled": true
+    },
+    {
+      "table": "tool_registry",
+      "schema": "public",
+      "columns": [
+        {
+          "udt": "uuid",
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "organization_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "tool_key",
+          "type": "text",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "display_name",
+          "type": "text",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "description",
+          "type": "text",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "bool",
+          "name": "is_enabled",
+          "type": "boolean",
+          "default": "false",
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "risk_level",
+          "type": "text",
+          "default": "'low'::text",
+          "nullable": "NO"
+        },
+        {
+          "udt": "_text",
+          "name": "required_roles",
+          "type": "ARRAY",
+          "default": "ARRAY['owner'::text, 'admin'::text]",
+          "nullable": "NO"
+        },
+        {
+          "udt": "jsonb",
+          "name": "config",
+          "type": "jsonb",
+          "default": "'{}'::jsonb",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "secret_ref",
+          "type": "text",
+          "default": null,
+          "nullable": "YES"
+        }
+      ],
+      "rls_enabled": true
+    },
+    {
+      "table": "user_settings",
+      "schema": "public",
+      "columns": [
+        {
+          "udt": "uuid",
+          "name": "user_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "jsonb",
+          "name": "settings",
+          "type": "jsonb",
+          "default": "'{}'::jsonb",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        }
+      ],
+      "rls_enabled": true
+    },
+    {
+      "table": "workflow_registry",
+      "schema": "public",
+      "columns": [
+        {
+          "udt": "uuid",
+          "name": "id",
+          "type": "uuid",
+          "default": "gen_random_uuid()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "uuid",
+          "name": "organization_id",
+          "type": "uuid",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "workflow_key",
+          "type": "text",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "display_name",
+          "type": "text",
+          "default": null,
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "n8n_workflow_id",
+          "type": "text",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "text",
+          "name": "description",
+          "type": "text",
+          "default": null,
+          "nullable": "YES"
+        },
+        {
+          "udt": "bool",
+          "name": "is_enabled",
+          "type": "boolean",
+          "default": "false",
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "risk_level",
+          "type": "text",
+          "default": "'low'::text",
+          "nullable": "NO"
+        },
+        {
+          "udt": "_text",
+          "name": "required_roles",
+          "type": "ARRAY",
+          "default": "ARRAY['owner'::text, 'admin'::text]",
+          "nullable": "NO"
+        },
+        {
+          "udt": "jsonb",
+          "name": "config",
+          "type": "jsonb",
+          "default": "'{}'::jsonb",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "timestamptz",
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "default": "now()",
+          "nullable": "NO"
+        },
+        {
+          "udt": "text",
+          "name": "credential_ref",
+          "type": "text",
+          "default": null,
+          "nullable": "YES"
+        }
+      ],
+      "rls_enabled": true
+    }
+  ],
+  "indexes": [
+    {
+      "name": "agent_runs_org_agent_idx",
+      "table": "agent_runs",
+      "definition": "CREATE INDEX agent_runs_org_agent_idx ON public.agent_runs USING btree (organization_id, agent_id)"
+    },
+    {
+      "name": "agent_runs_org_created_idx",
+      "table": "agent_runs",
+      "definition": "CREATE INDEX agent_runs_org_created_idx ON public.agent_runs USING btree (organization_id, created_at DESC)"
+    },
+    {
+      "name": "agent_runs_organization_id_request_id_key",
+      "table": "agent_runs",
+      "definition": "CREATE UNIQUE INDEX agent_runs_organization_id_request_id_key ON public.agent_runs USING btree (organization_id, request_id)"
+    },
+    {
+      "name": "agent_runs_pkey",
+      "table": "agent_runs",
+      "definition": "CREATE UNIQUE INDEX agent_runs_pkey ON public.agent_runs USING btree (id)"
+    },
+    {
+      "name": "agent_runs_user_created_idx",
+      "table": "agent_runs",
+      "definition": "CREATE INDEX agent_runs_user_created_idx ON public.agent_runs USING btree (user_id, created_at DESC)"
+    },
+    {
+      "name": "agents_created_by_idx",
+      "table": "agents",
+      "definition": "CREATE INDEX agents_created_by_idx ON public.agents USING btree (created_by)"
+    },
+    {
+      "name": "agents_org_enabled_idx",
+      "table": "agents",
+      "definition": "CREATE INDEX agents_org_enabled_idx ON public.agents USING btree (organization_id, is_enabled)"
+    },
+    {
+      "name": "agents_organization_id_id_key",
+      "table": "agents",
+      "definition": "CREATE UNIQUE INDEX agents_organization_id_id_key ON public.agents USING btree (organization_id, id)"
+    },
+    {
+      "name": "agents_organization_id_slug_key",
+      "table": "agents",
+      "definition": "CREATE UNIQUE INDEX agents_organization_id_slug_key ON public.agents USING btree (organization_id, slug)"
+    },
+    {
+      "name": "agents_pkey",
+      "table": "agents",
+      "definition": "CREATE UNIQUE INDEX agents_pkey ON public.agents USING btree (id)"
+    },
+    {
+      "name": "audit_events_actor_user_idx",
+      "table": "audit_events",
+      "definition": "CREATE INDEX audit_events_actor_user_idx ON public.audit_events USING btree (actor_user_id)"
+    },
+    {
+      "name": "audit_events_org_created_idx",
+      "table": "audit_events",
+      "definition": "CREATE INDEX audit_events_org_created_idx ON public.audit_events USING btree (organization_id, created_at DESC)"
+    },
+    {
+      "name": "audit_events_pkey",
+      "table": "audit_events",
+      "definition": "CREATE UNIQUE INDEX audit_events_pkey ON public.audit_events USING btree (id)"
+    },
+    {
+      "name": "conversations_id_user_id_key",
+      "table": "conversations",
+      "definition": "CREATE UNIQUE INDEX conversations_id_user_id_key ON public.conversations USING btree (id, user_id)"
+    },
+    {
+      "name": "conversations_org_agent_idx",
+      "table": "conversations",
+      "definition": "CREATE INDEX conversations_org_agent_idx ON public.conversations USING btree (organization_id, agent_id)"
+    },
+    {
+      "name": "conversations_org_user_idx",
+      "table": "conversations",
+      "definition": "CREATE INDEX conversations_org_user_idx ON public.conversations USING btree (organization_id, user_id, created_at DESC)"
+    },
+    {
+      "name": "conversations_pkey",
+      "table": "conversations",
+      "definition": "CREATE UNIQUE INDEX conversations_pkey ON public.conversations USING btree (id)"
+    },
+    {
+      "name": "conversations_user_created_idx",
+      "table": "conversations",
+      "definition": "CREATE INDEX conversations_user_created_idx ON public.conversations USING btree (user_id, created_at DESC)"
+    },
+    {
+      "name": "departments_organization_id_id_key",
+      "table": "departments",
+      "definition": "CREATE UNIQUE INDEX departments_organization_id_id_key ON public.departments USING btree (organization_id, id)"
+    },
+    {
+      "name": "departments_organization_id_slug_key",
+      "table": "departments",
+      "definition": "CREATE UNIQUE INDEX departments_organization_id_slug_key ON public.departments USING btree (organization_id, slug)"
+    },
+    {
+      "name": "departments_pkey",
+      "table": "departments",
+      "definition": "CREATE UNIQUE INDEX departments_pkey ON public.departments USING btree (id)"
+    },
+    {
+      "name": "knowledge_chunks_document_id_chunk_index_key",
+      "table": "knowledge_chunks",
+      "definition": "CREATE UNIQUE INDEX knowledge_chunks_document_id_chunk_index_key ON public.knowledge_chunks USING btree (document_id, chunk_index)"
+    },
+    {
+      "name": "knowledge_chunks_embedding_hnsw",
+      "table": "knowledge_chunks",
+      "definition": "CREATE INDEX knowledge_chunks_embedding_hnsw ON public.knowledge_chunks USING hnsw (embedding vector_cosine_ops) WHERE (embedding IS NOT NULL)"
+    },
+    {
+      "name": "knowledge_chunks_org_doc_idx",
+      "table": "knowledge_chunks",
+      "definition": "CREATE INDEX knowledge_chunks_org_doc_idx ON public.knowledge_chunks USING btree (organization_id, document_id)"
+    },
+    {
+      "name": "knowledge_chunks_pkey",
+      "table": "knowledge_chunks",
+      "definition": "CREATE UNIQUE INDEX knowledge_chunks_pkey ON public.knowledge_chunks USING btree (id)"
+    },
+    {
+      "name": "knowledge_documents_created_by_idx",
+      "table": "knowledge_documents",
+      "definition": "CREATE INDEX knowledge_documents_created_by_idx ON public.knowledge_documents USING btree (created_by)"
+    },
+    {
+      "name": "knowledge_documents_org_agent_idx",
+      "table": "knowledge_documents",
+      "definition": "CREATE INDEX knowledge_documents_org_agent_idx ON public.knowledge_documents USING btree (organization_id, agent_id)"
+    },
+    {
+      "name": "knowledge_documents_org_id_unique",
+      "table": "knowledge_documents",
+      "definition": "CREATE UNIQUE INDEX knowledge_documents_org_id_unique ON public.knowledge_documents USING btree (organization_id, id)"
+    },
+    {
+      "name": "knowledge_documents_org_status_idx",
+      "table": "knowledge_documents",
+      "definition": "CREATE INDEX knowledge_documents_org_status_idx ON public.knowledge_documents USING btree (organization_id, status)"
+    },
+    {
+      "name": "knowledge_documents_pkey",
+      "table": "knowledge_documents",
+      "definition": "CREATE UNIQUE INDEX knowledge_documents_pkey ON public.knowledge_documents USING btree (id)"
+    },
+    {
+      "name": "messages_conversation_created_idx",
+      "table": "messages",
+      "definition": "CREATE INDEX messages_conversation_created_idx ON public.messages USING btree (conversation_id, created_at)"
+    },
+    {
+      "name": "messages_conversation_user_idx",
+      "table": "messages",
+      "definition": "CREATE INDEX messages_conversation_user_idx ON public.messages USING btree (conversation_id, user_id)"
+    },
+    {
+      "name": "messages_pkey",
+      "table": "messages",
+      "definition": "CREATE UNIQUE INDEX messages_pkey ON public.messages USING btree (id)"
+    },
+    {
+      "name": "messages_user_created_idx",
+      "table": "messages",
+      "definition": "CREATE INDEX messages_user_created_idx ON public.messages USING btree (user_id, created_at DESC)"
+    },
+    {
+      "name": "organization_members_org_department_idx",
+      "table": "organization_members",
+      "definition": "CREATE INDEX organization_members_org_department_idx ON public.organization_members USING btree (organization_id, department_id)"
+    },
+    {
+      "name": "organization_members_org_role_idx",
+      "table": "organization_members",
+      "definition": "CREATE INDEX organization_members_org_role_idx ON public.organization_members USING btree (organization_id, role, status)"
+    },
+    {
+      "name": "organization_members_organization_id_user_id_key",
+      "table": "organization_members",
+      "definition": "CREATE UNIQUE INDEX organization_members_organization_id_user_id_key ON public.organization_members USING btree (organization_id, user_id)"
+    },
+    {
+      "name": "organization_members_pkey",
+      "table": "organization_members",
+      "definition": "CREATE UNIQUE INDEX organization_members_pkey ON public.organization_members USING btree (id)"
+    },
+    {
+      "name": "organization_members_user_idx",
+      "table": "organization_members",
+      "definition": "CREATE INDEX organization_members_user_idx ON public.organization_members USING btree (user_id, status)"
+    },
+    {
+      "name": "organizations_created_by_idx",
+      "table": "organizations",
+      "definition": "CREATE INDEX organizations_created_by_idx ON public.organizations USING btree (created_by)"
+    },
+    {
+      "name": "organizations_pkey",
+      "table": "organizations",
+      "definition": "CREATE UNIQUE INDEX organizations_pkey ON public.organizations USING btree (id)"
+    },
+    {
+      "name": "organizations_slug_key",
+      "table": "organizations",
+      "definition": "CREATE UNIQUE INDEX organizations_slug_key ON public.organizations USING btree (slug)"
+    },
+    {
+      "name": "profiles_pkey",
+      "table": "profiles",
+      "definition": "CREATE UNIQUE INDEX profiles_pkey ON public.profiles USING btree (id)"
+    },
+    {
+      "name": "tool_registry_organization_id_tool_key_key",
+      "table": "tool_registry",
+      "definition": "CREATE UNIQUE INDEX tool_registry_organization_id_tool_key_key ON public.tool_registry USING btree (organization_id, tool_key)"
+    },
+    {
+      "name": "tool_registry_pkey",
+      "table": "tool_registry",
+      "definition": "CREATE UNIQUE INDEX tool_registry_pkey ON public.tool_registry USING btree (id)"
+    },
+    {
+      "name": "user_settings_pkey",
+      "table": "user_settings",
+      "definition": "CREATE UNIQUE INDEX user_settings_pkey ON public.user_settings USING btree (user_id)"
+    },
+    {
+      "name": "workflow_registry_organization_id_workflow_key_key",
+      "table": "workflow_registry",
+      "definition": "CREATE UNIQUE INDEX workflow_registry_organization_id_workflow_key_key ON public.workflow_registry USING btree (organization_id, workflow_key)"
+    },
+    {
+      "name": "workflow_registry_pkey",
+      "table": "workflow_registry",
+      "definition": "CREATE UNIQUE INDEX workflow_registry_pkey ON public.workflow_registry USING btree (id)"
+    }
+  ],
+  "constraints": [
+    {
+      "name": "agent_runs_org_agent_fk",
+      "type": "f",
+      "table": "agent_runs",
+      "definition": "FOREIGN KEY (organization_id, agent_id) REFERENCES agents(organization_id, id) ON DELETE SET NULL (agent_id)"
+    },
+    {
+      "name": "agent_runs_organization_id_fkey",
+      "type": "f",
+      "table": "agent_runs",
+      "definition": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "agent_runs_organization_id_request_id_key",
+      "type": "u",
+      "table": "agent_runs",
+      "definition": "UNIQUE (organization_id, request_id)"
+    },
+    {
+      "name": "agent_runs_pkey",
+      "type": "p",
+      "table": "agent_runs",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "name": "agent_runs_status_check",
+      "type": "c",
+      "table": "agent_runs",
+      "definition": "CHECK ((status = ANY (ARRAY['queued'::text, 'running'::text, 'succeeded'::text, 'blocked'::text, 'failed'::text, 'cancelled'::text])))"
+    },
+    {
+      "name": "agent_runs_user_id_fkey",
+      "type": "f",
+      "table": "agent_runs",
+      "definition": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "agents_created_by_fkey",
+      "type": "f",
+      "table": "agents",
+      "definition": "FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "agents_model_provider_check",
+      "type": "c",
+      "table": "agents",
+      "definition": "CHECK ((model_provider = ANY (ARRAY['managed'::text, 'openai-compatible'::text, 'ollama'::text, 'gemini'::text, 'custom'::text])))"
+    },
+    {
+      "name": "agents_name_check",
+      "type": "c",
+      "table": "agents",
+      "definition": "CHECK (((length(btrim(name)) >= 2) AND (length(btrim(name)) <= 120)))"
+    },
+    {
+      "name": "agents_organization_id_fkey",
+      "type": "f",
+      "table": "agents",
+      "definition": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "agents_organization_id_id_key",
+      "type": "u",
+      "table": "agents",
+      "definition": "UNIQUE (organization_id, id)"
+    },
+    {
+      "name": "agents_organization_id_slug_key",
+      "type": "u",
+      "table": "agents",
+      "definition": "UNIQUE (organization_id, slug)"
+    },
+    {
+      "name": "agents_pkey",
+      "type": "p",
+      "table": "agents",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "name": "agents_slug_check",
+      "type": "c",
+      "table": "agents",
+      "definition": "CHECK ((slug ~ '^[a-z0-9][a-z0-9-]{1,62}$'::text))"
+    },
+    {
+      "name": "audit_events_actor_user_id_fkey",
+      "type": "f",
+      "table": "audit_events",
+      "definition": "FOREIGN KEY (actor_user_id) REFERENCES auth.users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "audit_events_organization_id_fkey",
+      "type": "f",
+      "table": "audit_events",
+      "definition": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "audit_events_outcome_check",
+      "type": "c",
+      "table": "audit_events",
+      "definition": "CHECK ((outcome = ANY (ARRAY['success'::text, 'denied'::text, 'failure'::text])))"
+    },
+    {
+      "name": "audit_events_pkey",
+      "type": "p",
+      "table": "audit_events",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "name": "conversations_id_user_id_key",
+      "type": "u",
+      "table": "conversations",
+      "definition": "UNIQUE (id, user_id)"
+    },
+    {
+      "name": "conversations_org_agent_fk",
+      "type": "f",
+      "table": "conversations",
+      "definition": "FOREIGN KEY (organization_id, agent_id) REFERENCES agents(organization_id, id) ON DELETE SET NULL (agent_id)"
+    },
+    {
+      "name": "conversations_organization_id_fkey",
+      "type": "f",
+      "table": "conversations",
+      "definition": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "conversations_pkey",
+      "type": "p",
+      "table": "conversations",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "name": "conversations_user_id_fkey",
+      "type": "f",
+      "table": "conversations",
+      "definition": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "departments_name_check",
+      "type": "c",
+      "table": "departments",
+      "definition": "CHECK (((length(btrim(name)) >= 1) AND (length(btrim(name)) <= 100)))"
+    },
+    {
+      "name": "departments_organization_id_fkey",
+      "type": "f",
+      "table": "departments",
+      "definition": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "departments_organization_id_id_key",
+      "type": "u",
+      "table": "departments",
+      "definition": "UNIQUE (organization_id, id)"
+    },
+    {
+      "name": "departments_organization_id_slug_key",
+      "type": "u",
+      "table": "departments",
+      "definition": "UNIQUE (organization_id, slug)"
+    },
+    {
+      "name": "departments_pkey",
+      "type": "p",
+      "table": "departments",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "name": "departments_slug_check",
+      "type": "c",
+      "table": "departments",
+      "definition": "CHECK ((slug ~ '^[a-z0-9][a-z0-9-]{0,62}$'::text))"
+    },
+    {
+      "name": "knowledge_chunks_chunk_index_check",
+      "type": "c",
+      "table": "knowledge_chunks",
+      "definition": "CHECK ((chunk_index >= 0))"
+    },
+    {
+      "name": "knowledge_chunks_document_id_chunk_index_key",
+      "type": "u",
+      "table": "knowledge_chunks",
+      "definition": "UNIQUE (document_id, chunk_index)"
+    },
+    {
+      "name": "knowledge_chunks_org_document_fk",
+      "type": "f",
+      "table": "knowledge_chunks",
+      "definition": "FOREIGN KEY (organization_id, document_id) REFERENCES knowledge_documents(organization_id, id) ON DELETE CASCADE"
+    },
+    {
+      "name": "knowledge_chunks_organization_id_fkey",
+      "type": "f",
+      "table": "knowledge_chunks",
+      "definition": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "knowledge_chunks_pkey",
+      "type": "p",
+      "table": "knowledge_chunks",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "name": "knowledge_chunks_token_count_check",
+      "type": "c",
+      "table": "knowledge_chunks",
+      "definition": "CHECK (((token_count IS NULL) OR (token_count >= 0)))"
+    },
+    {
+      "name": "knowledge_documents_created_by_fkey",
+      "type": "f",
+      "table": "knowledge_documents",
+      "definition": "FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL"
+    },
+    {
+      "name": "knowledge_documents_org_agent_fk",
+      "type": "f",
+      "table": "knowledge_documents",
+      "definition": "FOREIGN KEY (organization_id, agent_id) REFERENCES agents(organization_id, id) ON DELETE SET NULL (agent_id)"
+    },
+    {
+      "name": "knowledge_documents_org_id_unique",
+      "type": "u",
+      "table": "knowledge_documents",
+      "definition": "UNIQUE (organization_id, id)"
+    },
+    {
+      "name": "knowledge_documents_organization_id_fkey",
+      "type": "f",
+      "table": "knowledge_documents",
+      "definition": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "knowledge_documents_pkey",
+      "type": "p",
+      "table": "knowledge_documents",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "name": "knowledge_documents_source_type_check",
+      "type": "c",
+      "table": "knowledge_documents",
+      "definition": "CHECK ((source_type = ANY (ARRAY['text'::text, 'file'::text, 'url'::text, 'integration'::text])))"
+    },
+    {
+      "name": "knowledge_documents_status_check",
+      "type": "c",
+      "table": "knowledge_documents",
+      "definition": "CHECK ((status = ANY (ARRAY['pending'::text, 'processing'::text, 'ready'::text, 'failed'::text, 'archived'::text])))"
+    },
+    {
+      "name": "knowledge_documents_title_check",
+      "type": "c",
+      "table": "knowledge_documents",
+      "definition": "CHECK (((length(btrim(title)) >= 1) AND (length(btrim(title)) <= 300)))"
+    },
+    {
+      "name": "messages_conversation_owner_fk",
+      "type": "f",
+      "table": "messages",
+      "definition": "FOREIGN KEY (conversation_id, user_id) REFERENCES conversations(id, user_id) ON DELETE CASCADE"
+    },
+    {
+      "name": "messages_pkey",
+      "type": "p",
+      "table": "messages",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "name": "messages_role_check",
+      "type": "c",
+      "table": "messages",
+      "definition": "CHECK ((role = ANY (ARRAY['user'::text, 'assistant'::text, 'system'::text])))"
+    },
+    {
+      "name": "messages_user_id_fkey",
+      "type": "f",
+      "table": "messages",
+      "definition": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "organization_members_department_fk",
+      "type": "f",
+      "table": "organization_members",
+      "definition": "FOREIGN KEY (organization_id, department_id) REFERENCES departments(organization_id, id) ON DELETE SET NULL (department_id)"
+    },
+    {
+      "name": "organization_members_organization_id_fkey",
+      "type": "f",
+      "table": "organization_members",
+      "definition": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "organization_members_organization_id_user_id_key",
+      "type": "u",
+      "table": "organization_members",
+      "definition": "UNIQUE (organization_id, user_id)"
+    },
+    {
+      "name": "organization_members_pkey",
+      "type": "p",
+      "table": "organization_members",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "name": "organization_members_role_check",
+      "type": "c",
+      "table": "organization_members",
+      "definition": "CHECK ((role = ANY (ARRAY['owner'::text, 'admin'::text, 'manager'::text, 'operator'::text, 'viewer'::text])))"
+    },
+    {
+      "name": "organization_members_status_check",
+      "type": "c",
+      "table": "organization_members",
+      "definition": "CHECK ((status = ANY (ARRAY['active'::text, 'suspended'::text])))"
+    },
+    {
+      "name": "organization_members_user_id_fkey",
+      "type": "f",
+      "table": "organization_members",
+      "definition": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "organizations_created_by_fkey",
+      "type": "f",
+      "table": "organizations",
+      "definition": "FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE RESTRICT"
+    },
+    {
+      "name": "organizations_default_locale_check",
+      "type": "c",
+      "table": "organizations",
+      "definition": "CHECK ((default_locale = ANY (ARRAY['fa'::text, 'en'::text, 'ar'::text])))"
+    },
+    {
+      "name": "organizations_name_check",
+      "type": "c",
+      "table": "organizations",
+      "definition": "CHECK (((length(btrim(name)) >= 2) AND (length(btrim(name)) <= 120)))"
+    },
+    {
+      "name": "organizations_pkey",
+      "type": "p",
+      "table": "organizations",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "name": "organizations_slug_check",
+      "type": "c",
+      "table": "organizations",
+      "definition": "CHECK ((slug ~ '^[a-z0-9][a-z0-9-]{1,62}$'::text))"
+    },
+    {
+      "name": "organizations_slug_key",
+      "type": "u",
+      "table": "organizations",
+      "definition": "UNIQUE (slug)"
+    },
+    {
+      "name": "organizations_status_check",
+      "type": "c",
+      "table": "organizations",
+      "definition": "CHECK ((status = ANY (ARRAY['active'::text, 'suspended'::text])))"
+    },
+    {
+      "name": "profiles_id_fkey",
+      "type": "f",
+      "table": "profiles",
+      "definition": "FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "profiles_pkey",
+      "type": "p",
+      "table": "profiles",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "name": "tool_registry_organization_id_fkey",
+      "type": "f",
+      "table": "tool_registry",
+      "definition": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "tool_registry_organization_id_tool_key_key",
+      "type": "u",
+      "table": "tool_registry",
+      "definition": "UNIQUE (organization_id, tool_key)"
+    },
+    {
+      "name": "tool_registry_pkey",
+      "type": "p",
+      "table": "tool_registry",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "name": "tool_registry_risk_level_check",
+      "type": "c",
+      "table": "tool_registry",
+      "definition": "CHECK ((risk_level = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text, 'critical'::text])))"
+    },
+    {
+      "name": "tool_registry_tool_key_check",
+      "type": "c",
+      "table": "tool_registry",
+      "definition": "CHECK ((tool_key ~ '^[a-z0-9][a-z0-9._-]{1,100}$'::text))"
+    },
+    {
+      "name": "user_settings_pkey",
+      "type": "p",
+      "table": "user_settings",
+      "definition": "PRIMARY KEY (user_id)"
+    },
+    {
+      "name": "user_settings_user_id_fkey",
+      "type": "f",
+      "table": "user_settings",
+      "definition": "FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "workflow_registry_organization_id_fkey",
+      "type": "f",
+      "table": "workflow_registry",
+      "definition": "FOREIGN KEY (organization_id) REFERENCES organizations(id) ON DELETE CASCADE"
+    },
+    {
+      "name": "workflow_registry_organization_id_workflow_key_key",
+      "type": "u",
+      "table": "workflow_registry",
+      "definition": "UNIQUE (organization_id, workflow_key)"
+    },
+    {
+      "name": "workflow_registry_pkey",
+      "type": "p",
+      "table": "workflow_registry",
+      "definition": "PRIMARY KEY (id)"
+    },
+    {
+      "name": "workflow_registry_risk_level_check",
+      "type": "c",
+      "table": "workflow_registry",
+      "definition": "CHECK ((risk_level = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text, 'critical'::text])))"
+    },
+    {
+      "name": "workflow_registry_workflow_key_check",
+      "type": "c",
+      "table": "workflow_registry",
+      "definition": "CHECK ((workflow_key ~ '^[a-z0-9][a-z0-9._-]{1,100}$'::text))"
+    }
+  ],
+  "policies": [
+    {
+      "name": "agent_runs_select",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "agent_runs",
+      "using": "((user_id = ( SELECT auth.uid() AS uid)) OR private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text]))",
+      "command": "SELECT"
+    },
+    {
+      "name": "agents_delete_manage",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "agents",
+      "using": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text])",
+      "command": "DELETE"
+    },
+    {
+      "name": "agents_insert_manage",
+      "check": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text])",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "agents",
+      "using": null,
+      "command": "INSERT"
+    },
+    {
+      "name": "agents_select_member",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "agents",
+      "using": "private.is_org_member(organization_id)",
+      "command": "SELECT"
+    },
+    {
+      "name": "agents_update_manage",
+      "check": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text])",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "agents",
+      "using": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text])",
+      "command": "UPDATE"
+    },
+    {
+      "name": "audit_events_select_admin",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "audit_events",
+      "using": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text])",
+      "command": "SELECT"
+    },
+    {
+      "name": "conversations_delete_scoped",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "conversations",
+      "using": "((user_id = ( SELECT auth.uid() AS uid)) AND ((organization_id IS NULL) OR private.is_org_member(organization_id)))",
+      "command": "DELETE"
+    },
+    {
+      "name": "conversations_insert_scoped",
+      "check": "((user_id = ( SELECT auth.uid() AS uid)) AND ((organization_id IS NULL) OR private.is_org_member(organization_id)))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "conversations",
+      "using": null,
+      "command": "INSERT"
+    },
+    {
+      "name": "conversations_select_scoped",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "conversations",
+      "using": "((user_id = ( SELECT auth.uid() AS uid)) AND ((organization_id IS NULL) OR private.is_org_member(organization_id)))",
+      "command": "SELECT"
+    },
+    {
+      "name": "conversations_update_scoped",
+      "check": "((user_id = ( SELECT auth.uid() AS uid)) AND ((organization_id IS NULL) OR private.is_org_member(organization_id)))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "conversations",
+      "using": "((user_id = ( SELECT auth.uid() AS uid)) AND ((organization_id IS NULL) OR private.is_org_member(organization_id)))",
+      "command": "UPDATE"
+    },
+    {
+      "name": "departments_delete_manage",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "departments",
+      "using": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text])",
+      "command": "DELETE"
+    },
+    {
+      "name": "departments_insert_manage",
+      "check": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text])",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "departments",
+      "using": null,
+      "command": "INSERT"
+    },
+    {
+      "name": "departments_select_member",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "departments",
+      "using": "private.is_org_member(organization_id)",
+      "command": "SELECT"
+    },
+    {
+      "name": "departments_update_manage",
+      "check": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text])",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "departments",
+      "using": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text])",
+      "command": "UPDATE"
+    },
+    {
+      "name": "knowledge_chunks_delete_manage",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "knowledge_chunks",
+      "using": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text, 'operator'::text])",
+      "command": "DELETE"
+    },
+    {
+      "name": "knowledge_chunks_insert_manage",
+      "check": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text, 'operator'::text])",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "knowledge_chunks",
+      "using": null,
+      "command": "INSERT"
+    },
+    {
+      "name": "knowledge_chunks_select_member",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "knowledge_chunks",
+      "using": "private.is_org_member(organization_id)",
+      "command": "SELECT"
+    },
+    {
+      "name": "knowledge_chunks_update_manage",
+      "check": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text, 'operator'::text])",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "knowledge_chunks",
+      "using": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text, 'operator'::text])",
+      "command": "UPDATE"
+    },
+    {
+      "name": "knowledge_documents_delete_manage",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "knowledge_documents",
+      "using": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text, 'operator'::text])",
+      "command": "DELETE"
+    },
+    {
+      "name": "knowledge_documents_insert_manage",
+      "check": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text, 'operator'::text])",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "knowledge_documents",
+      "using": null,
+      "command": "INSERT"
+    },
+    {
+      "name": "knowledge_documents_select_member",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "knowledge_documents",
+      "using": "private.is_org_member(organization_id)",
+      "command": "SELECT"
+    },
+    {
+      "name": "knowledge_documents_update_manage",
+      "check": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text, 'operator'::text])",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "knowledge_documents",
+      "using": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text, 'operator'::text])",
+      "command": "UPDATE"
+    },
+    {
+      "name": "messages_delete_scoped",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "messages",
+      "using": "((user_id = ( SELECT auth.uid() AS uid)) AND (EXISTS ( SELECT 1\n   FROM conversations c\n  WHERE ((c.id = messages.conversation_id) AND (c.user_id = ( SELECT auth.uid() AS uid)) AND ((c.organization_id IS NULL) OR private.is_org_member(c.organization_id))))))",
+      "command": "DELETE"
+    },
+    {
+      "name": "messages_insert_scoped",
+      "check": "((user_id = ( SELECT auth.uid() AS uid)) AND (EXISTS ( SELECT 1\n   FROM conversations c\n  WHERE ((c.id = messages.conversation_id) AND (c.user_id = ( SELECT auth.uid() AS uid)) AND ((c.organization_id IS NULL) OR private.is_org_member(c.organization_id))))))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "messages",
+      "using": null,
+      "command": "INSERT"
+    },
+    {
+      "name": "messages_select_scoped",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "messages",
+      "using": "((user_id = ( SELECT auth.uid() AS uid)) AND (EXISTS ( SELECT 1\n   FROM conversations c\n  WHERE ((c.id = messages.conversation_id) AND (c.user_id = ( SELECT auth.uid() AS uid)) AND ((c.organization_id IS NULL) OR private.is_org_member(c.organization_id))))))",
+      "command": "SELECT"
+    },
+    {
+      "name": "messages_update_scoped",
+      "check": "((user_id = ( SELECT auth.uid() AS uid)) AND (EXISTS ( SELECT 1\n   FROM conversations c\n  WHERE ((c.id = messages.conversation_id) AND (c.user_id = ( SELECT auth.uid() AS uid)) AND ((c.organization_id IS NULL) OR private.is_org_member(c.organization_id))))))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "messages",
+      "using": "((user_id = ( SELECT auth.uid() AS uid)) AND (EXISTS ( SELECT 1\n   FROM conversations c\n  WHERE ((c.id = messages.conversation_id) AND (c.user_id = ( SELECT auth.uid() AS uid)) AND ((c.organization_id IS NULL) OR private.is_org_member(c.organization_id))))))",
+      "command": "UPDATE"
+    },
+    {
+      "name": "organization_members_delete_admin",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "organization_members",
+      "using": "((role <> 'owner'::text) AND private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text]))",
+      "command": "DELETE"
+    },
+    {
+      "name": "organization_members_insert_admin",
+      "check": "((role <> 'owner'::text) AND private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text]))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "organization_members",
+      "using": null,
+      "command": "INSERT"
+    },
+    {
+      "name": "organization_members_select",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "organization_members",
+      "using": "((user_id = ( SELECT auth.uid() AS uid)) OR private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text, 'manager'::text]))",
+      "command": "SELECT"
+    },
+    {
+      "name": "organization_members_update_admin",
+      "check": "((role <> 'owner'::text) AND private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text]))",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "organization_members",
+      "using": "((role <> 'owner'::text) AND private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text]))",
+      "command": "UPDATE"
+    },
+    {
+      "name": "organizations_select_member",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "organizations",
+      "using": "private.is_org_member(id)",
+      "command": "SELECT"
+    },
+    {
+      "name": "organizations_update_admin",
+      "check": "private.has_org_role(id, ARRAY['owner'::text, 'admin'::text])",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "organizations",
+      "using": "private.has_org_role(id, ARRAY['owner'::text, 'admin'::text])",
+      "command": "UPDATE"
+    },
+    {
+      "name": "profiles_delete_own",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "profiles",
+      "using": "(( SELECT auth.uid() AS uid) = id)",
+      "command": "DELETE"
+    },
+    {
+      "name": "profiles_insert_own",
+      "check": "(( SELECT auth.uid() AS uid) = id)",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "profiles",
+      "using": null,
+      "command": "INSERT"
+    },
+    {
+      "name": "profiles_select_own",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "profiles",
+      "using": "(( SELECT auth.uid() AS uid) = id)",
+      "command": "SELECT"
+    },
+    {
+      "name": "profiles_update_own",
+      "check": "(( SELECT auth.uid() AS uid) = id)",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "profiles",
+      "using": "(( SELECT auth.uid() AS uid) = id)",
+      "command": "UPDATE"
+    },
+    {
+      "name": "tool_registry_delete_manage",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "tool_registry",
+      "using": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text])",
+      "command": "DELETE"
+    },
+    {
+      "name": "tool_registry_insert_manage",
+      "check": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text])",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "tool_registry",
+      "using": null,
+      "command": "INSERT"
+    },
+    {
+      "name": "tool_registry_select_member",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "tool_registry",
+      "using": "private.is_org_member(organization_id)",
+      "command": "SELECT"
+    },
+    {
+      "name": "tool_registry_update_manage",
+      "check": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text])",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "tool_registry",
+      "using": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text])",
+      "command": "UPDATE"
+    },
+    {
+      "name": "user_settings_delete_own",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "user_settings",
+      "using": "(( SELECT auth.uid() AS uid) = user_id)",
+      "command": "DELETE"
+    },
+    {
+      "name": "user_settings_insert_own",
+      "check": "(( SELECT auth.uid() AS uid) = user_id)",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "user_settings",
+      "using": null,
+      "command": "INSERT"
+    },
+    {
+      "name": "user_settings_select_own",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "user_settings",
+      "using": "(( SELECT auth.uid() AS uid) = user_id)",
+      "command": "SELECT"
+    },
+    {
+      "name": "user_settings_update_own",
+      "check": "(( SELECT auth.uid() AS uid) = user_id)",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "user_settings",
+      "using": "(( SELECT auth.uid() AS uid) = user_id)",
+      "command": "UPDATE"
+    },
+    {
+      "name": "workflow_registry_delete_manage",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "workflow_registry",
+      "using": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text])",
+      "command": "DELETE"
+    },
+    {
+      "name": "workflow_registry_insert_manage",
+      "check": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text])",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "workflow_registry",
+      "using": null,
+      "command": "INSERT"
+    },
+    {
+      "name": "workflow_registry_select_member",
+      "check": null,
+      "roles": [
+        "authenticated"
+      ],
+      "table": "workflow_registry",
+      "using": "private.is_org_member(organization_id)",
+      "command": "SELECT"
+    },
+    {
+      "name": "workflow_registry_update_manage",
+      "check": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text])",
+      "roles": [
+        "authenticated"
+      ],
+      "table": "workflow_registry",
+      "using": "private.has_org_role(organization_id, ARRAY['owner'::text, 'admin'::text])",
+      "command": "UPDATE"
+    }
+  ],
+  "triggers": [
+    {
+      "name": "agents_set_updated_at",
+      "event": "UPDATE",
+      "table": "agents",
+      "timing": "BEFORE",
+      "definition": "EXECUTE FUNCTION set_org_updated_at()"
+    },
+    {
+      "name": "conversations_set_updated_at",
+      "event": "UPDATE",
+      "table": "conversations",
+      "timing": "BEFORE",
+      "definition": "EXECUTE FUNCTION set_updated_at()"
+    },
+    {
+      "name": "departments_set_updated_at",
+      "event": "UPDATE",
+      "table": "departments",
+      "timing": "BEFORE",
+      "definition": "EXECUTE FUNCTION set_org_updated_at()"
+    },
+    {
+      "name": "knowledge_documents_set_updated_at",
+      "event": "UPDATE",
+      "table": "knowledge_documents",
+      "timing": "BEFORE",
+      "definition": "EXECUTE FUNCTION set_org_updated_at()"
+    },
+    {
+      "name": "organization_members_identity_immutable",
+      "event": "UPDATE",
+      "table": "organization_members",
+      "timing": "BEFORE",
+      "definition": "EXECUTE FUNCTION private.prevent_membership_identity_change()"
+    },
+    {
+      "name": "organizations_set_updated_at",
+      "event": "UPDATE",
+      "table": "organizations",
+      "timing": "BEFORE",
+      "definition": "EXECUTE FUNCTION set_org_updated_at()"
+    },
+    {
+      "name": "profiles_set_updated_at",
+      "event": "UPDATE",
+      "table": "profiles",
+      "timing": "BEFORE",
+      "definition": "EXECUTE FUNCTION set_updated_at()"
+    },
+    {
+      "name": "tool_registry_set_updated_at",
+      "event": "UPDATE",
+      "table": "tool_registry",
+      "timing": "BEFORE",
+      "definition": "EXECUTE FUNCTION set_org_updated_at()"
+    },
+    {
+      "name": "user_settings_set_updated_at",
+      "event": "UPDATE",
+      "table": "user_settings",
+      "timing": "BEFORE",
+      "definition": "EXECUTE FUNCTION set_updated_at()"
+    },
+    {
+      "name": "workflow_registry_set_updated_at",
+      "event": "UPDATE",
+      "table": "workflow_registry",
+      "timing": "BEFORE",
+      "definition": "EXECUTE FUNCTION set_org_updated_at()"
+    }
+  ],
+  "functions": [
+    {
+      "signature": "create_organization(text,text)",
+      "definition": "CREATE OR REPLACE FUNCTION public.create_organization(p_name text, p_slug text)\n RETURNS uuid\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\ndeclare v_org_id uuid;\nbegin\n  if auth.uid() is null then\n    raise exception 'Authentication required' using errcode = '28000';\n  end if;\n  insert into public.organizations(name,slug,created_by)\n  values (btrim(p_name), lower(btrim(p_slug)), auth.uid())\n  returning id into v_org_id;\n  insert into public.organization_members(organization_id,user_id,role,status)\n  values (v_org_id,auth.uid(),'owner','active');\n  return v_org_id;\nend;\n$function$\n"
+    },
+    {
+      "signature": "search_knowledge_chunks(uuid,vector,integer,uuid)",
+      "definition": "CREATE OR REPLACE FUNCTION public.search_knowledge_chunks(p_organization_id uuid, p_query_embedding vector, p_match_count integer DEFAULT 8, p_agent_id uuid DEFAULT NULL::uuid)\n RETURNS TABLE(chunk_id uuid, document_id uuid, content text, metadata jsonb, similarity real)\n LANGUAGE sql\n STABLE\n SET search_path TO 'pg_catalog', 'public', 'extensions', 'private'\nAS $function$\n  select kc.id, kc.document_id, kc.content, kc.metadata,\n         (1 - (kc.embedding <=> p_query_embedding))::real as similarity\n  from public.knowledge_chunks kc\n  join public.knowledge_documents kd\n    on kd.id = kc.document_id and kd.organization_id = kc.organization_id\n  where kc.organization_id = p_organization_id\n    and kd.status = 'ready'\n    and (p_agent_id is null or kd.agent_id is null or kd.agent_id = p_agent_id)\n    and kc.embedding is not null\n    and private.is_org_member(p_organization_id)\n  order by kc.embedding <=> p_query_embedding\n  limit greatest(1, least(coalesce(p_match_count,8),50));\n$function$\n"
+    },
+    {
+      "signature": "set_org_updated_at()",
+      "definition": "CREATE OR REPLACE FUNCTION public.set_org_updated_at()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nbegin\n  new.updated_at = now();\n  return new;\nend;\n$function$\n"
+    },
+    {
+      "signature": "set_updated_at()",
+      "definition": "CREATE OR REPLACE FUNCTION public.set_updated_at()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO 'pg_catalog'\nAS $function$\nbegin\n  new.updated_at = pg_catalog.now();\n  return new;\nend;\n$function$\n"
+    }
+  ],
+  "extensions": [
+    {
+      "name": "pg_stat_statements",
+      "schema": "extensions",
+      "version": "1.11"
+    },
+    {
+      "name": "pgcrypto",
+      "schema": "extensions",
+      "version": "1.3"
+    },
+    {
+      "name": "plpgsql",
+      "schema": "pg_catalog",
+      "version": "1.0"
+    },
+    {
+      "name": "supabase_vault",
+      "schema": "vault",
+      "version": "0.3.2"
+    },
+    {
+      "name": "uuid-ossp",
+      "schema": "extensions",
+      "version": "1.1"
+    },
+    {
+      "name": "vector",
+      "schema": "extensions",
+      "version": "0.8.2"
+    }
+  ],
+  "migration_history": [
+    "20261116100312 dang_initial_private_schema",
+    "20261116100324 dang_security_and_fk_index_hardening",
+    "20261116185828 dang_auto_create_profile_on_signup",
+    "20261126150525 dang_multitenant_core_v1",
+    "20261126150631 dang_rls_hardening_and_fk_delete_scope",
+    "20261126150925 dang_rls_tenant_scoping_and_rag_v1",
+    "20261126151030 dang_rls_policy_performance_and_fk_indexes"
+  ]
+}
