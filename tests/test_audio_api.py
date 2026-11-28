@@ -17,8 +17,9 @@ from dang.integrations.supabase_identity import (
 
 
 class IdentityFake:
-    def __init__(self, *, error=None):
+    def __init__(self, *, error=None, role="manager"):
         self.error = error
+        self.role = role
         self.calls = []
 
     async def authenticate(self, *, access_token, organization_id):
@@ -28,7 +29,7 @@ class IdentityFake:
         return AuthenticatedOrganizationUser(
             user_id=uuid4(),
             organization_id=organization_id,
-            role="manager",
+            role=self.role,
         )
 
 
@@ -221,6 +222,41 @@ def test_audio_understanding_endpoint_requires_google_gemini_key_configuration()
     )
     assert response.status_code == 503
     assert understanding is None
+
+
+def test_viewer_role_cannot_submit_audio_or_synthesize_speech():
+    identity = IdentityFake(role="viewer")
+    client, _, _, transcriber, tts, understanding = build_audio_client(identity=identity)
+    organization_id = uuid4()
+    headers = {
+        "Authorization": "Bearer verified-token",
+        "Content-Type": "audio/wav",
+    }
+    transcription = client.post(
+        f"/v1/audio/transcriptions?organization_id={organization_id}",
+        content=b"wav-data",
+        headers=headers,
+    )
+    synthesis = client.post(
+        "/v1/audio/speech",
+        headers={"Authorization": "Bearer verified-token"},
+        json={
+            "organization_id": str(organization_id),
+            "text": "Hello",
+            "language": "en-US",
+        },
+    )
+    understanding_response = client.post(
+        f"/v1/audio/understanding?organization_id={organization_id}&prompt=Summarize",
+        content=b"wav-data",
+        headers=headers,
+    )
+    assert transcription.status_code == 403
+    assert synthesis.status_code == 403
+    assert understanding_response.status_code == 403
+    assert transcriber.calls == []
+    assert tts.calls == []
+    assert understanding.calls == []
 
 
 def test_audio_endpoints_are_disabled_by_default():
