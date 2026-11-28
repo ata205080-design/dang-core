@@ -61,8 +61,9 @@ components:
     agent_execute_supabase_auth: partial
     conversation_routes_legacy_neon_auth: true
     hmac_receiver_envelope_consistency_check: implemented
-    hmac_cryptographic_verification: pending
-    replay_nonce_persistence: pending
+    hmac_cryptographic_verification: implemented_in_branch_not_deployed
+    replay_nonce_persistence: implemented_in_branch_not_deployed
+    durable_object_namespace_deployed: false
     live_supabase_token_e2e: false
     required_supabase_bindings_configured: false
     worker_observability_enabled: false
@@ -72,7 +73,8 @@ components:
     production_ready: false
     notes:
       - The agent execution route now validates Supabase Auth and tenant membership; conversation routes still validate against legacy Neon Auth.
-      - Worker uses test Hyperdrive and n8n webhook-test endpoint. The receiver validates envelope shape but not HMAC cryptographically.
+      - PR branch includes a dedicated HMAC verifier endpoint and SQLite Durable Object replay guard; neither is deployed to the live test Worker yet.
+      - The n8n draft calls the verifier with its existing Header Auth credential reference; the configured outbound header still needs live test confirmation.
       - Live test Worker is missing DANG_SUPABASE_URL and DANG_SUPABASE_PUBLISHABLE_KEY bindings; they must be configured out of band before a live test.
       - The complete multipart source export is preserved in bundle-2026-11-28.json; package lockfile, build config, and dependency license metadata are still missing.
 safety:
