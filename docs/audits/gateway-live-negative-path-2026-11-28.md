@@ -91,3 +91,15 @@ Manual n8n execution `127` called the deployed `POST /v1/gateway/verify` endpoin
 2. The n8n workflow remains inactive. Its `/webhook-test/` endpoint is not a permanent production endpoint; do not switch to `/webhook/` until the workflow has passed review and activation is explicitly scheduled.
 3. GitHub Actions for the latest branch source still fails before any step is reported (`steps: null`). No CI pass is claimed.
 4. PR #3 remains Draft and unmerged.
+
+
+### Stronger live cryptographic negative-path check — n8n execution 128
+
+A second request used a correctly computed SHA-256 request hash and internally consistent identity, role, issuer, request ID, JTI, and 120-second proof window, but a deliberately fabricated HMAC signature.
+
+- The deployed Worker returned HTTP 200 with `verified:false`, code `SIGNATURE_INVALID`.
+- n8n mapped the result to `VERIFICATION_REJECTED`.
+- The final node was `DANG Reject Unverified Gateway`.
+- `businessOperationExecuted:false`; the orchestrator was not reached.
+
+This is stronger evidence than the earlier malformed-claims test: the live Worker accepted the proof's structural claims far enough to perform cryptographic signature verification, then rejected the forged signature. A correctly signed proof and successful replay consumption remain untested because no authorized test-user session/proof has been supplied.
