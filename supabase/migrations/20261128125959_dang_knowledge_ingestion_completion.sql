@@ -14,6 +14,14 @@ alter table public.organizations
         and default_locale ~ '^(auto|und|[A-Za-z0-9]{1,8}(-[A-Za-z0-9]{1,8})*)$'
     );
 
+-- Keep tenant-configurable model selection within Google's active provider family.
+alter table public.agents
+    drop constraint if exists agents_model_provider_check;
+alter table public.agents
+    add constraint agents_model_provider_check
+    check (model_provider in ('managed', 'gemini'));
+
+
 create table if not exists public.knowledge_ingestion_jobs (
     id uuid primary key default gen_random_uuid(),
     organization_id uuid not null references public.organizations(id) on delete cascade,
