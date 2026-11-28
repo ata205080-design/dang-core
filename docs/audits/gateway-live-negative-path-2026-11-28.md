@@ -69,3 +69,25 @@ This is source-integrity verification only. The Worker has not been built with W
 ## Latest CI status
 
 The latest branch head at the time of this update is `3ce04577a145f0ac34deb193c7378d92eaa42103`. GitHub Actions run `46183417466` failed before exposing any job steps (`steps: null`). No test result can be inferred from that run.
+
+
+## Test Worker deployment and live verifier check
+
+On 2026-11-28, the current PR branch Worker source at `767c748e5d559197ca1da279a4a6e8061a9540ed` was uploaded to the **test-only** Cloudflare Worker `dang-gateway-test`.
+
+- Cloudflare accepted the module upload and created version 12 (`aa5ed8c7-9b6f-4ba2-9a2c-76daf3ab69b9`), tag `ac22811fbddc406888ab3ee73d8a1755`.
+- Deployment inventory reports this version at 100%.
+- Live settings confirm bindings for the existing test Hyperdrive, the `GatewayReplayGuard` Durable Object namespace, Supabase URL and publishable key, configured n8n test webhook URL, and the two pre-existing secret bindings. Secret values were not read or changed.
+- The upload declared SQLite Durable Object migration tag `v1` and enabled Worker logs/traces. The settings API does not expose the applied migration ledger, so migration application is inferred from successful deployment and binding creation, not separately proven by a migration ledger query.
+- No production Worker or production database was touched.
+
+### Live n8n-to-Cloudflare verification route
+
+Manual n8n execution `127` called the deployed `POST /v1/gateway/verify` endpoint. Cloudflare returned HTTP 200 with `verified:false`, code `PROOF_CLAIMS_INVALID` for deliberately fabricated claims/signature. n8n mapped that response to `VERIFICATION_REJECTED` and ended at `DANG Reject Unverified Gateway`; `businessOperationExecuted:false`. This proves the live route is reachable and the forged request is rejected. It does **not** prove successful HMAC verification or a valid user session.
+
+### Remaining release gates
+
+1. A real authenticated Supabase user JWT and membership in the test organization are needed to exercise the valid `/v1/agent/execute` -> signed proof -> n8n path.
+2. The n8n workflow remains inactive. Its `/webhook-test/` endpoint is not a permanent production endpoint; do not switch to `/webhook/` until the workflow has passed review and activation is explicitly scheduled.
+3. GitHub Actions for the latest branch source still fails before any step is reported (`steps: null`). No CI pass is claimed.
+4. PR #3 remains Draft and unmerged.
