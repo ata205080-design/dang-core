@@ -1,0 +1,195 @@
+import base64
+import json
+
+import httpx
+import pytest
+
+from dang.audio.contracts import AudioInput, SpeechSynthesisRequest
+from dang.audio.google import (
+    GoogleChirp3SpeechToText,
+    GoogleGeminiAudioUnderstanding,
+    GoogleGeminiTextToSpeech,
+)
+from dang.providers.contracts import ProviderUnavailableError
+
+
+class TokenSource:
+    async def get_access_token(self):
+        return "google-cloud-test-token"
+
+
+def test_audio_contracts_accept_open_language_tags_and_reject_bad_media():
+    request = AudioInput(
+        data=b"audio",
+        mime_type="audio/wav",
+        language="zh-Hant-TW",
+    )
+    assert request.language == "zh-Hant-TW"
+    with pytest.raises(ValueError, match="MIME type"):
+        AudioInput(data=b"audio", mime_type="audio/x-unknown")
+    with pytest.raises(ValueError, match="language"):
+        AudioInput(data=b"audio", mime_type="audio/wav", language="")
+
+
+@pytest.mark.asyncio
+async def test_gemini_audio_understanding_uses_interactions_api_and_preserves_language():
+    seen = {}
+
+    async def handler(request):
+        seen["url"] = str(request.url)
+        seen["headers"] = request.headers
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, json={"output_text": "Bonjour, comment allez-vous?"})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = GoogleGeminiAudioUnderstanding(
+        api_key="gemini-test-key",
+        client=client,
+    )
+    result = await provider.analyze(
+        AudioInput(data=b"audio-bytes", mime_type="audio/mp3", language="fr-FR"),
+        "Transcribe the speech",
+    )
+
+    assert seen["url"].endswith("/v1beta/interactions")
+    assert seen["headers"]["x-goog-api-key"] == "gemini-test-key"
+    assert seen["body"]["model"] == "gemini-3.6-flash"
+    assert seen["body"]["input"][0]["text"].find("fr-FR") >= 0
+    assert seen["body"]["input"][1]["type"] == "audio"
+    assert seen["body"]["input"][1]["data"] == base64.b64encode(b"audio-bytes").decode()
+    assert result.text == "Bonjour, comment allez-vous?"
+    assert result.model_id == "gemini-3.6-flash"
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_chirp3_uses_auto_language_detection_and_parses_speakers_and_timestamps():
+    seen = {}
+
+    async def handler(request):
+        seen["url"] = str(request.url)
+        seen["headers"] = request.headers
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "results": [{
+                    "languageCode": "ja-JP",
+                    "alternatives": [{
+                        "transcript": "こんにちは 世界",
+                        "words": [
+                            {"word": "こんにちは", "startOffset": "0.1s", "endOffset": "0.5s", "speakerLabel": "1"},
+                            {"word": "世界", "startOffset": "0.6s", "endOffset": "0.9s", "speakerLabel": "1"},
+                        ],
+                    }],
+                }],
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = GoogleChirp3SpeechToText(
+        project_id="dang-test-123",
+        region="europe-west1",
+        token_source=TokenSource(),
+        client=client,
+    )
+    result = await provider.transcribe(
+        AudioInput(
+            data=b"wav",
+            mime_type="audio/wav",
+            language="auto",
+            enable_word_timestamps=True,
+            enable_speaker_diarization=True,
+        )
+    )
+
+    assert seen["url"] == (
+        "https://europe-west1-speech.googleapis.com/v2/projects/dang-test-123"
+        "/locations/europe-west1/recognizers/_:recognize"
+    )
+    assert seen["headers"]["Authorization"] == "Bearer google-cloud-test-token"
+    assert seen["body"]["config"]["model"] == "chirp_3"
+    assert seen["body"]["config"]["languageCodes"] == ["auto"]
+    assert seen["body"]["config"]["features"]["enableWordTimeOffsets"] is True
+    assert "diarizationConfig" in seen["body"]["config"]["features"]
+    assert result.language == "ja-JP"
+    assert result.text == "こんにちは 世界"
+    assert result.segments[0].speaker_id == "1"
+    assert result.segments[0].start_seconds == 0.1
+    assert result.segments[0].end_seconds == 0.9
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_gemini_tts_uses_cloud_text_to_speech_and_returns_audio_bytes():
+    seen = {}
+
+    async def handler(request):
+        seen["url"] = str(request.url)
+        seen["headers"] = request.headers
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={"audioContent": base64.b64encode(b"mp3-audio").decode()},
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = GoogleGeminiTextToSpeech(
+        project_id="dang-test-123",
+        region="eu",
+        token_source=TokenSource(),
+        client=client,
+    )
+    result = await provider.synthesize(
+        SpeechSynthesisRequest(
+            text="Guten Morgen",
+            language="de-DE",
+            voice_name="Kore",
+            style_prompt="Speak warmly and naturally",
+            model_id="gemini-2.5-flash-tts",
+            audio_encoding="MP3",
+        )
+    )
+
+    assert seen["url"] == "https://eu-texttospeech.googleapis.com/v1/text:synthesize"
+    assert seen["headers"]["Authorization"] == "Bearer google-cloud-test-token"
+    assert seen["body"]["input"]["text"] == "Guten Morgen"
+    assert seen["body"]["input"]["prompt"] == "Speak warmly and naturally"
+    assert seen["body"]["voice"]["languageCode"] == "de-DE"
+    assert seen["body"]["voice"]["modelName"] == "gemini-2.5-flash-tts"
+    assert result.audio == b"mp3-audio"
+    assert result.mime_type == "audio/mpeg"
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_chirp3_retries_rate_limited_google_cloud_requests():
+    async def handler(request):
+        return httpx.Response(429, json={"error": {"message": "quota"}})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = GoogleChirp3SpeechToText(
+        project_id="dang-test-123",
+        region="us",
+        token_source=TokenSource(),
+        client=client,
+    )
+    with pytest.raises(ProviderUnavailableError, match="temporarily unavailable"):
+        await provider.transcribe(AudioInput(data=b"wav", mime_type="audio/wav"))
+    await client.aclose()
+
+
+def test_tts_contract_rejects_non_google_models_and_oversized_text():
+    with pytest.raises(ValueError, match="Google Gemini TTS"):
+        SpeechSynthesisRequest(
+            text="hello",
+            language="en-US",
+            voice_name="Kore",
+            model_id="openai-tts",
+        )
+    with pytest.raises(ValueError, match="4000 bytes"):
+        SpeechSynthesisRequest(
+            text="x" * 4001,
+            language="en-US",
+            voice_name="Kore",
+        )
