@@ -92,3 +92,8 @@ This is not a complete n8n instance backup; see `deploy/n8n/README.md`.
 
 ## Cloudflare source capture completion
 The full Cloudflare multipart content response was captured as `deploy/cloudflare/test-gateway/bundle-2026-11-28.json` (16 files, including the Worker entrypoint and bundled modules). A safe reconstruction script was added at `scripts/restore_cloudflare_bundle.py`; CI now validates part counts, unique relative paths, content lengths, required entrypoint, and secret-like patterns. This closes the source-file capture gap but not the dependency provenance/license, build reproducibility, identity-authority, tenant-RBAC, or production deployment gaps.
+
+
+## n8n credential-reference inventory
+
+A second read-only pass inspected credential references on all 102 workflow definitions. The repository now includes a 12-batch sanitized reference map covering 102 unique workflows and 18 node-to-credential references across three credential types: Google Gemini, HTTP Header Auth, and Supabase API. It records only credential type, display name and n8n-instance-specific ID. Credential definitions and secret values remain outside Git. Destination n8n imports must recreate credentials out of band and remap node references.
