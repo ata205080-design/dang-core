@@ -26,3 +26,14 @@ The PR branch also contains `POST /v1/gateway/verify`, which checks the canonica
 ## Migration status
 
 This is still a test-only partial migration. Conversation routes use the legacy Neon test auth/database path. The new verifier and replay guard exist only in the GitHub PR branch; the live Worker has not been redeployed and its Durable Object namespace has not been provisioned. The inactive n8n workflow has not been published. The two Supabase bindings remain absent on the live Worker. Do not deploy until the credential header name, valid/invalid signature behavior, replay behavior and Supabase token path have passed test-environment E2E.
+
+
+## Rebuild the PR test Worker source
+
+The captured multipart bundle preserves the live source as observed on 2026-11-28. To assemble a local directory with the captured dependency modules plus the reviewed PR entrypoint and Wrangler config:
+
+```bash
+python scripts/assemble_cloudflare_test_worker.py --output ./dang-gateway-test-assembled
+```
+
+The script does not deploy anything and never copies a local `.dev.vars` file. Review the output and configure test-only values separately before any approved test deployment.
