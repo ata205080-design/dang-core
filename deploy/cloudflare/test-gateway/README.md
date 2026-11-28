@@ -40,3 +40,6 @@ python scripts/assemble_cloudflare_test_worker.py --output ./dang-gateway-test-a
 ```
 
 The script does not deploy anything and never copies a local `.dev.vars` file. Review the output and configure test-only values separately before any approved test deployment.
+
+
+The Cloudflare-compatible `postgres.js` adapter and all local runtime modules imported by `worker.js` are tracked under `src/`. The historical multipart capture is retained as provenance, not as the deploy source of record. CI checks that every relative Worker runtime import resolves to a tracked file.
