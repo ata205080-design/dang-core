@@ -50,7 +50,7 @@ User-facing retrieval calls use the user's Supabase JWT. Worker-only RPCs are ex
 
 The additive migration is:
 
-`supabase/migrations/20261128120000_dang_knowledge_ingestion_completion.sql`
+`supabase/migrations/20261128125959_dang_knowledge_ingestion_completion.sql`
 
 It must be reviewed and applied in a non-production test project first. It is not applied by this code change. The repository branch still needs the seven baseline migration source files that correspond to the existing deployed migration history before a clean-room database bootstrap can be considered reproducible.
 
