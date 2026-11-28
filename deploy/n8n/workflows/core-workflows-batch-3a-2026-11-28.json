@@ -334,7 +334,80 @@
     "id": "M7cQ53bNKkUCEHto",
     "name": "DANG — Central Execution Agent",
     "active": false,
-    "versionId": "98acad35-019a-4adb-9a43-bedd7a6e12ad",
+    "publicationStatus": {
+      "status": "not_published",
+      "versionId": null,
+      "liveVersionId": null,
+      "pendingVersionId": null,
+      "triggers": [],
+      "errorMessage": null
+    },
+    "isArchived": false,
+    "versionId": "738799e5-7dab-434a-8c05-f41c557a34d1",
+    "activeVersionId": null,
+    "triggerCount": 0,
+    "nodeCount": 4,
+    "createdAt": "2026-11-25T12:23:58.680Z",
+    "updatedAt": "2026-11-28T14:58:39.235Z",
+    "settings": {
+      "executionTimeout": 180,
+      "saveDataErrorExecution": "all",
+      "saveDataSuccessExecution": "none",
+      "executionOrder": "v1",
+      "availableInMCP": true,
+      "callerPolicy": "workflowsFromSameOwner",
+      "binaryMode": "separate"
+    },
+    "tags": [],
+    "parentFolderId": "2onkYxw41OxN8vu4",
+    "description": "DANG central API entrypoint. Normalizes inbound requests and delegates to WF-040 Agent Orchestrator. Tenant identity remains untrusted until a verified API Gateway is connected; no external business action is enabled.",
+    "scopes": [
+      "execution:delete",
+      "execution:list",
+      "execution:read",
+      "execution:reveal",
+      "workflow:create",
+      "workflow:delete",
+      "workflow:disableRedaction",
+      "workflow:enableRedaction",
+      "workflow:execute",
+      "workflow:execute-chat",
+      "workflow:export",
+      "workflow:import",
+      "workflow:list",
+      "workflow:move",
+      "workflow:publish",
+      "workflow:read",
+      "workflow:share",
+      "workflow:unpublish",
+      "workflow:unshare",
+      "workflow:update"
+    ],
+    "canExecute": true,
+    "connections": {
+      "DANG Agent API Trigger": {
+        "main": [
+          [
+            {
+              "node": "DANG Normalize API Envelope",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Normalize API Envelope": {
+        "main": [
+          [
+            {
+              "node": "DANG Execute WF-040 Orchestrator",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
     "nodes": [
       {
         "parameters": {
@@ -352,7 +425,13 @@
           224,
           304
         ],
-        "webhookId": "55211409-06fa-4bd0-a8e0-00236ebf6461"
+        "webhookId": "55211409-06fa-4bd0-a8e0-00236ebf6461",
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "C5EYoCkLZMfhqbqD",
+            "name": "Header Auth account"
+          }
+        }
       },
       {
         "parameters": {
@@ -374,7 +453,7 @@
         "parameters": {
           "mode": "runOnceForAllItems",
           "language": "javaScript",
-          "jsCode": "const raw=$input.first()?.json??{}; const body=raw.body??raw; const request=String(body.request??body.message??body.task??'').trim();\nconst gateway=body.gatewayStatus==='VERIFIED_GATEWAY'&&body.securityContext?.verified===true&&typeof body.securityContext?.tenantId==='string'&&typeof body.securityContext?.userId==='string';\nreturn [{json:{request,requestId:body.requestId??null,operation:body.operation??null,requestedWorkflowIds:Array.isArray(body.requestedWorkflowIds)?body.requestedWorkflowIds:[],requiresKnowledge:body.requiresKnowledge===true,requestedTools:Array.isArray(body.requestedTools)?body.requestedTools:[],payload:body.payload??{},securityContext:{verified:gateway,tenantId:gateway?body.securityContext.tenantId:null,userId:gateway?body.securityContext.userId:null,roles:gateway&&Array.isArray(body.securityContext.roles)?body.securityContext.roles:[],departmentId:gateway?body.securityContext.departmentId??null:null},gatewayStatus:gateway?'VERIFIED_GATEWAY':'NOT_CONNECTED',receivedAt:new Date().toISOString(),policy:'Only the authenticated DANG test gateway may assert verified identity. Caller-supplied tenant/user claims are untrusted; missing gateway verification blocks execution.'}}];"
+          "jsCode": "const raw=$input.first()?.json??{};\nconst body=raw.body??raw;\nconst request=String(body.request??body.message??body.task??'').trim();\nconst security=body.securityContext??{};\nconst proof=body.gatewayProof??{};\nconst uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;\nconst roles=Array.isArray(security.roles)?security.roles:[];\nconst now=Math.floor(Date.now()/1000);\nlet issuerValid=false;\ntry{const issuer=new URL(String(proof.issuer??''));issuerValid=issuer.protocol==='https:'&&issuer.hostname.endsWith('.supabase.co')&&issuer.pathname==='/auth/v1'&&!issuer.username&&!issuer.password&&!issuer.search&&!issuer.hash;}catch{}\nconst proofEnvelopeConsistent=\n proof.version===1&&proof.keyId==='dang-gateway-test-key-20261128'&&\n uuid.test(String(proof.userId??''))&&proof.userId===security.userId&&\n uuid.test(String(proof.tenantId??''))&&proof.tenantId===security.tenantId&&\n proof.role===roles[0]&&roles.length===1&&\n (proof.departmentId??null)===(security.departmentId??null)&&\n proof.idempotencyKey===body.requestId&&\n Number.isInteger(proof.issuedAt)&&Number.isInteger(proof.expiresAt)&&\n proof.issuedAt<=now+30&&proof.expiresAt>now&&proof.expiresAt-proof.issuedAt<=120&&\n uuid.test(String(proof.jti??''))&&/^[a-f0-9]{64}$/i.test(String(proof.signature??''))&&issuerValid;\nconst gateway=body.gatewayStatus==='VERIFIED_GATEWAY'&&security.verified===true&&\n uuid.test(String(security.tenantId??''))&&uuid.test(String(security.userId??''))&&proofEnvelopeConsistent;\nreturn [{json:{\n request,requestId:body.requestId??null,traceId:body.traceId??null,\n operation:body.operation??null,\n requestedWorkflowIds:Array.isArray(body.requestedWorkflowIds)?body.requestedWorkflowIds:[],\n requiresKnowledge:body.requiresKnowledge===true,\n requestedTools:Array.isArray(body.requestedTools)?body.requestedTools:[],\n payload:body.payload&&typeof body.payload==='object'&&!Array.isArray(body.payload)?body.payload:{},\n securityContext:{\n  verified:gateway,tenantId:gateway?security.tenantId:null,userId:gateway?security.userId:null,\n  roles:gateway?roles:[],departmentId:gateway?(security.departmentId??null):null\n },\n gatewayStatus:gateway?'VERIFIED_GATEWAY':'NOT_CONNECTED',\n gatewayProofEnvelopeConsistent:proofEnvelopeConsistent,\n receivedAt:new Date().toISOString(),\n policy:'The webhook Header Auth credential authenticates the gateway sender. The HMAC envelope is checked for shape, expiry and identity/tenant/role consistency here; cryptographic HMAC verification and replay storage remain separate release gates.'\n}}];"
         },
         "id": "5ca86885-42b2-4725-864e-024915caaa21",
         "name": "DANG Normalize API Envelope",
@@ -406,40 +485,12 @@
         ]
       }
     ],
-    "connections": {
-      "DANG Agent API Trigger": {
-        "main": [
-          [
-            {
-              "node": "DANG Normalize API Envelope",
-              "type": "main",
-              "index": 0
-            }
-          ]
-        ]
-      },
-      "DANG Normalize API Envelope": {
-        "main": [
-          [
-            {
-              "node": "DANG Execute WF-040 Orchestrator",
-              "type": "main",
-              "index": 0
-            }
-          ]
-        ]
-      }
-    },
-    "settings": {
-      "executionTimeout": 180,
-      "saveDataErrorExecution": "all",
-      "saveDataSuccessExecution": "none",
-      "executionOrder": "v1",
-      "availableInMCP": true,
-      "callerPolicy": "workflowsFromSameOwner",
-      "binaryMode": "separate"
-    },
-    "tags": []
+    "nodeGroups": [],
+    "activeVersion": null,
+    "meta": {
+      "aiBuilderAssisted": true,
+      "builderVariant": "mcp"
+    }
   },
   {
     "id": "U6gALPeA5tzHXDPX",
