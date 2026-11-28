@@ -132,7 +132,13 @@ def build_audio_runtime() -> AudioRuntime:
     )
     gemini_api_key = os.getenv("GEMINI_API_KEY", "").strip()
     understanding = (
-        GoogleGeminiAudioUnderstanding(api_key=gemini_api_key)
+        GoogleGeminiAudioUnderstanding(
+            api_key=gemini_api_key,
+            model=os.getenv(
+                "DANG_AUDIO_UNDERSTANDING_MODEL",
+                "gemini-3.6-flash",
+            ).strip(),
+        )
         if gemini_api_key
         else None
     )
