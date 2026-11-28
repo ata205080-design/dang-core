@@ -270,3 +270,18 @@ def test_audio_endpoints_are_disabled_by_default():
         },
     )
     assert response.status_code == 503
+
+
+
+def test_speech_endpoint_defaults_to_auto_language_for_multilingual_text():
+    client, _, _, _, tts, _ = build_audio_client()
+    response = client.post(
+        "/v1/audio/speech",
+        headers={"Authorization": "Bearer verified-token"},
+        json={
+            "organization_id": str(uuid4()),
+            "text": "Good morning, こんにちは",
+        },
+    )
+    assert response.status_code == 200
+    assert tts.calls[0].language == "auto"
