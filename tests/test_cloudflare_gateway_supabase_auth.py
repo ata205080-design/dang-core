@@ -87,6 +87,7 @@ def test_n8n_receiver_keeps_identity_untrusted_until_worker_verification():
     assert verifier["parameters"]["authentication"] == "genericCredentialType"
     assert verifier["credentials"]["httpHeaderAuth"]["id"] == "C5EYoCkLZMfhqbqD"
     body_expression = verifier["parameters"]["jsonBody"]
+    assert "gatewayStatus" in body_expression
     for field in ("request", "operation", "requestedWorkflowIds", "requiresKnowledge", "requestedTools", "payload"):
         assert field in body_expression
 
@@ -145,6 +146,7 @@ def test_worker_cryptographically_verifies_gateway_hmac():
     assert "hashRequestPayload(requestEnvelope)" in source
     assert "async function hashRequestPayload(value)" in source
     assert 'proof.tenantId===security.tenantId' in source
+    assert 'security.verified===true&&body.gatewayStatus==="VERIFIED_GATEWAY"' in source
     assert 'proof.userId===security.userId' in source
     assert "roles.length===1&&roles[0]===proof.role" in source
 
