@@ -446,9 +446,12 @@ class GoogleGemini35Transcribe(_GoogleCloudREST):
             if isinstance(part_language, str) and part_language:
                 detected_language = part_language
             transcript_text = transcription.get("text")
-            if isinstance(transcript_text, str) and transcript_text.strip():
-                if not text_parts:
-                    text_parts.append(transcript_text.strip())
+            if (
+                isinstance(transcript_text, str)
+                and transcript_text.strip()
+                and not text_parts
+            ):
+                text_parts.append(transcript_text.strip())
             words = transcription.get("words")
             if isinstance(words, list):
                 segments.extend(self._segments_from_words(words, detected_language))
