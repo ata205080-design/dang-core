@@ -12,7 +12,7 @@ from dang.audio.google import (
     GoogleGeminiEnterpriseTTS,
     GoogleGeminiTextToSpeech,
 )
-from dang.providers.contracts import ProviderUnavailableError
+from dang.providers.contracts import ProviderResponseInvalidError, ProviderUnavailableError
 
 
 class TokenSource:
@@ -424,7 +424,7 @@ async def test_gemini_35_transcribe_rejects_empty_response():
         token_source=TokenSource(),
         client=client,
     )
-    with pytest.raises(Exception, match="no candidates"):
+    with pytest.raises(ProviderResponseInvalidError, match="no candidates"):
         await provider.transcribe(AudioInput(data=b"audio", mime_type="audio/wav"))
     await client.aclose()
 
