@@ -343,12 +343,12 @@
       "errorMessage": null
     },
     "isArchived": false,
-    "versionId": "5514b2ad-5a55-4357-88fa-1e3ab59a672d",
+    "versionId": "84e3b379-5549-4713-8d62-638f50f6b5ae",
     "activeVersionId": null,
     "triggerCount": 0,
-    "nodeCount": 6,
+    "nodeCount": 8,
     "createdAt": "2026-11-25T12:23:58.680Z",
-    "updatedAt": "2026-11-28T15:13:07.799Z",
+    "updatedAt": "2026-11-28T15:24:51.869Z",
     "settings": {
       "executionTimeout": 180,
       "saveDataErrorExecution": "all",
@@ -396,17 +396,6 @@
           ]
         ]
       },
-      "DANG Normalize API Envelope": {
-        "main": [
-          [
-            {
-              "node": "DANG Gateway Verified?",
-              "type": "main",
-              "index": 0
-            }
-          ]
-        ]
-      },
       "DANG Gateway Verified?": {
         "main": [
           [
@@ -419,6 +408,39 @@
           [
             {
               "node": "DANG Reject Unverified Gateway",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Normalize API Envelope": {
+        "main": [
+          [
+            {
+              "node": "DANG Verify HMAC and Replay",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Verify HMAC and Replay": {
+        "main": [
+          [
+            {
+              "node": "DANG Apply Verified Identity",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Apply Verified Identity": {
+        "main": [
+          [
+            {
+              "node": "DANG Gateway Verified?",
               "type": "main",
               "index": 0
             }
@@ -471,7 +493,7 @@
         "parameters": {
           "mode": "runOnceForAllItems",
           "language": "javaScript",
-          "jsCode": "const raw=$input.first()?.json??{};\nconst body=raw.body??raw;\nconst request=String(body.request??body.message??body.task??'').trim();\nconst security=body.securityContext??{};\nconst proof=body.gatewayProof??{};\nconst uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;\nconst roles=Array.isArray(security.roles)?security.roles:[];\nconst now=Math.floor(Date.now()/1000);\nlet issuerValid=false;\ntry{const issuer=new URL(String(proof.issuer??''));issuerValid=issuer.protocol==='https:'&&issuer.hostname.endsWith('.supabase.co')&&issuer.pathname==='/auth/v1'&&!issuer.username&&!issuer.password&&!issuer.search&&!issuer.hash;}catch{}\nconst proofEnvelopeConsistent=\n proof.version===1&&proof.keyId==='dang-gateway-test-key-20261128'&&\n uuid.test(String(proof.userId??''))&&proof.userId===security.userId&&\n uuid.test(String(proof.tenantId??''))&&proof.tenantId===security.tenantId&&\n proof.role===roles[0]&&roles.length===1&&\n (proof.departmentId??null)===(security.departmentId??null)&&\n proof.idempotencyKey===body.requestId&&\n Number.isInteger(proof.issuedAt)&&Number.isInteger(proof.expiresAt)&&\n proof.issuedAt<=now+30&&proof.expiresAt>now&&proof.expiresAt-proof.issuedAt<=120&&\n uuid.test(String(proof.jti??''))&&/^[a-f0-9]{64}$/i.test(String(proof.signature??''))&&issuerValid;\nconst gateway=body.gatewayStatus==='VERIFIED_GATEWAY'&&security.verified===true&&\n uuid.test(String(security.tenantId??''))&&uuid.test(String(security.userId??''))&&proofEnvelopeConsistent;\nreturn [{json:{\n request,requestId:body.requestId??null,traceId:body.traceId??null,\n operation:body.operation??null,\n requestedWorkflowIds:Array.isArray(body.requestedWorkflowIds)?body.requestedWorkflowIds:[],\n requiresKnowledge:body.requiresKnowledge===true,\n requestedTools:Array.isArray(body.requestedTools)?body.requestedTools:[],\n payload:body.payload&&typeof body.payload==='object'&&!Array.isArray(body.payload)?body.payload:{},\n securityContext:{\n  verified:gateway,tenantId:gateway?security.tenantId:null,userId:gateway?security.userId:null,\n  roles:gateway?roles:[],departmentId:gateway?(security.departmentId??null):null\n },\n gatewayStatus:gateway?'VERIFIED_GATEWAY':'NOT_CONNECTED',\n gatewayProofEnvelopeConsistent:proofEnvelopeConsistent,\n receivedAt:new Date().toISOString(),\n policy:'The webhook Header Auth credential authenticates the gateway sender. The HMAC envelope is checked for shape, expiry and identity/tenant/role consistency here; cryptographic HMAC verification and replay storage remain separate release gates.'\n}}];"
+          "jsCode": "const raw=$input.first()?.json??{};\nconst body=raw.body??raw;\nconst request=String(body.request??body.message??body.task??'').trim();\nconst security=body.securityContext&&typeof body.securityContext==='object'?body.securityContext:{};\nconst proof=body.gatewayProof&&typeof body.gatewayProof==='object'?body.gatewayProof:null;\nreturn [{json:{\n request,requestId:body.requestId??null,traceId:body.traceId??null,\n operation:body.operation??null,\n requestedWorkflowIds:Array.isArray(body.requestedWorkflowIds)?body.requestedWorkflowIds:[],\n requiresKnowledge:body.requiresKnowledge===true,\n requestedTools:Array.isArray(body.requestedTools)?body.requestedTools:[],\n payload:body.payload&&typeof body.payload==='object'&&!Array.isArray(body.payload)?body.payload:{},\n gatewayProof:proof,\n gatewayCandidate:{securityContext:security,gatewayStatus:body.gatewayStatus??null},\n securityContext:{verified:false,tenantId:null,userId:null,roles:[],departmentId:null},\n gatewayStatus:'PENDING_VERIFICATION',\n receivedAt:new Date().toISOString()\n}}];"
         },
         "id": "5ca86885-42b2-4725-864e-024915caaa21",
         "name": "DANG Normalize API Envelope",
@@ -546,6 +568,55 @@
           "mode": "runOnceForAllItems",
           "language": "javaScript",
           "jsCode": "return [{json:{status:'BLOCKED',code:'GATEWAY_NOT_VERIFIED',message:'Request rejected: trusted gateway authentication and identity proof are required.',requestId:$input.first()?.json?.requestId??null,traceId:$input.first()?.json?.traceId??null,securityContext:{verified:false,tenantId:null,userId:null,roles:[],departmentId:null},businessOperationExecuted:false}}];"
+        }
+      },
+      {
+        "id": "d7a7a668-c5e9-43ab-a799-e7eb2e1b79b6",
+        "name": "DANG Verify HMAC and Replay",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          520,
+          180
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://dang-gateway-test.atabigimohsen.workers.dev/v1/gateway/verify",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": "={{ { proof: $json.gatewayProof, securityContext: $json.gatewayCandidate.securityContext, requestId: $json.requestId } }}",
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true,
+                "responseFormat": "json"
+              }
+            }
+          }
+        },
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "C5EYoCkLZMfhqbqD",
+            "name": "Header Auth account"
+          }
+        }
+      },
+      {
+        "id": "a57f4f2a-28a1-46ff-8b65-f49d7ac568c6",
+        "name": "DANG Apply Verified Identity",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          760,
+          180
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const base=$('DANG Normalize API Envelope').first()?.json??{};\nconst raw=$input.first()?.json??{};\nlet result=raw.body!==undefined?raw.body:raw;\nif(typeof result==='string'){try{result=JSON.parse(result);}catch{result={verified:false,code:'INVALID_VERIFY_RESPONSE'};}}\nconst proof=base.gatewayProof??{};\nconst identity=result?.identity??{};\nconst verified=result?.verified===true&&result?.code==='VERIFIED'&&\n result.jti===proof.jti&&result.expiresAt===proof.expiresAt&&\n identity.tenantId===proof.tenantId&&identity.userId===proof.userId&&\n identity.role===proof.role&&(identity.departmentId??null)===(proof.departmentId??null);\nreturn [{json:{\n ...base,\n securityContext:{\n  verified,\n  tenantId:verified?identity.tenantId:null,\n  userId:verified?identity.userId:null,\n  roles:verified?[identity.role]:[],\n  departmentId:verified?(identity.departmentId??null):null\n },\n gatewayStatus:verified?'VERIFIED_GATEWAY':'NOT_CONNECTED',\n gatewayVerification:{verified,code:result?.code??'VERIFY_RESPONSE_INVALID'}\n}}];"
         }
       }
     ],
