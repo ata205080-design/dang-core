@@ -90,6 +90,16 @@ begin
         raise exception 'Legacy ingestion must not race the durable queue worker';
     end if;
 
+    if exists (
+        select 1
+          from information_schema.role_table_grants
+         where table_schema = 'public'
+           and grantee in ('anon','authenticated')
+           and privilege_type = 'TRUNCATE'
+    ) then
+        raise exception 'Client roles must not hold TRUNCATE privileges because TRUNCATE bypasses RLS';
+    end if;
+
     if has_table_privilege(
         'authenticated', 'public.knowledge_ingestion_jobs', 'select'
     ) then
