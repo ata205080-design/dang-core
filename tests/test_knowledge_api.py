@@ -219,7 +219,7 @@ def test_internal_knowledge_worker_endpoint_requires_secret_and_runs_bounded_bat
     client = TestClient(create_app(
         supabase_client=object(),
         knowledge_runtime=runtime,
-        knowledge_worker_webhook_key="worker-secret",
+        knowledge_worker_webhook_key="w" * 40,
     ))
 
     denied = client.post(
@@ -231,7 +231,7 @@ def test_internal_knowledge_worker_endpoint_requires_secret_and_runs_bounded_bat
 
     accepted = client.post(
         "/internal/knowledge/run-batch?limit=3",
-        headers={"X-DANG-Knowledge-Worker-Key": "worker-secret"},
+        headers={"X-DANG-Knowledge-Worker-Key": "w" * 40},
     )
     assert accepted.status_code == 200
     assert accepted.json() == {
