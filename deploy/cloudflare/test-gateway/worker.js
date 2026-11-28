@@ -145,6 +145,7 @@ async function verifyGatewayProof(env,body){
   typeof body.request==="string"&&body.request.length>0&&body.request.length<=12000&&
   proof.version===1&&proof.keyId==="dang-gateway-test-key-20261128"&&proof.issuer===issuer&&
   uuid(proof.userId)&&uuid(proof.tenantId)&&uuid(security.userId)&&uuid(security.tenantId)&&
+  security.verified===true&&body.gatewayStatus==="VERIFIED_GATEWAY"&&
   proof.userId===security.userId&&proof.tenantId===security.tenantId&&
   roles.length===1&&roles[0]===proof.role&&
   (proof.departmentId??null)===(security.departmentId??null)&&
