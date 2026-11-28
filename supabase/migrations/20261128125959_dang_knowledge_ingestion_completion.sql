@@ -34,9 +34,6 @@ create unique index if not exists knowledge_documents_org_content_hash_unique
     on public.knowledge_documents(organization_id, content_hash)
     where content_hash is not null;
 
-create unique index if not exists knowledge_chunks_org_document_index_unique
-    on public.knowledge_chunks(organization_id, document_id, chunk_index);
-
 create unique index if not exists knowledge_ingestion_jobs_one_active_per_document
     on public.knowledge_ingestion_jobs(document_id)
     where status in ('queued', 'processing');
