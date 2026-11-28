@@ -44,8 +44,14 @@ def main() -> None:
         raise SystemExit("PR Worker overlay is missing the HMAC verification route")
     if "export class GatewayReplayGuard extends DurableObject" not in worker:
         raise SystemExit("PR Worker overlay is missing the replay Durable Object")
-    if "[exports.GatewayReplayGuard]" not in config:
-        raise SystemExit("Wrangler overlay is missing the SQLite Durable Object export")
+    import tomllib
+    parsed_config = tomllib.loads(config)
+    expected_bindings = [{"name": "DANG_REPLAY", "class_name": "GatewayReplayGuard"}]
+    expected_migrations = [{"tag": "v1", "new_sqlite_classes": ["GatewayReplayGuard"]}]
+    if parsed_config.get("durable_objects", {}).get("bindings") != expected_bindings:
+        raise SystemExit("Wrangler overlay is missing the Durable Object binding")
+    if parsed_config.get("migrations") != expected_migrations:
+        raise SystemExit("Wrangler overlay is missing the SQLite Durable Object migration")
     if not (output / "src" / "cf.js").is_file():
         raise SystemExit("Captured Worker dependency src/cf.js is missing")
     if (output / ".dev.vars").exists():
