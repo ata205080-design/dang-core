@@ -343,12 +343,12 @@
       "errorMessage": null
     },
     "isArchived": false,
-    "versionId": "738799e5-7dab-434a-8c05-f41c557a34d1",
+    "versionId": "5514b2ad-5a55-4357-88fa-1e3ab59a672d",
     "activeVersionId": null,
     "triggerCount": 0,
-    "nodeCount": 4,
+    "nodeCount": 6,
     "createdAt": "2026-11-25T12:23:58.680Z",
-    "updatedAt": "2026-11-28T14:58:39.235Z",
+    "updatedAt": "2026-11-28T15:13:07.799Z",
     "settings": {
       "executionTimeout": 180,
       "saveDataErrorExecution": "all",
@@ -400,7 +400,25 @@
         "main": [
           [
             {
+              "node": "DANG Gateway Verified?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Gateway Verified?": {
+        "main": [
+          [
+            {
               "node": "DANG Execute WF-040 Orchestrator",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "DANG Reject Unverified Gateway",
               "type": "main",
               "index": 0
             }
@@ -483,6 +501,52 @@
           672,
           304
         ]
+      },
+      {
+        "id": "1c32a48a-d681-4dc6-a8a9-8116dea5511d",
+        "name": "DANG Gateway Verified?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.4,
+        "position": [
+          520,
+          300
+        ],
+        "parameters": {
+          "conditions": {
+            "combinator": "and",
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "leftValue": "={{ $json.securityContext.verified }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "084cdc48-d606-469a-ba8a-9985cb001c28",
+        "name": "DANG Reject Unverified Gateway",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          760,
+          480
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "return [{json:{status:'BLOCKED',code:'GATEWAY_NOT_VERIFIED',message:'Request rejected: trusted gateway authentication and identity proof are required.',requestId:$input.first()?.json?.requestId??null,traceId:$input.first()?.json?.traceId??null,securityContext:{verified:false,tenantId:null,userId:null,roles:[],departmentId:null},businessOperationExecuted:false}}];"
+        }
       }
     ],
     "nodeGroups": [],
