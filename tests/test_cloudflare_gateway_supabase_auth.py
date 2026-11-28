@@ -1,4 +1,8 @@
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,3 +53,17 @@ def test_gateway_hmac_uses_explicit_canonical_context_fields():
     assert 'identity.issuer,identity.userId,tenantId,identity.role' in source
     assert 'String(issuedAt),String(expiresAt),jti].join("|")' in source
     assert '"X-DANG-Gateway-Signature":gatewayProof.signature' in source
+
+
+def test_worker_javascript_module_syntax():
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is not installed in this test environment")
+    result = subprocess.run(
+        [node, "--input-type=module", "--check"],
+        input=WORKER.read_text(encoding="utf-8"),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
