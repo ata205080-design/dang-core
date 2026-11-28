@@ -1,0 +1,49 @@
+schema_version: 1
+project: DANG
+captured_at: 2026-11-28
+repository:
+  name: ata205080-design/dang-core
+  branch: feature/google-rag-ingestion-completion
+  pull_request: 1
+  state: open-draft
+components:
+  supabase:
+    authority: canonical-project
+    migration_history:
+      recorded_versions: 7
+      original_sql_files_recovered: 0
+    catalog_snapshot: supabase/baseline/catalog-snapshot-2026-11-28.json
+    snapshot_is_executable_migration: false
+    contains_customer_rows: false
+    notes:
+      - Snapshot captures public schema catalog only.
+      - Does not include auth, storage, secrets, project settings, or edge functions.
+      - Two newer source migrations on the branch are not applied to canonical project.
+  n8n:
+    project_inventory_count: 102
+    observed_active_count: 0
+    exported_workflow_count: 10
+    export_file: deploy/n8n/workflows/core-workflows-2026-11-28.json
+    manifest_file: deploy/n8n/workflows/manifest-2026-11-28.json
+    export_is_complete_instance_backup: false
+    credential_values_included: false
+    notes:
+      - Only selected core workflows exported; 92 workflows remain unexported.
+      - Workflow exports are snapshots and must be imported/tested in a disposable n8n project.
+  cloudflare:
+    worker: dang-gateway-test
+    environment: test-only
+    entrypoint_snapshot: deploy/cloudflare/test-gateway/worker.js
+    config_snapshot: deploy/cloudflare/test-gateway/wrangler.toml
+    complete_bundle: false
+    secrets_included: false
+    production_ready: false
+    notes:
+      - Worker validates tokens against Neon Auth, not canonical Supabase Auth.
+      - Worker uses test Hyperdrive and n8n webhook-test endpoint.
+      - Worker source snapshot does not include all bundled postgres.js modules.
+safety:
+  production_migrations_applied: false
+  n8n_workflows_activated: false
+  cloudflare_worker_deployed: false
+  secrets_committed: false
