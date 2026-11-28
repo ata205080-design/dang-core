@@ -11,9 +11,9 @@ The repository is not yet a complete, reproducible backup of the deployed DANG e
 | Surface | Observed state | Reproducibility |
 |---|---|---|
 | GitHub | Application code, tests, documentation and additive RAG migrations exist on the PR branch | Partial |
-| n8n | 102 workflows are present in the n8n project; all 102 were reported inactive in the inventory snapshot | Not yet versioned in Git |
-| Supabase | Seven migrations are recorded in the canonical project's migration history; their original SQL files are absent from all three checked Git branches | Not reproducible from repository |
-| Cloudflare | Worker/configuration comparison not completed in this audit | Unknown |
+| n8n | All 102 workflow definitions exported in 11 sanitized JSON batches; all observed inactive | Definitions versioned; credentials and instance state excluded |
+| Supabase | Seven historical migration files remain missing; live catalog snapshot and generated schema candidate are versioned and tested on disposable PostgreSQL | Partial; historical chain and Supabase-managed state not recovered |
+| Cloudflare | Complete 16-part test Worker source snapshot and test-only Wrangler configuration are versioned | Source captured; dependency lock/license and production readiness unresolved |
 
 ## GitHub
 
@@ -27,8 +27,8 @@ The repository is not yet a complete, reproducible backup of the deployed DANG e
 ## n8n inventory
 
 - Project inventory returned 102 workflows; all were inactive at the time of inventory.
-- Full workflow details were inspected for ten core workflows: WF-010, WF-013, WF-020 legacy, WF-020 Google v2, WF-024, WF-027 Google v2, WF-040 through WF-043.
-- Google credential slots are referenced by type only (for example `googlePalmApi`); no credential secret values were read.
+- Full workflow definitions, node parameters, connections, settings and tags were retrieved and exported for all 102 workflows. The 10 initial core workflows received the first focused manual review; the remaining workflows still need semantic/logic review before being designated canonical.
+- Credential objects and values are excluded from all exported JSON; credential types/references must be recreated out of band.
 - The WF-020 Google v2 and WF-027 Google v2 workflows include HTTP Request nodes and Google credential references.
 - The inventory contains parallel legacy, current, and test workflows. A canonical workflow set and export policy are still required.
 - No workflow was published or activated during this audit.
@@ -60,14 +60,13 @@ Two later additive SQL migrations exist on the development branch:
 
 They are source-only and were not applied to the canonical project during this audit.
 
-## Required remediation
+## Remaining remediation
 
-1. Recover the authentic seven baseline migration files from an authoritative source (original workspace, backup, or verified deployment artifact).
-2. If the original source cannot be recovered, create a clearly labelled schema-baseline snapshot from the live catalog, review it, and test it on a disposable database. Do not pretend it is the historical migration chain.
-3. Export n8n workflows as sanitized JSON, preserving node definitions and connections while excluding credential secrets and instance-specific secret material. Add a manifest with workflow ID, name, version ID, active state, export timestamp, and checksum.
-4. Identify canonical versus legacy/test workflows before designating deployable workflows.
-5. Capture Cloudflare Worker source and non-secret configuration in version control; retain secrets only in the platform secret store.
-6. Add CI checks for workflow JSON validity, migration ordering, secret leakage, and clean-room restore.
+1. Recover the authentic seven baseline migration files from an authoritative source (original workspace, backup, or verified deployment artifact). If they cannot be recovered, retain the clearly labelled catalog-derived candidate and never claim it is the historical chain.
+2. Review and define least-privilege table grants and default privileges. The live catalog includes TRUNCATE for anon/authenticated and broad default ACLs; the generated candidate intentionally omits these grants.
+3. Identify canonical versus legacy/test workflows and review workflow logic before any import/publication. All 102 definitions are captured, but credentials, users, project variables, execution history and instance settings are not.
+4. Complete Cloudflare dependency provenance, lockfile/build configuration and license recovery; then replace Neon Auth/test database/webhook-test dependencies with the approved Supabase identity and tenant-RBAC design.
+5. Validate a full Supabase-compatible clean-room restore and end-to-end tenant isolation before production release.
 
 ## Safety and deployment gates
 
@@ -86,7 +85,7 @@ A recursive re-inventory and a second detail retrieval pass completed the export
 - All 102 were observed inactive.
 - The consolidated manifest was regenerated and committed.
 - A repository-side validator checks JSON parsing, ID uniqueness, inactive state, manifest counts, Supabase snapshot structure, and secret-like patterns.
-- The new validator step passed in GitHub Actions run 336 for commit `931dcfcfc19d265c4498a2ddd1974fe95bed1447`.
+- The initial n8n snapshot validator passed in GitHub Actions run 336 for commit `931dcfcfc19d265c4498a2ddd1974fe95bed1447`; the expanded validator and restore checks are being re-run against the latest commit.
 
 This is not a complete n8n instance backup; see `deploy/n8n/README.md`.
 
