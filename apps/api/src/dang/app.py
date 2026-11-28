@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import asdict
 from hmac import compare_digest
 from uuid import UUID, uuid4
@@ -157,11 +159,20 @@ def create_app(
     if identity_provider is None:
         identity_provider = SupabaseIdentityProvider(supabase_client)
 
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        try:
+            yield
+        finally:
+            if audio_runtime is not None:
+                await audio_runtime.close()
+
     application = FastAPI(
         title="DANG Core API",
         version="0.1.0",
         docs_url="/docs",
         redoc_url=None,
+        lifespan=lifespan,
     )
     application.state.supabase_rest = supabase_client
     application.state.identity_provider = identity_provider
@@ -177,8 +188,6 @@ def create_app(
     application.include_router(billing_router)
     application.include_router(privacy_router)
     application.include_router(knowledge_router)
-    if audio_runtime is not None:
-        application.add_event_handler("shutdown", audio_runtime.close)
 
     @application.post("/v1/agent/run", tags=["agent"])
     async def run_agent(
