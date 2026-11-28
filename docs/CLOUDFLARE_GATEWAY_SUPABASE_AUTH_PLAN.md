@@ -127,3 +127,16 @@ A manual negative-path execution (execution 103) supplied a forged `VERIFIED_GAT
 A read-only Cloudflare settings inspection found only these binding names/types on the deployed test Worker: HMAC secret, n8n webhook secret, and test Hyperdrive. The two new Supabase bindings (`DANG_SUPABASE_URL` and `DANG_SUPABASE_PUBLISHABLE_KEY`) are **not configured yet**. Worker observability settings were also absent.
 
 Therefore the new agent execution route cannot succeed against the live test Worker until those two values are configured out of band. No binding, secret, Worker version, or deployment was changed during this audit. The secret values were not read or displayed.
+
+
+## Explicit n8n execution gate — 2026-11-28
+
+A security review found that the previous normalization node cleared untrusted identity fields but still connected directly to WF-040. This meant a forged request could reach the orchestrator even though the envelope was marked unverified. That routing flaw is now corrected in the inactive draft:
+
+- `DANG Gateway Verified?` is an explicit IF gate after normalization.
+- True branch alone reaches `DANG Execute WF-040 Orchestrator`.
+- False branch reaches `DANG Reject Unverified Gateway`, which returns `BLOCKED / GATEWAY_NOT_VERIFIED`, clears tenant/user/role context and sets `businessOperationExecuted=false`.
+- Manual execution 105 supplied a forged `VERIFIED_GATEWAY` flag without a proof. It completed successfully through the reject node; the execution trace contains no WF-040 node.
+- The draft remains inactive and unpublished. The export snapshot, manifest and pytest contract test were synchronized.
+
+This closes the earlier n8n routing bypass for unverified envelopes. It does **not** make the envelope's HMAC cryptographically verified. The gateway-to-n8n Header Auth credential remains the current sender-authentication boundary; replay protection still needs a durable idempotency/replay store at the gateway.
