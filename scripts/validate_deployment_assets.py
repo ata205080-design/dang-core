@@ -73,6 +73,9 @@ def main() -> None:
         fail("consolidated manifest count does not match exported workflow count")
     if manifest.get("uniqueWorkflowIds") != len(set(ids)):
         fail("consolidated manifest unique ID count does not match exports")
+    manifest_ids = [item.get("id") for item in manifest.get("workflows", [])]
+    if set(manifest_ids) != set(ids):
+        fail("consolidated manifest workflow IDs do not match exported definitions")
     if manifest.get("duplicateIds"):
         fail("consolidated manifest reports duplicate workflow IDs")
     if manifest.get("allObservedInactive") is not True:
