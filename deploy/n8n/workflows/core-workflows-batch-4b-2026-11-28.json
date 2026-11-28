@@ -1,0 +1,702 @@
+[
+  {
+    "id": "SfeVePwzRlRTVyhq",
+    "name": "WF-018 Response Validator",
+    "active": false,
+    "versionId": "3af964eb-9f4f-498c-823c-60045f5b2c2a",
+    "nodes": [
+      {
+        "id": "916b7629-fe7e-43f2-a883-701394f2b216",
+        "name": "WF-018 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "dcfa6061-4465-4e6e-8b3d-d13e39e83d74",
+        "name": "WF-018 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-018\", component: \"Response Validator\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "0d78872f-3953-4702-a45f-ebb91c4506e1",
+        "name": "Sticky Note 8963c367",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-018 Response Validator\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-018 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-018 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "imsUt09GBcavbYim",
+    "name": "WF-019 AI Guardrails",
+    "active": false,
+    "versionId": "4628295f-137b-4c60-b67d-60e697ccbab8",
+    "nodes": [
+      {
+        "id": "f391e037-9516-49b9-ab5f-881860742053",
+        "name": "WF-019 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "780a04cc-dfbf-42c7-a794-1cbc206f6023",
+        "name": "WF-019 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-019\", component: \"AI Guardrails\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "86808211-cad5-45af-933e-71425c7b4c39",
+        "name": "Sticky Note 5553d51d",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-019 AI Guardrails\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-019 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-019 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "TabPzUs4rc11lb9M",
+    "name": "WF-021 Document Extraction",
+    "active": false,
+    "versionId": "cffbb8cd-099b-4686-9358-b17565ff8eb7",
+    "nodes": [
+      {
+        "id": "de0b78e3-1a75-4cac-b94f-7df43d06c6da",
+        "name": "WF-021 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "81e36e7c-f0af-4025-9e21-1569fc9edb7d",
+        "name": "WF-021 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-021\", component: \"Document Extraction\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "0fc95a5f-07c4-4f0d-b1cf-54846a49ebe5",
+        "name": "Sticky Note ff3e3f7d",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-021 Document Extraction\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-021 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-021 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "Y7zV5t6ZdHT9CN3i",
+    "name": "WF-022 Document Classification",
+    "active": false,
+    "versionId": "1ecf5f1b-088d-4c3f-8110-645900519672",
+    "nodes": [
+      {
+        "id": "a11b3b32-2d8d-4ee3-9e78-97dd3b3b7ef4",
+        "name": "WF-022 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "998bc901-ebbe-4ee4-923c-47b17e8d9cd4",
+        "name": "WF-022 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-022\", component: \"Document Classification\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "e0e5238b-b1ce-4d64-8822-72148bc26e04",
+        "name": "Sticky Note 72c700de",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-022 Document Classification\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-022 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-022 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "bIfpb6Iczs8WkySb",
+    "name": "WF-023 Text Chunking",
+    "active": false,
+    "versionId": "c9f3bc2d-b215-474c-a701-72b73657362e",
+    "nodes": [
+      {
+        "id": "9797327e-2e31-4aa4-980f-5e255527a3d9",
+        "name": "WF-023 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "6c5f4dc3-d9c9-42cf-882f-b52c6ff211f1",
+        "name": "WF-023 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-023\", component: \"Text Chunking\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "cef9e12c-60f3-4128-bcb9-43f3171b4085",
+        "name": "Sticky Note 7988c37c",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-023 Text Chunking\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-023 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-023 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "dCQJOnGVPXom0Thk",
+    "name": "WF-025 Vector Indexing",
+    "active": false,
+    "versionId": "5b9259c8-1dd0-4477-aaa8-bbfdcf3377dd",
+    "nodes": [
+      {
+        "id": "08fa0f88-dd87-407f-8696-4b2bff6c7d01",
+        "name": "WF-025 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "cc423c8b-f306-4052-8817-1139203d2dea",
+        "name": "WF-025 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-025\", component: \"Vector Indexing\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "93884331-b4db-4995-9350-f6c14d9b3803",
+        "name": "Sticky Note 2c93c5d1",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-025 Vector Indexing\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-025 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-025 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "MysRytDmePHUv3bt",
+    "name": "WF-026 Hybrid Retrieval",
+    "active": false,
+    "versionId": "ad05644b-e4b1-4d98-89fa-4f8c7376b610",
+    "nodes": [
+      {
+        "id": "ec0646f4-f8af-4915-9fba-dfb7e030e957",
+        "name": "WF-026 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "f935ecbc-b08f-4928-bf94-efc28a4afdb3",
+        "name": "WF-026 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-026\", component: \"Hybrid Retrieval\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "415e8b8c-d0dd-4a5b-ab2b-00e6e03cdc76",
+        "name": "Sticky Note ba280b3e",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-026 Hybrid Retrieval\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-026 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-026 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "h7V2LVqgyBh1aTea",
+    "name": "WF-027 RAG Context Builder",
+    "active": false,
+    "versionId": "4d6b25fe-4380-45e9-8b6c-b807595ee889",
+    "nodes": [
+      {
+        "id": "62768841-8731-4c50-a313-b08dd6199564",
+        "name": "WF-027 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "1a3abc3d-ad0b-470c-988d-8b58765412bf",
+        "name": "WF-027 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-027\", component: \"RAG Context Builder\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "ebde9c22-0176-46c0-8682-bf225d6027c5",
+        "name": "Sticky Note a9f4c3cc",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-027 RAG Context Builder\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-027 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-027 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "qIWmq8FWhVPWucDn",
+    "name": "WF-028 Knowledge Permissions",
+    "active": false,
+    "versionId": "73191717-f51b-42bb-a3b8-4cc3e42faba4",
+    "nodes": [
+      {
+        "id": "82de3abe-a69e-4a79-8d48-01a740c624a5",
+        "name": "WF-028 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "705aab59-e7ad-46ac-ae22-14221af48fec",
+        "name": "WF-028 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-028\", component: \"Knowledge Permissions\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "979d810a-455f-444b-ba1a-117ca89a7757",
+        "name": "Sticky Note acdb8a86",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-028 Knowledge Permissions\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-028 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-028 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "M7IipPzDRLu4TnaG",
+    "name": "WF-029 Local Knowledge Sync",
+    "active": false,
+    "versionId": "5a9cb05f-7b10-40b8-ad0f-fbbc12addb17",
+    "nodes": [
+      {
+        "id": "ff4780eb-ffc4-4623-950f-a9efcb2401d2",
+        "name": "WF-029 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "138e816e-37fa-4f3a-bb24-25e5d89e7177",
+        "name": "WF-029 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-029\", component: \"Local Knowledge Sync\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "0be59e78-a204-43a2-bf35-a59b4facf516",
+        "name": "Sticky Note 87105565",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-029 Local Knowledge Sync\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-029 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-029 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  }
+]
