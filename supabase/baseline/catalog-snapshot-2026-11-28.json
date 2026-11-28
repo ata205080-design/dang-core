@@ -631,55 +631,6 @@
       "rls_enabled": true
     },
     {
-      "table": "messages",
-      "schema": "public",
-      "columns": [
-        {
-          "udt": "uuid",
-          "name": "id",
-          "type": "uuid",
-          "default": "gen_random_uuid()",
-          "nullable": "NO"
-        },
-        {
-          "udt": "uuid",
-          "name": "conversation_id",
-          "type": "uuid",
-          "default": null,
-          "nullable": "NO"
-        },
-        {
-          "udt": "uuid",
-          "name": "user_id",
-          "type": "uuid",
-          "default": null,
-          "nullable": "NO"
-        },
-        {
-          "udt": "text",
-          "name": "role",
-          "type": "text",
-          "default": null,
-          "nullable": "NO"
-        },
-        {
-          "udt": "text",
-          "name": "content",
-          "type": "text",
-          "default": null,
-          "nullable": "NO"
-        },
-        {
-          "udt": "timestamptz",
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "default": "now()",
-          "nullable": "NO"
-        }
-      ],
-      "rls_enabled": true
-    },
-    {
       "table": "organization_members",
       "schema": "public",
       "columns": [
