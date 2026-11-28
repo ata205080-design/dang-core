@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Validate sanitized DANG deployment snapshots without contacting live services."""
 
 from __future__ import annotations
@@ -126,9 +125,13 @@ def main() -> None:
         if pattern.search(serialized):
             fail(f"secret-like value detected by pattern: {pattern.pattern}")
     for path, key, value in walk(workflows):
-        if SENSITIVE_KEY.search(key) and isinstance(value, str):
-            if value not in ("[REDACTED]", "") and len(value) > 8:
-                fail(f"unredacted sensitive field at {path}")
+        if (
+            SENSITIVE_KEY.search(key)
+            and isinstance(value, str)
+            and value not in ("[REDACTED]", "")
+            and len(value) > 8
+        ):
+            fail(f"unredacted sensitive field at {path}")
 
     try:
         snapshot = json.loads(DB_SNAPSHOT.read_text(encoding="utf-8"))
