@@ -1,0 +1,42 @@
+name: DANG Python CI
+
+on:
+  pull_request:
+    branches:
+      - feature/tool-execution-core
+      - main
+  push:
+    branches:
+      - feature/google-rag-ingestion-completion
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install project and test dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
+
+      - name: Lint changed knowledge and API modules
+        run: >-
+          ruff check
+          apps/api/src/dang/app.py
+          apps/api/src/dang/knowledge
+          tests/test_knowledge_api.py
+          tests/test_knowledge_google.py
+          tests/test_knowledge_ingestion.py
+          tests/test_knowledge_runtime_factory.py
+
+      - name: Run test suite
+        run: pytest -q
