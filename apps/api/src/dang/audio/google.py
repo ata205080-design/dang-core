@@ -5,7 +5,8 @@ import base64
 import re
 import threading
 from collections.abc import Mapping
-from typing import Any
+from types import TracebackType
+from typing import Any, Self
 
 import httpx
 
@@ -564,7 +565,7 @@ class GoogleGemini35LiveTranscribe:
         *,
         language_codes: tuple[str, ...] = (),
         mode: str = "VERBATIM",
-    ) -> "_GoogleGeminiLiveTranscriptionSession":
+    ) -> _GoogleGeminiLiveTranscriptionSession:
         if mode not in {"VERBATIM", "SMART"}:
             raise ValueError("Gemini Live transcription mode must be VERBATIM or SMART")
         if len(language_codes) > 20 or any(
@@ -616,7 +617,7 @@ class _GoogleGeminiLiveTranscriptionSession:
         self._messages: Any | None = None
         self._ready = False
 
-    async def __aenter__(self) -> "_GoogleGeminiLiveTranscriptionSession":
+    async def __aenter__(self) -> Self:
         self._context = self._client.aio.live.connect(
             model=self._model_id,
             config=self._config,
@@ -695,7 +696,12 @@ class _GoogleGeminiLiveTranscriptionSession:
             if getattr(server_content, "turn_complete", False):
                 yield LiveTranscriptionEvent(event_type="turn_complete")
 
-    async def __aexit__(self, exc_type: Any, exc: Any, traceback: Any) -> None:
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
         self._ready = False
         if self._context is not None:
             await self._context.__aexit__(exc_type, exc, traceback)
