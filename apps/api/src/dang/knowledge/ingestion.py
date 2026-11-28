@@ -110,10 +110,16 @@ class TokenAwareChunker:
     def _safe_end(cls, text: str, offset: int) -> int:
         if offset < 0 or offset > len(text):
             raise ValueError("Tokenizer returned an invalid character offset")
-        if offset > 0 and offset < len(text) and text[offset - 1] == "\u200d":
-            offset += 1
-        if offset < len(text) and text[offset] == "\u200d":
-            offset = min(len(text), offset + 2)
+        while offset < len(text) and (
+            text[offset] == "\u200d"
+            or (offset > 0 and text[offset - 1] == "\u200d")
+        ):
+            if text[offset] == "\u200d":
+                offset += 1
+            if offset < len(text):
+                offset += 1
+            while offset < len(text) and cls._is_grapheme_extend(text[offset]):
+                offset += 1
         while offset < len(text) and cls._is_grapheme_extend(text[offset]):
             offset += 1
         if (
