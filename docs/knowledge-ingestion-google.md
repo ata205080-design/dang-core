@@ -52,8 +52,11 @@ User-facing retrieval calls use the user's Supabase JWT. Worker-only RPCs are ex
 The additive migration is:
 
 `supabase/migrations/20261128125959_dang_knowledge_ingestion_completion.sql`
+`supabase/migrations/20261128134000_dang_revoke_client_truncate_privileges.sql`
 
-It must be reviewed and applied in a non-production test project first. It is not applied by this code change. The repository branch still needs the seven baseline migration source files that correspond to the existing deployed migration history before a clean-room database bootstrap can be considered reproducible.
+The second migration removes `TRUNCATE` from client roles because PostgreSQL `TRUNCATE` bypasses RLS. The live project currently grants this privilege to `anon` on four legacy tables and to `authenticated` on all 14 public tables. The current RLS policies are scoped to `authenticated`; no `anon` policies were found, but that does not make `TRUNCATE` safe.
+
+They must be reviewed and applied in a non-production test project first. It is not applied by this code change. The repository branch still needs the seven baseline migration source files that correspond to the existing deployed migration history before a clean-room database bootstrap can be considered reproducible.
 
 Run the Python tests with:
 
