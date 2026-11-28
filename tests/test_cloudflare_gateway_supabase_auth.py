@@ -159,3 +159,24 @@ def test_worker_signature_verification_fails_closed_when_replay_guard_missing():
     assert 'if(!env.DANG_REPLAY)return {verified:false,code:"REPLAY_GUARD_UNAVAILABLE",status:503}' in source
     assert 'if(!validSignature)return {verified:false,code:"SIGNATURE_INVALID"}' in source
     assert 'code:"REPLAY_DETECTED"' in source
+
+
+def test_gateway_hmac_signer_and_verifier_use_matching_canonical_claim_order():
+    source = WORKER.read_text(encoding="utf-8")
+    signer = source.split("async function signGatewayProof", 1)[1].split("export class GatewayReplayGuard", 1)[0]
+    verifier = source.split("async function verifyGatewayProof", 1)[1].split("export default", 1)[0]
+    signer_fields = ["keyId", "identity.issuer", "identity.userId", "tenantId", "identity.role", "identity.departmentId", "idempotencyKey", "issuedAt", "expiresAt", "jti"]
+    verifier_fields = ["proof.keyId", "proof.issuer", "proof.userId", "proof.tenantId", "proof.role", "proof.departmentId", "proof.idempotencyKey", "proof.issuedAt", "proof.expiresAt", "proof.jti"]
+    for field in signer_fields:
+        assert field in signer
+    for field in verifier_fields:
+        assert field in verifier
+    assert 'join("|")' in signer
+    assert 'join("|")' in verifier
+
+
+def test_gateway_verifier_uses_constant_time_shared_secret_comparison():
+    source = WORKER.read_text(encoding="utf-8")
+    assert "function constantTimeStringEqual(a,b)" in source
+    assert 'constantTimeStringEqual(request.headers.get("x-dang-gateway-key"),env.DANG_N8N_WEBHOOK_KEY)' in source
+    assert 'parsed.pathname!=="/"' in source
