@@ -109,6 +109,8 @@ def create_app(
         recovery_webhook_key = os.getenv("DANG_RECOVERY_WEBHOOK_KEY")
     if knowledge_worker_webhook_key is None:
         knowledge_worker_webhook_key = os.getenv("DANG_KNOWLEDGE_WORKER_WEBHOOK_KEY")
+    if knowledge_worker_webhook_key and len(knowledge_worker_webhook_key) < 32:
+        raise RuntimeError("DANG_KNOWLEDGE_WORKER_WEBHOOK_KEY must contain at least 32 characters")
 
     recovery_enabled = os.getenv("DANG_RECOVERY_ENABLED", "").lower() == "true"
     if recovery_batch_runner is None and recovery_enabled:
