@@ -60,7 +60,7 @@ components:
     complete_deployable_bundle: false
     agent_execute_supabase_auth: partial
     conversation_routes_legacy_neon_auth: true
-    hmac_receiver_envelope_consistency_check: implemented
+    hmac_receiver_envelope_consistency_check: enforced_by_worker_verifier
     hmac_cryptographic_verification: implemented_in_branch_not_deployed
     replay_nonce_persistence: implemented_in_branch_not_deployed
     durable_object_namespace_deployed: false
