@@ -151,7 +151,7 @@ def build_audio_runtime() -> AudioRuntime:
             api_key=gemini_api_key,
             model=os.getenv(
                 "DANG_AUDIO_UNDERSTANDING_MODEL",
-                "gemini-3.6-flash",
+                "gemini-3.8-flash",
             ).strip(),
         )
         if gemini_api_key
