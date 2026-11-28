@@ -1,0 +1,83 @@
+-- Contract checks for 20261128100000_dang_knowledge_ingestion_completion.sql.
+-- Run after applying the migration in an isolated Supabase test project.
+begin;
+
+do $$
+declare
+    required_name text;
+begin
+    foreach required_name in array array[
+        'knowledge_ingestion_jobs',
+        'knowledge_documents_org_content_hash_unique',
+        'knowledge_chunks_org_document_index_unique',
+        'knowledge_ingestion_jobs_one_active_per_document'
+    ] loop
+        if not exists (
+            select 1
+              from pg_class c
+              join pg_namespace n on n.oid = c.relnamespace
+             where n.nspname = 'public'
+               and c.relname = required_name
+        ) then
+            raise exception 'Missing knowledge ingestion object: %', required_name;
+        end if;
+    end loop;
+
+    if not exists (
+        select 1 from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public'
+          and c.relname = 'knowledge_ingestion_jobs'
+          and c.relrowsecurity
+    ) then
+        raise exception 'Knowledge ingestion jobs must have RLS enabled';
+    end if;
+
+    if to_regprocedure('public.create_knowledge_document(uuid,uuid,text,text,text,jsonb)') is null
+       or to_regprocedure('public.enqueue_knowledge_ingestion(uuid,uuid)') is null
+       or to_regprocedure('public.claim_knowledge_ingestion_jobs(text,integer,integer)') is null
+       or to_regprocedure('public.replace_knowledge_document_chunks_from_worker(uuid,uuid,jsonb)') is null
+       or to_regprocedure('public.search_knowledge_chunks_v2(uuid,extensions.vector,integer,uuid)') is null
+       or to_regprocedure('public.search_knowledge_chunks_lexical(uuid,text,integer,uuid)') is null then
+        raise exception 'One or more knowledge ingestion RPCs are missing';
+    end if;
+
+    if has_function_privilege(
+        'anon',
+        'public.claim_knowledge_ingestion_jobs(text,integer,integer)',
+        'EXECUTE'
+    ) then
+        raise exception 'Anonymous users must not claim ingestion jobs';
+    end if;
+
+    if has_function_privilege(
+        'authenticated',
+        'public.claim_knowledge_ingestion_jobs(text,integer,integer)',
+        'EXECUTE'
+    ) then
+        raise exception 'Authenticated users must not claim ingestion jobs';
+    end if;
+
+    if not has_function_privilege(
+        'service_role',
+        'public.claim_knowledge_ingestion_jobs(text,integer,integer)',
+        'EXECUTE'
+    ) then
+        raise exception 'Trusted worker role must be able to claim ingestion jobs';
+    end if;
+
+    if has_function_privilege(
+        'anon',
+        'public.replace_knowledge_document_chunks_from_worker(uuid,uuid,jsonb)',
+        'EXECUTE'
+    ) or has_function_privilege(
+        'authenticated',
+        'public.replace_knowledge_document_chunks_from_worker(uuid,uuid,jsonb)',
+        'EXECUTE'
+    ) then
+        raise exception 'Only trusted workers may use the worker chunk replacement RPC';
+    end if;
+end;
+$$;
+
+rollback;
