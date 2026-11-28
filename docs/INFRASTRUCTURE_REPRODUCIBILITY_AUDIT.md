@@ -85,7 +85,7 @@ A recursive re-inventory and a second detail retrieval pass completed the export
 - All 102 were observed inactive.
 - The consolidated manifest was regenerated and committed.
 - A repository-side validator checks JSON parsing, ID uniqueness, inactive state, manifest counts, Supabase snapshot structure, and secret-like patterns.
-- GitHub Actions PR run 440 for commit `946ea98060a2c221679abd0e1f8034bafdf9394a` completed successfully: lint, isolated baseline restore, both additive knowledge migrations and their contract test, deployment snapshot/secret validation, Cloudflare bundle reconstruction, and the full pytest suite all passed.
+- GitHub Actions PR run 483 for commit `78849c08958778a275fff04ab67100d9d3655620` completed successfully: lint, isolated baseline restore, both additive knowledge migrations and their contract test, n8n credential-reference validation, deployment snapshot/secret validation, Cloudflare bundle reconstruction, and the full pytest suite all passed.
 
 This is not a complete n8n instance backup; see `deploy/n8n/README.md`.
 
@@ -97,3 +97,6 @@ The full Cloudflare multipart content response was captured as `deploy/cloudflar
 ## n8n credential-reference inventory
 
 A second read-only pass inspected credential references on all 102 workflow definitions. The repository now includes a 12-batch sanitized reference map covering 102 unique workflows and 18 node-to-credential references across three credential types: Google Gemini, HTTP Header Auth, and Supabase API. It records only credential type, display name and n8n-instance-specific ID. Credential definitions and secret values remain outside Git. Destination n8n imports must recreate credentials out of band and remap node references.
+
+
+The Cloudflare Supabase Auth migration design is documented at `docs/CLOUDFLARE_GATEWAY_SUPABASE_AUTH_PLAN.md`; it is not yet implemented in the Worker.
