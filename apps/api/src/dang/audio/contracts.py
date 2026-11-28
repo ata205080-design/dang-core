@@ -69,6 +69,15 @@ class LiveTranscriptionEvent:
 
 
 @dataclass(frozen=True)
+class LiveModelEvent:
+    event_type: str
+    text: str = ""
+    audio: bytes | None = None
+    mime_type: str | None = None
+    language: str = "und"
+
+
+@dataclass(frozen=True)
 class AudioAnalysis:
     text: str
     provider_id: str
