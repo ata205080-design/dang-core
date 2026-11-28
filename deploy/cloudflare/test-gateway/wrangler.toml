@@ -22,6 +22,6 @@ id = "480e90afa6b047a289448f1a97e983bb"
 name = "DANG_REPLAY"
 class_name = "GatewayReplayGuard"
 
-[[migrations]]
-tag = "v1"
-new_sqlite_classes = ["GatewayReplayGuard"]
+[exports.GatewayReplayGuard]
+type = "durable-object"
+storage = "sqlite"
