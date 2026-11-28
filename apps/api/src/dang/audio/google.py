@@ -14,6 +14,7 @@ from dang.audio.contracts import (
     AudioInput,
     AudioTranscription,
     GoogleAccessTokenSource,
+    LiveTranscriptionEvent,
     SpeechSynthesisRequest,
     SpeechSynthesisResult,
     TranscriptSegment,
@@ -533,6 +534,174 @@ class GoogleGemini35Transcribe(_GoogleCloudREST):
             end = _duration_seconds(item.get("endOffset"))
         flush()
         return segments
+
+
+class GoogleGemini35LiveTranscribe:
+    """Stateful Gemini 3.5 Live transcription session factory using Google Gen AI SDK."""
+
+    model_id = "gemini-3.5-transcribe-live"
+
+    def __init__(
+        self,
+        *,
+        project_id: str,
+        region: str,
+        client: Any | None = None,
+        setup_timeout_seconds: float = 30.0,
+    ) -> None:
+        if not _PROJECT_ID.fullmatch(project_id):
+            raise ValueError("A valid Google Cloud project ID is required")
+        _agent_platform_host(region)
+        if not 1 <= setup_timeout_seconds <= 120:
+            raise ValueError("Live transcription setup timeout must be between 1 and 120 seconds")
+        self.project_id = project_id
+        self.region = region
+        self.client = client
+        self.setup_timeout_seconds = setup_timeout_seconds
+
+    def connect(
+        self,
+        *,
+        language_codes: tuple[str, ...] = (),
+        mode: str = "VERBATIM",
+    ) -> "_GoogleGeminiLiveTranscriptionSession":
+        if mode not in {"VERBATIM", "SMART"}:
+            raise ValueError("Gemini Live transcription mode must be VERBATIM or SMART")
+        if len(language_codes) > 20 or any(
+            not code.strip() or len(code) > 63 for code in language_codes
+        ):
+            raise ValueError("Gemini Live language hints must be valid non-empty language tags")
+        config: dict[str, Any] = {
+            "response_modalities": ["TEXT"],
+            "input_audio_transcription": {"mode": mode},
+        }
+        if language_codes:
+            config["input_audio_transcription"]["language_codes"] = list(language_codes)
+        client = self.client
+        if client is None:
+            try:
+                from google import genai
+            except ImportError as exc:
+                raise RuntimeError(
+                    "Install the optional google_genai dependency for Gemini Live sessions"
+                ) from exc
+            client = genai.Client(
+                enterprise=True,
+                project=self.project_id,
+                location=self.region,
+            )
+        return _GoogleGeminiLiveTranscriptionSession(
+            client=client,
+            model_id=self.model_id,
+            config=config,
+            setup_timeout_seconds=self.setup_timeout_seconds,
+        )
+
+
+class _GoogleGeminiLiveTranscriptionSession:
+    def __init__(
+        self,
+        *,
+        client: Any,
+        model_id: str,
+        config: dict[str, Any],
+        setup_timeout_seconds: float,
+    ) -> None:
+        self._client = client
+        self._model_id = model_id
+        self._config = config
+        self._setup_timeout_seconds = setup_timeout_seconds
+        self._context: Any | None = None
+        self._session: Any | None = None
+        self._messages: Any | None = None
+        self._ready = False
+
+    async def __aenter__(self) -> "_GoogleGeminiLiveTranscriptionSession":
+        self._context = self._client.aio.live.connect(
+            model=self._model_id,
+            config=self._config,
+        )
+        self._session = await self._context.__aenter__()
+        self._messages = self._session.receive().__aiter__()
+        try:
+            while True:
+                message = await asyncio.wait_for(
+                    anext(self._messages),
+                    timeout=self._setup_timeout_seconds,
+                )
+                setup_complete = getattr(message, "setup_complete", None)
+                if setup_complete is None:
+                    setup_complete = getattr(message, "setupComplete", None)
+                if setup_complete is not None:
+                    self._ready = True
+                    return self
+        except (TimeoutError, StopAsyncIteration) as exc:
+            await self.__aexit__(None, None, None)
+            raise ProviderUnavailableError(
+                "Gemini Live did not complete session setup before the timeout"
+            ) from exc
+
+    async def send_audio_chunk(
+        self,
+        data: bytes,
+        *,
+        sample_rate_hz: int = 16000,
+    ) -> None:
+        if not self._ready or self._session is None:
+            raise RuntimeError("Gemini Live session is not ready")
+        if not data:
+            raise ValueError("Live audio chunk cannot be empty")
+        if sample_rate_hz not in {8000, 16000, 24000, 48000}:
+            raise ValueError("Live PCM sample rate must be 8, 16, 24, or 48 kHz")
+        if len(data) > 256 * 1024:
+            raise ValueError("Live audio chunks must not exceed 256 KiB")
+        await self._session.send_realtime_input(
+            audio={
+                "data": data,
+                "mime_type": f"audio/pcm;rate={sample_rate_hz}",
+            }
+        )
+
+    async def end_audio_turn(self) -> None:
+        if not self._ready or self._session is None:
+            raise RuntimeError("Gemini Live session is not ready")
+        await self._session.send_realtime_input(audio_stream_end=True)
+
+    async def receive_events(self):
+        if not self._ready or self._messages is None:
+            raise RuntimeError("Gemini Live session is not ready")
+        async for message in self._messages:
+            server_content = getattr(message, "server_content", None)
+            if server_content is None:
+                server_content = getattr(message, "serverContent", None)
+            if server_content is None:
+                continue
+            interim = getattr(server_content, "interim_input_transcription", None)
+            if interim is None:
+                interim = getattr(server_content, "interimInputTranscription", None)
+            final = getattr(server_content, "input_transcription", None)
+            if final is None:
+                final = getattr(server_content, "inputTranscription", None)
+            if interim is not None:
+                text = getattr(interim, "text", "")
+                if text:
+                    yield LiveTranscriptionEvent(event_type="interim", text=text)
+            if final is not None:
+                text = getattr(final, "text", "")
+                if text:
+                    yield LiveTranscriptionEvent(event_type="final", text=text)
+            if getattr(server_content, "interrupted", False):
+                yield LiveTranscriptionEvent(event_type="interrupted")
+            if getattr(server_content, "turn_complete", False):
+                yield LiveTranscriptionEvent(event_type="turn_complete")
+
+    async def __aexit__(self, exc_type: Any, exc: Any, traceback: Any) -> None:
+        self._ready = False
+        if self._context is not None:
+            await self._context.__aexit__(exc_type, exc, traceback)
+        self._session = None
+        self._messages = None
+        self._context = None
 
 
 class GoogleGeminiTextToSpeech(_GoogleCloudREST):
