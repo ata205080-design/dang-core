@@ -19,4 +19,102 @@ async function verifyJwt(token){
  const h=JSON.parse(new TextDecoder().decode(b64u(p[0])));
  const c=JSON.parse(new TextDecoder().decode(b64u(p[1])));
  if(h.alg!=="EdDSA"||typeof h.kid!=="string")throw new Error("invalid_token_header");
- if(c.iss!==AUTH_ORIGIN||c.aud!==AUT --- TRUNCATED --- 9,089 chars
+ if(c.iss!==AUTH_ORIGIN||c.aud!==AUTH_ORIGIN||typeof c.sub!=="string"||!c.sub||!Number.isFinite(c.exp)||c.exp<=Math.floor(Date.now()/1000)||!Number.isFinite(c.iat))throw new Error("invalid_token_claims");
+ const set=await getJwks(), jwk=set.keys.find(k=>k.kid===h.kid&&k.kty==="OKP"&&k.crv==="Ed25519");
+ if(!jwk)throw new Error("signing_key_not_found");
+ const key=await crypto.subtle.importKey("jwk",jwk,{name:"Ed25519"},false,["verify"]);
+ const valid=await crypto.subtle.verify({name:"Ed25519"},key,b64u(p[2]),new TextEncoder().encode(p[0]+"."+p[1]));
+ if(!valid)throw new Error("invalid_signature");
+ return c;
+}
+function uuid(v){return typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);}
+async function runWithIdentity(env,claims,tenantId,traceId,work){
+ if(!env.DANG_GATEWAY_HMAC_KEY||!/^[0-9a-f]{64}$/i.test(env.DANG_GATEWAY_HMAC_KEY))throw new Error("gateway_signing_key_unconfigured");
+ const keyId="dang-branch-test-key-20261126", iat=Math.floor(Date.now()/1000), exp=iat+120, jti=crypto.randomUUID();
+ const payload=["v1",keyId,claims.iss,claims.sub,tenantId,String(iat),String(exp),jti].join("|");
+ const cryptoKey=await crypto.subtle.importKey("raw",Uint8Array.from(env.DANG_GATEWAY_HMAC_KEY.match(/.{2}/g),x=>parseInt(x,16)),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ const signature=hex(await crypto.subtle.sign("HMAC",cryptoKey,new TextEncoder().encode(payload)));
+ if(!env.DANG_TEST_DB?.connectionString)throw new Error("database_binding_missing");
+ const sql=postgres(env.DANG_TEST_DB.connectionString,{max:1,fetch_types:false,prepare:false,connect_timeout:10,connection:{application_name:"dang-gateway-test"}});
+ try{
+  return await sql.begin(async tx=>{
+   const accepted=await tx.unsafe("select dang.accept_gateway_context($1,$2,$3,$4::uuid,$5::bigint,$6::bigint,$7,$8) as accepted",[keyId,claims.iss,claims.sub,tenantId,iat,exp,jti,signature]);
+   if(!accepted[0]?.accepted)throw new Error("gateway_context_rejected");
+   return await work(tx,traceId);
+  });
+ }finally{await sql.end({timeout:2}).catch(()=>{});}
+}
+export default {async fetch(request,env){
+ const url=new URL(request.url), traceId=request.headers.get("x-request-id")||crypto.randomUUID();
+ if(request.method==="GET"&&url.pathname==="/health")return json({ok:true,service:"dang-gateway-test",status:"healthy"});
+ if(request.method==="GET"&&url.pathname==="/ready"){
+  if(!env.DANG_TEST_DB?.connectionString)return json({ok:false,status:"database_binding_missing"},503);
+  let db;try{db=postgres(env.DANG_TEST_DB.connectionString,{max:1,fetch_types:false,prepare:false});const r=await db.unsafe("select 1::int as ok");return json({ok:r[0]?.ok===1,status:"database_connected"});}catch{return json({ok:false,status:"database_unavailable"},503);}finally{if(db)await db.end({timeout:1}).catch(()=>{});}
+ }
+
+ if(url.pathname==="/v1/agent/execute"){
+  if(request.method!=="POST")return json({ok:false,error:"method_not_allowed",trace_id:traceId},405);
+  const auth=request.headers.get("authorization")||"", tenantId=request.headers.get("x-dang-tenant-id"), idem=request.headers.get("idempotency-key");
+  if(!auth.startsWith("Bearer ")||!uuid(tenantId)||!idem||idem.length<16||idem.length>128)return json({ok:false,error:"invalid_request_headers",trace_id:traceId},400);
+  const length=Number(request.headers.get("content-length")||0);if(length>24000)return json({ok:false,error:"payload_too_large",trace_id:traceId},413);
+  let body,claims;try{body=await request.json();if(!body||typeof body!=="object"||Array.isArray(body))throw new Error("invalid_json");claims=await verifyJwt(auth.slice(7));}catch{return json({ok:false,error:"invalid_auth_or_json",trace_id:traceId},401);}
+  const task=String(body.request??body.message??body.task??"").trim();
+  if(!task||task.length>12000)return json({ok:false,error:"invalid_request_text",trace_id:traceId},400);
+  try{
+   await runWithIdentity(env,claims,tenantId,traceId,async()=>({accepted:true}));
+   if(!env.DANG_N8N_WEBHOOK_KEY)throw new Error("n8n_gateway_secret_missing");
+   const safeArray=(value,max)=>Array.isArray(value)?value.filter(x=>typeof x==="string"&&x.length<=100).slice(0,max):[];
+   const envelope={
+    request:task,
+    requestId:idem,
+    operation:typeof body.operation==="string"?body.operation.slice(0,80):null,
+    requestedWorkflowIds:safeArray(body.requestedWorkflowIds,20),
+    requiresKnowledge:body.requiresKnowledge===true,
+    requestedTools:safeArray(body.requestedTools,20),
+    payload:body.payload&&typeof body.payload==="object"&&!Array.isArray(body.payload)?body.payload:{},
+    securityContext:{verified:true,tenantId,userId:claims.sub,roles:[],departmentId:null},
+    gatewayStatus:"VERIFIED_GATEWAY",
+    traceId
+   };
+   const response=await fetch("https://ata66.app.n8n.cloud/webhook-test/dang-agent-core",{
+    method:"POST",
+    headers:{"Content-Type":"application/json","X-DANG-Gateway-Key":env.DANG_N8N_WEBHOOK_KEY,"X-Request-Id":traceId},
+    body:JSON.stringify(envelope)
+   });
+   const responseText=await response.text();
+   if(!response.ok)return json({ok:false,error:"n8n_webhook_rejected",upstream_status:response.status,trace_id:traceId},502);
+   let result;try{result=JSON.parse(responseText);}catch{result={response:responseText.slice(0,2000)};}
+   return json({ok:true,gateway_status:"verified",n8n_status:"accepted",data:result,trace_id:traceId},200);
+  }catch(error){
+   return json({ok:false,error:"agent_gateway_failed",trace_id:traceId},502);
+  }
+ }
+ 
+ const match=url.pathname.match(/^\/v1\/conversations(?:\/([0-9a-f-]{36})\/messages)?$/i);
+ if(!match)return json({ok:false,error:"not_found",trace_id:traceId},404);
+ if(request.method!=="POST")return json({ok:false,error:"method_not_allowed",trace_id:traceId},405);
+ const auth=request.headers.get("authorization")||"", tenantId=request.headers.get("x-dang-tenant-id"), idem=request.headers.get("idempotency-key");
+ if(!auth.startsWith("Bearer ")||!uuid(tenantId)||!idem||idem.length<16||idem.length>128)return json({ok:false,error:"invalid_request_headers",trace_id:traceId},400);
+ const length=Number(request.headers.get("content-length")||0);if(length>24000)return json({ok:false,error:"payload_too_large",trace_id:traceId},413);
+ let body,claims;try{body=await request.json();if(!body||typeof body!=="object"||Array.isArray(body))throw 0;claims=await verifyJwt(auth.slice(7));}catch{return json({ok:false,error:"invalid_auth_or_json",trace_id:traceId},401);}
+ try{
+  const result=await runWithIdentity(env,claims,tenantId,traceId,async(tx,trace)=>{
+   if(match[1]){
+    if(typeof body.body!=="string"||body.body.trim().length===0||body.body.length>20000)return {bad:true};
+    const rows=await tx.unsafe("select dang.append_message($1::uuid,$2,'user',$3,$4) as result",[match[1],body.body,idem,trace]);
+    return rows[0].result;
+   }
+   const title=body.title===undefined?null:body.title, department=body.department_id??null;
+   if(title!==null&&(typeof title!=="string"||title.trim().length===0||title.length>200))return {bad:true};
+   if(department!==null&&!uuid(department))return {bad:true};
+   const rows=await tx.unsafe("select dang.create_conversation($1,$2::uuid,$3,$4) as result",[title,department,idem,trace]);
+   return rows[0].result;
+  });
+  if(result?.bad)return json({ok:false,error:"invalid_payload",trace_id:traceId},400);
+  return json({ok:true,data:result,trace_id:traceId},200);
+ }catch(error){
+  const message=error instanceof Error?error.message:"request_failed";
+  const denied=/42501|permission|context|membership|replay|tenant|not found|closed/i.test(message);
+  return json({ok:false,error:denied?"forbidden_or_context_rejected":"request_failed",trace_id:traceId},denied?403:400);
+ }
+}};
