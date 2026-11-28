@@ -90,3 +90,11 @@ def test_cloudflare_local_secrets_are_ignored_but_template_is_tracked():
     assert ".dev.vars" in ignore
     assert ".dev.vars.*" in ignore
     assert "!.dev.vars.example" in ignore
+
+
+def test_cloudflare_supabase_bindings_are_documented_in_local_template():
+    template = (ROOT / "deploy" / "cloudflare" / "test-gateway" / ".dev.vars.example").read_text(encoding="utf-8")
+    assert "DANG_SUPABASE_URL=" in template
+    assert "DANG_SUPABASE_PUBLISHABLE_KEY=" in template
+    assert "DANG_GATEWAY_HMAC_KEY=" in template
+    assert "DANG_N8N_WEBHOOK_KEY=" in template
