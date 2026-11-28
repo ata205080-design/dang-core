@@ -4,29 +4,23 @@ Captured from Cloudflare Workers script content API on 2026-11-28.
 
 ## Authoritative source export
 
-- `bundle-2026-11-28.json` contains the complete multipart response: 16 files, including `worker.js` and 15 bundled modules.
-- `worker.js` is also mirrored at this directory root for convenient inspection.
-- `wrangler.toml` is a test-only configuration snapshot.
-- `bundle-2026-11-28.json` is the authoritative full source snapshot; do not use the entrypoint mirror alone as a complete source bundle.
+- `bundle-2026-11-28.json` contains the complete multipart response for the test Worker source.
+- `worker.js` is the current test entrypoint snapshot.
+- `wrangler.toml` is test-only configuration.
+- No secret values are included.
 
-Restore the multipart files to a local working directory:
+## Local Supabase-auth test configuration
 
-```bash
-python scripts/restore_cloudflare_bundle.py --output /tmp/dang-gateway-test-source
-```
+Copy `.dev.vars.example` to `.dev.vars` and supply the test environment values out of band.
 
-Then inspect imports, dependencies, license notices, compatibility settings, and bindings before any build or deployment.
+Required bindings:
+- `DANG_SUPABASE_URL`: canonical Supabase project URL.
+- `DANG_SUPABASE_PUBLISHABLE_KEY`: publishable key used with the user's bearer token for Auth and RLS-protected PostgREST calls.
+- `DANG_GATEWAY_HMAC_KEY`: 32-byte hexadecimal HMAC key.
+- `DANG_N8N_WEBHOOK_KEY`: existing test webhook shared secret.
 
-## Known blockers
+The Worker does not need a Supabase service-role key. The agent execution route calls Supabase Auth `/auth/v1/user`, then queries `organization_members` using the same user token. RLS restricts the row to the authenticated user; the Worker additionally filters by requested organization and authenticated user ID, requires exactly one active membership, and derives role/department from that row.
 
-- Worker is test-only and currently trusts a Neon Auth issuer/JWKS endpoint, not the canonical Supabase Auth authority.
-- Hyperdrive binding points to the test database.
-- Requests target an n8n `webhook-test` endpoint.
-- The security context currently includes an empty roles array and null department ID; tenant membership/RBAC must be implemented and verified.
-- The multipart export does not include package.json, lockfile, source maps, build configuration, or third-party license metadata. The bundled `src/*.js` files include dependency implementation code; identify exact package/version and retain its license before redistributing or rebuilding.
-- Secrets are not included in the export or Wrangler configuration.
+## Migration status
 
-This snapshot is for audit/recovery only. It is not production-ready and must not be deployed until all blockers are resolved and end-to-end tenant isolation tests pass.
-
-## Next architecture step
-The Supabase Auth migration and tenant-membership trust flow is documented in `docs/CLOUDFLARE_GATEWAY_SUPABASE_AUTH_PLAN.md`. It is a design artifact only; the captured Worker remains on Neon Auth/test DB and is not production-ready.
+This is a test-only partial migration. Conversation routes still use the legacy Neon test auth/database path. The HMAC proof is emitted but the n8n receiver has not yet been changed to verify it. No Cloudflare deployment was performed.
