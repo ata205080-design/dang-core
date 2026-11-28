@@ -22,13 +22,14 @@ components:
   n8n:
     project_inventory_count: 102
     observed_active_count: 0
-    exported_workflow_count: 10
+    exported_workflow_count: 19
     export_file: deploy/n8n/workflows/core-workflows-2026-11-28.json
+    additional_export_file: deploy/n8n/workflows/core-workflows-batch-2-2026-11-28.json
     manifest_file: deploy/n8n/workflows/manifest-2026-11-28.json
     export_is_complete_instance_backup: false
     credential_values_included: false
     notes:
-      - Only selected core workflows exported; 92 workflows remain unexported.
+      - Only selected core workflows exported; 83 workflows remain unexported; export was limited to selected core workflows.
       - Workflow exports are snapshots and must be imported/tested in a disposable n8n project.
   cloudflare:
     worker: dang-gateway-test
