@@ -1,7 +1,7 @@
 import pytest
 
-from dang.providers.contracts import ChatMessage, GenerationRequest
 from dang.core.runtime_factory import build_model_router_from_environment
+from dang.providers.contracts import ChatMessage, GenerationRequest
 
 
 def _request(language: str) -> GenerationRequest:
