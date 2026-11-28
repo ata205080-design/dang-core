@@ -192,3 +192,17 @@ def test_gateway_verifier_uses_constant_time_shared_secret_comparison():
     assert "function constantTimeStringEqual(a,b)" in source
     assert 'constantTimeStringEqual(request.headers.get("x-dang-gateway-key"),env.DANG_N8N_WEBHOOK_KEY)' in source
     assert 'parsed.pathname!=="/"' in source
+
+
+def test_worker_hmac_verifier_runtime_rejects_tamper_and_replay():
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js is not installed in this test environment")
+    result = subprocess.run(
+        [node, str(ROOT / "tests" / "test_cloudflare_hmac_runtime.mjs"), str(WORKER)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "HMAC runtime checks passed" in result.stdout
