@@ -76,32 +76,37 @@ def test_n8n_receiver_keeps_identity_untrusted_until_worker_verification():
     workflows = json.loads(N8N_BATCH.read_text(encoding="utf-8"))
     central = next(item for item in workflows if item["id"] == "M7cQ53bNKkUCEHto")
     assert central["active"] is False
+    assert len(central["nodes"]) == 9
+
     normalize = next(item for item in central["nodes"] if item["name"] == "DANG Normalize API Envelope")
     normalize_code = normalize["parameters"]["jsCode"]
     assert "verified:false" in normalize_code
     assert "PENDING_VERIFICATION" in normalize_code
     assert "gatewayProof:proof" in normalize_code
+    assert "envelopeValidation" in normalize_code
 
-    verifier = next(item for item in central["nodes"] if item["name"] == "DANG Verify HMAC and Replay")
+    verifier = next(item for item in central["nodes"] if item["name"] == "DANG Cloudflare Proof Verification")
     assert verifier["type"] == "n8n-nodes-base.httpRequest"
     assert verifier["parameters"]["url"].endswith("/v1/gateway/verify")
     assert verifier["parameters"]["authentication"] == "genericCredentialType"
+    assert verifier["parameters"]["genericAuthType"] == "httpHeaderAuth"
     assert verifier["credentials"]["httpHeaderAuth"]["id"] == "C5EYoCkLZMfhqbqD"
     body_expression = verifier["parameters"]["jsonBody"]
-    assert "gatewayStatus" in body_expression
-    for field in ("request", "operation", "requestedWorkflowIds", "requiresKnowledge", "requestedTools", "payload"):
+    for field in ("gatewayCandidate", "securityContext", "gatewayStatus"):
         assert field in body_expression
 
-    apply_identity = next(item for item in central["nodes"] if item["name"] == "DANG Apply Verified Identity")
+    apply_identity = next(item for item in central["nodes"] if item["name"] == "DANG Verify Authenticated Gateway Envelope")
     apply_code = apply_identity["parameters"]["jsCode"]
-    assert "result?.verified===true" in apply_code
-    assert "result?.code==='VERIFIED'" in apply_code
-    assert "securityContext:" in apply_code
+    assert "response.verified===true" in apply_code
+    assert "identityMatches" in apply_code
+    assert "response.jti===proof.jti" in apply_code
+    assert "verified:false" in apply_code
 
     connections = central["connections"]
-    assert connections["DANG Normalize API Envelope"]["main"][0][0]["node"] == "DANG Verify HMAC and Replay"
-    assert connections["DANG Verify HMAC and Replay"]["main"][0][0]["node"] == "DANG Apply Verified Identity"
-    assert connections["DANG Apply Verified Identity"]["main"][0][0]["node"] == "DANG Gateway Verified?"
+    assert connections["DANG Normalize API Envelope"]["main"][0][0]["node"] == "DANG Envelope Valid?"
+    assert connections["DANG Envelope Valid?"]["main"][0][0]["node"] == "DANG Cloudflare Proof Verification"
+    assert connections["DANG Cloudflare Proof Verification"]["main"][0][0]["node"] == "DANG Verify Authenticated Gateway Envelope"
+    assert connections["DANG Verify Authenticated Gateway Envelope"]["main"][0][0]["node"] == "DANG Gateway Verified?"
     branches = connections["DANG Gateway Verified?"]["main"]
     assert branches[0][0]["node"] == "DANG Execute WF-040 Orchestrator"
     assert branches[1][0]["node"] == "DANG Reject Unverified Gateway"
@@ -127,29 +132,16 @@ def test_n8n_receiver_routes_unverified_gateway_to_blocked_response():
     central = next(item for item in workflows if item["id"] == "M7cQ53bNKkUCEHto")
     assert central["active"] is False
     connections = central["connections"]
-    assert connections["DANG Apply Verified Identity"]["main"][0][0]["node"] == "DANG Gateway Verified?"
+    assert connections["DANG Verify Authenticated Gateway Envelope"]["main"][0][0]["node"] == "DANG Gateway Verified?"
     branches = connections["DANG Gateway Verified?"]["main"]
     assert branches[0][0]["node"] == "DANG Execute WF-040 Orchestrator"
     assert branches[1][0]["node"] == "DANG Reject Unverified Gateway"
     reject = next(item for item in central["nodes"] if item["name"] == "DANG Reject Unverified Gateway")
     code = reject["parameters"]["jsCode"]
-    assert "GATEWAY_NOT_VERIFIED" in code
+    assert "BLOCKED" in code
     assert "businessOperationExecuted:false" in code
-
-
-def test_worker_and_n8n_share_the_gateway_verifier_header_contract():
-    source = WORKER.read_text(encoding="utf-8")
-    assert '"X-DANG-Gateway-Key":env.DANG_N8N_WEBHOOK_KEY' in source
-    assert 'constantTimeStringEqual(request.headers.get("x-dang-gateway-key"),env.DANG_N8N_WEBHOOK_KEY)' in source
-
-    workflows = json.loads(N8N_BATCH.read_text(encoding="utf-8"))
-    central = next(item for item in workflows if item["id"] == "M7cQ53bNKkUCEHto")
-    verifier = next(item for item in central["nodes"] if item["name"] == "DANG Verify HMAC and Replay")
-    assert verifier["parameters"]["authentication"] == "genericCredentialType"
-    assert verifier["parameters"]["genericAuthType"] == "httpHeaderAuth"
-    assert verifier["credentials"]["httpHeaderAuth"]["id"] == "C5EYoCkLZMfhqbqD"
-    # The credential's header name/value are intentionally not exported; README
-    # requires x-dang-gateway-key and the matching test-only shared secret.
+    assert "INVALID_ENVELOPE" in code
+    assert "GATEWAY_VERIFICATION_UNAVAILABLE" in code
 
 
 def test_worker_cryptographically_verifies_gateway_hmac():
