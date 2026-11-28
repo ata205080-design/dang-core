@@ -670,77 +670,6 @@ class GoogleGemini38Live:
         )
 
 
-class _GoogleGeminiLiveAudioSession(_GoogleGeminiLiveTranscriptionSession):
-    async def receive_events(self):
-        if not self._ready or self._messages is None:
-            raise RuntimeError("Gemini Live session is not ready")
-        async for message in self._messages:
-            server_content = getattr(message, "server_content", None)
-            if server_content is None:
-                server_content = getattr(message, "serverContent", None)
-            if server_content is not None:
-                interim = getattr(server_content, "interim_input_transcription", None)
-                if interim is None:
-                    interim = getattr(server_content, "interimInputTranscription", None)
-                final = getattr(server_content, "input_transcription", None)
-                if final is None:
-                    final = getattr(server_content, "inputTranscription", None)
-                output = getattr(server_content, "output_transcription", None)
-                if output is None:
-                    output = getattr(server_content, "outputTranscription", None)
-                for event_type, transcription in (
-                    ("input_interim", interim),
-                    ("input_final", final),
-                    ("output_transcript", output),
-                ):
-                    text = getattr(transcription, "text", "") if transcription else ""
-                    if text:
-                        yield LiveModelEvent(event_type=event_type, text=text)
-                model_turn = getattr(server_content, "model_turn", None)
-                if model_turn is None:
-                    model_turn = getattr(server_content, "modelTurn", None)
-                parts = getattr(model_turn, "parts", None) if model_turn else None
-                for part in parts or []:
-                    text = getattr(part, "text", "")
-                    if text:
-                        yield LiveModelEvent(event_type="text", text=text)
-                    inline_data = getattr(part, "inline_data", None)
-                    if inline_data is None:
-                        inline_data = getattr(part, "inlineData", None)
-                    if inline_data is not None:
-                        data = getattr(inline_data, "data", None)
-                        mime_type = getattr(inline_data, "mime_type", None) or "audio/pcm;rate=24000"
-                        if isinstance(data, str):
-                            try:
-                                data = base64.b64decode(data, validate=True)
-                            except ValueError as exc:
-                                raise ProviderResponseInvalidError(
-                                    "Gemini Live returned invalid base64 audio"
-                                ) from exc
-                        if isinstance(data, bytes) and data:
-                            yield LiveModelEvent(
-                                event_type="audio",
-                                audio=data,
-                                mime_type=mime_type,
-                            )
-                if getattr(server_content, "interrupted", False):
-                    yield LiveModelEvent(event_type="interrupted")
-                if getattr(server_content, "turn_complete", False):
-                    yield LiveModelEvent(event_type="turn_complete")
-                continue
-            for event_type, key in (
-                ("input_final", "input_transcription"),
-                ("output_transcript", "output_transcription"),
-            ):
-                transcription = getattr(message, key, None)
-                if transcription is None:
-                    camel_key = "inputTranscription" if key == "input_transcription" else "outputTranscription"
-                    transcription = getattr(message, camel_key, None)
-                text = getattr(transcription, "text", "") if transcription else ""
-                if text:
-                    yield LiveModelEvent(event_type=event_type, text=text)
-
-
 class _GoogleGeminiLiveTranscriptionSession:
     def __init__(
         self,
@@ -850,6 +779,78 @@ class _GoogleGeminiLiveTranscriptionSession:
         self._session = None
         self._messages = None
         self._context = None
+
+
+class _GoogleGeminiLiveAudioSession(_GoogleGeminiLiveTranscriptionSession):
+    async def receive_events(self):
+        if not self._ready or self._messages is None:
+            raise RuntimeError("Gemini Live session is not ready")
+        async for message in self._messages:
+            server_content = getattr(message, "server_content", None)
+            if server_content is None:
+                server_content = getattr(message, "serverContent", None)
+            if server_content is not None:
+                interim = getattr(server_content, "interim_input_transcription", None)
+                if interim is None:
+                    interim = getattr(server_content, "interimInputTranscription", None)
+                final = getattr(server_content, "input_transcription", None)
+                if final is None:
+                    final = getattr(server_content, "inputTranscription", None)
+                output = getattr(server_content, "output_transcription", None)
+                if output is None:
+                    output = getattr(server_content, "outputTranscription", None)
+                for event_type, transcription in (
+                    ("input_interim", interim),
+                    ("input_final", final),
+                    ("output_transcript", output),
+                ):
+                    text = getattr(transcription, "text", "") if transcription else ""
+                    if text:
+                        yield LiveModelEvent(event_type=event_type, text=text)
+                model_turn = getattr(server_content, "model_turn", None)
+                if model_turn is None:
+                    model_turn = getattr(server_content, "modelTurn", None)
+                parts = getattr(model_turn, "parts", None) if model_turn else None
+                for part in parts or []:
+                    text = getattr(part, "text", "")
+                    if text:
+                        yield LiveModelEvent(event_type="text", text=text)
+                    inline_data = getattr(part, "inline_data", None)
+                    if inline_data is None:
+                        inline_data = getattr(part, "inlineData", None)
+                    if inline_data is not None:
+                        data = getattr(inline_data, "data", None)
+                        mime_type = getattr(inline_data, "mime_type", None) or "audio/pcm;rate=24000"
+                        if isinstance(data, str):
+                            try:
+                                data = base64.b64decode(data, validate=True)
+                            except ValueError as exc:
+                                raise ProviderResponseInvalidError(
+                                    "Gemini Live returned invalid base64 audio"
+                                ) from exc
+                        if isinstance(data, bytes) and data:
+                            yield LiveModelEvent(
+                                event_type="audio",
+                                audio=data,
+                                mime_type=mime_type,
+                            )
+                if getattr(server_content, "interrupted", False):
+                    yield LiveModelEvent(event_type="interrupted")
+                if getattr(server_content, "turn_complete", False):
+                    yield LiveModelEvent(event_type="turn_complete")
+                continue
+            for event_type, key in (
+                ("input_final", "input_transcription"),
+                ("output_transcript", "output_transcription"),
+            ):
+                transcription = getattr(message, key, None)
+                if transcription is None:
+                    camel_key = "inputTranscription" if key == "input_transcription" else "outputTranscription"
+                    transcription = getattr(message, camel_key, None)
+                text = getattr(transcription, "text", "") if transcription else ""
+                if text:
+                    yield LiveModelEvent(event_type=event_type, text=text)
+
 
 
 class GoogleGeminiTextToSpeech(_GoogleCloudREST):
