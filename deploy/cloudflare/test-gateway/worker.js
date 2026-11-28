@@ -227,10 +227,14 @@ export default {async fetch(request,env){
     gatewayStatus:"VERIFIED_GATEWAY",
     traceId
    };
-   const response=await fetch("https://ata66.app.n8n.cloud/webhook-test/dang-agent-core",{
+   const webhookUrl=env.DANG_N8N_WEBHOOK_URL||"https://ata66.app.n8n.cloud/webhook-test/dang-agent-core";
+   const webhookTarget=new URL(webhookUrl);
+   if(webhookTarget.protocol!=="https:"||webhookTarget.hostname!=="ata66.app.n8n.cloud"||webhookTarget.search||webhookTarget.hash||!["/webhook-test/dang-agent-core","/webhook/dang-agent-core"].includes(webhookTarget.pathname))throw new Error("n8n_webhook_url_not_allowed");
+   const response=await fetch(webhookTarget.toString(),{
     method:"POST",
     headers:{"Content-Type":"application/json","X-DANG-Gateway-Key":env.DANG_N8N_WEBHOOK_KEY,"X-DANG-Gateway-Key-Id":gatewayProof.keyId,"X-DANG-Gateway-Signature":gatewayProof.signature,"X-Request-Id":traceId},
-    body:JSON.stringify(envelope)
+    body:JSON.stringify(envelope),
+    signal:AbortSignal.timeout(10000)
    });
    const responseText=await response.text();
    if(!response.ok)return json({ok:false,error:"n8n_webhook_rejected",upstream_status:response.status,trace_id:traceId},502);
