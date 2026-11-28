@@ -140,6 +140,7 @@ def test_worker_cryptographically_verifies_gateway_hmac():
     assert 'proof.idempotencyKey===requestId' in source
     assert 'proof.tenantId===security.tenantId' in source
     assert 'proof.userId===security.userId' in source
+    assert "roles.length===1&&roles[0]===proof.role" in source
 
 
 def test_worker_replay_guard_uses_sqlite_durable_object_and_one_time_jti():
