@@ -98,7 +98,7 @@ assert.equal(consumed.size, 0, "tampered payload must not consume a JTI");
 
 const badSignature = {
   ...body,
-  proof: { ...proof, signature: (proof.signature[0] === "0" ? "1" : "0") + proof.signature.slice(1) },
+  gatewayProof: { ...proof, signature: (proof.signature[0] === "0" ? "1" : "0") + proof.signature.slice(1) },
 };
 const invalidSignature = await verifyGatewayProof(env, badSignature);
 assert.equal(invalidSignature.verified, false);
@@ -126,7 +126,7 @@ const retryProof = await signGatewayProof(
 );
 const retryWithFreshJti = await verifyGatewayProof(env, {
   ...body,
-  proof: retryProof,
+  gatewayProof: retryProof,
 });
 assert.equal(retryWithFreshJti.verified, false);
 assert.equal(retryWithFreshJti.code, "REPLAY_DETECTED");
