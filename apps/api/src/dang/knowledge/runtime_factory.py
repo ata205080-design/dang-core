@@ -135,7 +135,7 @@ def build_knowledge_runtime(
     )
     ocr_dpi = _integer_setting("DANG_OCR_DPI", 200, minimum=100, maximum=300)
     ocr_engine = os.getenv("DANG_OCR_ENGINE", "ocrmypdf").strip().lower()
-    ocr_languages = os.getenv("DANG_OCR_LANGUAGES", "eng+fas+ara").strip()
+    ocr_languages = os.getenv("DANG_OCR_LANGUAGES", "").strip()
     if not ocr_languages:
         raise RuntimeError("DANG_OCR_LANGUAGES must not be empty")
 
