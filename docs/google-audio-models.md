@@ -26,6 +26,29 @@ Gemini 3.5 Transcribe supports auto-detection across 85+ languages, mid-session 
 - TTS accepts a BCP-47 locale and lets the selected Google TTS model validate availability. GA and Preview locales remain distinct in Google's current model documentation.
 - A language being supported by Gemini text or Embedding 2 does not automatically mean that the same language is GA for every STT/TTS model.
 
+## DANG API integration
+
+The optional FastAPI audio router is wired into the main application and is disabled by default. Enable it only after configuring Google Cloud credentials:
+
+```bash
+DANG_AUDIO_ENABLED=true
+GOOGLE_CLOUD_PROJECT=your-google-cloud-project
+GOOGLE_CLOUD_REGION=eu
+DANG_AUDIO_STT_MODEL=gemini-3.5-transcribe
+DANG_AUDIO_TTS_MODEL=gemini-3.8-flash-lite-tts
+DANG_AUDIO_MAX_UPLOAD_BYTES=14680064
+```
+
+All HTTP audio endpoints require a Supabase Bearer access token and an active membership in the supplied organization:
+
+- `POST /v1/audio/transcriptions?organization_id=...` — send raw audio bytes with the matching `Content-Type`; optional query parameters are `language`, `word_timestamps`, and `diarization`.
+- `POST /v1/audio/understanding?organization_id=...&prompt=...` — send raw audio bytes for Gemini audio analysis. Requires `GEMINI_API_KEY`.
+- `POST /v1/audio/speech` — JSON request containing `organization_id`, `text`, `language`, optional `voice_name`, `style_prompt`, `model_id`, and `audio_encoding`; returns audio bytes.
+
+The API streams the incoming request into a bounded in-memory buffer, does not persist raw audio or transcripts, and returns `Cache-Control: no-store` for generated speech. No Google API key or service-account credential is sent to the client.
+
+The Live session adapters are available to server-side code but are not exposed as a public WebSocket route yet. Do not expose the HTTP endpoints publicly until rate limiting, per-tenant usage metering, role-specific policy, consent/retention policy, and operational monitoring are configured. The feature remains off unless `DANG_AUDIO_ENABLED=true`.
+
 ## Authentication and setup
 
 Install the optional dependencies required by the selected capabilities:
@@ -53,7 +76,7 @@ The Cloud adapters obtain short-lived OAuth access tokens through ADC. No static
 - Gemini 3.8 TTS unary responses are complete WAV (24 kHz, mono) by default. The adapter can explicitly request WAV, raw L16 PCM (24 kHz), A-law, or μ-law (8 kHz). MP3 and OGG_OPUS are not native Gemini 3.8 output formats and are rejected rather than silently mislabeled.
 - Gemini 3.8 TTS does not accept a sample-rate override; output rates are fixed by the requested encoding.
 - Audio is passed through memory for the request; this module does not persist raw recordings or transcripts.
-- API routes, tenant-scoped audio storage, retention/deletion, consent capture, quotas, and production credential wiring are not yet enabled.
+- Audio is transient and not stored. Tenant-authenticated HTTP endpoints are implemented, but tenant-scoped audio storage, retention/deletion, consent capture, per-tenant quotas, rate limiting, and production credential wiring are not complete. The API is disabled by default.
 - Gemini 3.5 Transcribe Live now has a session adapter that waits for the server's `setup_complete` handshake before accepting audio, sends bounded 16 kHz PCM chunks, and exposes interim/final transcript and turn events. The adapter is tested with a mocked SDK session; a live Google credential/API integration test remains outstanding.
 - Gemini 3.8 Live now has a stateful WebSocket session adapter with setup handshake, 16 kHz PCM input, 24 kHz PCM output, interim/final input transcripts, output transcripts, interruption events, and turn-complete events. The adapter is tested with a mocked SDK session; a live Google credential/API integration test remains outstanding.
 - The Gemini Live session adapter does not expose function calling or session resumption yet. Live sessions default to a 10-minute maximum and must be orchestrated by an authenticated server-side API before production use.
