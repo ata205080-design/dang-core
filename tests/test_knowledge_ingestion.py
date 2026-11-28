@@ -21,6 +21,11 @@ class CharacterCodec:
         return "".join(chr(token) for token in tokens)
 
 
+class OffsetCharacterCodec(CharacterCodec):
+    def encode_with_offsets(self, text):
+        return self.encode(text), [(index, index + 1) for index in range(len(text))]
+
+
 class EmbeddingsFake:
     async def embed_documents(self, texts):
         return [[0.01] * 4 for _ in texts]
@@ -300,3 +305,26 @@ async def test_ingestion_persists_open_vocabulary_language_metadata_without_rewr
     assert persisted[0]["metadata"]["language_tags"] == ["de", "ja"]
     assert persisted[0]["metadata"]["is_mixed_language"] is True
     assert persisted[0]["metadata"]["source_text_preserved"] is True
+
+
+
+def test_offset_chunker_never_splits_combining_marks_or_emoji_joiner_sequences():
+    import unicodedata
+
+    text = (
+        "Intro e\u0301 text "
+        "👨‍👩‍👧‍👦 family "
+        "🇩🇪 flag "
+        "日本語の文章。"
+    ) * 4
+    chunks = TokenAwareChunker(
+        tokenizer=OffsetCharacterCodec(),
+        chunk_tokens=18,
+        overlap_tokens=3,
+    ).split(text)
+
+    assert len(chunks) > 1
+    for chunk in chunks:
+        assert not chunk.content.endswith("\u200d")
+        assert not unicodedata.combining(chunk.content[0])
+        assert chunk.content
