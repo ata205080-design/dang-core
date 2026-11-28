@@ -100,3 +100,18 @@ A second read-only pass inspected credential references on all 102 workflow defi
 
 
 The Cloudflare Supabase Auth migration design is documented at `docs/CLOUDFLARE_GATEWAY_SUPABASE_AUTH_PLAN.md`; it is not yet implemented in the Worker.
+
+
+## Gateway Supabase-auth implementation checkpoint — 2026-11-28
+
+The test Worker agent-execution route now authenticates with Supabase Auth `/auth/v1/user`, performs an RLS-protected self-membership lookup scoped to the returned user ID and requested organization, requires one active membership, and derives role/department from the database row. It does not use a Supabase service-role key. Request bodies are bounded to 24 KB and the gateway emits a canonical short-lived HMAC envelope.
+
+The inactive n8n Central Execution Agent checks proof shape, expiry and cross-field consistency before passing identity into WF-040. Manual negative-path execution 103 rejected a forged verified flag and returned BLOCKED with tenant/user context cleared. The central workflow and its batch snapshot are synchronized and remain inactive.
+
+Outstanding blockers:
+- The deployed test Worker is missing `DANG_SUPABASE_URL` and `DANG_SUPABASE_PUBLISHABLE_KEY` bindings; no live Supabase token test can run until configured out of band.
+- n8n does not yet cryptographically verify the HMAC or persist replay nonces. Its existing Header Auth credential is the sender-authentication boundary.
+- Conversation endpoints remain on legacy Neon test auth/database.
+- No Worker deployment, workflow activation, or canonical Supabase migration was performed.
+
+CI evidence: PR run 549 for commit `db0424946e6fa5cb2de1d0df30c6366bda4d7ca4` passed the full pytest suite, lint, isolated database baseline/migration checks, deployment snapshot validation and Worker JavaScript syntax check. Newer n8n snapshot/security-documentation commits are queued in PR run 567 and have not yet been claimed as passed.
