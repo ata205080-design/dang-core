@@ -1,0 +1,699 @@
+[
+  {
+    "id": "jxLemsuz6RnlZfG4",
+    "name": "WF-064 Service Quota Monitor",
+    "active": false,
+    "versionId": "cdcd0a62-61b2-4fc4-847b-4ac7f1427181",
+    "nodes": [
+      {
+        "id": "1125e6bc-3012-4456-a339-bd2544b6933b",
+        "name": "WF-064 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "3f3ba1cb-bb9f-4ba8-8a52-0ca3a7ec9d38",
+        "name": "WF-064 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-064\", component: \"Service Quota Monitor\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "5a690907-9515-4cb1-8341-60c050492f62",
+        "name": "Sticky Note 26ce46b9",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-064 Service Quota Monitor\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-064 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-064 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "G9UHib4MBxKJToZC",
+    "name": "WF-065 Service Cost Manager",
+    "active": false,
+    "versionId": "877bcdf4-04fc-4f98-94ee-e5bb1c570463",
+    "nodes": [
+      {
+        "id": "8579efab-c47f-4b74-9fde-5e0906b46825",
+        "name": "WF-065 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "e704936a-fd31-4b26-b4f6-71200af8288f",
+        "name": "WF-065 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const d = $input.first()?.json ?? {};\nconst ctx = d.verifiedContext ?? {};\nconst req = d.costRequest ?? d.payload ?? {};\nconst policy = d.verifiedCostPolicy ?? {};\n\nconst reasons = [];\nconst amount = Number(req.estimatedAmount);\nconst currency = String(req.currency ?? '').toUpperCase();\nconst requestId = String(d.requestId ?? req.requestId ?? '');\n\nif (ctx.verified !== true || !ctx.tenantId || !ctx.userId) reasons.push('VERIFIED_CONTEXT_REQUIRED');\nif (!requestId) reasons.push('REQUEST_ID_REQUIRED');\nif (!policy.verified || policy.tenantId !== ctx.tenantId) reasons.push('TRUSTED_TENANT_POLICY_REQUIRED');\nif (!Number.isFinite(amount) || amount <= 0) reasons.push('VALID_POSITIVE_ESTIMATE_REQUIRED');\nif (!/^[A-Z]{3}$/.test(currency)) reasons.push('VALID_CURRENCY_REQUIRED');\n\nconst maxPerTransaction = Number(policy.maxPerTransaction);\nconst monthlyRemaining = Number(policy.monthlyRemaining);\nconst approvalThreshold = Number(policy.requireApprovalAbove ?? 0);\n\nif (policy.verified && (!Number.isFinite(maxPerTransaction) || maxPerTransaction <= 0)) reasons.push('TRANSACTION_LIMIT_NOT_CONFIGURED');\nif (policy.verified && (!Number.isFinite(monthlyRemaining) || monthlyRemaining < 0)) reasons.push('MONTHLY_BUDGET_NOT_CONFIGURED');\nif (Number.isFinite(amount) && Number.isFinite(maxPerTransaction) && amount > maxPerTransaction) reasons.push('TRANSACTION_LIMIT_EXCEEDED');\nif (Number.isFinite(amount) && Number.isFinite(monthlyRemaining) && amount > monthlyRemaining) reasons.push('MONTHLY_BUDGET_EXCEEDED');\n\nconst approval = d.approvalDecision ?? {};\nconst approvalRequired = Number.isFinite(approvalThreshold) && approvalThreshold > 0 && amount >= approvalThreshold;\nconst approvalValid = approval.status === 'approved'\n  && approval.tenantId === ctx.tenantId\n  && approval.requestId === requestId\n  && approval.approverId\n  && approval.approverId !== ctx.userId\n  && approval.approvalId;\n\nif (approvalRequired && !approvalValid) reasons.push('INDEPENDENT_HUMAN_APPROVAL_REQUIRED');\n\nconst allowed = reasons.length === 0;\nreturn [{\n  json: {\n    workflow: 'WF-065',\n    component: 'Service Cost Manager',\n    status: 'PRECHECK_ONLY',\n    requestId,\n    tenantId: ctx.tenantId ?? null,\n    requesterId: ctx.userId ?? null,\n    estimatedAmount: Number.isFinite(amount) ? amount : null,\n    currency: currency || null,\n    approvalRequired,\n    approvalVerified: Boolean(approvalValid),\n    decision: allowed ? 'ELIGIBLE_FOR_SEPARATE_APPROVED_EXECUTION' : 'BLOCKED',\n    executionAllowed: false,\n    reasons,\n    externalPaymentCalled: false,\n    providerCalled: false,\n    ledgerWritten: false,\n    note: 'Preflight only. This workflow never charges a payment method, calls a provider, or writes a ledger.'\n  }\n}];"
+        }
+      },
+      {
+        "id": "6956ff31-a183-498a-838a-d58276f6b85a",
+        "name": "Sticky Note fced04bf",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-065 Service Cost Manager — PRECHECK ONLY\nFails closed unless a signed verified tenant context and tenant-bound trusted cost policy are supplied. Enforces per-transaction and monthly limits plus independent human approval above the configured threshold.\n\nNo payment provider, card, wallet, external API, or ledger is called or modified. `executionAllowed` intentionally remains false; a separately reviewed execution adapter is required."
+        }
+      }
+    ],
+    "connections": {
+      "WF-065 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-065 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "wHYlEbI3xDUG8gQo",
+    "name": "WF-066 Model Lifecycle Manager",
+    "active": false,
+    "versionId": "8feb46d6-cefc-4ac4-a14d-cac4cc75866a",
+    "nodes": [
+      {
+        "id": "d71e590f-a2ad-4285-bca0-53c2760ae5be",
+        "name": "WF-066 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "e3c6e2cd-9a8a-46e4-8c15-314590df76a9",
+        "name": "WF-066 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-066\", component: \"Model Lifecycle Manager\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "a9caefd0-3792-49fe-838a-5ea92824a9d1",
+        "name": "Sticky Note 83bd15a7",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-066 Model Lifecycle Manager — GOOGLE ONLY\nTrack official Google model IDs, GA/Preview/limited-access stage, region availability, announced retirement dates, and recommended replacements. Block retired models and proactively flag models scheduled for retirement. Never invent aliases or assume a preview ID becomes GA in place. Apply changes only after compatibility tests and an additive versioned update. Draft contract only.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-066 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-066 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "6iHCPDHpGGNSlCXQ",
+    "name": "WF-067 Auto Fallback Manager",
+    "active": false,
+    "versionId": "33d6315f-7847-468d-b38f-a8f848e4215b",
+    "nodes": [
+      {
+        "id": "d78199c2-2dcf-46b0-8eeb-abdd94c6f823",
+        "name": "WF-067 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "c070d2b5-156b-4cf9-86b6-fc78f31f6374",
+        "name": "WF-067 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-067\", component: \"Auto Fallback Manager\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "983a9ee1-a274-4df2-8a06-95664540d671",
+        "name": "Sticky Note 6ca59ccf",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-067 Auto Fallback Manager — GOOGLE ONLY\nFallback may select only first-party Google models that support the same modality, language, region, data policy, and required capabilities. Prefer current GA models; preview/allowlisted models require explicit eligibility. Never use a third-party provider or a retired/near-retirement model as fallback. Preserve tenant boundaries, budget ceilings, and idempotency. Draft contract only.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-067 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-067 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "kiCVNkjgpSO4DOHh",
+    "name": "WF-068 Service Provisioning",
+    "active": false,
+    "versionId": "7d1c79f9-4e48-4970-bd1d-976060d645dd",
+    "nodes": [
+      {
+        "id": "79591cc0-299d-40ad-88ef-897473149b59",
+        "name": "WF-068 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "2ac18edc-5cbc-4ca5-9f63-33e906d99f01",
+        "name": "WF-068 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-068\", component: \"Service Provisioning\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "88ddc67c-3d1b-4601-87e1-d6b94c81c817",
+        "name": "Sticky Note abfbf229",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-068 Service Provisioning\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-068 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-068 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "2PWNSvmIPpl1CXzF",
+    "name": "WF-069 Service Renewal",
+    "active": false,
+    "versionId": "a21723c7-a42e-4e25-91cc-efef5f6ba53f",
+    "nodes": [
+      {
+        "id": "e2a3999f-db37-49f0-b3dc-20c212f1873c",
+        "name": "WF-069 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "43961eca-9a9e-4317-9241-51a121b00c07",
+        "name": "WF-069 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-069\", component: \"Service Renewal\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "53fa5ef2-ce80-411a-a606-2b80990b720a",
+        "name": "Sticky Note 931902d2",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-069 Service Renewal\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-069 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-069 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "w1Eko4hnNScqKq48",
+    "name": "WF-070 Service Recovery",
+    "active": false,
+    "versionId": "4413ed26-fbb7-403e-b02a-7e6eac751461",
+    "nodes": [
+      {
+        "id": "2c3221a8-5ac9-4e50-97a4-3e21eedcd7db",
+        "name": "WF-070 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "8e7587af-30d0-4440-8ec2-af6535266f4d",
+        "name": "WF-070 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-070\", component: \"Service Recovery\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "89c410d5-1b96-4c38-9a99-eec1b6a5189c",
+        "name": "Sticky Note fc208065",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-070 Service Recovery\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-070 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-070 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "hLk68MUBnxYUOxdS",
+    "name": "WF-080 Subscription Plans",
+    "active": false,
+    "versionId": "0a72e1de-5ec0-46cc-bc8a-31aedcd3775b",
+    "nodes": [
+      {
+        "id": "5684be0c-a1e4-472a-ae1d-d079e122a7d4",
+        "name": "WF-080 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "508e9042-4937-4c2a-beb6-da3016a47b76",
+        "name": "WF-080 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-080\", component: \"Subscription Plans\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "3f30545b-4d75-4101-8829-de20c9931cdc",
+        "name": "Sticky Note 29f5d1e0",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-080 Subscription Plans\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-080 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-080 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "DfMe2RAHCfvbH1U3",
+    "name": "WF-081 Customer Subscription",
+    "active": false,
+    "versionId": "8774f4e3-7468-4e4c-83cb-c5cb7734707a",
+    "nodes": [
+      {
+        "id": "85abfbfb-fb95-4eba-aca3-1ee0b8998409",
+        "name": "WF-081 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "75558001-2e69-4b13-bea7-501fd5eca5ea",
+        "name": "WF-081 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-081\", component: \"Customer Subscription\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "1030ec86-1086-4b98-b1da-afbe11aeb433",
+        "name": "Sticky Note 7b5d47ff",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-081 Customer Subscription\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-081 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-081 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "9A5FuQoZyDJn5G1j",
+    "name": "WF-082 Payment Gateway",
+    "active": false,
+    "versionId": "d7523fd0-2cb5-4eae-8214-ebdf0f79d3bb",
+    "nodes": [
+      {
+        "id": "9201f1f7-f580-433f-9fb6-1f81c11ba5c2",
+        "name": "WF-082 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "d8a7118c-acec-41b0-88a4-a2d327d6d828",
+        "name": "WF-082 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-082\", component: \"Payment Gateway\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "5cdd78ad-e82b-482a-b2b7-641b8b820e1b",
+        "name": "Sticky Note bfc0f371",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-082 Payment Gateway\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-082 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-082 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  }
+]
