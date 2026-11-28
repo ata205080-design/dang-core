@@ -28,6 +28,24 @@ async function verifyJwt(token){
  return c;
 }
 function uuid(v){return typeof v==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);}
+async function readJsonLimited(request,maxBytes){
+ const reader=request.body?.getReader();
+ if(!reader)throw Object.assign(new Error("request_body_missing"),{status:400});
+ const chunks=[];let total=0;
+ try{
+  while(true){
+   const {done,value}=await reader.read();
+   if(done)break;
+   total+=value.byteLength;
+   if(total>maxBytes){await reader.cancel();throw Object.assign(new Error("payload_too_large"),{status:413});}
+   chunks.push(value);
+  }
+ }finally{reader.releaseLock();}
+ const bytes=new Uint8Array(total);let offset=0;
+ for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+ try{return JSON.parse(new TextDecoder().decode(bytes));}
+ catch{throw Object.assign(new Error("invalid_json"),{status:400});}
+}
 
 async function verifySupabaseMembership(env,accessToken,tenantId){
  if(typeof env.DANG_SUPABASE_URL!=="string"||typeof env.DANG_SUPABASE_PUBLISHABLE_KEY!=="string")throw new Error("supabase_auth_not_configured");
@@ -59,7 +77,7 @@ async function verifySupabaseMembership(env,accessToken,tenantId){
 async function signGatewayProof(env,identity,tenantId,idempotencyKey){
  if(!env.DANG_GATEWAY_HMAC_KEY||!/^[0-9a-f]{64}$/i.test(env.DANG_GATEWAY_HMAC_KEY))throw new Error("gateway_signing_key_unconfigured");
  const keyId="dang-gateway-test-key-20261128",issuedAt=Math.floor(Date.now()/1000),expiresAt=issuedAt+120,jti=crypto.randomUUID();
- const claims={version:1,keyId,userId:identity.userId,tenantId,role:identity.role,departmentId:identity.departmentId,idempotencyKey,issuedAt,expiresAt,jti};
+ const claims={version:1,keyId,issuer:identity.issuer,userId:identity.userId,tenantId,role:identity.role,departmentId:identity.departmentId,idempotencyKey,issuedAt,expiresAt,jti};
  const key=await crypto.subtle.importKey("raw",Uint8Array.from(env.DANG_GATEWAY_HMAC_KEY.match(/.{2}/g),x=>parseInt(x,16)),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
  const signature=hex(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(JSON.stringify(claims))));
  return {...claims,signature};
@@ -91,9 +109,9 @@ export default {async fetch(request,env){
  if(url.pathname==="/v1/agent/execute"){
   if(request.method!=="POST")return json({ok:false,error:"method_not_allowed",trace_id:traceId},405);
   const auth=request.headers.get("authorization")||"", tenantId=request.headers.get("x-dang-tenant-id"), idem=request.headers.get("idempotency-key");
-  if(!auth.startsWith("Bearer ")||!uuid(tenantId)||!idem||idem.length<16||idem.length>128)return json({ok:false,error:"invalid_request_headers",trace_id:traceId},400);
+  if(!auth.startsWith("Bearer ")||!uuid(tenantId)||typeof idem!=="string"||!/^[A-Za-z0-9:_-]{16,128}$/.test(idem))return json({ok:false,error:"invalid_request_headers",trace_id:traceId},400);
   const length=Number(request.headers.get("content-length")||0);if(length>24000)return json({ok:false,error:"payload_too_large",trace_id:traceId},413);
-  let body,identity;try{body=await request.json();if(!body||typeof body!=="object"||Array.isArray(body))throw Object.assign(new Error("invalid_json"),{status:400});identity=await verifySupabaseMembership(env,auth.slice(7),tenantId);}catch(error){const status=error?.status??401;return json({ok:false,error:status===503?"identity_provider_unavailable":"invalid_auth_membership_or_json",trace_id:traceId},status);}
+  let body,identity;try{body=await readJsonLimited(request,24000);if(!body||typeof body!=="object"||Array.isArray(body))throw Object.assign(new Error("invalid_json"),{status:400});identity=await verifySupabaseMembership(env,auth.slice(7),tenantId);}catch(error){const status=error?.status??401;return json({ok:false,error:status===503?"identity_provider_unavailable":status===413?"payload_too_large":"invalid_auth_membership_or_json",trace_id:traceId},status);}
   const task=String(body.request??body.message??body.task??"").trim();
   if(!task||task.length>12000)return json({ok:false,error:"invalid_request_text",trace_id:traceId},400);
   try{
