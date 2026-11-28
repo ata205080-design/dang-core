@@ -22,14 +22,25 @@ components:
   n8n:
     project_inventory_count: 102
     observed_active_count: 0
-    exported_workflow_count: 19
+    exported_workflow_count: 102
     export_file: deploy/n8n/workflows/core-workflows-2026-11-28.json
+    batch_exports:
+      - deploy/n8n/workflows/core-workflows-batch-2-2026-11-28.json
+      - deploy/n8n/workflows/core-workflows-batch-3a-2026-11-28.json
+      - deploy/n8n/workflows/core-workflows-batch-3b-2026-11-28.json
+      - deploy/n8n/workflows/core-workflows-batch-4a-2026-11-28.json
+      - deploy/n8n/workflows/core-workflows-batch-4b-2026-11-28.json
+      - deploy/n8n/workflows/core-workflows-batch-5a-2026-11-28.json
+      - deploy/n8n/workflows/core-workflows-batch-5b-2026-11-28.json
+      - deploy/n8n/workflows/core-workflows-batch-6a-2026-11-28.json
+      - deploy/n8n/workflows/core-workflows-batch-6b-2026-11-28.json
+      - deploy/n8n/workflows/core-workflows-batch-7-final-2026-11-28.json
     additional_export_file: deploy/n8n/workflows/core-workflows-batch-2-2026-11-28.json
     manifest_file: deploy/n8n/workflows/manifest-2026-11-28.json
     export_is_complete_instance_backup: false
     credential_values_included: false
     notes:
-      - Only selected core workflows exported; 83 workflows remain unexported; export was limited to selected core workflows.
+      - Only selected core workflows exported; 0 workflows remain unexported in the 2026-11-28 snapshot. All 102 workflow definitions were retrieved and exported in sanitized JSON batches; this is not a full n8n instance backup because credentials, users, projects, variables, execution history, and instance settings are excluded.
       - Workflow exports are snapshots and must be imported/tested in a disposable n8n project.
   cloudflare:
     worker: dang-gateway-test
