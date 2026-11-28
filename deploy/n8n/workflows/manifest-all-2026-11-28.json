@@ -1,0 +1,768 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-11-28",
+  "source": "n8n project live inventory and workflow detail API",
+  "projectId": "LnMVLaSfAgDAa5TL",
+  "totalWorkflows": 102,
+  "uniqueWorkflowIds": 102,
+  "duplicateIds": [],
+  "allObservedInactive": true,
+  "credentialsIncluded": false,
+  "secretValuesIncluded": false,
+  "notAFullInstanceBackup": true,
+  "exclusions": [
+    "credential definitions and values",
+    "users and memberships",
+    "project variables and environment variables",
+    "execution history and binary data",
+    "instance-level settings"
+  ],
+  "batches": [
+    "deploy/n8n/workflows/manifest-2026-11-28.json",
+    "deploy/n8n/workflows/manifest-batch-2-2026-11-28.json",
+    "deploy/n8n/workflows/manifest-batch-3a-2026-11-28.json",
+    "deploy/n8n/workflows/manifest-batch-3b-2026-11-28.json",
+    "deploy/n8n/workflows/manifest-batch-4a-2026-11-28.json",
+    "deploy/n8n/workflows/manifest-batch-4b-2026-11-28.json",
+    "deploy/n8n/workflows/manifest-batch-5a-2026-11-28.json",
+    "deploy/n8n/workflows/manifest-batch-5b-2026-11-28.json",
+    "deploy/n8n/workflows/manifest-batch-6a-2026-11-28.json",
+    "deploy/n8n/workflows/manifest-batch-6b-2026-11-28.json",
+    "deploy/n8n/workflows/manifest-batch-7-final-2026-11-28.json"
+  ],
+  "workflows": [
+    {
+      "id": "zIZSPtlPUn2G3x8Q",
+      "name": "WF-010 AI Request Gateway",
+      "active": false,
+      "versionId": "f0bca3e7-c730-4cc8-b5bd-cd3c1bc582cc",
+      "nodeCount": 6,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "U8LOmruVxu6590hR",
+      "name": "WF-013 Model Router",
+      "active": false,
+      "versionId": "a3229e49-9483-4c49-a415-e4169a10d2dd",
+      "nodeCount": 18,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "ZlrqDCjy6mGneKtz",
+      "name": "WF-020 Knowledge Ingestion",
+      "active": false,
+      "versionId": "442441e8-7573-495a-9f88-e5986124f754",
+      "nodeCount": 4,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "hzm5c5t6NPOusJHJ",
+      "name": "WF-020 — Google Multilingual Ingestion v2",
+      "active": false,
+      "versionId": "1e92f861-c70a-4a15-92f1-1a5007fc1020",
+      "nodeCount": 9,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "2awPwphligcaKYQC",
+      "name": "WF-024 Embedding Generator",
+      "active": false,
+      "versionId": "2de1bc45-a0ce-4092-b7dd-aadbb4c25584",
+      "nodeCount": 7,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "7MOBmfKQnYdjTAoV",
+      "name": "WF-027 — Google Multilingual Query Embedding v2",
+      "active": false,
+      "versionId": "828d831d-61f7-45ce-963f-047d30481887",
+      "nodeCount": 6,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "031Gf0a1eA3gttHj",
+      "name": "WF-040 Agent Orchestrator",
+      "active": false,
+      "versionId": "ce238895-e6fe-4f42-bae7-3143c2bcafd0",
+      "nodeCount": 21,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "Xu7sAcP3Wol9qlaU",
+      "name": "WF-041 Task Planner",
+      "active": false,
+      "versionId": "a125b723-2ec6-43dc-a883-2e2398c09edc",
+      "nodeCount": 7,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "YDznY2j0LuTsFObQ",
+      "name": "WF-042 Tool Selector",
+      "active": false,
+      "versionId": "0aa7d76e-c108-4733-b15f-cbbb66c4fe63",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "KjHv067jeV1fbVnU",
+      "name": "WF-043 Tool Executor",
+      "active": false,
+      "versionId": "9dca2947-6f74-4e65-ba4d-0a95cf0dc3db",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "kagsSLtWHfFenYoE",
+      "name": "WF-044 Observation & Loop",
+      "active": false,
+      "versionId": "ea50bb89-929c-4fde-ba49-31a5f4449508",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "bt6YYuKI5k5EtlE1",
+      "name": "WF-046 Job Queue Manager",
+      "active": false,
+      "versionId": "31789b13-0ba5-4f28-9212-80b1779a2c3a",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "9PkKCT9Q0CCcE4Zl",
+      "name": "WF-047 Workflow Recovery",
+      "active": false,
+      "versionId": "04c89a64-e329-4b7c-8a84-866e0f274b93",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "k76a5YYYQUhYJD6t",
+      "name": "WF-048 Task History",
+      "active": false,
+      "versionId": "1e676188-d787-4726-8f92-30cd879a5bd0",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "NvA3vmkM0VtexWAd",
+      "name": "WF-050 MCP Gateway",
+      "active": false,
+      "versionId": "7fce0ae2-bdcc-4621-8a39-a3ae528013ef",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "ABXa2PAodAhkPYFC",
+      "name": "WF-051 MCP Discovery",
+      "active": false,
+      "versionId": "1ca165bb-cb26-4da1-b58a-382d36f606c7",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "URHzdUYPLVBLoMx8",
+      "name": "WF-052 MCP Tool Execution",
+      "active": false,
+      "versionId": "ca5655ff-da52-46e6-a8a7-9d7c3fac9d52",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "WdeE1qxaue8yoHeR",
+      "name": "DANG — Tool Execution Gateway",
+      "active": false,
+      "versionId": "ff9098b9-e7f8-4c6f-bef2-9a245d83811c",
+      "nodeCount": 7,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "UC8U82vcck6WVEfM",
+      "name": "DANG — Test Child Workflow (No Side Effects)",
+      "active": false,
+      "versionId": "0ec6888d-e9fb-4164-b2b5-60d01c5a05b8",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "VrNao9EnLgN1PYPw",
+      "name": "DANG RAG Ingestion — Safe Test",
+      "active": false,
+      "versionId": "21349b2d-aabc-491c-9e81-170ff41df891",
+      "nodes": 3
+    },
+    {
+      "id": "ob4qfnJKXoevcCsc",
+      "name": "DANG RAG — Dynamic Language Test",
+      "active": false,
+      "versionId": "04cdc530-3827-4db4-9146-9b2e36731f17",
+      "nodes": 3
+    },
+    {
+      "id": "uR0OFPTWuOIVNmZ0",
+      "name": "DANG — Audio Understanding Adapter",
+      "active": false,
+      "versionId": "113f6916-a10b-4001-9cb9-b63349619132",
+      "nodes": 6
+    },
+    {
+      "id": "M7cQ53bNKkUCEHto",
+      "name": "DANG — Central Execution Agent",
+      "active": false,
+      "versionId": "98acad35-019a-4adb-9a43-bedd7a6e12ad",
+      "nodes": 4
+    },
+    {
+      "id": "U6gALPeA5tzHXDPX",
+      "name": "DANG — Google Cross-Language Retrieval Test",
+      "active": false,
+      "versionId": "7bf8433e-a52d-4c2f-b29e-e03a2c6a4704",
+      "nodes": 4
+    },
+    {
+      "id": "0EBjBlttWlP8Ebcq",
+      "name": "DANG — Google Embedding Smoke Test",
+      "active": false,
+      "versionId": "4b343896-1a2f-4e97-b80f-c5fc87dbac82",
+      "nodes": 4
+    },
+    {
+      "id": "yhyWcSMvL8aI6QwK",
+      "name": "DANG — Google Language Detection Test",
+      "active": false,
+      "versionId": "b13a5d1e-96d7-42fc-a0fe-d1d39596ad27",
+      "nodes": 4
+    },
+    {
+      "id": "SUxBljcx4pwAGfkK",
+      "name": "DANG — Google Language Detection Test v2",
+      "active": false,
+      "versionId": "b4d27da5-c184-45ff-8d7f-85374ac073ea",
+      "nodes": 5
+    },
+    {
+      "id": "jjfvdNLU0we3HbFI",
+      "name": "DANG — Google Multilingual Embedding Test",
+      "active": false,
+      "versionId": "45a538d7-f5d4-4f15-8e21-9f2efde8f9fc",
+      "nodes": 4
+    },
+    {
+      "id": "9thE7wu88TaFOgST",
+      "name": "DANG — MASTER ARCHITECTURE OVERVIEW",
+      "active": false,
+      "versionId": "f7d08310-20d9-4848-ae0b-36805886ee79",
+      "nodes": 93
+    },
+    {
+      "id": "TAg3BO5QvKGs4B9z",
+      "name": "DANG — RAG Chunking Engine (Draft)",
+      "active": false,
+      "versionId": "cf231a09-9abe-44ed-b54c-b7151c756051",
+      "nodes": 2
+    },
+    {
+      "id": "7z3dDgbF7Qzq89UJ",
+      "name": "DANG — RAG Ingestion Dry Run",
+      "active": false,
+      "versionId": "f47ec116-bdde-485b-86d8-8c26c39ec3ab",
+      "nodes": 5
+    },
+    {
+      "id": "NPxD1r8e8RIdz9I0",
+      "name": "DANG — RAG Readiness Audit",
+      "active": false,
+      "versionId": "e1e63b28-45f9-41e7-8152-9814d464db49",
+      "nodes": 2
+    },
+    {
+      "id": "wFiiAZM0idzRi4JQ",
+      "name": "DANG — Speech-to-Text Adapter",
+      "active": false,
+      "versionId": "14e791ba-4f45-458f-b175-96c1ebaf30a6",
+      "nodes": 6
+    },
+    {
+      "id": "Sh2hIh77xZGBMeYd",
+      "name": "DANG — Supabase Connection Test",
+      "active": false,
+      "versionId": "a9f3fc36-eedd-4e71-9aed-8ec5b0895d29",
+      "nodes": 2
+    },
+    {
+      "id": "PF4dE7cJxmtJW645",
+      "name": "DANG — Text-to-Speech Adapter",
+      "active": false,
+      "versionId": "fb5b48a2-85a2-4e04-9ff0-a97ddc9a02a9",
+      "nodes": 6
+    },
+    {
+      "id": "8V1B763H0cGNABUz",
+      "name": "WF-001 User Registration",
+      "active": false,
+      "versionId": "697d6d9b-934a-4b9d-9928-c92290509ad9",
+      "nodes": 3
+    },
+    {
+      "id": "1I0XyiGA0fOyVPjX",
+      "name": "WF-002 Authentication",
+      "active": false,
+      "versionId": "2b979e26-2a85-466e-88ea-368acb18ea39",
+      "nodes": 3
+    },
+    {
+      "id": "DRE3lfPAvwHAEIUA",
+      "name": "WF-003 Token Management",
+      "active": false,
+      "versionId": "fd11bbfe-4fd7-4331-bf70-4529aa83e0dc",
+      "nodes": 3
+    },
+    {
+      "id": "Y8VZjNAZyox00Ql8",
+      "name": "WF-004 Tenant Management",
+      "active": false,
+      "versionId": "623f089b-1c0d-40d2-9652-7d144270fedd",
+      "nodes": 3
+    },
+    {
+      "id": "1FwOsvs0fmaBBTLR",
+      "name": "WF-005 Department Management",
+      "active": false,
+      "versionId": "8ccad11e-c70a-4235-ad61-57396fbe20f3",
+      "nodes": 3
+    },
+    {
+      "id": "K3kiwkxPDk4bz5HG",
+      "name": "WF-006 Role Management",
+      "active": false,
+      "versionId": "f325ef04-b44b-4cea-bdc8-432deb7661d2",
+      "nodes": 3
+    },
+    {
+      "id": "8X2P9Mqmf5AqMfVD",
+      "name": "WF-007 Access Control",
+      "active": false,
+      "versionId": "62e3b029-6fc6-4356-b1a4-4771cc55a109",
+      "nodes": 3
+    },
+    {
+      "id": "bQ3UNLYYpp7d4vqe",
+      "name": "WF-008 User Lifecycle",
+      "active": false,
+      "versionId": "9281be8f-96d4-4dce-beb4-f2001bf54a75",
+      "nodes": 3
+    },
+    {
+      "id": "5GrnuxSNwB30fJ6J",
+      "name": "WF-011 Context Builder",
+      "active": false,
+      "versionId": "4f3a93a5-acd1-478d-bea2-9d62b1d13bc4",
+      "nodes": 3
+    },
+    {
+      "id": "lllF1t3SYDToFT02",
+      "name": "WF-012 Gemini Executor",
+      "active": false,
+      "versionId": "4b114d5b-3b4d-4a97-a01b-bb43da7db806",
+      "nodes": 3
+    },
+    {
+      "id": "sqhTvq4iZ4Jsmd90",
+      "name": "WF-014 Model Fallback",
+      "active": false,
+      "versionId": "e3bac1b2-9dbf-4aea-a04e-b68368ba081c",
+      "nodes": 3
+    },
+    {
+      "id": "uxRjeFhuWCWovoEf",
+      "name": "WF-015 Model Health Monitor",
+      "active": false,
+      "versionId": "dad40c4c-0d97-4963-aa2f-e433395a768d",
+      "nodes": 7
+    },
+    {
+      "id": "CYbfnvbJDt0FPmFl",
+      "name": "WF-016 Token & Usage Tracker",
+      "active": false,
+      "versionId": "03d4b84d-203b-4de7-8976-60e2ed4c58e2",
+      "nodes": 3
+    },
+    {
+      "id": "PLKTvp8P0NNnlFC9",
+      "name": "WF-017 Semantic Cache",
+      "active": false,
+      "versionId": "8b316c04-3448-431e-8c5f-8e9d839c39cc",
+      "nodes": 5
+    },
+    {
+      "id": "SfeVePwzRlRTVyhq",
+      "name": "WF-018 Response Validator",
+      "active": false,
+      "versionId": "3af964eb-9f4f-498c-823c-60045f5b2c2a",
+      "nodes": 3
+    },
+    {
+      "id": "imsUt09GBcavbYim",
+      "name": "WF-019 AI Guardrails",
+      "active": false,
+      "versionId": "4628295f-137b-4c60-b67d-60e697ccbab8",
+      "nodes": 3
+    },
+    {
+      "id": "TabPzUs4rc11lb9M",
+      "name": "WF-021 Document Extraction",
+      "active": false,
+      "versionId": "cffbb8cd-099b-4686-9358-b17565ff8eb7",
+      "nodes": 3
+    },
+    {
+      "id": "Y7zV5t6ZdHT9CN3i",
+      "name": "WF-022 Document Classification",
+      "active": false,
+      "versionId": "1ecf5f1b-088d-4c3f-8110-645900519672",
+      "nodes": 3
+    },
+    {
+      "id": "bIfpb6Iczs8WkySb",
+      "name": "WF-023 Text Chunking",
+      "active": false,
+      "versionId": "c9f3bc2d-b215-474c-a701-72b73657362e",
+      "nodes": 3
+    },
+    {
+      "id": "dCQJOnGVPXom0Thk",
+      "name": "WF-025 Vector Indexing",
+      "active": false,
+      "versionId": "5b9259c8-1dd0-4477-aaa8-bbfdcf3377dd",
+      "nodes": 3
+    },
+    {
+      "id": "MysRytDmePHUv3bt",
+      "name": "WF-026 Hybrid Retrieval",
+      "active": false,
+      "versionId": "ad05644b-e4b1-4d98-89fa-4f8c7376b610",
+      "nodes": 3
+    },
+    {
+      "id": "h7V2LVqgyBh1aTea",
+      "name": "WF-027 RAG Context Builder",
+      "active": false,
+      "versionId": "4d6b25fe-4380-45e9-8b6c-b807595ee889",
+      "nodes": 3
+    },
+    {
+      "id": "qIWmq8FWhVPWucDn",
+      "name": "WF-028 Knowledge Permissions",
+      "active": false,
+      "versionId": "73191717-f51b-42bb-a3b8-4cc3e42faba4",
+      "nodes": 3
+    },
+    {
+      "id": "M7IipPzDRLu4TnaG",
+      "name": "WF-029 Local Knowledge Sync",
+      "active": false,
+      "versionId": "5a9cb05f-7b10-40b8-ad0f-fbbc12addb17",
+      "nodes": 3
+    },
+    {
+      "id": "sfg8uiSu492rXXZz",
+      "name": "WF-030 Knowledge Versioning",
+      "active": false,
+      "versionId": "970e42b6-d86c-455c-8f67-1b74695bf197",
+      "nodes": 3
+    },
+    {
+      "id": "hpc4hM9wiK7Xy8Xm",
+      "name": "WF-053 API Connector Manager",
+      "active": false,
+      "versionId": "19185b88-86c4-4718-a0c3-a9a19a1a86aa",
+      "nodes": 3
+    },
+    {
+      "id": "nsq0WtsZ3KOnNfKf",
+      "name": "WF-054 Credential Vault",
+      "active": false,
+      "versionId": "9ef06914-4bd9-4c08-a1fd-3ab017abf005",
+      "nodes": 3
+    },
+    {
+      "id": "pmqYwDYnBUvdVgJ6",
+      "name": "WF-055 Webhook Manager",
+      "active": false,
+      "versionId": "ea3993f1-771b-4660-81cb-7dc0c7b9ad08",
+      "nodes": 3
+    },
+    {
+      "id": "2U4aV6NjYwZAmw8k",
+      "name": "WF-056 Integration Registry",
+      "active": false,
+      "versionId": "e805f471-da11-4f4a-995a-8be7fb7a6d7c",
+      "nodes": 3
+    },
+    {
+      "id": "MwS0T31yTN3ubtcm",
+      "name": "WF-057 Connector Health Check",
+      "active": false,
+      "versionId": "4b204b93-8193-4a95-b09b-31fb10fe7bae",
+      "nodes": 3
+    },
+    {
+      "id": "XF5OWQESKKP520oW",
+      "name": "WF-060 Service Registry",
+      "active": false,
+      "versionId": "feb23e55-147c-409d-836b-46f29f288296",
+      "nodes": 3
+    },
+    {
+      "id": "QC2MCVYN6oOMht51",
+      "name": "WF-061 Provider Discovery",
+      "active": false,
+      "versionId": "8199cdbd-46d6-4827-aea1-4be78193892c",
+      "nodes": 3
+    },
+    {
+      "id": "hkmTWVq0KI68wPVp",
+      "name": "WF-062 Provider Comparison",
+      "active": false,
+      "versionId": "3c4f3447-6415-476c-a51b-e27dd9c00cff",
+      "nodes": 3
+    },
+    {
+      "id": "1AnDyCjSsWR6wfAQ",
+      "name": "WF-063 Service Health Monitor",
+      "active": false,
+      "versionId": "ab79203d-ef8f-4e83-8b40-d617581e8f46",
+      "nodes": 3
+    },
+    {
+      "id": "jxLemsuz6RnlZfG4",
+      "name": "WF-064 Service Quota Monitor",
+      "active": false,
+      "versionId": "cdcd0a62-61b2-4fc4-847b-4ac7f1427181",
+      "nodes": 3
+    },
+    {
+      "id": "G9UHib4MBxKJToZC",
+      "name": "WF-065 Service Cost Manager",
+      "active": false,
+      "versionId": "877bcdf4-04fc-4f98-94ee-e5bb1c570463",
+      "nodes": 3
+    },
+    {
+      "id": "wHYlEbI3xDUG8gQo",
+      "name": "WF-066 Model Lifecycle Manager",
+      "active": false,
+      "versionId": "8feb46d6-cefc-4ac4-a14d-cac4cc75866a",
+      "nodes": 3
+    },
+    {
+      "id": "6iHCPDHpGGNSlCXQ",
+      "name": "WF-067 Auto Fallback Manager",
+      "active": false,
+      "versionId": "33d6315f-7847-468d-b38f-a8f848e4215b",
+      "nodes": 3
+    },
+    {
+      "id": "kiCVNkjgpSO4DOHh",
+      "name": "WF-068 Service Provisioning",
+      "active": false,
+      "versionId": "7d1c79f9-4e48-4970-bd1d-976060d645dd",
+      "nodes": 3
+    },
+    {
+      "id": "2PWNSvmIPpl1CXzF",
+      "name": "WF-069 Service Renewal",
+      "active": false,
+      "versionId": "a21723c7-a42e-4e25-91cc-efef5f6ba53f",
+      "nodes": 3
+    },
+    {
+      "id": "w1Eko4hnNScqKq48",
+      "name": "WF-070 Service Recovery",
+      "active": false,
+      "versionId": "4413ed26-fbb7-403e-b02a-7e6eac751461",
+      "nodes": 3
+    },
+    {
+      "id": "hLk68MUBnxYUOxdS",
+      "name": "WF-080 Subscription Plans",
+      "active": false,
+      "versionId": "0a72e1de-5ec0-46cc-bc8a-31aedcd3775b",
+      "nodes": 3
+    },
+    {
+      "id": "DfMe2RAHCfvbH1U3",
+      "name": "WF-081 Customer Subscription",
+      "active": false,
+      "versionId": "8774f4e3-7468-4e4c-83cb-c5cb7734707a",
+      "nodes": 3
+    },
+    {
+      "id": "9A5FuQoZyDJn5G1j",
+      "name": "WF-082 Payment Gateway",
+      "active": false,
+      "versionId": "d7523fd0-2cb5-4eae-8214-ebdf0f79d3bb",
+      "nodes": 3
+    },
+    {
+      "id": "wh8gQHDtoxqFavwT",
+      "name": "WF-083 Payment Verification",
+      "active": false,
+      "versionId": "4adada6d-0f5c-40b3-9df6-8afc016bcc86",
+      "nodes": 3
+    },
+    {
+      "id": "JYBhEm7jsR8k6FaM",
+      "name": "WF-084 Billing Engine",
+      "active": false,
+      "versionId": "f00e3343-7208-4101-819c-3733ba9424f4",
+      "nodes": 3
+    },
+    {
+      "id": "oLKfnzpQJBIkalSI",
+      "name": "WF-085 Usage Billing",
+      "active": false,
+      "versionId": "3e5bfa19-1c83-49cb-8ef1-f30621ae00e7",
+      "nodes": 3
+    },
+    {
+      "id": "BB8PD6hhPfzYdpo4",
+      "name": "WF-086 Subscription Renewal",
+      "active": false,
+      "versionId": "1bcdea28-38df-460d-840a-cab314b32857",
+      "nodes": 3
+    },
+    {
+      "id": "oEmuVzHCA6w2yXa8",
+      "name": "WF-087 Payment Failure",
+      "active": false,
+      "versionId": "4f6097a9-8730-4c1f-94a9-acc8901a3f9b",
+      "nodes": 3
+    },
+    {
+      "id": "KCYFhJqFFDVjxGFB",
+      "name": "WF-088 Subscription Suspension",
+      "active": false,
+      "versionId": "24b620cf-09ab-4641-8aa9-72fa011bff99",
+      "nodes": 3
+    },
+    {
+      "id": "FKdotdslf4HKE7mZ",
+      "name": "WF-089 Revenue & Cost Report",
+      "active": false,
+      "versionId": "68ccfd39-e734-4fcf-9465-cac146b50c06",
+      "nodes": 3
+    },
+    {
+      "id": "c8kdFkJ0NkTxsMg2",
+      "name": "WF-090 Security Monitor",
+      "active": false,
+      "versionId": "503b0c25-091c-4ef1-ad6a-d9c75aa57fef",
+      "nodes": 3
+    },
+    {
+      "id": "oiDBYoatBebiL1ir",
+      "name": "WF-091 Prompt Injection Defense",
+      "active": false,
+      "versionId": "77440ca1-b6e6-4e82-8cf3-3af7b3506525",
+      "nodes": 3
+    },
+    {
+      "id": "f8fZ3K6lL3HlPqwG",
+      "name": "WF-092 SSRF Protection",
+      "active": false,
+      "versionId": "7efdb981-2275-4142-a9e8-b73c0f8e815b",
+      "nodes": 3
+    },
+    {
+      "id": "GjyliS2UIf6I9jRK",
+      "name": "WF-093 Data Access Audit",
+      "active": false,
+      "versionId": "da3c1b1f-2812-4e56-8fa0-dd23049687b8",
+      "nodes": 3
+    },
+    {
+      "id": "W1mjG1QVG7OJQ3ha",
+      "name": "WF-094 Anomaly Detection",
+      "active": false,
+      "versionId": "65267bca-ba71-4397-99a4-708d4a3f2ef3",
+      "nodes": 3
+    },
+    {
+      "id": "4X6qj3P8jvoI5tWt",
+      "name": "WF-095 Backup Manager",
+      "active": false,
+      "versionId": "acdec7e7-599c-4119-ba49-0049e14465b1",
+      "nodes": 3
+    },
+    {
+      "id": "ocmdAbrv7CYhofQD",
+      "name": "WF-096 Restore Manager",
+      "active": false,
+      "versionId": "5b244fc2-c0b4-4c10-acb8-bfccf335869c",
+      "nodes": 3
+    },
+    {
+      "id": "UOYEEdKIvj1Cukru",
+      "name": "WF-097 Incident Manager",
+      "active": false,
+      "versionId": "406db16d-b07b-452c-84da-b40bb13fb5ea",
+      "nodes": 3
+    },
+    {
+      "id": "axzldiYMTcBWaqk6",
+      "name": "WF-098 Audit Log",
+      "active": false,
+      "versionId": "1a226715-c54e-4993-a090-8866e389a5cf",
+      "nodes": 3
+    },
+    {
+      "id": "jjBXK1lO80gqa7nm",
+      "name": "WF-100 Notification Engine",
+      "active": false,
+      "versionId": "38eaf9b3-6e79-4a3c-9825-477e8b5b479e",
+      "nodes": 3
+    },
+    {
+      "id": "z0mt3IikKShzlArT",
+      "name": "WF-101 Admin Alerts",
+      "active": false,
+      "versionId": "ffc693b5-a13d-43a7-8d40-de42b573bf1f",
+      "nodes": 3
+    },
+    {
+      "id": "z6gxAt0DQIA5zEA6",
+      "name": "WF-102 Employee Notifications",
+      "active": false,
+      "versionId": "c427b533-8e1f-465b-a1c5-f1e101fc6511",
+      "nodes": 3
+    },
+    {
+      "id": "wKQ2LBY3DAjsCinG",
+      "name": "WF-103 Daily Reports",
+      "active": false,
+      "versionId": "126aaee6-4b0c-4c5e-a248-7869eb21421a",
+      "nodes": 3
+    },
+    {
+      "id": "McxBI3DkHunI6ppU",
+      "name": "WF-045 Approval Manager",
+      "active": false,
+      "versionId": "57673cf5-b137-4d54-8d93-60836ab47372",
+      "nodes": 3
+    },
+    {
+      "id": "PKlplcTYaq3rw8Lv",
+      "name": "WF-104 System Health Report",
+      "active": false,
+      "versionId": "db7efe72-4d58-4c4d-aaf8-6802764d29a3",
+      "nodes": 3
+    },
+    {
+      "id": "A52zhCFw2OIvR54y",
+      "name": "WF-105 Cost & Usage Dashboard Data",
+      "active": false,
+      "versionId": "eae1559a-2169-4a41-91cc-901ccebc3a5c",
+      "nodes": 3
+    }
+  ]
+}
