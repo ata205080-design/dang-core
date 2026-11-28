@@ -61,10 +61,14 @@ async def _authenticate_audio_request(
             detail="Identity verification is not configured",
         )
     try:
-        await identity_provider.authenticate(
+        identity = await identity_provider.authenticate(
             access_token=credentials.credentials,
             organization_id=organization_id,
         )
+        if identity.role == "viewer":
+            raise IdentityAuthorizationError(
+                "Audio operations require an operator-level organization role"
+            )
     except IdentityAuthenticationError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
