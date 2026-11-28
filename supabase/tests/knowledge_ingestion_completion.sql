@@ -1,4 +1,4 @@
--- Contract checks for 20261128120000_dang_knowledge_ingestion_completion.sql.
+-- Contract checks for 20261128125959_dang_knowledge_ingestion_completion.sql.
 -- Run after applying the migration in an isolated Supabase test project.
 begin;
 
