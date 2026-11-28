@@ -8,7 +8,7 @@ DANG's active RAG, planning, and response paths use Google Gemini only; OpenAI-c
 - Query embeddings use Google's documented `task: search result | query: ...` instruction.
 - Document embeddings use Google's `title: ... | text: ...` instruction.
 
-The current Supabase column is `vector(1024)`. Gemini Embedding 2 accepts output dimensions from 128 to 3072; Google recommends 768, 1536, or 3072. DANG retains 1024 to match the deployed schema and avoid an unapproved vector-column migration and complete re-embedding.
+The current Supabase column is `vector(1024)`. Gemini Embedding 2 supports multimodal text, image, video, audio, and document embeddings across 100+ languages. Google recommends 768, 1536, or 3072 output dimensions; DANG retains 1024 to match the deployed schema and avoid an unapproved vector-column migration and complete re-embedding. See the [official Gemini Embeddings guide](https://ai.google.dev/gemini-api/docs/embeddings).
 
 ## Language handling
 
@@ -18,7 +18,7 @@ Document language detection is open-vocabulary. The model returns BCP-47 tags an
 
 Detection is metadata-only. It does not translate, summarize, transliterate, or rewrite the source. Long documents are sampled at the beginning, middle, and end for document-level language metadata; the `language_sampled` flag records this limitation. Chunk boundaries use tokenizer offsets and preserve combining marks, variation selectors, emoji modifiers, joiner sequences, and common Unicode sentence/paragraph boundaries.
 
-Text extraction from scanned PDFs still depends on the OCR engine and language packs installed on the server. Dynamic Gemini language detection begins after OCR has produced text; it cannot recover text that the configured OCR engine failed to recognize.
+Text extraction from scanned PDFs still depends on the OCR engine and language packs installed on the server. `DANG_OCR_LANGUAGES` configures the installed OCR language packs; it is not a product language allowlist. Dynamic Gemini language detection begins after OCR has produced text; it cannot recover text that the configured OCR engine failed to recognize. Google Gemini supports native PDF document input, but that direct-document OCR/extraction fallback is not yet wired into this ingestion pipeline.
 
 ## Configuration
 
@@ -29,6 +29,7 @@ Set these server-side environment variables:
 - `DANG_GEMINI_EMBEDDING_MODEL=gemini-embedding-2`
 - `DANG_EMBEDDING_DIMENSIONS=1024`
 - `DANG_TOKENIZER_JSON` (local tokenizer JSON used only for chunk sizing/offsets; it is not an inference provider)
+- `DANG_OCR_LANGUAGES` (Tesseract/OCRmyPDF language-pack codes actually installed on the server; this does not limit Gemini's language detection after text extraction)
 - `DANG_CLAMAV_HOST` and the OCR settings required by the deployment
 - `DANG_KNOWLEDGE_WORKER_WEBHOOK_KEY` (at least 32 random characters)
 
