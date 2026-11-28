@@ -43,6 +43,8 @@ components:
     additional_export_file: deploy/n8n/workflows/core-workflows-batch-2-2026-11-28.json
     manifest_file: deploy/n8n/workflows/manifest-2026-11-28.json
     consolidated_manifest: deploy/n8n/workflows/manifest-all-2026-11-28.json
+    credential_reference_manifest: deploy/n8n/credentials/manifest-all-2026-11-28.json
+    credential_values_included: false
     export_is_complete_instance_backup: false
     credential_values_included: false
     notes:
