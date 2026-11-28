@@ -79,3 +79,27 @@ Database binding:
 ## Important
 
 This plan is based on the captured live `organization_members_select` policy and the current test Worker source. It is not an implementation or a production authorization approval.
+
+
+## Implementation checkpoint — 2026-11-28
+
+The test Worker source now has a partial Supabase-auth implementation for `POST /v1/agent/execute`:
+- Calls `GET {DANG_SUPABASE_URL}/auth/v1/user` with the supplied bearer token and publishable key. The returned user ID is the identity source; JWT claims from the caller are not decoded for this route.
+- Queries `/rest/v1/organization_members` using the same bearer token and publishable key, with filters for both requested `organization_id` and authenticated `user_id`, selecting only `role,department_id,status`.
+- Requires exactly one row, `status = active`, and one of the database-constrained roles: owner, admin, manager, operator, viewer.
+- Derives `roles` and `departmentId` from the returned membership row. No Supabase service-role key is used.
+- Signs a short-lived HMAC proof containing user, tenant, role, department, idempotency key, issue/expiry times and nonce. The proof is included in the webhook envelope and signature headers.
+- Distinguishes upstream Supabase outages (503) from authentication/membership denials (401/403).
+
+Live schema and RLS were rechecked:
+- `organization_members` columns include `organization_id`, `user_id`, `role`, `status`, and nullable `department_id`.
+- A unique constraint covers `(organization_id,user_id)`.
+- The `organization_members_select` policy permits the user to select their own row or authorized organization management roles to read membership. The Worker additionally scopes to its authenticated user's ID and the requested tenant.
+
+### Remaining gaps — do not treat as production-ready
+
+- Only `/v1/agent/execute` has moved to Supabase Auth. Conversation endpoints still use the legacy Neon JWT/JWKS and Neon test database path.
+- The n8n receiver has not yet been updated to independently verify the new HMAC proof, enforce replay/idempotency and validate the tenant/role context. The existing static webhook secret remains in use.
+- No live end-to-end request with a real Supabase user token has been run. CI contract tests are not a substitute for that test.
+- The new bindings must be set in the test Worker environment out of band before a test request can succeed.
+- No Cloudflare Worker deployment, n8n workflow activation, or Supabase production migration was performed.
