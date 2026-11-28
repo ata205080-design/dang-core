@@ -141,6 +141,7 @@ vm.runInNewContext(
 );
 const ReplayGuard = doContext.__ReplayGuard;
 const replayRows = new Map();
+const replayJtis = new Set();
 let lastChanges = 0;
 let alarmAt = null;
 const storage = {
@@ -150,21 +151,21 @@ const storage = {
       if (query.startsWith("DELETE FROM replay_proofs WHERE expires_at <=")) {
         const [now] = values;
         let removed = 0;
-        for (const [jti, expiry] of replayRows) {
-          if (expiry <= now) { replayRows.delete(jti); removed += 1; }
+        for (const [key, row] of replayRows) {
+          if (row.expiresAt <= now) { replayRows.delete(key); replayJtis.delete(row.jti); removed += 1; }
         }
         lastChanges = removed;
         return { one: () => ({}) };
       }
       if (query.startsWith("INSERT OR IGNORE INTO replay_proofs")) {
-        const [jti, expiry] = values;
-        if (replayRows.has(jti)) lastChanges = 0;
-        else { replayRows.set(jti, expiry); lastChanges = 1; }
+        const [idempotencyKey, jti, expiresAt] = values;
+        if (replayRows.has(idempotencyKey) || replayJtis.has(jti)) lastChanges = 0;
+        else { replayRows.set(idempotencyKey, { jti, expiresAt }); replayJtis.add(jti); lastChanges = 1; }
         return { one: () => ({}) };
       }
       if (query.startsWith("SELECT changes()")) return { one: () => ({ changed: lastChanges }) };
       if (query.startsWith("DELETE FROM replay_proofs")) {
-        replayRows.clear();
+        replayRows.clear(); replayJtis.clear();
         return { one: () => ({}) };
       }
       throw new Error("Unexpected Durable Object SQL: " + query);
@@ -176,22 +177,22 @@ const storage = {
 const guard = new ReplayGuard({ storage }, {});
 const doJti = "33333333-3333-4333-8333-333333333333";
 const doExpiry = Math.floor(Date.now() / 1000) + 120;
-const firstConsume = await guard.fetch(new Request("https://replay.internal/consume", {
+const doIdempotencyKey = "dang-test-idempotency-0001";
+const consume = async (jti, idempotencyKey) => guard.fetch(new Request("https://replay.internal/consume", {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: JSON.stringify({ jti: doJti, expiresAt: doExpiry }),
+  body: JSON.stringify({ jti, idempotencyKey, expiresAt: doExpiry }),
 }));
+const firstConsume = await consume(doJti, doIdempotencyKey);
 assert.equal(firstConsume.status, 200);
 assert.equal((await firstConsume.json()).accepted, true);
 assert.equal(alarmAt, doExpiry * 1000 + 60000);
-const duplicateConsume = await guard.fetch(new Request("https://replay.internal/consume", {
-  method: "POST",
-  headers: { "content-type": "application/json" },
-  body: JSON.stringify({ jti: doJti, expiresAt: doExpiry }),
-}));
-assert.equal(duplicateConsume.status, 409);
-assert.equal((await duplicateConsume.json()).accepted, false);
+const duplicateJti = await consume(doJti, "dang-test-idempotency-0002");
+assert.equal(duplicateJti.status, 409, "a JTI cannot be reused under another idempotency key");
+const duplicateIdempotency = await consume("44444444-4444-4444-8444-444444444444", doIdempotencyKey);
+assert.equal(duplicateIdempotency.status, 409, "a new JTI cannot reuse an existing idempotency key");
 await guard.alarm();
 assert.equal(replayRows.size, 0);
+assert.equal(replayJtis.size, 0);
 
 console.log("HMAC + replay runtime checks passed: request binding, invalid signature, expiry, one-time JTI, and Durable Object insert-once behavior.");
