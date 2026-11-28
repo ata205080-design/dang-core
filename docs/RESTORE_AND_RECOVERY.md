@@ -44,3 +44,7 @@ A release candidate is not recoverable until:
 
 ## Cloudflare source reconstruction
 The complete 16-file multipart source export is stored at `deploy/cloudflare/test-gateway/bundle-2026-11-28.json`. Reconstruct the original relative file layout with `python scripts/restore_cloudflare_bundle.py --output /tmp/dang-gateway-test-source`. This restores the captured files only; it does not reconstruct the missing package manifest, lockfile, build configuration, or third-party license files, and it does not make the test Worker production-ready.
+
+
+## Supabase schema baseline candidate
+The live catalog snapshot and a generated, review-only DDL candidate are stored under `supabase/baseline/`. The candidate intentionally omits table grants and default privileges because the live project currently grants TRUNCATE to anon/authenticated and has broad default ACLs. A disposable CI-only auth shim is provided in `supabase/tests/baseline_bootstrap.sql`; CI tests the candidate on a separate PostgreSQL database. This does not reconstruct the seven historical migrations and does not authorize production replay.
