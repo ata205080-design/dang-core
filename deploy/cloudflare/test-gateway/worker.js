@@ -35,8 +35,9 @@ async function verifySupabaseMembership(env,accessToken,tenantId){
  const parsed=new URL(base);
  if(parsed.protocol!=="https:"||parsed.username||parsed.password||parsed.search||parsed.hash)throw new Error("supabase_url_invalid");
  const headers={apikey:env.DANG_SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+accessToken,Accept:"application/json"};
- const authResponse=await fetch(base+"/auth/v1/user",{headers});
- if(!authResponse.ok)throw new Error("supabase_auth_rejected");
+ let authResponse;
+ try{authResponse=await fetch(base+"/auth/v1/user",{headers});}catch{throw Object.assign(new Error("supabase_auth_unavailable"),{status:503});}
+ if(!authResponse.ok)throw Object.assign(new Error("supabase_auth_rejected"),{status:authResponse.status===401||authResponse.status===403?401:503});
  const user=await authResponse.json();
  if(!user||!uuid(user.id))throw new Error("supabase_user_invalid");
  const membershipUrl=new URL(base+"/rest/v1/organization_members");
@@ -44,8 +45,9 @@ async function verifySupabaseMembership(env,accessToken,tenantId){
  membershipUrl.searchParams.set("organization_id","eq."+tenantId);
  membershipUrl.searchParams.set("user_id","eq."+user.id);
  membershipUrl.searchParams.set("limit","2");
- const membershipResponse=await fetch(membershipUrl.toString(),{headers});
- if(!membershipResponse.ok)throw new Error("supabase_membership_lookup_failed");
+ let membershipResponse;
+ try{membershipResponse=await fetch(membershipUrl.toString(),{headers});}catch{throw Object.assign(new Error("supabase_membership_lookup_unavailable"),{status:503});}
+ if(!membershipResponse.ok)throw Object.assign(new Error("supabase_membership_lookup_failed"),{status:membershipResponse.status===401||membershipResponse.status===403?403:503});
  const memberships=await membershipResponse.json();
  if(!Array.isArray(memberships)||memberships.length!==1)throw new Error("organization_membership_not_unique");
  const membership=memberships[0];
@@ -91,7 +93,7 @@ export default {async fetch(request,env){
   const auth=request.headers.get("authorization")||"", tenantId=request.headers.get("x-dang-tenant-id"), idem=request.headers.get("idempotency-key");
   if(!auth.startsWith("Bearer ")||!uuid(tenantId)||!idem||idem.length<16||idem.length>128)return json({ok:false,error:"invalid_request_headers",trace_id:traceId},400);
   const length=Number(request.headers.get("content-length")||0);if(length>24000)return json({ok:false,error:"payload_too_large",trace_id:traceId},413);
-  let body,identity;try{body=await request.json();if(!body||typeof body!=="object"||Array.isArray(body))throw new Error("invalid_json");identity=await verifySupabaseMembership(env,auth.slice(7),tenantId);}catch{return json({ok:false,error:"invalid_auth_membership_or_json",trace_id:traceId},401);}
+  let body,identity;try{body=await request.json();if(!body||typeof body!=="object"||Array.isArray(body))throw Object.assign(new Error("invalid_json"),{status:400});identity=await verifySupabaseMembership(env,auth.slice(7),tenantId);}catch(error){const status=error?.status??401;return json({ok:false,error:status===503?"identity_provider_unavailable":"invalid_auth_membership_or_json",trace_id:traceId},status);}
   const task=String(body.request??body.message??body.task??"").trim();
   if(!task||task.length>12000)return json({ok:false,error:"invalid_request_text",trace_id:traceId},400);
   try{
