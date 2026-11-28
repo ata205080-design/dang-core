@@ -36,6 +36,14 @@ _AGENT_PLATFORM_TTS_MODEL_IDS = frozenset({
     "gemini-3.8-flash-tts",
     "gemini-3.8-flash-lite-tts",
 })
+
+
+def _agent_platform_host(region: str) -> str:
+    if region == "global":
+        return "aiplatform.googleapis.com"
+    if region in {"us", "eu"}:
+        return f"aiplatform.{region}.rep.googleapis.com"
+    raise ValueError("Gemini Enterprise audio models require global, us, or eu location")
 _OUTPUT_MIME_TYPES = {
     "LINEAR16": "audio/wav",
     "ALAW": "audio/basic",
@@ -362,6 +370,168 @@ class GoogleChirp3SpeechToText(_GoogleCloudREST):
         return segments
 
 
+class GoogleGemini35Transcribe(_GoogleCloudREST):
+    """Gemini 3.5 Transcribe for prerecorded audio through Agent Platform GenerateContent."""
+
+    model_id = "gemini-3.5-transcribe"
+
+    def __init__(
+        self,
+        *,
+        project_id: str,
+        region: str,
+        token_source: GoogleAccessTokenSource,
+        timeout_seconds: float = 180.0,
+        client: httpx.AsyncClient | None = None,
+    ) -> None:
+        super().__init__(
+            project_id=project_id,
+            region=region,
+            token_source=token_source,
+            timeout_seconds=timeout_seconds,
+            client=client,
+        )
+        host = _agent_platform_host(region)
+        self.url = (
+            f"https://{host}/v1/projects/{project_id}/locations/{region}"
+            f"/publishers/google/models/{self.model_id}:generateContent"
+        )
+
+    async def transcribe(self, audio: AudioInput) -> AudioTranscription:
+        """Transcribe prerecorded audio; Live API streaming is a separate adapter."""
+        transcription_config: dict[str, Any] = {"mode": "VERBATIM"}
+        if audio.language != "auto":
+            transcription_config["languageCodes"] = [audio.language]
+        if audio.enable_word_timestamps:
+            transcription_config["wordTimestamp"] = True
+        if audio.enable_speaker_diarization:
+            transcription_config["diarization"] = True
+        payload = {
+            "contents": [{
+                "role": "user",
+                "parts": [{
+                    "inlineData": {
+                        "mimeType": audio.mime_type,
+                        "data": base64.b64encode(audio.data).decode("ascii"),
+                    },
+                }],
+            }],
+            "generationConfig": {
+                "audioTranscriptionConfig": transcription_config,
+            },
+        }
+        body = await self.post_json(self.url, payload)
+        candidates = body.get("candidates")
+        if not isinstance(candidates, list) or not candidates:
+            raise ProviderResponseInvalidError("Gemini Transcribe returned no candidates")
+        candidate = candidates[0]
+        content = candidate.get("content") if isinstance(candidate, dict) else None
+        parts = content.get("parts") if isinstance(content, dict) else None
+        if not isinstance(parts, list):
+            raise ProviderResponseInvalidError("Gemini Transcribe returned no content parts")
+
+        text_parts: list[str] = []
+        segments: list[TranscriptSegment] = []
+        detected_language = "und"
+        for part in parts:
+            if not isinstance(part, dict):
+                continue
+            text = part.get("text")
+            if isinstance(text, str) and text.strip():
+                text_parts.append(text.strip())
+            transcription = part.get("audioTranscription")
+            if not isinstance(transcription, dict):
+                continue
+            part_language = transcription.get("languageCode") or transcription.get("language")
+            if isinstance(part_language, str) and part_language:
+                detected_language = part_language
+            transcript_text = transcription.get("text")
+            if isinstance(transcript_text, str) and transcript_text.strip():
+                if not text_parts:
+                    text_parts.append(transcript_text.strip())
+            words = transcription.get("words")
+            if isinstance(words, list):
+                segments.extend(self._segments_from_words(words, detected_language))
+            elif isinstance(transcript_text, str) and transcript_text.strip():
+                speaker = transcription.get("speakerLabel")
+                segments.append(TranscriptSegment(
+                    text=transcript_text.strip(),
+                    language=detected_language,
+                    speaker_id=str(speaker) if speaker is not None else None,
+                ))
+
+        transcript = " ".join(text_parts).strip()
+        if not transcript and segments:
+            transcript = " ".join(segment.text for segment in segments).strip()
+        if not transcript:
+            raise ProviderResponseInvalidError("Gemini Transcribe returned an empty transcript")
+        if not segments:
+            segments = [TranscriptSegment(text=transcript, language=detected_language)]
+        language = detected_language
+        if language == "und" and audio.language != "auto":
+            language = audio.language
+            segments = [
+                TranscriptSegment(
+                    text=segment.text,
+                    language=language,
+                    start_seconds=segment.start_seconds,
+                    end_seconds=segment.end_seconds,
+                    speaker_id=segment.speaker_id,
+                )
+                for segment in segments
+            ]
+        return AudioTranscription(
+            text=transcript,
+            language=language,
+            segments=tuple(segments),
+            provider_id="google-agent-platform",
+            model_id=self.model_id,
+        )
+
+    @staticmethod
+    def _segments_from_words(
+        words: list[object],
+        language: str,
+    ) -> list[TranscriptSegment]:
+        segments: list[TranscriptSegment] = []
+        current_words: list[str] = []
+        current_speaker: str | None = None
+        start: float | None = None
+        end: float | None = None
+
+        def flush() -> None:
+            nonlocal current_words, start, end
+            if current_words:
+                segments.append(TranscriptSegment(
+                    text=" ".join(current_words),
+                    language=language,
+                    start_seconds=start,
+                    end_seconds=end,
+                    speaker_id=current_speaker,
+                ))
+            current_words = []
+            start = None
+            end = None
+
+        for item in words:
+            if not isinstance(item, dict):
+                continue
+            word = item.get("word")
+            if not isinstance(word, str) or not word:
+                continue
+            speaker = item.get("speakerLabel")
+            speaker_id = str(speaker) if speaker is not None else None
+            if current_words and speaker_id != current_speaker:
+                flush()
+            if not current_words:
+                current_speaker = speaker_id
+                start = _duration_seconds(item.get("startOffset"))
+            current_words.append(word)
+            end = _duration_seconds(item.get("endOffset"))
+        flush()
+        return segments
+
+
 class GoogleGeminiTextToSpeech(_GoogleCloudREST):
     """Google Cloud Text-to-Speech adapter for Gemini-TTS models."""
 
@@ -442,11 +612,7 @@ class GoogleGeminiEnterpriseTTS(_GoogleCloudREST):
             timeout_seconds=timeout_seconds,
             client=client,
         )
-        host = (
-            "aiplatform.googleapis.com"
-            if region == "global"
-            else f"{region}-aiplatform.googleapis.com"
-        )
+        host = _agent_platform_host(region)
         self.base_url = f"https://{host}/v1/projects/{project_id}/locations/{region}"
 
     async def synthesize(self, request: SpeechSynthesisRequest) -> SpeechSynthesisResult:
