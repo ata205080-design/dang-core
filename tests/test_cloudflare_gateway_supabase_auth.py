@@ -206,4 +206,4 @@ def test_worker_hmac_verifier_runtime_rejects_tamper_and_replay():
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    assert "HMAC runtime checks passed" in result.stdout
+    assert "HMAC + replay runtime checks passed" in result.stdout
