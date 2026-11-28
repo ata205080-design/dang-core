@@ -122,7 +122,7 @@ def test_n8n_receiver_routes_unverified_gateway_to_blocked_response():
     central = next(item for item in workflows if item["id"] == "M7cQ53bNKkUCEHto")
     assert central["active"] is False
     connections = central["connections"]
-    assert connections["DANG Normalize API Envelope"]["main"][0][0]["node"] == "DANG Gateway Verified?"
+    assert connections["DANG Apply Verified Identity"]["main"][0][0]["node"] == "DANG Gateway Verified?"
     branches = connections["DANG Gateway Verified?"]["main"]
     assert branches[0][0]["node"] == "DANG Execute WF-040 Orchestrator"
     assert branches[1][0]["node"] == "DANG Reject Unverified Gateway"
