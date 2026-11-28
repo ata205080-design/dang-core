@@ -110,14 +110,15 @@ Live schema and RLS were rechecked:
 
 ## n8n receiver contract checkpoint — 2026-11-28
 
-The inactive `DANG — Central Execution Agent` draft now rejects an envelope unless:
-- gateway status and security context are present;
-- user and tenant IDs are UUIDs and match the HMAC envelope;
-- exactly one supported role is present and matches the envelope;
-- department and idempotency key match;
-- the proof key ID, issuer format, nonce, signature shape and 120-second expiry window are valid.
+The inactive `DANG — Central Execution Agent` draft now keeps all identity data untrusted after normalization and calls the Worker verifier before the IF gate. The verifier checks:
+- the shared Header Auth sender credential;
+- proof key ID and canonical Supabase issuer;
+- user, tenant, role, department and idempotency-key consistency;
+- the 120-second validity window and JTI format;
+- the HMAC-SHA256 signature with Web Crypto;
+- one-time JTI consumption through the SQLite Durable Object replay guard.
 
-The webhook's existing Header Auth credential is the actual gateway-sender authentication boundary. The Code node checks HMAC envelope shape and cross-field consistency only; it does **not** cryptographically verify the HMAC signature and does not persist replay nonces. Those remain explicit release blockers.
+The `DANG Apply Verified Identity` Code node accepts identity only from a `verified=true` response whose identity claims match the signed proof. Only then can the existing IF gate route to WF-040. The verifier and replay guard are in the PR branch only; they have not been deployed or tested end-to-end.
 
 A manual negative-path execution (execution 103) supplied a forged `VERIFIED_GATEWAY` flag without a proof. It completed successfully with the request status `BLOCKED`, tenant/user context cleared, and no business operation executed. The central workflow remains inactive and unpublished.
 
@@ -139,7 +140,7 @@ A security review found that the previous normalization node cleared untrusted i
 - Manual execution 105 supplied a forged `VERIFIED_GATEWAY` flag without a proof. It completed successfully through the reject node; the execution trace contains no WF-040 node.
 - The draft remains inactive and unpublished. The export snapshot, manifest and pytest contract test were synchronized.
 
-This closes the earlier n8n routing bypass for unverified envelopes. It does **not** make the envelope's HMAC cryptographically verified. The gateway-to-n8n Header Auth credential remains the current sender-authentication boundary; replay protection still needs a durable idempotency/replay store at the gateway.
+This closes the earlier n8n routing bypass and adds source-level cryptographic verification plus durable JTI replay rejection. These changes remain un-deployed; the live Worker and its bindings are unchanged until the test deployment is explicitly approved.
 
 
 ## Independent HMAC verification and replay protection — 2026-11-28
