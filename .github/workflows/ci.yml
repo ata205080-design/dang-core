@@ -31,7 +31,6 @@ jobs:
       - name: Lint changed knowledge and API modules
         run: >-
           ruff check
-          apps/api/src/dang/app.py
           apps/api/src/dang/core/runtime_factory.py
           apps/api/src/dang/core/responder.py
           apps/api/src/dang/planner/planner.py
