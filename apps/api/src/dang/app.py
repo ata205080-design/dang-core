@@ -177,6 +177,8 @@ def create_app(
     application.include_router(billing_router)
     application.include_router(privacy_router)
     application.include_router(knowledge_router)
+    if audio_runtime is not None:
+        application.add_event_handler("shutdown", audio_runtime.close)
 
     @application.post("/v1/agent/run", tags=["agent"])
     async def run_agent(
