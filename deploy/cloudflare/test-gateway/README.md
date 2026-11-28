@@ -18,6 +18,7 @@ Required bindings:
 - `DANG_SUPABASE_PUBLISHABLE_KEY`: publishable key used with the user's bearer token for Auth and RLS-protected PostgREST calls.
 - `DANG_GATEWAY_HMAC_KEY`: 32-byte hexadecimal HMAC key.
 - `DANG_N8N_WEBHOOK_KEY`: existing test webhook shared secret.
+- `DANG_N8N_WEBHOOK_URL`: optional HTTPS target, restricted in code to `ata66.app.n8n.cloud` and the exact test or production webhook path. Defaults to the test webhook. The request has a 10-second timeout.
 
 The Worker does not need a Supabase service-role key. The agent execution route calls Supabase Auth `/auth/v1/user`, then queries `organization_members` using the same user token. RLS restricts the row to the authenticated user; the Worker additionally filters by requested organization and authenticated user ID, requires exactly one active membership, and derives role/department from that row.
 
