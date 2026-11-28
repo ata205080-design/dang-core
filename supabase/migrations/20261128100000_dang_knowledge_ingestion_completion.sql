@@ -169,8 +169,9 @@ as $$
       ) j on true
      where d.organization_id = p_organization_id
        and d.id = p_document_id
+       and auth.uid() is not null
        and private.is_org_member(p_organization_id);
-$$;
+$;
 
 create or replace function public.replace_knowledge_document_chunks(
     p_organization_id uuid,
@@ -243,7 +244,7 @@ as $$
 declare
     v_job_id uuid;
 begin
-    if not private.has_org_role(
+    if auth.uid() is null or not private.has_org_role(
         p_organization_id, array['owner','admin','manager','operator']::text[]
     ) then
         raise insufficient_privilege using message = 'Knowledge document permission denied';
