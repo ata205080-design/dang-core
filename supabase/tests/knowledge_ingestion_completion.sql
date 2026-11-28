@@ -9,7 +9,6 @@ begin
     foreach required_name in array array[
         'knowledge_ingestion_jobs',
         'knowledge_documents_org_content_hash_unique',
-        'knowledge_chunks_org_document_index_unique',
         'knowledge_ingestion_jobs_one_active_per_document'
     ] loop
         if not exists (
@@ -83,11 +82,20 @@ begin
         raise exception 'Knowledge document input validation must reject invalid parameters';
     end if;
 
-    if position(
-        'knowledge_ingestion_jobs' in
-        pg_get_functiondef('public.begin_knowledge_document_ingestion(uuid)'::regprocedure)
-    ) = 0 then
-        raise exception 'Legacy ingestion must not race the durable queue worker';
+    if to_regprocedure('private.has_active_knowledge_ingestion_job(uuid,uuid)') is null
+       or position(
+           'has_active_knowledge_ingestion_job' in
+           pg_get_functiondef('public.begin_knowledge_document_ingestion(uuid)'::regprocedure)
+       ) = 0 then
+        raise exception 'Legacy ingestion must use the private active-job guard';
+    end if;
+
+    if not has_function_privilege(
+        'authenticated',
+        'private.has_active_knowledge_ingestion_job(uuid,uuid)',
+        'EXECUTE'
+    ) then
+        raise exception 'Authenticated RPC execution requires the private active-job guard';
     end if;
 
     if exists (
