@@ -58,12 +58,12 @@ async def test_gemini_audio_understanding_uses_interactions_api_and_preserves_la
 
     assert seen["url"].endswith("/v1beta/interactions")
     assert seen["headers"]["x-goog-api-key"] == "gemini-test-key"
-    assert seen["body"]["model"] == "gemini-3.6-flash"
+    assert seen["body"]["model"] == "gemini-3.8-flash"
     assert seen["body"]["input"][0]["text"].find("fr-FR") >= 0
     assert seen["body"]["input"][1]["type"] == "audio"
     assert seen["body"]["input"][1]["data"] == base64.b64encode(b"audio-bytes").decode()
     assert result.text == "Bonjour, comment allez-vous?"
-    assert result.model_id == "gemini-3.6-flash"
+    assert result.model_id == "gemini-3.8-flash"
     await client.aclose()
 
 
