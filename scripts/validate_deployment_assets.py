@@ -80,6 +80,12 @@ def main() -> None:
         fail("consolidated manifest reports duplicate workflow IDs")
     if manifest.get("allObservedInactive") is not True:
         fail("consolidated manifest does not confirm inactive workflow snapshots")
+    if manifest.get("inventoryCount") != len(workflows):
+        fail("live n8n inventory count does not match workflow exports")
+    if manifest.get("inventoryAllInactive") is not True:
+        fail("live n8n inventory contains active workflows")
+    if manifest.get("unmatchedInventoryIds") or manifest.get("exportIdsMissingFromInventory"):
+        fail("live n8n inventory and exported workflow IDs do not match")
 
     serialized = json.dumps(workflows, ensure_ascii=False)
     for pattern in SECRET_PATTERNS:
@@ -128,6 +134,14 @@ def main() -> None:
         fail("Cloudflare source bundle has missing or duplicate paths")
     if "worker.js" not in bundle_paths:
         fail("Cloudflare source bundle is missing worker.js")
+    worker_mirror_path = ROOT / "deploy" / "cloudflare" / "test-gateway" / "worker.js"
+    try:
+        worker_mirror = worker_mirror_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"missing Cloudflare Worker entrypoint mirror: {exc}")
+    worker_source = next(item["content"] for item in bundle_files if item.get("path") == "worker.js")
+    if worker_mirror != worker_source:
+        fail("Cloudflare Worker entrypoint mirror differs from complete multipart source bundle")
     bundle_text = json.dumps(bundle_files, ensure_ascii=False)
     for pattern in SECRET_PATTERNS:
         if pattern.search(bundle_text):
