@@ -91,12 +91,11 @@ class SpeechSynthesisRequest:
             raise ValueError("Unsupported Google TTS audio encoding")
         if self.sample_rate_hz is not None and not 8000 <= self.sample_rate_hz <= 48000:
             raise ValueError("TTS sample rate must be between 8000 and 48000 Hz")
-        if len(self.text.encode("utf-8")) > 4000:
-            raise ValueError("Google Cloud Gemini-TTS text input exceeds 4000 bytes")
-        if len(self.style_prompt.encode("utf-8")) > 4000:
-            raise ValueError("Google Cloud Gemini-TTS style prompt exceeds 4000 bytes")
-        if len(self.text.encode("utf-8")) + len(self.style_prompt.encode("utf-8")) > 8000:
-            raise ValueError("Google Cloud Gemini-TTS combined input exceeds 8000 bytes")
+        if (
+            len(self.text.encode("utf-8")) + len(self.style_prompt.encode("utf-8"))
+            > 32_000
+        ):
+            raise ValueError("Google Gemini TTS request exceeds the 32,000-byte safety limit")
 
 
 @dataclass(frozen=True)
