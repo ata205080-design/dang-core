@@ -22,6 +22,20 @@ class DocumentEmbeddingProvider(Protocol):
     async def embed_documents(self, texts: Sequence[str]) -> Sequence[Sequence[float]]: ...
 
 
+class LanguageMetadata(Protocol):
+    primary_language: str
+    language_tags: Sequence[str]
+    script_names: Sequence[str]
+    is_mixed: bool
+    confidence: float
+    status: str
+    sampled: bool
+
+
+class LanguageDetector(Protocol):
+    async def detect(self, text: str) -> LanguageMetadata: ...
+
+
 class KnowledgeIngestionRepository(Protocol):
     async def replace_document_chunks(
         self, *, organization_id: UUID, document_id: UUID, chunks: Sequence[dict],
@@ -87,6 +101,7 @@ class KnowledgeIngestionPipeline:
         embeddings: DocumentEmbeddingProvider, repository: KnowledgeIngestionRepository,
         embedding_dimensions: int = 1024, malware_scanner: MalwareScanner | None = None,
         pdf_ocr: PDFOCRProcessor | None = None,
+        language_detector: LanguageDetector | None = None,
     ) -> None:
         if embedding_dimensions < 1:
             raise ValueError("Embedding dimensions must be positive")
@@ -97,6 +112,7 @@ class KnowledgeIngestionPipeline:
         self._embedding_dimensions = embedding_dimensions
         self._malware_scanner = malware_scanner
         self._pdf_ocr = pdf_ocr
+        self._language_detector = language_detector
 
     async def ingest(
         self, *, organization_id: UUID, document_id: UUID, filename: str, content: bytes,
@@ -120,6 +136,8 @@ class KnowledgeIngestionPipeline:
             filename=filename,
             content_type=content_type,
         )
+        # Detection is metadata-only: it must never translate or rewrite source content.
+        language = await self._language_detector.detect(text) if self._language_detector else None
         chunks = self._chunker.split(text)
         vectors = await self._embeddings.embed_documents([chunk.content for chunk in chunks])
         if len(vectors) != len(chunks):
@@ -137,6 +155,19 @@ class KnowledgeIngestionPipeline:
                 "content": chunk.content,
                 "token_count": chunk.token_count,
                 "embedding": [float(value) for value in vector],
+                "metadata": (
+                    {
+                        "language_primary": language.primary_language,
+                        "language_tags": list(language.language_tags),
+                        "script_names": list(language.script_names),
+                        "is_mixed_language": language.is_mixed,
+                        "language_confidence": language.confidence,
+                        "language_detection_status": language.status,
+                        "language_sampled": language.sampled,
+                        "source_text_preserved": True,
+                    }
+                    if language is not None else {}
+                ),
             }
             for chunk, vector in zip(chunks, vectors, strict=True)
         ]
@@ -150,4 +181,7 @@ class KnowledgeIngestionPipeline:
         else:
             repository_arguments["access_token"] = access_token
         await self._repository.replace_document_chunks(**repository_arguments)
-        return IngestionResult(organization_id, document_id, len(chunks), self._embedding_dimensions)
+        return IngestionResult(
+            organization_id, document_id, len(chunks), self._embedding_dimensions,
+            tuple(language.language_tags) if language is not None else (),
+        )
