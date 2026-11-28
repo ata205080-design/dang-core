@@ -68,18 +68,20 @@ const body = {
 };
 
 const consumed = new Set();
+const consumedIdempotencyKeys = new Set();
 const env = {
   DANG_GATEWAY_HMAC_KEY: secret,
   DANG_SUPABASE_URL: "https://example.supabase.co",
   DANG_REPLAY: {
     idFromName: (name) => name,
-    get: (jti) => ({
+    get: (_scope) => ({
       fetch: async (_url, init) => {
         const payload = JSON.parse(init.body);
-        if (consumed.has(payload.jti)) {
+        if (consumed.has(payload.jti) || consumedIdempotencyKeys.has(payload.idempotencyKey)) {
           return { ok: false, json: async () => ({ accepted: false }) };
         }
         consumed.add(payload.jti);
+        consumedIdempotencyKeys.add(payload.idempotencyKey);
         return { ok: true, json: async () => ({ accepted: true }) };
       },
     }),
@@ -114,6 +116,21 @@ const replay = await verifyGatewayProof(env, body);
 assert.equal(replay.verified, false);
 assert.equal(replay.code, "REPLAY_DETECTED");
 assert.equal(consumed.size, 1, "replay must not create another nonce");
+
+const retryProof = await signGatewayProof(
+  { DANG_GATEWAY_HMAC_KEY: secret },
+  identity,
+  tenantId,
+  requestId,
+  requestHash,
+);
+const retryWithFreshJti = await verifyGatewayProof(env, {
+  ...body,
+  proof: retryProof,
+});
+assert.equal(retryWithFreshJti.verified, false);
+assert.equal(retryWithFreshJti.code, "REPLAY_DETECTED");
+assert.equal(consumed.size, 1, "a fresh JTI must not bypass a consumed idempotency key");
 
 const expired = await verifyGatewayProof(env, {
   ...body,
