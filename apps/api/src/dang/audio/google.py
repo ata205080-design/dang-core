@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import inspect
 import re
 import threading
 from collections.abc import Mapping
@@ -589,6 +590,7 @@ class GoogleGemini35LiveTranscribe:
         if language_codes:
             config["input_audio_transcription"]["language_codes"] = list(language_codes)
         client = self.client
+        owns_client = client is None
         if client is None:
             try:
                 from google import genai
@@ -606,6 +608,7 @@ class GoogleGemini35LiveTranscribe:
             model_id=self.model_id,
             config=config,
             setup_timeout_seconds=self.setup_timeout_seconds,
+            owns_client=owns_client,
         )
 
 
@@ -659,6 +662,7 @@ class GoogleGemini38Live:
             config["input_audio_transcription"] = {}
             config["output_audio_transcription"] = {}
         client = self.client
+        owns_client = client is None
         if client is None:
             try:
                 from google import genai
@@ -676,6 +680,7 @@ class GoogleGemini38Live:
             model_id=self.model_id,
             config=config,
             setup_timeout_seconds=self.setup_timeout_seconds,
+            owns_client=owns_client,
         )
 
 
@@ -687,8 +692,10 @@ class _GoogleGeminiLiveTranscriptionSession:
         model_id: str,
         config: dict[str, Any],
         setup_timeout_seconds: float,
+        owns_client: bool = False,
     ) -> None:
         self._client = client
+        self._owns_client = owns_client
         self._model_id = model_id
         self._config = config
         self._setup_timeout_seconds = setup_timeout_seconds
@@ -702,7 +709,13 @@ class _GoogleGeminiLiveTranscriptionSession:
             model=self._model_id,
             config=self._config,
         )
-        self._session = await self._context.__aenter__()
+        try:
+            self._session = await self._context.__aenter__()
+        except Exception as exc:
+            await self._close_owned_client()
+            raise ProviderUnavailableError(
+                "Google Gemini Live could not establish a session"
+            ) from exc
         self._messages = self._session.receive().__aiter__()
         try:
             while True:
@@ -783,11 +796,24 @@ class _GoogleGeminiLiveTranscriptionSession:
         traceback: TracebackType | None,
     ) -> None:
         self._ready = False
-        if self._context is not None:
-            await self._context.__aexit__(exc_type, exc, traceback)
-        self._session = None
-        self._messages = None
-        self._context = None
+        try:
+            if self._context is not None:
+                await self._context.__aexit__(exc_type, exc, traceback)
+        finally:
+            await self._close_owned_client()
+            self._session = None
+            self._messages = None
+            self._context = None
+
+    async def _close_owned_client(self) -> None:
+        if not self._owns_client:
+            return
+        close = getattr(self._client, "close", None)
+        if callable(close):
+            result = close()
+            if inspect.isawaitable(result):
+                await result
+        self._owns_client = False
 
 
 class _GoogleGeminiLiveAudioSession(_GoogleGeminiLiveTranscriptionSession):
