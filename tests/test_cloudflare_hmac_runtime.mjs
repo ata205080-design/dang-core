@@ -228,6 +228,7 @@ const later = await guard.fetch(new Request("https://replay.internal/consume", {
   body: JSON.stringify({ jti: secondJti, idempotencyKey: "dang-test-idempotency-0003", expiresAt: laterExpiry }),
 }));
 assert.equal(later.status, 200);
+replayRows.set(doIdempotencyKey, { jti: doJti, expiresAt: Math.floor(Date.now() / 1000) - 1 });
 await guard.alarm();
 assert.equal(replayRows.size, 1, "alarm cleanup must retain unexpired proofs");
 assert.equal(replayJtis.has(secondJti), true);
