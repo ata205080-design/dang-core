@@ -65,6 +65,31 @@ begin
         raise exception 'Agent model provider constraint must enforce Google-only runtime providers';
     end if;
 
+    if not exists (
+        select 1
+          from pg_attrdef d
+          join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
+         where d.adrelid = 'public.organizations'::regclass
+           and a.attname = 'default_locale'
+           and pg_get_expr(d.adbin, d.adrelid) = '''auto''::text'
+    ) then
+        raise exception 'Organization default locale must be auto-detected by default';
+    end if;
+
+    if position(
+        'raise invalid_parameter_value' in
+        pg_get_functiondef('public.create_knowledge_document(uuid,uuid,text,text,text,jsonb)'::regprocedure)
+    ) = 0 then
+        raise exception 'Knowledge document input validation must reject invalid parameters';
+    end if;
+
+    if position(
+        'knowledge_ingestion_jobs' in
+        pg_get_functiondef('public.begin_knowledge_document_ingestion(uuid)'::regprocedure)
+    ) = 0 then
+        raise exception 'Legacy ingestion must not race the durable queue worker';
+    end if;
+
     if has_table_privilege(
         'authenticated', 'public.knowledge_ingestion_jobs', 'select'
     ) then
