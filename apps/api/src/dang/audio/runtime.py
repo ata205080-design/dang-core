@@ -41,6 +41,21 @@ class AudioRuntime:
         if not 1024 <= self.max_upload_bytes <= 14 * 1024 * 1024:
             raise ValueError("Audio upload limit must be between 1 KiB and 14 MiB")
 
+    async def close(self) -> None:
+        closed: set[int] = set()
+        for provider in (
+            self.transcriber,
+            self.enterprise_tts,
+            self.legacy_tts,
+            self.understanding,
+        ):
+            if provider is None or id(provider) in closed:
+                continue
+            closed.add(id(provider))
+            close = getattr(provider, "close", None)
+            if callable(close):
+                await close()
+
     async def transcribe(self, audio: AudioInput) -> AudioTranscription:
         return await self.transcriber.transcribe(audio)
 
