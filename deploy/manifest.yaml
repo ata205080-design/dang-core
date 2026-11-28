@@ -58,13 +58,17 @@ components:
     auth_migration_plan: docs/CLOUDFLARE_GATEWAY_SUPABASE_AUTH_PLAN.md
     complete_multipart_source_snapshot: true
     complete_deployable_bundle: false
+    agent_execute_supabase_auth: partial
+    conversation_routes_legacy_neon_auth: true
+    hmac_receiver_verification: pending
+    live_supabase_token_e2e: false
     source_bundle: deploy/cloudflare/test-gateway/bundle-2026-11-28.json
     source_file_count: 16
     secrets_included: false
     production_ready: false
     notes:
-      - Worker validates tokens against Neon Auth, not canonical Supabase Auth.
-      - Worker uses test Hyperdrive and n8n webhook-test endpoint.
+      - The agent execution route now validates Supabase Auth and tenant membership; conversation routes still validate against legacy Neon Auth.
+      - Worker uses test Hyperdrive and n8n webhook-test endpoint. The receiver has not yet been changed to verify the HMAC proof.
       - The complete multipart source export is preserved in bundle-2026-11-28.json; package lockfile, build config, and dependency license metadata are still missing.
 safety:
   production_migrations_applied: false
