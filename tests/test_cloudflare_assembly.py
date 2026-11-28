@@ -1,5 +1,6 @@
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 
@@ -24,7 +25,9 @@ def test_cloudflare_test_worker_assembles_captured_dependencies_and_pr_overlay(t
 
     worker = (output / "worker.js").read_text(encoding="utf-8")
     config = (output / "wrangler.toml").read_text(encoding="utf-8")
+    parsed = tomllib.loads(config)
     assert 'if(url.pathname==="/v1/gateway/verify")' in worker
     assert "export class GatewayReplayGuard extends DurableObject" in worker
-    assert "[exports.GatewayReplayGuard]" in config
+    assert parsed["durable_objects"]["bindings"][0] == {"name": "DANG_REPLAY", "class_name": "GatewayReplayGuard"}
+    assert parsed["exports"]["GatewayReplayGuard"] == {"type": "durable-object", "storage": "sqlite"}
     assert "No Cloudflare deployment" in result.stdout
