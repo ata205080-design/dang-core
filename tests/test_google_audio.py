@@ -10,6 +10,7 @@ from dang.audio.google import (
     GoogleChirp3SpeechToText,
     GoogleGemini35LiveTranscribe,
     GoogleGemini35Transcribe,
+    GoogleGemini38Live,
     GoogleGeminiAudioUnderstanding,
     GoogleGeminiEnterpriseTTS,
     GoogleGeminiTextToSpeech,
@@ -676,3 +677,80 @@ def test_gemini_live_transcribe_accepts_open_language_hints_and_rejects_bad_mode
         provider.connect(mode="UNKNOWN")
     with pytest.raises(ValueError, match="language hints"):
         provider.connect(language_codes=("",))
+
+
+
+@pytest.mark.asyncio
+async def test_gemini_38_live_streams_input_and_returns_audio_transcripts():
+    session = FakeLiveSession()
+    session._messages = [
+        SimpleNamespace(setup_complete=SimpleNamespace()),
+        SimpleNamespace(
+            server_content=SimpleNamespace(
+                interim_input_transcription=SimpleNamespace(text="Hi"),
+                input_transcription=SimpleNamespace(text="Hi there"),
+                output_transcription=SimpleNamespace(text="Hello back"),
+                model_turn=SimpleNamespace(
+                    parts=[
+                        SimpleNamespace(text="Hello back", inline_data=None),
+                        SimpleNamespace(
+                            text="",
+                            inline_data=SimpleNamespace(
+                                data=b"pcm-output",
+                                mime_type="audio/pcm;rate=24000",
+                            ),
+                        ),
+                    ]
+                ),
+                interrupted=False,
+                turn_complete=True,
+            )
+        ),
+    ]
+    client = FakeLiveClient(session)
+    provider = GoogleGemini38Live(
+        project_id="dang-test-123",
+        region="eu",
+        client=client,
+    )
+
+    async with provider.connect(
+        voice_name="Kore",
+        system_instruction="Be concise and helpful",
+    ) as live:
+        config = client.calls[0]["config"]
+        assert client.calls[0]["model"] == "gemini-3.8-live"
+        assert config["response_modalities"] == ["AUDIO"]
+        assert config["speech_config"]["voice_config"]["prebuilt_voice_config"] == {
+            "voice_name": "Kore"
+        }
+        assert config["system_instruction"] == "Be concise and helpful"
+        assert config["input_audio_transcription"] == {}
+        assert config["output_audio_transcription"] == {}
+        await live.send_audio_chunk(b"pcm-input")
+        await live.end_audio_turn()
+        events = [event async for event in live.receive_events()]
+
+    assert session.sent[0]["audio"]["data"] == b"pcm-input"
+    assert session.sent[1] == {"audio_stream_end": True}
+    assert [event.event_type for event in events] == [
+        "input_interim",
+        "input_final",
+        "output_transcript",
+        "text",
+        "audio",
+        "turn_complete",
+    ]
+    audio_event = next(event for event in events if event.event_type == "audio")
+    assert audio_event.audio == b"pcm-output"
+    assert audio_event.mime_type == "audio/pcm;rate=24000"
+    assert client.context.exited is True
+
+
+def test_gemini_38_live_restricts_regions_to_documented_multi_regions():
+    with pytest.raises(ValueError, match="us or eu multi-region"):
+        GoogleGemini38Live(
+            project_id="dang-test-123",
+            region="global",
+            client=FakeLiveClient(FakeLiveSession()),
+        )
