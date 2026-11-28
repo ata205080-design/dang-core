@@ -116,7 +116,6 @@ export class GatewayReplayGuard extends DurableObject {
   let body;try{body=await request.json();}catch{return json({accepted:false,code:"INVALID_JSON"},400);}
   const jti=body?.jti,expiresAt=body?.expiresAt,now=Math.floor(Date.now()/1000);
   if(typeof jti!=="string"||!uuid(jti)||!Number.isInteger(expiresAt)||expiresAt<=now||expiresAt>now+180)return json({accepted:false,code:"INVALID_PROOF_WINDOW"},400);
-  await this.ctx.storage.setAlarm(expiresAt*1000+60000);
   const idempotencyKey=body?.idempotencyKey;
   if(typeof idempotencyKey!=="string"||!/^[A-Za-z0-9:_-]{16,128}$/.test(idempotencyKey))return json({accepted:false,code:"INVALID_IDEMPOTENCY_KEY"},400);
   const inserted=this.ctx.storage.transactionSync(()=>{
@@ -124,6 +123,8 @@ export class GatewayReplayGuard extends DurableObject {
    this.ctx.storage.sql.exec("INSERT OR IGNORE INTO replay_proofs (idempotency_key,jti,expires_at) VALUES (?,?,?)",idempotencyKey,jti,expiresAt);
    return this.ctx.storage.sql.exec("SELECT changes() AS changed").one().changed===1;
   });
+  const next=this.ctx.storage.sql.exec("SELECT MIN(expires_at) AS expires_at FROM replay_proofs").one().expires_at;
+  if(next!==null&&next!==undefined)await this.ctx.storage.setAlarm(next*1000+60000);
   return json({accepted:inserted,code:inserted?"ACCEPTED":"REPLAY_DETECTED"},inserted?200:409);
  }
  async alarm(){
