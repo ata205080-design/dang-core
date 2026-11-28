@@ -1,6 +1,7 @@
 import json
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -75,32 +76,37 @@ def test_n8n_receiver_keeps_identity_untrusted_until_worker_verification():
     workflows = json.loads(N8N_BATCH.read_text(encoding="utf-8"))
     central = next(item for item in workflows if item["id"] == "M7cQ53bNKkUCEHto")
     assert central["active"] is False
+    assert len(central["nodes"]) == 9
+
     normalize = next(item for item in central["nodes"] if item["name"] == "DANG Normalize API Envelope")
     normalize_code = normalize["parameters"]["jsCode"]
     assert "verified:false" in normalize_code
     assert "PENDING_VERIFICATION" in normalize_code
     assert "gatewayProof:proof" in normalize_code
+    assert "envelopeValidation" in normalize_code
 
-    verifier = next(item for item in central["nodes"] if item["name"] == "DANG Verify HMAC and Replay")
+    verifier = next(item for item in central["nodes"] if item["name"] == "DANG Cloudflare Proof Verification")
     assert verifier["type"] == "n8n-nodes-base.httpRequest"
     assert verifier["parameters"]["url"].endswith("/v1/gateway/verify")
     assert verifier["parameters"]["authentication"] == "genericCredentialType"
+    assert verifier["parameters"]["genericAuthType"] == "httpHeaderAuth"
     assert verifier["credentials"]["httpHeaderAuth"]["id"] == "C5EYoCkLZMfhqbqD"
     body_expression = verifier["parameters"]["jsonBody"]
-    assert "gatewayStatus" in body_expression
-    for field in ("request", "operation", "requestedWorkflowIds", "requiresKnowledge", "requestedTools", "payload"):
+    for field in ("gatewayCandidate", "securityContext", "gatewayStatus"):
         assert field in body_expression
 
-    apply_identity = next(item for item in central["nodes"] if item["name"] == "DANG Apply Verified Identity")
+    apply_identity = next(item for item in central["nodes"] if item["name"] == "DANG Verify Authenticated Gateway Envelope")
     apply_code = apply_identity["parameters"]["jsCode"]
-    assert "result?.verified===true" in apply_code
-    assert "result?.code==='VERIFIED'" in apply_code
-    assert "securityContext:" in apply_code
+    assert "response.verified===true" in apply_code
+    assert "identityMatches" in apply_code
+    assert "response.jti===proof.jti" in apply_code
+    assert "verified:false" in apply_code
 
     connections = central["connections"]
-    assert connections["DANG Normalize API Envelope"]["main"][0][0]["node"] == "DANG Verify HMAC and Replay"
-    assert connections["DANG Verify HMAC and Replay"]["main"][0][0]["node"] == "DANG Apply Verified Identity"
-    assert connections["DANG Apply Verified Identity"]["main"][0][0]["node"] == "DANG Gateway Verified?"
+    assert connections["DANG Normalize API Envelope"]["main"][0][0]["node"] == "DANG Envelope Valid?"
+    assert connections["DANG Envelope Valid?"]["main"][0][0]["node"] == "DANG Cloudflare Proof Verification"
+    assert connections["DANG Cloudflare Proof Verification"]["main"][0][0]["node"] == "DANG Verify Authenticated Gateway Envelope"
+    assert connections["DANG Verify Authenticated Gateway Envelope"]["main"][0][0]["node"] == "DANG Gateway Verified?"
     branches = connections["DANG Gateway Verified?"]["main"]
     assert branches[0][0]["node"] == "DANG Execute WF-040 Orchestrator"
     assert branches[1][0]["node"] == "DANG Reject Unverified Gateway"
@@ -126,14 +132,62 @@ def test_n8n_receiver_routes_unverified_gateway_to_blocked_response():
     central = next(item for item in workflows if item["id"] == "M7cQ53bNKkUCEHto")
     assert central["active"] is False
     connections = central["connections"]
-    assert connections["DANG Apply Verified Identity"]["main"][0][0]["node"] == "DANG Gateway Verified?"
+    assert connections["DANG Verify Authenticated Gateway Envelope"]["main"][0][0]["node"] == "DANG Gateway Verified?"
     branches = connections["DANG Gateway Verified?"]["main"]
     assert branches[0][0]["node"] == "DANG Execute WF-040 Orchestrator"
     assert branches[1][0]["node"] == "DANG Reject Unverified Gateway"
     reject = next(item for item in central["nodes"] if item["name"] == "DANG Reject Unverified Gateway")
     code = reject["parameters"]["jsCode"]
-    assert "GATEWAY_NOT_VERIFIED" in code
+    assert "BLOCKED" in code
     assert "businessOperationExecuted:false" in code
+    assert "INVALID_ENVELOPE" in code
+    assert "GATEWAY_VERIFICATION_UNAVAILABLE" in code
+
+
+def test_worker_and_live_n8n_share_the_gateway_header_credential():
+    source = WORKER.read_text(encoding="utf-8")
+    assert '"X-DANG-Gateway-Key":env.DANG_N8N_WEBHOOK_KEY' in source
+    assert 'request.headers.get("x-dang-gateway-key")' in source
+
+    workflows = json.loads(N8N_BATCH.read_text(encoding="utf-8"))
+    central = next(item for item in workflows if item["id"] == "M7cQ53bNKkUCEHto")
+    trigger = next(item for item in central["nodes"] if item["name"] == "DANG Agent API Trigger")
+    verifier = next(item for item in central["nodes"] if item["name"] == "DANG Cloudflare Proof Verification")
+    assert trigger["credentials"]["httpHeaderAuth"]["id"] == "C5EYoCkLZMfhqbqD"
+    assert verifier["credentials"]["httpHeaderAuth"]["id"] == "C5EYoCkLZMfhqbqD"
+    assert verifier["parameters"]["genericAuthType"] == "httpHeaderAuth"
+    # Header Auth credential name/value are intentionally not stored in the workflow export.
+
+
+def test_agent_gateway_uses_guarded_configurable_n8n_webhook_target():
+    source = WORKER.read_text(encoding="utf-8")
+    assert 'env.DANG_N8N_WEBHOOK_URL||"https://ata66.app.n8n.cloud/webhook-test/dang-agent-core"' in source
+    assert 'webhookTarget.protocol!=="https:"' in source
+    assert 'webhookTarget.hostname!=="ata66.app.n8n.cloud"' in source
+    assert '"/webhook-test/dang-agent-core","/webhook/dang-agent-core"' in source
+    assert "AbortSignal.timeout(10000)" in source
+    example = (ROOT / "deploy" / "cloudflare" / "test-gateway" / ".dev.vars.example").read_text(encoding="utf-8")
+    assert "DANG_N8N_WEBHOOK_URL=https://ata66.app.n8n.cloud/webhook-test/dang-agent-core" in example
+
+
+def test_cloudflare_worker_local_runtime_imports_are_present():
+    import re
+
+    gateway = ROOT / "deploy" / "cloudflare" / "test-gateway"
+    source_files = [gateway / "worker.js", *sorted((gateway / "src").glob("*.js"))]
+    assert (gateway / "src" / "cf.js").is_file()
+    assert (gateway / "src" / "index.js").is_file()
+    assert len(source_files) >= 16
+    missing = []
+    for source_path in source_files:
+        source = source_path.read_text(encoding="utf-8")
+        for relative in re.findall(r'''(?:from\s*|import\s*)["'](\./[^"']+)["']''', source):
+            target = (source_path.parent / relative).resolve()
+            if target.suffix == "":
+                target = target.with_suffix(".js")
+            if not target.is_file():
+                missing.append(f"{source_path.relative_to(ROOT)} -> {relative}")
+    assert not missing, "Missing Cloudflare runtime imports: " + ", ".join(missing)
 
 
 def test_worker_cryptographically_verifies_gateway_hmac():
@@ -160,11 +214,18 @@ def test_worker_replay_guard_uses_sqlite_durable_object_and_one_time_jti():
     assert "export class GatewayReplayGuard extends DurableObject" in source
     assert "transactionSync" in source
     assert "INSERT OR IGNORE INTO replay_proofs" in source
-    assert "DANG_REPLAY.idFromName(proof.jti)" in source
-    assert 'name = "DANG_REPLAY"' in config
-    assert "[exports.GatewayReplayGuard]" in config
-    assert 'type = "durable-object"' in config
-    assert 'storage = "sqlite"' in config
+    assert 'DANG_REPLAY.idFromName(proof.tenantId+"|"+proof.userId)' in source
+    assert 'idempotency_key TEXT PRIMARY KEY' in source
+    assert 'jti TEXT NOT NULL UNIQUE' in source
+    assert 'body.idempotencyKey' in source
+    parsed_config = tomllib.loads(config)
+    assert parsed_config["durable_objects"]["bindings"] == [
+        {"name": "DANG_REPLAY", "class_name": "GatewayReplayGuard"}
+    ]
+    assert parsed_config["migrations"] == [
+        {"tag": "v1", "new_sqlite_classes": ["GatewayReplayGuard"]}
+    ]
+    assert "exports" not in parsed_config
 
 
 def test_worker_signature_verification_fails_closed_when_replay_guard_missing():

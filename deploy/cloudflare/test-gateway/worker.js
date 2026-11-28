@@ -109,28 +109,34 @@ export class GatewayReplayGuard extends DurableObject {
   super(ctx,env);
   this.ctx=ctx;
   this.env=env;
-  this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS replay_proofs (jti TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)");
+  this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS replay_proofs (idempotency_key TEXT PRIMARY KEY, jti TEXT NOT NULL UNIQUE, expires_at INTEGER NOT NULL)");
  }
  async fetch(request){
   if(request.method!=="POST")return json({accepted:false,code:"METHOD_NOT_ALLOWED"},405);
   let body;try{body=await request.json();}catch{return json({accepted:false,code:"INVALID_JSON"},400);}
   const jti=body?.jti,expiresAt=body?.expiresAt,now=Math.floor(Date.now()/1000);
   if(typeof jti!=="string"||!uuid(jti)||!Number.isInteger(expiresAt)||expiresAt<=now||expiresAt>now+180)return json({accepted:false,code:"INVALID_PROOF_WINDOW"},400);
-  await this.ctx.storage.setAlarm(expiresAt*1000+60000);
+  const idempotencyKey=body?.idempotencyKey;
+  if(typeof idempotencyKey!=="string"||!/^[A-Za-z0-9:_-]{16,128}$/.test(idempotencyKey))return json({accepted:false,code:"INVALID_IDEMPOTENCY_KEY"},400);
   const inserted=this.ctx.storage.transactionSync(()=>{
    this.ctx.storage.sql.exec("DELETE FROM replay_proofs WHERE expires_at <= ?",now);
-   this.ctx.storage.sql.exec("INSERT OR IGNORE INTO replay_proofs (jti,expires_at) VALUES (?,?)",jti,expiresAt);
+   this.ctx.storage.sql.exec("INSERT OR IGNORE INTO replay_proofs (idempotency_key,jti,expires_at) VALUES (?,?,?)",idempotencyKey,jti,expiresAt);
    return this.ctx.storage.sql.exec("SELECT changes() AS changed").one().changed===1;
   });
+  const next=this.ctx.storage.sql.exec("SELECT MIN(expires_at) AS expires_at FROM replay_proofs").one().expires_at;
+  if(next!==null&&next!==undefined)await this.ctx.storage.setAlarm(next*1000+60000);
   return json({accepted:inserted,code:inserted?"ACCEPTED":"REPLAY_DETECTED"},inserted?200:409);
  }
  async alarm(){
-  this.ctx.storage.sql.exec("DELETE FROM replay_proofs");
+  const now=Math.floor(Date.now()/1000);
+  this.ctx.storage.sql.exec("DELETE FROM replay_proofs WHERE expires_at <= ?",now);
+  const next=this.ctx.storage.sql.exec("SELECT MIN(expires_at) AS expires_at FROM replay_proofs").one().expires_at;
+  if(next!==null&&next!==undefined)await this.ctx.storage.setAlarm(next*1000+60000);
  }
 }
 
 async function verifyGatewayProof(env,body){
- const proof=body?.proof,security=body?.securityContext,requestId=body?.requestId;
+ const proof=body?.gatewayProof,security=body?.securityContext,requestId=body?.requestId;
  if(!proof||typeof proof!=="object"||!security||typeof security!=="object")return {verified:false,code:"PROOF_MISSING"};
  if(!env.DANG_GATEWAY_HMAC_KEY||!/^[0-9a-f]{64}$/i.test(env.DANG_GATEWAY_HMAC_KEY))return {verified:false,code:"SIGNING_KEY_UNAVAILABLE",status:503};
  if(!env.DANG_REPLAY)return {verified:false,code:"REPLAY_GUARD_UNAVAILABLE",status:503};
@@ -163,9 +169,10 @@ async function verifyGatewayProof(env,body){
  const signature=Uint8Array.from(proof.signature.match(/.{2}/g),x=>parseInt(x,16));
  const validSignature=await crypto.subtle.verify("HMAC",key,signature,new TextEncoder().encode(payload));
  if(!validSignature)return {verified:false,code:"SIGNATURE_INVALID"};
- const id=env.DANG_REPLAY.idFromName(proof.jti);
+ const replayScope=proof.tenantId+"|"+proof.userId;
+ const id=env.DANG_REPLAY.idFromName(replayScope);
  const stub=env.DANG_REPLAY.get(id);
- const replayResponse=await stub.fetch("https://replay.internal/consume",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jti:proof.jti,expiresAt:proof.expiresAt})});
+ const replayResponse=await stub.fetch("https://replay.internal/consume",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jti:proof.jti,idempotencyKey:proof.idempotencyKey,expiresAt:proof.expiresAt})});
  if(!replayResponse.ok)return {verified:false,code:"REPLAY_DETECTED"};
  const replay=await replayResponse.json();
  if(replay.accepted!==true)return {verified:false,code:"REPLAY_DETECTED"};
@@ -220,10 +227,14 @@ export default {async fetch(request,env){
     gatewayStatus:"VERIFIED_GATEWAY",
     traceId
    };
-   const response=await fetch("https://ata66.app.n8n.cloud/webhook-test/dang-agent-core",{
+   const webhookUrl=env.DANG_N8N_WEBHOOK_URL||"https://ata66.app.n8n.cloud/webhook-test/dang-agent-core";
+   const webhookTarget=new URL(webhookUrl);
+   if(webhookTarget.protocol!=="https:"||webhookTarget.hostname!=="ata66.app.n8n.cloud"||webhookTarget.search||webhookTarget.hash||!["/webhook-test/dang-agent-core","/webhook/dang-agent-core"].includes(webhookTarget.pathname))throw new Error("n8n_webhook_url_not_allowed");
+   const response=await fetch(webhookTarget.toString(),{
     method:"POST",
     headers:{"Content-Type":"application/json","X-DANG-Gateway-Key":env.DANG_N8N_WEBHOOK_KEY,"X-DANG-Gateway-Key-Id":gatewayProof.keyId,"X-DANG-Gateway-Signature":gatewayProof.signature,"X-Request-Id":traceId},
-    body:JSON.stringify(envelope)
+    body:JSON.stringify(envelope),
+    signal:AbortSignal.timeout(10000)
    });
    const responseText=await response.text();
    if(!response.ok)return json({ok:false,error:"n8n_webhook_rejected",upstream_status:response.status,trace_id:traceId},502);

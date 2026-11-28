@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - feature/tool-execution-core
+      - feature/google-rag-ingestion-completion
       - main
   push:
     branches:
@@ -98,6 +99,9 @@ jobs:
           python scripts/validate_deployment_assets.py
           python scripts/restore_cloudflare_bundle.py --output "$RUNNER_TEMP/dang-gateway-source"
           test "$(find "$RUNNER_TEMP/dang-gateway-source" -type f | wc -l)" -eq 16
+
+      - name: Run Cloudflare gateway HMAC and Durable Object runtime tests
+        run: node tests/test_cloudflare_hmac_runtime.mjs deploy/cloudflare/test-gateway/worker.js
 
       - name: Run test suite
         run: pytest -q

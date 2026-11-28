@@ -64,22 +64,24 @@ const body = {
     roles: [identity.role],
     departmentId: null,
   },
-  proof,
+  gatewayProof: proof,
 };
 
 const consumed = new Set();
+const consumedIdempotencyKeys = new Set();
 const env = {
   DANG_GATEWAY_HMAC_KEY: secret,
   DANG_SUPABASE_URL: "https://example.supabase.co",
   DANG_REPLAY: {
     idFromName: (name) => name,
-    get: (jti) => ({
+    get: (_scope) => ({
       fetch: async (_url, init) => {
         const payload = JSON.parse(init.body);
-        if (consumed.has(payload.jti)) {
+        if (consumed.has(payload.jti) || consumedIdempotencyKeys.has(payload.idempotencyKey)) {
           return { ok: false, json: async () => ({ accepted: false }) };
         }
         consumed.add(payload.jti);
+        consumedIdempotencyKeys.add(payload.idempotencyKey);
         return { ok: true, json: async () => ({ accepted: true }) };
       },
     }),
@@ -96,7 +98,7 @@ assert.equal(consumed.size, 0, "tampered payload must not consume a JTI");
 
 const badSignature = {
   ...body,
-  proof: { ...proof, signature: (proof.signature[0] === "0" ? "1" : "0") + proof.signature.slice(1) },
+  gatewayProof: { ...proof, signature: (proof.signature[0] === "0" ? "1" : "0") + proof.signature.slice(1) },
 };
 const invalidSignature = await verifyGatewayProof(env, badSignature);
 assert.equal(invalidSignature.verified, false);
@@ -115,9 +117,24 @@ assert.equal(replay.verified, false);
 assert.equal(replay.code, "REPLAY_DETECTED");
 assert.equal(consumed.size, 1, "replay must not create another nonce");
 
+const retryProof = await signGatewayProof(
+  { DANG_GATEWAY_HMAC_KEY: secret },
+  identity,
+  tenantId,
+  requestId,
+  requestHash,
+);
+const retryWithFreshJti = await verifyGatewayProof(env, {
+  ...body,
+  gatewayProof: retryProof,
+});
+assert.equal(retryWithFreshJti.verified, false);
+assert.equal(retryWithFreshJti.code, "REPLAY_DETECTED");
+assert.equal(consumed.size, 1, "a fresh JTI must not bypass a consumed idempotency key");
+
 const expired = await verifyGatewayProof(env, {
   ...body,
-  proof: { ...proof, issuedAt: Math.floor(Date.now() / 1000) - 300, expiresAt: Math.floor(Date.now() / 1000) - 180 },
+  gatewayProof: { ...proof, issuedAt: Math.floor(Date.now() / 1000) - 300, expiresAt: Math.floor(Date.now() / 1000) - 180 },
 });
 assert.equal(expired.verified, false);
 assert.equal(expired.code, "PROOF_CLAIMS_INVALID");
@@ -141,6 +158,7 @@ vm.runInNewContext(
 );
 const ReplayGuard = doContext.__ReplayGuard;
 const replayRows = new Map();
+const replayJtis = new Set();
 let lastChanges = 0;
 let alarmAt = null;
 const storage = {
@@ -150,21 +168,25 @@ const storage = {
       if (query.startsWith("DELETE FROM replay_proofs WHERE expires_at <=")) {
         const [now] = values;
         let removed = 0;
-        for (const [jti, expiry] of replayRows) {
-          if (expiry <= now) { replayRows.delete(jti); removed += 1; }
+        for (const [key, row] of replayRows) {
+          if (row.expiresAt <= now) { replayRows.delete(key); replayJtis.delete(row.jti); removed += 1; }
         }
         lastChanges = removed;
         return { one: () => ({}) };
       }
       if (query.startsWith("INSERT OR IGNORE INTO replay_proofs")) {
-        const [jti, expiry] = values;
-        if (replayRows.has(jti)) lastChanges = 0;
-        else { replayRows.set(jti, expiry); lastChanges = 1; }
+        const [idempotencyKey, jti, expiresAt] = values;
+        if (replayRows.has(idempotencyKey) || replayJtis.has(jti)) lastChanges = 0;
+        else { replayRows.set(idempotencyKey, { jti, expiresAt }); replayJtis.add(jti); lastChanges = 1; }
         return { one: () => ({}) };
       }
       if (query.startsWith("SELECT changes()")) return { one: () => ({ changed: lastChanges }) };
+      if (query.startsWith("SELECT MIN(expires_at)")) {
+        const expiries = [...replayRows.values()].map(row => row.expiresAt);
+        return { one: () => ({ expires_at: expiries.length ? Math.min(...expiries) : null }) };
+      }
       if (query.startsWith("DELETE FROM replay_proofs")) {
-        replayRows.clear();
+        replayRows.clear(); replayJtis.clear();
         return { one: () => ({}) };
       }
       throw new Error("Unexpected Durable Object SQL: " + query);
@@ -176,22 +198,32 @@ const storage = {
 const guard = new ReplayGuard({ storage }, {});
 const doJti = "33333333-3333-4333-8333-333333333333";
 const doExpiry = Math.floor(Date.now() / 1000) + 120;
-const firstConsume = await guard.fetch(new Request("https://replay.internal/consume", {
+const doIdempotencyKey = "dang-test-idempotency-0001";
+const consume = async (jti, idempotencyKey) => guard.fetch(new Request("https://replay.internal/consume", {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: JSON.stringify({ jti: doJti, expiresAt: doExpiry }),
+  body: JSON.stringify({ jti, idempotencyKey, expiresAt: doExpiry }),
 }));
+const firstConsume = await consume(doJti, doIdempotencyKey);
 assert.equal(firstConsume.status, 200);
 assert.equal((await firstConsume.json()).accepted, true);
 assert.equal(alarmAt, doExpiry * 1000 + 60000);
-const duplicateConsume = await guard.fetch(new Request("https://replay.internal/consume", {
+const duplicateJti = await consume(doJti, "dang-test-idempotency-0002");
+assert.equal(duplicateJti.status, 409, "a JTI cannot be reused under another idempotency key");
+const duplicateIdempotency = await consume("44444444-4444-4444-8444-444444444444", doIdempotencyKey);
+assert.equal(duplicateIdempotency.status, 409, "a new JTI cannot reuse an existing idempotency key");
+// Expired rows are removed without deleting a newer, still-valid request.
+const secondJti = "55555555-5555-4555-8555-555555555555";
+const laterExpiry = doExpiry + 90;
+const later = await guard.fetch(new Request("https://replay.internal/consume", {
   method: "POST",
   headers: { "content-type": "application/json" },
-  body: JSON.stringify({ jti: doJti, expiresAt: doExpiry }),
+  body: JSON.stringify({ jti: secondJti, idempotencyKey: "dang-test-idempotency-0003", expiresAt: laterExpiry }),
 }));
-assert.equal(duplicateConsume.status, 409);
-assert.equal((await duplicateConsume.json()).accepted, false);
+assert.equal(later.status, 200);
+replayRows.set(doIdempotencyKey, { jti: doJti, expiresAt: Math.floor(Date.now() / 1000) - 1 });
 await guard.alarm();
-assert.equal(replayRows.size, 0);
+assert.equal(replayRows.size, 1, "alarm cleanup must retain unexpired proofs");
+assert.equal(replayJtis.has(secondJti), true);
 
 console.log("HMAC + replay runtime checks passed: request binding, invalid signature, expiry, one-time JTI, and Durable Object insert-once behavior.");
