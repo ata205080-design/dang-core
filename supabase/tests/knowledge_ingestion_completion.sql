@@ -42,6 +42,24 @@ begin
         raise exception 'One or more knowledge ingestion RPCs are missing';
     end if;
 
+    if has_table_privilege(
+        'authenticated', 'public.knowledge_ingestion_jobs', 'select'
+    ) then
+        raise exception 'Authenticated users must not read raw worker lease records';
+    end if;
+
+    if has_function_privilege(
+        'anon',
+        'public.enqueue_knowledge_ingestion(uuid,uuid)',
+        'EXECUTE'
+    ) or has_function_privilege(
+        'anon',
+        'public.get_knowledge_document_status(uuid,uuid)',
+        'EXECUTE'
+    ) then
+        raise exception 'Anonymous users must not access ingestion queue RPCs';
+    end if;
+
     if has_function_privilege(
         'anon',
         'public.claim_knowledge_ingestion_jobs(text,integer,integer)',
