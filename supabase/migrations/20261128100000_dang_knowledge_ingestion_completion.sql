@@ -66,8 +66,9 @@ begin
     end if;
     if p_document_id is null or p_document_id = '00000000-0000-0000-0000-000000000000'::uuid
        or length(btrim(coalesce(p_title,''))) not between 1 and 300
-       or p_content_hash !~ '^[0-9a-f]{64}
-        raise invalid_parameter_value using message = 'Invalid knowledge document input';
+       or p_content_hash is null or p_content_hash !~ '^[0-9a-f]{64}$'
+       or p_source_uri is null or length(btrim(p_source_uri)) = 0
+       or p_metadata is null or jsonb_typeof(p_metadata) <> 'object' then
     end if;
 
     insert into public.knowledge_documents(
@@ -171,7 +172,7 @@ as $$
        and d.id = p_document_id
        and auth.uid() is not null
        and private.is_org_member(p_organization_id);
-$;
+$$;
 
 create or replace function public.replace_knowledge_document_chunks(
     p_organization_id uuid,
