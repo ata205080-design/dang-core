@@ -59,6 +59,7 @@ class IngestionResult:
     document_id: UUID
     chunk_count: int
     embedding_dimensions: int
+    language_tags: tuple[str, ...] = ()
 
 
 class TokenAwareChunker:
