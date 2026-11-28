@@ -13,6 +13,11 @@ components:
       recorded_versions: 7
       original_sql_files_recovered: 0
     catalog_snapshot: supabase/baseline/catalog-snapshot-2026-11-28.json
+    generated_candidate: supabase/baseline/generated-candidate-2026-11-28.sql
+    candidate_is_historical_chain: false
+    candidate_table_grants_replayed: false
+    candidate_default_privileges_replayed: false
+    disposable_test_bootstrap: supabase/tests/baseline_bootstrap.sql
     snapshot_is_executable_migration: false
     contains_customer_rows: false
     notes:
