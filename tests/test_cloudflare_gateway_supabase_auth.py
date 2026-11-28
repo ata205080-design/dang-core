@@ -153,6 +153,8 @@ def test_worker_replay_guard_uses_sqlite_durable_object_and_one_time_jti():
     source = WORKER.read_text(encoding="utf-8")
     config = (ROOT / "deploy" / "cloudflare" / "test-gateway" / "wrangler.toml").read_text(encoding="utf-8")
     assert "export class GatewayReplayGuard" in source
+    assert 'import { DurableObject } from "cloudflare:workers";' in source
+    assert "export class GatewayReplayGuard extends DurableObject" in source
     assert "transactionSync" in source
     assert "INSERT OR IGNORE INTO replay_proofs" in source
     assert "DANG_REPLAY.idFromName(proof.jti)" in source
