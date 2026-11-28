@@ -179,7 +179,7 @@ async def transcribe_audio(
 @router.post("/understanding")
 async def understand_audio(
     request: Request,
-    organization_id: UUID = Query(),
+    organization_id: UUID = Query(),  # noqa: B008
     prompt: str = Query(min_length=1, max_length=2000),
     language: str = Query(default="auto", min_length=2, max_length=63),
     credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
