@@ -62,6 +62,13 @@ class AudioTranscription:
 
 
 @dataclass(frozen=True)
+class LiveTranscriptionEvent:
+    event_type: str
+    text: str = ""
+    language: str = "und"
+
+
+@dataclass(frozen=True)
 class AudioAnalysis:
     text: str
     provider_id: str
