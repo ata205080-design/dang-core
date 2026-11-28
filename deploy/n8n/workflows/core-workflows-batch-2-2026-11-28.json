@@ -1,0 +1,761 @@
+[
+  {
+    "id": "kagsSLtWHfFenYoE",
+    "name": "WF-044 Observation & Loop",
+    "active": false,
+    "versionId": "ea50bb89-929c-4fde-ba49-31a5f4449508",
+    "nodes": [
+      {
+        "id": "a2f10441-e614-4534-a745-ba9aed869904",
+        "name": "WF-044 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "a0407344-3db5-4ec0-967e-3312ef00a11b",
+        "name": "WF-044 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const d=$input.first()?.json??{};\nconst rawHistory=Array.isArray(d.observationHistory)?d.observationHistory:[];\nconst maxRaw=Number(d.maxIterations??3);\nconst max=Number.isInteger(maxRaw)?Math.min(Math.max(maxRaw,1),5):3;\nconst history=rawHistory.slice(-max);\nconst last=history.length?history[history.length-1]:null;\nconst tenantId=d.context?.tenantId??null;\nconst evidenceValid=Boolean(last&&last.success===true&&typeof last.evidenceRef==='string'&&last.evidenceRef.trim()&&last.tenantId===tenantId&&typeof last.executionId==='string'&&last.executionId.trim());\nconst success=evidenceValid&&d.execution?.executed===true;\nconst policyBlocked=d.policyBlocked===true||d.risk?.decision==='BLOCK';\nconst progress=last?.progress===true;\nconst stopReason=success?'VERIFIED_SUCCESS':policyBlocked?'POLICY_BLOCK':history.length>=max?'MAX_ITERATIONS':history.length>0&&!progress?'NO_PROGRESS':'CONTINUE';\nreturn [{json:{...d,observation:{iteration:history.length,maxIterations:max,history,success,progress,stop:stopReason!=='CONTINUE',stopReason,nextAction:stopReason==='CONTINUE'?'REPLAN_WITH_OBSERVATION':'REPORT_FINAL_STATE',evidenceRequired:true}}}];"
+        }
+      },
+      {
+        "id": "42be3e11-b0f1-450e-a25d-b2fcc80f1275",
+        "name": "Sticky Note a91aecc7",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-044 Observation & Loop\nEvaluates evidence, progress and bounded retries; stops on success, policy block, no progress or iteration cap.\nExternal persistence and adapters are intentionally not connected yet.",
+          "color": 5,
+          "width": 520,
+          "height": 180
+        }
+      }
+    ],
+    "connections": {
+      "WF-044 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-044 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "bt6YYuKI5k5EtlE1",
+    "name": "WF-046 Job Queue Manager",
+    "active": false,
+    "versionId": "31789b13-0ba5-4f28-9212-80b1779a2c3a",
+    "nodes": [
+      {
+        "id": "317559d5-f6bb-4e5b-b03d-125fca9b93d4",
+        "name": "WF-046 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "d02255c9-f223-4df4-a1e3-f181997beb17",
+        "name": "WF-046 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const d=$input.first()?.json??{};\nconst jobs=Array.isArray(d.queueSnapshot)?d.queueSnapshot:[];\nconst tenant=d.context?.tenantId;\nconst trusted=d.context?.verified===true&&typeof tenant==='string'&&tenant.length>0;\nconst now=Date.now();\nconst eligible=trusted?jobs.filter(j=>j&&j.tenantId===tenant&&['queued','retry'].includes(j.status)&&Number.isFinite(Date.parse(j.availableAt??''))&&Date.parse(j.availableAt)<=now&&typeof j.jobId==='string'&&j.jobId.length>0):[];\nconst limitRaw=Number(d.batchSize??5);\nconst limit=Number.isInteger(limitRaw)?Math.min(Math.max(limitRaw,1),20):5;\nconst candidates=eligible.sort((a,b)=>Number(b.priority??0)-Number(a.priority??0)||Date.parse(a.createdAt??0)-Date.parse(b.createdAt??0)).slice(0,limit).map(j=>({jobId:j.jobId,tenantId:j.tenantId,priority:Number.isFinite(Number(j.priority))?Number(j.priority):0,status:j.status}));\nreturn [{json:{...d,queue:{status:!trusted?'BLOCKED_UNTRUSTED_CONTEXT':'BLOCKED_QUEUE_STORE_NOT_CONFIGURED',tenantId:trusted?tenant:null,eligibleCount:eligible.length,candidates,limit,claimed:[],atomicClaimRequired:true,storageConnected:false,sideEffectsAllowed:false,reason:!trusted?'Verified tenant context is required':'Candidates are advisory only; atomic durable claiming is not implemented'}}}];"
+        }
+      },
+      {
+        "id": "d21b01f8-71d1-4050-bd95-92ea5e3ef076",
+        "name": "Sticky Note d6700df3",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-046 Job Queue Manager\nPrepares tenant-isolated priority batches; atomic claiming and durable persistence require a real queue store.\nExternal persistence and adapters are intentionally not connected yet.",
+          "color": 5,
+          "width": 520,
+          "height": 180
+        }
+      }
+    ],
+    "connections": {
+      "WF-046 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-046 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "9PkKCT9Q0CCcE4Zl",
+    "name": "WF-047 Workflow Recovery",
+    "active": false,
+    "versionId": "04c89a64-e329-4b7c-8a84-866e0f274b93",
+    "nodes": [
+      {
+        "id": "81d9e617-dd8b-407a-bf95-0c508762c258",
+        "name": "WF-047 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "7a1dbc84-8ad5-457c-b851-ea0263f34956",
+        "name": "WF-047 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const d=$input.first()?.json??{};\nconst failure=d.failure??{};\nconst attemptsRaw=Number(failure.attempts??0);\nconst maxRaw=Number(d.maxRetries??3);\nconst attempts=Number.isInteger(attemptsRaw)?Math.max(0,attemptsRaw):999;\nconst max=Number.isInteger(maxRaw)?Math.min(Math.max(maxRaw,0),5):0;\nconst retryable=['timeout','rate_limit','transient_network','provider_unavailable'].includes(failure.kind);\nconst idempotencyProven=failure.idempotent===true&&typeof failure.idempotencyKey==='string'&&/^[A-Za-z0-9:_-]{16,128}$/.test(failure.idempotencyKey)&&failure.idempotencyStoreConfirmed===true;\nconst noCommittedSideEffect=failure.sideEffectCommitted===false;\nconst leaseHeld=failure.activeLeaseConfirmed===true;\nconst safe=retryable&&attempts<max&&idempotencyProven&&noCommittedSideEffect&&leaseHeld;\nconst delay=Math.min(300000,1000*Math.pow(2,Math.min(attempts,8)));\nreturn [{json:{...d,recovery:{decision:safe?'RETRY_ELIGIBLE':'STOP_AND_ESCALATE',retryable,attempts,maxRetries:max,delayMs:safe?delay:0,idempotencyProven,noCommittedSideEffect,activeLeaseConfirmed:leaseHeld,neverAutoRetrySideEffects:true,reason:safe?'Transient failure is eligible for retry; durable scheduler must enforce delay and lease':'Retry denied: require transient error, retry budget, durable idempotency proof, uncommitted side effect and active lease'}}}];"
+        }
+      },
+      {
+        "id": "1007b045-ac4f-431e-8f4a-1e0c710bef55",
+        "name": "Sticky Note 272f23e0",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-047 Workflow Recovery\nClassifies transient failures and applies bounded exponential backoff only when idempotency is proven.\nExternal persistence and adapters are intentionally not connected yet.",
+          "color": 5,
+          "width": 520,
+          "height": 180
+        }
+      }
+    ],
+    "connections": {
+      "WF-047 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-047 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "k76a5YYYQUhYJD6t",
+    "name": "WF-048 Task History",
+    "active": false,
+    "versionId": "1e676188-d787-4726-8f92-30cd879a5bd0",
+    "nodes": [
+      {
+        "id": "57227874-38bb-471d-a326-a1586f448fd9",
+        "name": "WF-048 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "e8da0bdf-fc4f-488d-884a-8c5043bb7de2",
+        "name": "WF-048 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const d=$input.first()?.json??{};\nconst context=d.context??{};\nconst tenant=context.tenantId;\nconst event=d.taskEvent??{};\nconst trusted=context.verified===true&&typeof tenant==='string'&&tenant.length>0&&typeof context.requesterId==='string'&&context.requesterId.length>0;\nconst validType=['agent_run','tool_execution','approval','policy_block','recovery','task_completed','task_failed'].includes(event.type);\nconst validTime=Number.isFinite(Date.parse(event.timestamp??''));\nconst validRequest=typeof event.requestId==='string'&&event.requestId.length>0&&event.requestId.length<=128;\nconst refs=Array.isArray(event.evidenceRefs)?event.evidenceRefs.filter(x=>typeof x==='string'&&x.length>0&&x.length<=256).slice(0,20):[];\nconst allowed=trusted&&validType&&validTime&&validRequest;\nconst record=allowed?{tenantId:tenant,requestId:event.requestId,type:event.type,timestamp:new Date(event.timestamp).toISOString(),actorId:context.requesterId,status:typeof event.status==='string'?event.status.slice(0,64):'unknown',evidenceRefs:refs,redacted:true}:null;\nreturn [{json:{...d,history:{status:!trusted?'REJECTED_UNTRUSTED_CONTEXT':allowed?'RECORD_READY':'REJECTED_INVALID_EVENT',record,appendRequiresPersistentAuditStore:true,tenantScoped:true,rawSecretsPersisted:false,rawPayloadPersisted:false,reason:allowed?'Sanitized record prepared; durable append is not connected':!trusted?'Verified tenant and requester context is required':'Event type, request id or timestamp is invalid'}}}];"
+        }
+      },
+      {
+        "id": "900aaf70-ebf0-4a26-84b2-01a78f333fda",
+        "name": "Sticky Note f58f9822",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-048 Task History\nProduces redacted tenant-scoped audit records; durable append requires a persistent audit database.\nExternal persistence and adapters are intentionally not connected yet.",
+          "color": 5,
+          "width": 520,
+          "height": 180
+        }
+      }
+    ],
+    "connections": {
+      "WF-048 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-048 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "NvA3vmkM0VtexWAd",
+    "name": "WF-050 MCP Gateway",
+    "active": false,
+    "versionId": "7fce0ae2-bdcc-4621-8a39-a3ae528013ef",
+    "nodes": [
+      {
+        "id": "6b68f5b0-ceaf-4ecf-8fc1-f5c87a0998a6",
+        "name": "WF-050 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "8003d47d-e2a7-4513-8e80-dbde220c3b94",
+        "name": "WF-050 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-050\", component: \"MCP Gateway\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "5bf52c6e-ca07-4bcf-80a3-4f91546c8468",
+        "name": "Sticky Note 23b0cd6a",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-050 MCP Gateway\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-050 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-050 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "ABXa2PAodAhkPYFC",
+    "name": "WF-051 MCP Discovery",
+    "active": false,
+    "versionId": "1ca165bb-cb26-4da1-b58a-382d36f606c7",
+    "nodes": [
+      {
+        "id": "9b0aea23-8a3c-4ba0-8a57-ca58df730eb1",
+        "name": "WF-051 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "fd616b89-8d8c-439c-9962-994aa1c5334a",
+        "name": "WF-051 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-051\", component: \"MCP Discovery\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "d9e68ae4-e5a3-4ee8-a58e-eb1d5fcee1f7",
+        "name": "Sticky Note ec1f0c45",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-051 MCP Discovery\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-051 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-051 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "URHzdUYPLVBLoMx8",
+    "name": "WF-052 MCP Tool Execution",
+    "active": false,
+    "versionId": "ca5655ff-da52-46e6-a8a7-9d7c3fac9d52",
+    "nodes": [
+      {
+        "id": "ab62bbcf-12a9-4f9e-9b98-33e2b0e4dc35",
+        "name": "WF-052 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "0eef939f-5bf0-4406-bb58-ab6b1f5bbc35",
+        "name": "WF-052 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-052\", component: \"MCP Tool Execution\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "f6d613f4-c113-479c-a4a2-d29967a9f26a",
+        "name": "Sticky Note 96c39e1f",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-052 MCP Tool Execution\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-052 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-052 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "WdeE1qxaue8yoHeR",
+    "name": "DANG — Tool Execution Gateway",
+    "active": false,
+    "versionId": "ff9098b9-e7f8-4c6f-bef2-9a245d83811c",
+    "nodes": [
+      {
+        "id": "cbfb5ad2-c5a3-4353-a48b-4a9d0ec9ac00",
+        "name": "DANG Tool Execution Webhook",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2.2,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "dang-tool-execute",
+          "authentication": "headerAuth",
+          "responseMode": "lastNode",
+          "responseData": "firstEntryJson",
+          "options": {
+            "allowedOrigins": "",
+            "ignoreBots": true
+          }
+        },
+        "webhookId": "9187d03e-7dc3-46c5-8fb2-e3c92e03016f"
+      },
+      {
+        "id": "8b33420c-b6e4-46d9-9e96-28dd1fe531b9",
+        "name": "Validate DANG Tool Contract",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          520,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const raw=$input.first()?.json??{};\nconst body=raw.body??raw;\nconst uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;\nconst tool=body.tool??{};\nconst actor=body.actor??{};\nconst execution=body.execution??{};\nconst registry=body.registry_resolution??{};\nconst input=body.input;\nconst errors=[];\nif(body.contract_version!=='1.0')errors.push('UNSUPPORTED_CONTRACT_VERSION');\nif(typeof body.request_id!=='string'||!uuid.test(body.request_id))errors.push('INVALID_REQUEST_ID');\nif(typeof body.trace_id!=='string'||!uuid.test(body.trace_id))errors.push('INVALID_TRACE_ID');\nif(typeof body.organization_id!=='string'||!uuid.test(body.organization_id))errors.push('INVALID_ORGANIZATION_ID');\nif(typeof actor.user_id!=='string'||!uuid.test(actor.user_id))errors.push('INVALID_ACTOR_ID');\nif(actor.verified!==true||actor.tenant_id!==body.organization_id)errors.push('UNVERIFIED_OR_CROSS_TENANT_ACTOR');\nif(typeof actor.role!=='string'||!actor.role.trim()||actor.role.length>64)errors.push('INVALID_ACTOR_ROLE');\nif(typeof tool.tool_id!=='string'||!/^[a-z][a-z0-9_.-]{2,127}$/.test(tool.tool_id))errors.push('INVALID_TOOL_ID');\nif(typeof tool.version!=='string'||!tool.version.trim()||tool.version.length>32)errors.push('INVALID_TOOL_VERSION');\nif(typeof tool.workflow_id!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(tool.workflow_id))errors.push('INVALID_WORKFLOW_ID');\nif(!input||typeof input!=='object'||Array.isArray(input))errors.push('INVALID_TOOL_INPUT');\nif(typeof execution.idempotency_key!=='string'||!/^[A-Za-z0-9:_-]{16,128}$/.test(execution.idempotency_key))errors.push('INVALID_IDEMPOTENCY_KEY');\nif(execution.approval_id!==null&&execution.approval_id!==undefined&&(typeof execution.approval_id!=='string'||!uuid.test(execution.approval_id)))errors.push('INVALID_APPROVAL_ID');\nif(registry.verified!==true||registry.source!=='trusted_core_registry'||registry.organization_id!==body.organization_id||registry.tool_id!==tool.tool_id||registry.tool_version!==tool.version||registry.workflow_id!==tool.workflow_id||registry.enabled!==true||registry.approved!==true)errors.push('UNVERIFIED_TOOL_REGISTRY_BINDING');\nif(typeof registry.registry_record_id!=='string'||!uuid.test(registry.registry_record_id))errors.push('INVALID_REGISTRY_RECORD_ID');\nreturn [{json:{...body,validation:{valid:errors.length===0,errors,registryBindingVerified:errors.includes('UNVERIFIED_TOOL_REGISTRY_BINDING')===false,executionPermitted:errors.length===0}}}];"
+        }
+      },
+      {
+        "id": "3ee3ff41-1439-4641-bd0a-c9e406c1f81c",
+        "name": "Trusted Core Contract Valid?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          800,
+          300
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict"
+            },
+            "conditions": [
+              {
+                "leftValue": "={{ $json.validation.valid }}",
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true"
+                }
+              }
+            ],
+            "combinator": "and"
+          }
+        }
+      },
+      {
+        "id": "ebb4f1ae-276b-4396-b1e6-084a67aeb9bd",
+        "name": "Execute Registered Business Workflow",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.4,
+        "position": [
+          1080,
+          180
+        ],
+        "parameters": {
+          "source": "database",
+          "workflowId": "={{ $json.tool.workflow_id }}",
+          "mode": "once",
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        }
+      },
+      {
+        "id": "ee83d4bb-c40a-4531-a768-bd61e8851f6b",
+        "name": "Normalize Execution Evidence",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1360,
+          180
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const child=$input.first()?.json??{};const success=child.status==='succeeded'&&child.result!==null&&typeof child.result==='object'&&!Array.isArray(child.result);const failed=child.status==='failed'&&typeof child.error_code==='string'&&child.error_code.trim().length>0;return [{json:{status:success?'succeeded':failed?'failed':'accepted',result:success?child.result:null,execution_id:typeof child.execution_id==='string'?child.execution_id:null,error_code:failed?child.error_code:null,message:success?(child.message??'Registered workflow returned an explicit success result'):failed?(child.message??'Registered workflow reported failure'):'Workflow was invoked, but did not return verifiable terminal success or failure evidence'}}];"
+        }
+      },
+      {
+        "id": "0c2a13b2-a07b-4e82-930c-84c0a5df9b70",
+        "name": "Reject Invalid Tool Contract",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1080,
+          440
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const data=$input.first()?.json??{};return [{json:{status:'failed',result:null,execution_id:null,error_code:'INVALID_TOOL_EXECUTION_CONTRACT',message:Array.isArray(data.validation?.errors)?data.validation.errors.join(', '):'Invalid tool execution contract'}}];"
+        }
+      },
+      {
+        "id": "12264311-4a6e-443d-9b03-332d4475d48d",
+        "name": "Sticky Note e3a8aef0",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          80
+        ],
+        "parameters": {
+          "content": "## DANG Tool Execution Gateway\nAuthenticated Core-only webhook → strict tenant/tool contract validation → registered child workflow → evidence-based response. The Core owns authorization, approval and idempotency; this gateway never invents success when the child workflow omits explicit evidence.",
+          "color": 5,
+          "width": 1280,
+          "height": 480
+        }
+      }
+    ],
+    "connections": {
+      "DANG Tool Execution Webhook": {
+        "main": [
+          [
+            {
+              "node": "Validate DANG Tool Contract",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Validate DANG Tool Contract": {
+        "main": [
+          [
+            {
+              "node": "Trusted Core Contract Valid?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Trusted Core Contract Valid?": {
+        "main": [
+          [
+            {
+              "node": "Execute Registered Business Workflow",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Reject Invalid Tool Contract",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Execute Registered Business Workflow": {
+        "main": [
+          [
+            {
+              "node": "Normalize Execution Evidence",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionTimeout": 300,
+      "saveDataErrorExecution": "all",
+      "saveDataSuccessExecution": "none",
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "UC8U82vcck6WVEfM",
+    "name": "DANG — Test Child Workflow (No Side Effects)",
+    "active": false,
+    "versionId": "0ec6888d-e9fb-4164-b2b5-60d01c5a05b8",
+    "nodes": [
+      {
+        "id": "649f13de-bf01-42c2-bf87-09eb4362d158",
+        "name": "DANG Child Workflow Input",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "7e1c728f-cdeb-4171-8794-4dd2d2bea304",
+        "name": "Return Explicit Test Evidence",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const payload=$input.first()?.json??{};return [{json:{status:'succeeded',result:{testOnly:true,toolId:payload.tool?.tool_id??null,organizationId:payload.organization_id??null,inputAccepted:Boolean(payload.input)},execution_id:'dang-test-child-execution',message:'Test child returned explicit success evidence'}}];"
+        }
+      },
+      {
+        "id": "cb7be402-496e-47d0-9b16-ce498cd90b7f",
+        "name": "Sticky Note 7013cc5a",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## Isolated test child\nNo external integrations or data writes. Returns explicit synthetic execution evidence solely to validate the DANG gateway dispatch and response contract.",
+          "color": 4,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "DANG Child Workflow Input": {
+        "main": [
+          [
+            {
+              "node": "Return Explicit Test Evidence",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  }
+]
