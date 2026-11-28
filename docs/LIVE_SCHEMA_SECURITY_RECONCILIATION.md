@@ -114,3 +114,12 @@ TRUNCATE bypasses row-level security. The source migration `20261128134000_dang_
 
 ### Performance advisor
 The live advisor reports 22 unused indexes. This is informational because the project currently has insufficient representative workload history. Do not remove these indexes solely on this warning; measure query patterns after real traffic exists.
+
+
+## Google-only provider and dynamic locale migration status
+
+The live catalog snapshot still reflects the pre-migration constraints:
+- `agents.model_provider` currently accepts legacy values including `openai-compatible`, `ollama`, and `custom`.
+- `organizations.default_locale` currently has the older fixed-list constraint.
+
+The source-only migration `20261128125959_dang_knowledge_ingestion_completion.sql` changes the provider constraint to `managed` or `gemini`, and changes organization locale to `auto` by default with a BCP-47-style locale format rather than a fixed language list. The migration and its contract test passed against the generated disposable baseline in CI; the migration has not been applied to canonical Supabase. Therefore the live project has not yet reached the Google-only/dynamic-locale schema policy.
