@@ -58,7 +58,7 @@ language sql
 stable
 security definer
 set search_path = pg_catalog, public, private
-as $
+as $$
     select auth.uid() is not null
        and private.is_org_member(p_organization_id)
        and exists (
@@ -68,7 +68,7 @@ as $
               and q.document_id = p_document_id
               and q.status in ('queued','processing')
        );
-$;
+$$;
 
 revoke all on function private.has_active_knowledge_ingestion_job(uuid,uuid)
     from public, anon;
