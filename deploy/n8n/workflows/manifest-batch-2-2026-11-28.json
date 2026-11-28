@@ -1,0 +1,81 @@
+{
+  "generatedAt": "2026-11-28",
+  "source": "n8n live workflow detail API",
+  "scope": "batch two of selected core workflows; 19 total exported out of 102 inventory",
+  "secretsPolicy": "credential objects omitted; sensitive-key parameters and token-like literals redacted",
+  "activationPolicy": "no workflow was activated or published",
+  "workflows": [
+    {
+      "id": "kagsSLtWHfFenYoE",
+      "name": "WF-044 Observation & Loop",
+      "active": false,
+      "versionId": "ea50bb89-929c-4fde-ba49-31a5f4449508",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "bt6YYuKI5k5EtlE1",
+      "name": "WF-046 Job Queue Manager",
+      "active": false,
+      "versionId": "31789b13-0ba5-4f28-9212-80b1779a2c3a",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "9PkKCT9Q0CCcE4Zl",
+      "name": "WF-047 Workflow Recovery",
+      "active": false,
+      "versionId": "04c89a64-e329-4b7c-8a84-866e0f274b93",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "k76a5YYYQUhYJD6t",
+      "name": "WF-048 Task History",
+      "active": false,
+      "versionId": "1e676188-d787-4726-8f92-30cd879a5bd0",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "NvA3vmkM0VtexWAd",
+      "name": "WF-050 MCP Gateway",
+      "active": false,
+      "versionId": "7fce0ae2-bdcc-4621-8a39-a3ae528013ef",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "ABXa2PAodAhkPYFC",
+      "name": "WF-051 MCP Discovery",
+      "active": false,
+      "versionId": "1ca165bb-cb26-4da1-b58a-382d36f606c7",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "URHzdUYPLVBLoMx8",
+      "name": "WF-052 MCP Tool Execution",
+      "active": false,
+      "versionId": "ca5655ff-da52-46e6-a8a7-9d7c3fac9d52",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "WdeE1qxaue8yoHeR",
+      "name": "DANG — Tool Execution Gateway",
+      "active": false,
+      "versionId": "ff9098b9-e7f8-4c6f-bef2-9a245d83811c",
+      "nodeCount": 7,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "UC8U82vcck6WVEfM",
+      "name": "DANG — Test Child Workflow (No Side Effects)",
+      "active": false,
+      "versionId": "0ec6888d-e9fb-4164-b2b5-60d01c5a05b8",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    }
+  ]
+}
