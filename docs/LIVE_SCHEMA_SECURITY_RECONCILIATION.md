@@ -71,3 +71,7 @@ The canonical DANG data platform is Supabase. The Worker is therefore a test pro
 6. Rebuild the gateway against canonical Supabase Auth and tenant RBAC before production use.
 
 No production settings, schema, data, or Worker deployment were changed by this inspection.
+
+
+## Snapshot coverage extension
+The catalog snapshot was extended with 132 column metadata records, 322 table privilege grant records, and per-table RLS enabled/forced flags. The live project reports no user-defined public enums or public sequences. This remains metadata-only and does not include full role definitions, default privileges, Auth configuration, Storage, Edge Functions, or project-level settings.
