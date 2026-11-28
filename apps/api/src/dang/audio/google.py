@@ -27,6 +27,12 @@ from dang.providers.http_base import validate_provider_base_url
 
 _PROJECT_ID = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
 _REGION = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
+_CLOUD_TTS_MODEL_IDS = frozenset({
+    "gemini-2.5-flash-tts",
+    "gemini-2.5-pro-tts",
+    "gemini-2.5-flash-lite-preview-tts",
+    "gemini-3.1-flash-tts-preview",
+})
 _OUTPUT_MIME_TYPES = {
     "LINEAR16": "audio/wav",
     "ALAW": "audio/basic",
@@ -376,6 +382,11 @@ class GoogleGeminiTextToSpeech(_GoogleCloudREST):
         self.url = f"https://{host}/v1/text:synthesize"
 
     async def synthesize(self, request: SpeechSynthesisRequest) -> SpeechSynthesisResult:
+        if request.model_id not in _CLOUD_TTS_MODEL_IDS:
+            raise ValueError(
+                "This adapter supports only Gemini-TTS models exposed by Cloud Text-to-Speech; "
+                "Gemini 3.8 TTS requires the Agent Platform API adapter"
+            )
         audio_config: dict[str, Any] = {"audioEncoding": request.audio_encoding}
         if request.sample_rate_hz is not None:
             audio_config["sampleRateHertz"] = request.sample_rate_hz
