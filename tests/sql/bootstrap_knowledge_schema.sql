@@ -94,7 +94,8 @@ create table public.agent_runs (
     error_code text,
     metadata jsonb not null default '{}'::jsonb,
     created_at timestamptz not null default now(),
-    finished_at timestamptz
+    finished_at timestamptz,
+    unique (organization_id, request_id)
 );
 
 create table public.audit_events (
