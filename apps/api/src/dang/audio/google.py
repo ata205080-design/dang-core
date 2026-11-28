@@ -560,6 +560,12 @@ class GoogleGeminiTextToSpeech(_GoogleCloudREST):
                 "This adapter supports only Gemini-TTS models exposed by Cloud Text-to-Speech; "
                 "Gemini 3.8 TTS requires the Agent Platform API adapter"
             )
+        if len(request.text.encode("utf-8")) > 4000:
+            raise ValueError("Cloud Text-to-Speech Gemini-TTS text exceeds 4000 bytes")
+        if len(request.style_prompt.encode("utf-8")) > 4000:
+            raise ValueError("Cloud Text-to-Speech Gemini-TTS prompt exceeds 4000 bytes")
+        if len(request.text.encode("utf-8")) + len(request.style_prompt.encode("utf-8")) > 8000:
+            raise ValueError("Cloud Text-to-Speech Gemini-TTS combined input exceeds 8000 bytes")
         audio_config: dict[str, Any] = {"audioEncoding": request.audio_encoding}
         if request.sample_rate_hz is not None:
             audio_config["sampleRateHertz"] = request.sample_rate_hz
