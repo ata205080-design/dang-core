@@ -159,7 +159,9 @@ def test_worker_replay_guard_uses_sqlite_durable_object_and_one_time_jti():
     assert "INSERT OR IGNORE INTO replay_proofs" in source
     assert "DANG_REPLAY.idFromName(proof.jti)" in source
     assert 'name = "DANG_REPLAY"' in config
-    assert 'new_sqlite_classes = ["GatewayReplayGuard"]' in config
+    assert "[exports.GatewayReplayGuard]" in config
+    assert 'type = "durable-object"' in config
+    assert 'storage = "sqlite"' in config
 
 
 def test_worker_signature_verification_fails_closed_when_replay_guard_missing():
