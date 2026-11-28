@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Restore a captured Cloudflare multipart source snapshot to a safe directory."""
 
 from __future__ import annotations
