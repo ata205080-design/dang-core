@@ -123,3 +123,12 @@ The live catalog snapshot still reflects the pre-migration constraints:
 - `organizations.default_locale` currently has the older fixed-list constraint.
 
 The source-only migration `20261128125959_dang_knowledge_ingestion_completion.sql` changes the provider constraint to `managed` or `gemini`, and changes organization locale to `auto` by default with a BCP-47-style locale format rather than a fixed language list. The migration and its contract test passed against the generated disposable baseline in CI; the migration has not been applied to canonical Supabase. Therefore the live project has not yet reached the Google-only/dynamic-locale schema policy.
+
+
+## Refreshed Supabase advisors — 2026-11-28
+
+The live advisor check currently reports two security warnings:
+1. `public.create_organization(text,text)` is SECURITY DEFINER and executable by authenticated/service_role, but not anon. Its fixed `search_path = pg_catalog, public` and explicit `auth.uid() IS NOT NULL` guard were re-verified. This appears to be an intentional authenticated organization-creation RPC; retain it only with the current auth check and narrow grants.
+2. Leaked-password protection is disabled in Supabase Auth. This remains a dashboard-level security setting requiring explicit approval to change.
+
+The performance advisor reports 22 unused indexes. No index was dropped: the project currently has no meaningful production workload evidence, and several indexes support expected future tenant/RAG queries. Reassess after representative traffic is collected.
