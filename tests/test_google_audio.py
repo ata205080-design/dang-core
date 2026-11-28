@@ -193,3 +193,26 @@ def test_tts_contract_rejects_non_google_models_and_oversized_text():
             language="en-US",
             voice_name="Kore",
         )
+
+
+
+@pytest.mark.asyncio
+async def test_cloud_tts_adapter_rejects_agent_platform_only_gemini_38_models():
+    client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json={"audioContent": "YXVkaW8="})
+    ))
+    provider = GoogleGeminiTextToSpeech(
+        project_id="dang-test-123",
+        region="global",
+        token_source=TokenSource(),
+        client=client,
+    )
+    request = SpeechSynthesisRequest(
+        text="Hello",
+        language="en-US",
+        voice_name="Kore",
+        model_id="gemini-3.8-flash-tts",
+    )
+    with pytest.raises(ValueError, match="Agent Platform API adapter"):
+        await provider.synthesize(request)
+    await client.aclose()
