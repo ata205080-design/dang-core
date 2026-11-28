@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from typing import Protocol
-
 from dataclasses import dataclass
+from typing import Protocol
 
 
 SUPPORTED_AUDIO_MIME_TYPES = frozenset({
