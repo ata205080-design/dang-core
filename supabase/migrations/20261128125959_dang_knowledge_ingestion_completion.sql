@@ -118,7 +118,13 @@ begin
     update public.knowledge_documents d
        set status = 'processing', updated_at = now()
      where d.id = p_document_id
-       and d.status in ('pending','failed','processing')
+       and d.status in ('pending','failed')
+       and not exists (
+           select 1 from public.knowledge_ingestion_jobs q
+            where q.organization_id = d.organization_id
+              and q.document_id = d.id
+              and q.status in ('queued','processing')
+       )
        and private.has_org_role(
            d.organization_id, array['owner','admin','manager','operator']::text[]
        )
@@ -144,6 +150,12 @@ begin
        set status = 'failed', updated_at = now()
      where d.id = p_document_id
        and d.status <> 'ready'
+       and not exists (
+           select 1 from public.knowledge_ingestion_jobs q
+            where q.organization_id = d.organization_id
+              and q.document_id = d.id
+              and q.status in ('queued','processing')
+       )
        and private.has_org_role(
            d.organization_id, array['owner','admin','manager','operator']::text[]
        );
@@ -210,6 +222,12 @@ begin
         select 1 from public.knowledge_documents d
          where d.id = p_document_id and d.organization_id = p_organization_id
            and d.status in ('pending','processing','failed')
+           and not exists (
+               select 1 from public.knowledge_ingestion_jobs q
+                where q.organization_id = d.organization_id
+                  and q.document_id = d.id
+                  and q.status in ('queued','processing')
+           )
     ) then
         raise no_data_found using message = 'Knowledge document unavailable';
     end if;
