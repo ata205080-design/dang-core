@@ -103,3 +103,6 @@ Live schema and RLS were rechecked:
 - No live end-to-end request with a real Supabase user token has been run. CI contract tests are not a substitute for that test.
 - The new bindings must be set in the test Worker environment out of band before a test request can succeed.
 - No Cloudflare Worker deployment, n8n workflow activation, or Supabase production migration was performed.
+
+- Agent execution request bodies are read with a bounded stream reader (24 KB maximum), including chunked requests without a Content-Length header.
+- HMAC signing uses an explicit delimiter-separated canonical field sequence to make independent receiver verification deterministic.
