@@ -343,12 +343,12 @@
       "errorMessage": null
     },
     "isArchived": false,
-    "versionId": "90c0bd5d-889c-4a21-8347-0cff1edfbd6a",
+    "versionId": "9fdb93fb-24be-49c9-bd8c-c6134cc67c1b",
     "activeVersionId": null,
     "triggerCount": 0,
     "nodeCount": 8,
     "createdAt": "2026-11-25T12:23:58.680Z",
-    "updatedAt": "2026-11-28T15:30:33.885Z",
+    "updatedAt": "2026-11-28T15:33:15.481Z",
     "settings": {
       "executionTimeout": 180,
       "saveDataErrorExecution": "all",
@@ -587,7 +587,7 @@
           "sendBody": true,
           "contentType": "json",
           "specifyBody": "json",
-          "jsonBody": "={{ { proof: $json.gatewayProof, securityContext: $json.gatewayCandidate.securityContext, requestId: $json.requestId, request: $json.request, operation: $json.operation, requestedWorkflowIds: $json.requestedWorkflowIds, requiresKnowledge: $json.requiresKnowledge, requestedTools: $json.requestedTools, payload: $json.payload } }}",
+          "jsonBody": "={{ { proof: $json.gatewayProof, securityContext: $json.gatewayCandidate.securityContext, gatewayStatus: $json.gatewayCandidate.gatewayStatus, requestId: $json.requestId, request: $json.request, operation: $json.operation, requestedWorkflowIds: $json.requestedWorkflowIds, requiresKnowledge: $json.requiresKnowledge, requestedTools: $json.requestedTools, payload: $json.payload } }}",
           "options": {
             "response": {
               "response": {
