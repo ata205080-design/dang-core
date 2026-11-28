@@ -8,8 +8,9 @@ WORKER = ROOT / "deploy" / "cloudflare" / "test-gateway" / "worker.js"
 def test_agent_gateway_uses_supabase_auth_user_endpoint():
     source = WORKER.read_text(encoding="utf-8")
     assert 'base+"/auth/v1/user"' in source
-    assert "verifySupabaseMembership(env,auth.slice(7),tenantId)" in source
-    assert "claims=await verifyJwt(auth.slice(7))" not in source
+    agent_route = source.split('if(url.pathname==="/v1/agent/execute"){', 1)[1].split("const match=url.pathname.match", 1)[0]
+    assert "verifySupabaseMembership(env,auth.slice(7),tenantId)" in agent_route
+    assert "verifyJwt(" not in agent_route
 
 
 def test_agent_gateway_uses_rls_membership_lookup_scoped_to_user_and_tenant():
