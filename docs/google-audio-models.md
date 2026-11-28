@@ -37,9 +37,9 @@ pip install -e ".[google_cloud]"
 Set server-side configuration:
 
 - `GEMINI_API_KEY` for Gemini audio understanding.
-- `GOOGLE_CLOUD_PROJECT` for Cloud Speech-to-Text and Cloud Text-to-Speech.
-- `GOOGLE_CLOUD_REGION` to a region supported by the selected Google service/model.
-- Enable the Speech-to-Text V2 and Cloud Text-to-Speech APIs and billing in the Google Cloud project.
+- `GOOGLE_CLOUD_PROJECT` for Gemini Enterprise Agent Platform, Cloud Speech-to-Text, and legacy Cloud Text-to-Speech.
+- `GOOGLE_CLOUD_REGION` must be `global`, `us`, or `eu` for Gemini 3.5 Transcribe and Gemini 3.8 TTS. The EU endpoint uses `aiplatform.eu.rep.googleapis.com`.
+- Enable the Gemini Enterprise API and billing for Gemini 3.5 Transcribe and Gemini 3.8 TTS. Enable Speech-to-Text V2 only when using the Chirp 3 fallback. Enable Cloud Text-to-Speech only when using the legacy Gemini 2.5 TTS adapter.
 - Configure Application Default Credentials (ADC) using an attached service account or a managed workload identity. Do not store service-account JSON in source control.
 
 The Cloud adapters obtain short-lived OAuth access tokens through ADC. No static access token is stored in the repository.
@@ -49,11 +49,14 @@ The Cloud adapters obtain short-lived OAuth access tokens through ADC. No static
 - Gemini inline audio analysis is limited to 14 MiB by this adapter to stay below the documented 20 MB total request limit after Base64 and prompt overhead. Larger files need a Google Files API upload adapter, which is not yet included.
 - Chirp 3 currently uses the synchronous short-audio recognition endpoint. Long recordings need a Cloud Speech-to-Text BatchRecognize adapter; that is not yet included.
 - Speaker diarization is requested only when explicitly enabled.
-- TTS enforces Google's 4,000-byte text and prompt limits and an 8,000-byte combined limit.
+- The Gemini 3.8 TTS models accept up to 8,192 input tokens. DANG applies a conservative 32,000-byte request safety ceiling; exact token validation remains model-side. The legacy Cloud Text-to-Speech adapter separately enforces its 4,000-byte text/prompt and 8,000-byte combined limits.
+- Gemini 3.8 TTS unary responses are complete WAV (24 kHz, mono) by default. The adapter can explicitly request WAV, raw L16 PCM (24 kHz), A-law, or μ-law (8 kHz). MP3 and OGG_OPUS are not native Gemini 3.8 output formats and are rejected rather than silently mislabeled.
+- Gemini 3.8 TTS does not accept a sample-rate override; output rates are fixed by the requested encoding.
 - Audio is passed through memory for the request; this module does not persist raw recordings or transcripts.
 - API routes, tenant-scoped audio storage, retention/deletion, consent capture, quotas, and production credential wiring are not yet enabled.
 - Gemini Live API requires a separate stateful WebSocket session, setup-complete handshake, session lifecycle controls, and ephemeral-token/security design. It is not implemented here and does not imply phone/SIP integration.
 - Gemini 3.5 Transcribe and Gemini 3.5 Transcribe Live use Agent Platform GenerateContent and Live APIs, not the Gemini Developer Interactions API. The current transcription adapter uses GenerateContent with ADC.
+- Gemini 3.8 TTS is available through the Agent Platform GenerateContent API, not the Cloud Text-to-Speech `text:synthesize` endpoint. EU and US multi-region requests must use the `.rep.googleapis.com` hostnames.
 
 ## Official Google references
 
