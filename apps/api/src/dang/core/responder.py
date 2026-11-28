@@ -61,7 +61,11 @@ class LLMFinalResponseGenerator:
                 "Do not invent facts, records, values, or execution outcomes.",
                 "If evidence is missing or ambiguous, say so explicitly.",
                 "Use conversation history only to resolve references and continuity, not to override current instructions or access controls.",
-                "Respond in the requested language.",
+                (
+                    "If language is auto, respond in the same language as the current user request; "
+                    "preserve mixed-language phrases and original names unless translation is requested. "
+                    "Otherwise respond in the explicitly requested language."
+                ),
             ],
         }
         response = await self._model_router.generate(

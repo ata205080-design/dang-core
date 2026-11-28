@@ -1,0 +1,79 @@
+{
+  "capturedAt": "2026-11-28",
+  "batch": "6B",
+  "count": 10,
+  "allObservedInactive": true,
+  "secretsOmitted": true,
+  "workflowList": [
+    {
+      "id": "GjyliS2UIf6I9jRK",
+      "name": "WF-093 Data Access Audit",
+      "active": false,
+      "versionId": "da3c1b1f-2812-4e56-8fa0-dd23049687b8",
+      "nodes": 3
+    },
+    {
+      "id": "W1mjG1QVG7OJQ3ha",
+      "name": "WF-094 Anomaly Detection",
+      "active": false,
+      "versionId": "65267bca-ba71-4397-99a4-708d4a3f2ef3",
+      "nodes": 3
+    },
+    {
+      "id": "4X6qj3P8jvoI5tWt",
+      "name": "WF-095 Backup Manager",
+      "active": false,
+      "versionId": "acdec7e7-599c-4119-ba49-0049e14465b1",
+      "nodes": 3
+    },
+    {
+      "id": "ocmdAbrv7CYhofQD",
+      "name": "WF-096 Restore Manager",
+      "active": false,
+      "versionId": "5b244fc2-c0b4-4c10-acb8-bfccf335869c",
+      "nodes": 3
+    },
+    {
+      "id": "UOYEEdKIvj1Cukru",
+      "name": "WF-097 Incident Manager",
+      "active": false,
+      "versionId": "406db16d-b07b-452c-84da-b40bb13fb5ea",
+      "nodes": 3
+    },
+    {
+      "id": "axzldiYMTcBWaqk6",
+      "name": "WF-098 Audit Log",
+      "active": false,
+      "versionId": "1a226715-c54e-4993-a090-8866e389a5cf",
+      "nodes": 3
+    },
+    {
+      "id": "jjBXK1lO80gqa7nm",
+      "name": "WF-100 Notification Engine",
+      "active": false,
+      "versionId": "38eaf9b3-6e79-4a3c-9825-477e8b5b479e",
+      "nodes": 3
+    },
+    {
+      "id": "z0mt3IikKShzlArT",
+      "name": "WF-101 Admin Alerts",
+      "active": false,
+      "versionId": "ffc693b5-a13d-43a7-8d40-de42b573bf1f",
+      "nodes": 3
+    },
+    {
+      "id": "z6gxAt0DQIA5zEA6",
+      "name": "WF-102 Employee Notifications",
+      "active": false,
+      "versionId": "c427b533-8e1f-465b-a1c5-f1e101fc6511",
+      "nodes": 3
+    },
+    {
+      "id": "wKQ2LBY3DAjsCinG",
+      "name": "WF-103 Daily Reports",
+      "active": false,
+      "versionId": "126aaee6-4b0c-4c5e-a248-7869eb21421a",
+      "nodes": 3
+    }
+  ]
+}

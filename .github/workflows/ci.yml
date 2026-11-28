@@ -1,0 +1,103 @@
+name: DANG Python CI
+
+on:
+  pull_request:
+    branches:
+      - feature/tool-execution-core
+      - main
+  push:
+    branches:
+      - feature/google-rag-ingestion-completion
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: dang_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dang_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install project and test dependencies
+        run: python -m pip install --upgrade pip && python -m pip install -e ".[dev]"
+
+      - name: Lint changed knowledge and API modules
+        run: >-
+          ruff check
+          apps/api/src/dang/core/runtime_factory.py
+          apps/api/src/dang/core/responder.py
+          apps/api/src/dang/planner/planner.py
+          apps/api/src/dang/providers/routing.py
+          apps/api/src/dang/app.py
+          apps/api/src/dang/knowledge/api.py
+          apps/api/src/dang/knowledge/google.py
+          apps/api/src/dang/knowledge/ingestion.py
+          apps/api/src/dang/knowledge/runtime_factory.py
+          apps/api/src/dang/audio/contracts.py
+          apps/api/src/dang/audio/google.py
+          apps/api/src/dang/audio/runtime.py
+          apps/api/src/dang/audio/api.py
+          tests/test_google_audio.py
+          tests/test_audio_api.py
+          tests/test_knowledge_api.py
+          tests/test_knowledge_google.py
+          tests/test_knowledge_ingestion.py
+          tests/test_knowledge_runtime_factory.py
+          tests/test_agent_api.py
+          tests/test_google_only_runtime.py
+
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+
+      - name: Apply knowledge migrations in isolated PostgreSQL
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dang_test
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_ingestion_bootstrap.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261128125959_dang_knowledge_ingestion_completion.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261128134000_dang_revoke_client_truncate_privileges.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_ingestion_completion.sql
+
+      - name: Test generated Supabase baseline on isolated PostgreSQL
+        env:
+          PGPASSWORD: postgres
+        run: |
+          createdb -h localhost -U postgres dang_baseline_test
+          BASELINE_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/dang_baseline_test
+          psql "$BASELINE_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/baseline_bootstrap.sql
+          psql "$BASELINE_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/baseline/generated-candidate-2026-11-28.sql
+          psql "$BASELINE_DATABASE_URL" -v ON_ERROR_STOP=1 -c "DO \$\$ DECLARE tables_count integer; policies_count integer; triggers_count integer; BEGIN SELECT count(*) INTO tables_count FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'; SELECT count(*) INTO policies_count FROM pg_policies WHERE schemaname='public'; SELECT count(*) INTO triggers_count FROM pg_trigger t JOIN pg_class c ON c.oid=t.tgrelid JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname IN ('public','auth') AND NOT t.tgisinternal; IF tables_count <> 14 OR policies_count <> 48 OR triggers_count <> 11 THEN RAISE EXCEPTION 'baseline mismatch: tables %, policies %, triggers %', tables_count, policies_count, triggers_count; END IF; END \$\$;"
+          psql "$BASELINE_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261128125959_dang_knowledge_ingestion_completion.sql
+          psql "$BASELINE_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261128134000_dang_revoke_client_truncate_privileges.sql
+          psql "$BASELINE_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_ingestion_completion.sql
+
+      - name: Validate deployment snapshots and secret hygiene
+        run: |
+          python scripts/validate_deployment_assets.py
+          python scripts/restore_cloudflare_bundle.py --output "$RUNNER_TEMP/dang-gateway-source"
+          test "$(find "$RUNNER_TEMP/dang-gateway-source" -type f | wc -l)" -eq 16
+
+      - name: Run test suite
+        run: pytest -q

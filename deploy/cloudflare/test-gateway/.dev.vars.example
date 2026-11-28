@@ -1,0 +1,6 @@
+# Local-only Cloudflare Worker bindings. Copy to .dev.vars and fill values.
+# Never commit .dev.vars.
+DANG_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+DANG_SUPABASE_PUBLISHABLE_KEY=sb_publishable_REPLACE_ME
+DANG_GATEWAY_HMAC_KEY=REPLACE_WITH_64_HEX_CHAR_TEST_KEY
+DANG_N8N_WEBHOOK_KEY=REPLACE_WITH_TEST_WEBHOOK_KEY

@@ -7,6 +7,7 @@ from dang.app import create_app
 from dang.knowledge.contracts import KnowledgeSearchResult
 from dang.knowledge.ingestion import IngestionResult
 from dang.knowledge.runtime import KnowledgeRuntime
+from dang.knowledge.worker import KnowledgeWorkerBatchResult
 
 
 class RepositoryFake:
@@ -194,3 +195,68 @@ def test_requeue_endpoint_uses_authenticated_idempotent_queue():
     assert response.json()["job_id"]
     assert queue.calls[0]["document_id"] == document_id
     assert queue.calls[0]["access_token"] == "user-token"
+
+
+
+def test_internal_knowledge_worker_endpoint_requires_secret_and_runs_bounded_batch():
+    class WorkerFake:
+        def __init__(self):
+            self.limits = []
+
+        async def run_batch(self, *, limit):
+            self.limits.append(limit)
+            return KnowledgeWorkerBatchResult(
+                claimed=limit, completed=limit - 1, failed=0, deferred=1
+            )
+
+    worker = WorkerFake()
+    runtime = KnowledgeRuntime(
+        repository=object(),
+        ingestion=object(),
+        search=object(),
+        worker=worker,
+    )
+    client = TestClient(create_app(
+        supabase_client=object(),
+        knowledge_runtime=runtime,
+        knowledge_worker_webhook_key="w" * 40,
+    ))
+
+    denied = client.post(
+        "/internal/knowledge/run-batch?limit=3",
+        headers={"X-DANG-Knowledge-Worker-Key": "wrong"},
+    )
+    assert denied.status_code == 401
+    assert worker.limits == []
+
+    accepted = client.post(
+        "/internal/knowledge/run-batch?limit=3",
+        headers={"X-DANG-Knowledge-Worker-Key": "w" * 40},
+    )
+    assert accepted.status_code == 200
+    assert accepted.json() == {
+        "claimed": 3,
+        "completed": 2,
+        "failed": 0,
+        "deferred": 1,
+    }
+    assert worker.limits == [3]
+
+
+def test_internal_knowledge_worker_endpoint_is_unavailable_without_worker_secret():
+    runtime = KnowledgeRuntime(
+        repository=object(),
+        ingestion=object(),
+        search=object(),
+        worker=object(),
+    )
+    client = TestClient(create_app(
+        supabase_client=object(),
+        knowledge_runtime=runtime,
+        knowledge_worker_webhook_key=None,
+    ))
+    response = client.post(
+        "/internal/knowledge/run-batch",
+        headers={"X-DANG-Knowledge-Worker-Key": "anything"},
+    )
+    assert response.status_code == 503

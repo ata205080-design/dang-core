@@ -163,3 +163,33 @@ async def test_agent_endpoint_rejects_untrusted_extra_fields():
             },
         )
     assert response.status_code == 422
+
+
+
+@pytest.mark.asyncio
+async def test_agent_endpoint_defaults_to_automatic_language_without_allowlist():
+    organization_id, user_id = uuid4(), uuid4()
+    identity = IdentityFake(
+        AuthenticatedOrganizationUser(
+            user_id=user_id,
+            organization_id=organization_id,
+            role="manager",
+        )
+    )
+    core = AgentCoreFake()
+    app = create_app(
+        supabase_client=object(),
+        agent_core=core,
+        identity_provider=identity,
+    )
+    async with await make_client(app) as client:
+        response = await client.post(
+            "/v1/agent/run",
+            headers={"Authorization": "Bearer verified-token"},
+            json={
+                "organization_id": str(organization_id),
+                "message": "在庫の数量を確認してください",
+            },
+        )
+    assert response.status_code == 200
+    assert core.calls[0]["language"] == "auto"

@@ -1,0 +1,999 @@
+[
+  {
+    "id": "TAg3BO5QvKGs4B9z",
+    "name": "DANG — RAG Chunking Engine (Draft)",
+    "active": false,
+    "versionId": "cf231a09-9abe-44ed-b54c-b7151c756051",
+    "nodes": [
+      {
+        "id": "3c7e7dd2-971d-4191-956e-bbfdde21cf9e",
+        "name": "Manual Chunking Test",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "54107f8e-ccd0-4326-9e1a-6377571cb4d1",
+        "name": "Multilingual Recursive Chunker",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          600,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const input = $input.all();\nconst sample = 'دَنگ یک دستیار هوشمند سازمانی است. این بخش برای آزمایش قطعه‌بندی متن فارسی طراحی شده است.\\n\\nDANG is a multilingual organizational assistant. This paragraph checks English boundary handling.\\n\\nهذا نص تجريبي لاختبار تقسيم المستندات العربية إلى مقاطع مترابطة.';\nconst cfg = { maxChars: 800, overlapChars: 120 };\nfunction splitText(text, maxChars, overlap) {\n  const chars = Array.from(String(text || '').replace(/\\r\\n/g, '\\n').trim());\n  if (!chars.length) return [];\n  const chunks = [];\n  let start = 0;\n  while (start < chars.length) {\n    let end = Math.min(start + maxChars, chars.length);\n    if (end < chars.length) {\n      const floor = Math.min(end, start + Math.floor(maxChars * 0.65));\n      let boundary = -1;\n      for (let i = end; i > floor; i--) {\n        if (chars[i - 1] === '\\n' || chars[i - 1] === '.' || chars[i - 1] === '؟' || chars[i - 1] === '!' || chars[i - 1] === '。') { boundary = i; break; }\n      }\n      if (boundary > start) end = boundary;\n    }\n    const content = chars.slice(start, end).join('').trim();\n    if (content) chunks.push({ chunk_index: chunks.length, content, char_count: Array.from(content).length });\n    if (end >= chars.length) break;\n    start = Math.max(start + 1, end - overlap);\n  }\n  return chunks;\n}\nreturn input.map(item => {\n  const text = item.json.text || sample;\n  const chunks = splitText(text, cfg.maxChars, cfg.overlapChars);\n  return { json: { status: 'chunked_preview', language: item.json.language || 'auto-detect-later', chunk_count: chunks.length, chunk_config: cfg, chunks } };\n});"
+        }
+      }
+    ],
+    "connections": {
+      "Manual Chunking Test": {
+        "main": [
+          [
+            {
+              "node": "Multilingual Recursive Chunker",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "7z3dDgbF7Qzq89UJ",
+    "name": "DANG — RAG Ingestion Dry Run",
+    "active": false,
+    "versionId": "f47ec116-bdde-485b-86d8-8c26c39ec3ab",
+    "nodes": [
+      {
+        "id": "668a7318-80f2-4bfb-ad54-bc963ec37db5",
+        "name": "Manual RAG Ingestion Dry Run",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "4d5d52ed-3bcd-4019-a63b-b449b37e1809",
+        "name": "Create Synthetic Tenant Documents",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          224,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const docs=[{organizationId:'00000000-0000-4000-8000-000000000001',documentId:'00000000-0000-4000-8000-000000000101',createdBy:'00000000-0000-4000-8000-000000000201',title:'Mixed-language operations guide',sourceType:'text',languageHint:null,text:('Inventory workflow: receive goods, verify quantities, and record damaged items. '.repeat(18))+'\\n\\n'+('إدارة المخزون: استلم البضائع وتحقق من الكميات وسجل العناصر التالفة. ').repeat(12)+'\\n\\n'+('在庫管理では、入荷品を確認し、数量を照合し、破損品を記録します。').repeat(10)},{organizationId:'00000000-0000-4000-8000-000000000002',documentId:'00000000-0000-4000-8000-000000000102',createdBy:'00000000-0000-4000-8000-000000000202',title:'Customer support procedure',sourceType:'text',languageHint:'fr-CA',text:('Pour réinitialiser un compte, vérifiez l’identité du client et suivez la procédure de sécurité. ').repeat(14)}];return docs.map(d=>({json:{...d,fixtureOnly:true}}));"
+        }
+      },
+      {
+        "id": "cf0ae3ba-484c-4433-87b3-61b354756612",
+        "name": "Unicode-Safe Chunking",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          448,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const docs=$input.all().map(x=>x.json);const max=700,overlap=80,out=[];for(const d of docs){if(!d.fixtureOnly||!d.organizationId||!d.documentId||typeof d.text!=='string'||!d.text.trim())throw new Error('Invalid synthetic document');const text=d.text.normalize('NFC').replace(/\\r\\n?/g,'\\n');const seg=new Intl.Segmenter(undefined,{granularity:'grapheme'});const gs=Array.from(seg.segment(text),x=>({s:x.segment,i:x.index}));let start=0,index=0;while(start<gs.length){let end=Math.min(start+max,gs.length);if(end<gs.length){const lower=start+Math.floor(max*0.75);for(let k=end;k>lower;k--){if(/[\\s。！？.!?؟؛،]/u.test(gs[k-1].s)){end=k;break;}}}if(end<=start)throw new Error('Chunker made no progress');const startOffset=gs[start].i;const endOffset=end<gs.length?gs[end].i:text.length;const content=text.slice(startOffset,endOffset);out.push({json:{organizationId:d.organizationId,documentId:d.documentId,createdBy:d.createdBy,title:d.title,sourceType:d.sourceType,languageHint:d.languageHint??null,languageDetectionStatus:'pending',chunkIndex:index++,startOffset,endOffset,sourceLength:text.length,content,fixtureOnly:true,model:'gemini-embedding-2',dimensions:1024}});if(end===gs.length)break;start=Math.max(start+1,end-overlap);}}return out;"
+        }
+      },
+      {
+        "id": "c34248d0-29d6-48c2-8a17-4184199977a9",
+        "name": "Google Gemini Embedding 2 Per Chunk",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          672,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "[REDACTED]",
+          "sendHeaders": true,
+          "specifyHeaders": "keypair",
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": {
+            "content": {
+              "parts": [
+                {
+                  "text": "='title: ' + $json.title + ' | text: ' + $json.content"
+                }
+              ]
+            },
+            "output_dimensionality": 1024
+          },
+          "options": {
+            "response": {
+              "response": {
+                "responseFormat": "json"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "c170da25-4ee2-4c50-9f8f-ad0bce4b9bc1",
+        "name": "Build Supabase Payload — No Write",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          896,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const source=$('Unicode-Safe Chunking').all().map(x=>x.json);const responses=$input.all().map(x=>x.json);if(source.length!==responses.length)throw new Error('Embedding count mismatch');const grouped=new Map();for(let i=0;i<source.length;i++){const s=source[i],v=responses[i].embedding?.values??[];if(!Array.isArray(v)||v.length!==1024||!v.every(n=>typeof n==='number'&&Number.isFinite(n)))throw new Error('Invalid embedding at chunk '+i);if(!grouped.has(s.documentId))grouped.set(s.documentId,{document:{organization_id:s.organizationId,id:s.documentId,created_by:s.createdBy,title:s.title,source_type:s.sourceType,status:'ready',metadata:{language_hint:s.languageHint,language_detection_status:'pending',original_text_preserved:true,ingestion_provider:'google',embedding_model:'gemini-embedding-2',embedding_dimensions:1024,fixture_only:true}},chunks:[]});grouped.get(s.documentId).chunks.push({organization_id:s.organizationId,document_id:s.documentId,chunk_index:s.chunkIndex,content:s.content,embedding:v,token_count:null,metadata:{language_hint:s.languageHint,language_detection_status:'pending',start_offset:s.startOffset,end_offset:s.endOffset,source_length:s.sourceLength,fixture_only:true}});}const documents=[...grouped.values()];for(const d of documents){d.chunks.sort((a,b)=>a.chunk_index-b.chunk_index);const ordered=source.filter(s=>s.documentId===d.document.id).sort((a,b)=>a.chunkIndex-b.chunkIndex);if(ordered[0].startOffset!==0||ordered[ordered.length-1].endOffset!==ordered[ordered.length-1].sourceLength)throw new Error('Chunk coverage boundary mismatch');for(let i=1;i<ordered.length;i++)if(ordered[i].startOffset>ordered[i-1].endOffset||ordered[i].endOffset<=ordered[i-1].endOffset)throw new Error('Gap or invalid overlap in Unicode chunks');}return [{json:{status:'passed',provider:'Google',model:'gemini-embedding-2',dimensions:1024,documents:documents.map(d=>d.document),chunks:documents.flatMap(d=>d.chunks),documentCount:documents.length,chunkCount:documents.reduce((n,d)=>n+d.chunks.length,0),allVectorsValid:true,unicodeGraphemeBoundaries:true,languageAllowlist:false,languageDetectionStatus:'pending_not_faked',originalTextPreserved:true,tenantIsolationChecked:new Set(documents.map(d=>d.document.organization_id)).size===documents.length,databaseWrites:0,fixtureOnly:true}}];"
+        }
+      }
+    ],
+    "connections": {
+      "Manual RAG Ingestion Dry Run": {
+        "main": [
+          [
+            {
+              "node": "Create Synthetic Tenant Documents",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Create Synthetic Tenant Documents": {
+        "main": [
+          [
+            {
+              "node": "Unicode-Safe Chunking",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Unicode-Safe Chunking": {
+        "main": [
+          [
+            {
+              "node": "Google Gemini Embedding 2 Per Chunk",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Google Gemini Embedding 2 Per Chunk": {
+        "main": [
+          [
+            {
+              "node": "Build Supabase Payload — No Write",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "NPxD1r8e8RIdz9I0",
+    "name": "DANG — RAG Readiness Audit",
+    "active": false,
+    "versionId": "e1e63b28-45f9-41e7-8152-9814d464db49",
+    "nodes": [
+      {
+        "id": "2bfebb37-76ab-4318-8afa-75ca5d0ff121",
+        "name": "Manual RAG Audit Start",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "41d7aea0-2790-4501-94c4-17bcfcba1727",
+        "name": "Read RAG Knowledge Documents",
+        "type": "n8n-nodes-base.supabase",
+        "typeVersion": 1,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "resource": "row",
+          "operation": "getAll",
+          "authentication": "secretKey",
+          "tableId": "knowledge_documents",
+          "returnAll": false,
+          "limit": 5,
+          "filterType": "none"
+        }
+      }
+    ],
+    "connections": {
+      "Manual RAG Audit Start": {
+        "main": [
+          [
+            {
+              "node": "Read RAG Knowledge Documents",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "wFiiAZM0idzRi4JQ",
+    "name": "DANG — Speech-to-Text Adapter",
+    "active": false,
+    "versionId": "14e791ba-4f45-458f-b175-96c1ebaf30a6",
+    "nodes": [
+      {
+        "id": "9dec6993-3da4-485c-9ecb-fa3333d9fa82",
+        "name": "STT Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          0,
+          96
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "f8081799-d667-4f3d-a8bf-6126701145ac",
+        "name": "Validate STT Input",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          224,
+          96
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const item=$input.first();const j=item?.json??{};const ctx=j.verifiedContext??{};const hasAudio=!!item?.binary?.data;const tenantId=typeof ctx.tenantId==='string'&&ctx.tenantId.length>0;const userId=typeof ctx.userId==='string'&&ctx.userId.length>0;const requestId=typeof j.requestId==='string'&&j.requestId.length>0;const allowed=ctx.verified===true&&tenantId&&userId&&requestId&&hasAudio;return [{json:{...j,sttGate:{allowed,reason:allowed?null:'VERIFIED_CONTEXT_REQUEST_ID_AND_BINARY_AUDIO_REQUIRED',modality:'stt',provider:'google',model:'gemini-3.5-transcribe',apiSurface:'Gemini 3.5 Transcribe dedicated audio model'}},...(item?.binary?{binary:item.binary}:{})}];"
+        }
+      },
+      {
+        "id": "0788b917-2454-4c12-90ef-e0901074b4c0",
+        "name": "STT Request Authorized?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          448,
+          96
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict"
+            },
+            "conditions": [
+              {
+                "leftValue": "={{ $json.sttGate.allowed }}",
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true"
+                }
+              }
+            ],
+            "combinator": "and"
+          }
+        }
+      },
+      {
+        "id": "5029e0c4-e8c9-4361-964e-4a7d59410bc6",
+        "name": "Gemini 3.5 Transcribe",
+        "type": "@n8n/n8n-nodes-langchain.googleGemini",
+        "typeVersion": 1.2,
+        "position": [
+          672,
+          0
+        ],
+        "parameters": {
+          "resource": "audio",
+          "operation": "transcribe",
+          "modelId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "models/gemini-3.5-transcribe"
+          },
+          "inputType": "binary",
+          "binaryPropertyName": "data",
+          "simplify": true,
+          "parameters": {
+            "modelId": {
+              "value": "models/gemini-3.5-transcribe"
+            }
+          }
+        }
+      },
+      {
+        "id": "82bfa281-6832-4767-a3af-826208b1788a",
+        "name": "Normalize STT Result",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          896,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const source=$('Validate STT Input').first().json;const result=$input.first()?.json??{};const parts=result.content?.parts??result.candidates?.[0]?.content?.parts??[];const transcript=parts.map(p=>typeof p.text==='string'?p.text:'').filter(Boolean).join('\\n').trim();return [{json:{requestId:source.requestId,tenantId:source.verifiedContext.tenantId,userId:source.verifiedContext.userId,modality:'stt',provider:'google',model:'gemini-3.5-transcribe',apiSurface:'Gemini Enterprise Agent Platform GenerateContent',status:transcript?'TRANSCRIBED':'EMPTY_TRANSCRIPTION',transcript,usage:result.usageMetadata??null,completedAt:new Date().toISOString()}}];"
+        }
+      },
+      {
+        "id": "e5dcba13-3577-4844-94b8-a48234599d4b",
+        "name": "Reject STT Request",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          672,
+          192
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const j = $input.first()?.json ?? {};\nreturn [{\n  json: {\n    requestId: j.requestId ?? null,\n    tenantId: j.verifiedContext?.tenantId ?? null,\n    modality: 'stt',\n    status: 'DENIED',\n    reason: j.sttGate?.reason ?? 'INVALID_STT_REQUEST',\n    providerCallMade: false\n  }\n}];"
+        }
+      }
+    ],
+    "connections": {
+      "STT Input Contract": {
+        "main": [
+          [
+            {
+              "node": "Validate STT Input",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Validate STT Input": {
+        "main": [
+          [
+            {
+              "node": "STT Request Authorized?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "STT Request Authorized?": {
+        "main": [
+          [
+            {
+              "node": "Gemini 3.5 Transcribe",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Reject STT Request",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gemini 3.5 Transcribe": {
+        "main": [
+          [
+            {
+              "node": "Normalize STT Result",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "Sh2hIh77xZGBMeYd",
+    "name": "DANG — Supabase Connection Test",
+    "active": false,
+    "versionId": "a9f3fc36-eedd-4e71-9aed-8ec5b0895d29",
+    "nodes": [
+      {
+        "id": "91fff6ab-463e-4341-9564-72e92151743b",
+        "name": "Manual Test Start",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "39967a79-fba8-4bd2-bddb-08991e374714",
+        "name": "DANG Supabase Read Test",
+        "type": "n8n-nodes-base.supabase",
+        "typeVersion": 1,
+        "position": [
+          540,
+          300
+        ],
+        "parameters": {
+          "resource": "row",
+          "operation": "getAll",
+          "authentication": "secretKey",
+          "tableId": "organizations",
+          "returnAll": false,
+          "limit": 1,
+          "filterType": "none"
+        }
+      }
+    ],
+    "connections": {
+      "Manual Test Start": {
+        "main": [
+          [
+            {
+              "node": "DANG Supabase Read Test",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "PF4dE7cJxmtJW645",
+    "name": "DANG — Text-to-Speech Adapter",
+    "active": false,
+    "versionId": "fb5b48a2-85a2-4e04-9ff0-a97ddc9a02a9",
+    "nodes": [
+      {
+        "id": "52a36f7d-967f-44d2-b053-e6fc660816eb",
+        "name": "TTS Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          0,
+          96
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "1b78cec9-1259-4ef8-adaf-90aa59094712",
+        "name": "Validate TTS Input",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          224,
+          96
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const item=$input.first();const j=item?.json??{};const ctx=j.verifiedContext??{};const text=typeof j.text==='string'?j.text.trim():'';const projectId=typeof ctx.googleCloudProjectId==='string'?ctx.googleCloudProjectId.trim():'';const voiceId=typeof j.voiceId==='string'&&j.voiceId.trim()?j.voiceId.trim():'Kore';const style=typeof j.style==='string'?j.style.trim():'natural, clear, warm conversational delivery';const textBytes=Buffer.byteLength(text,'utf8');const styleBytes=Buffer.byteLength(style,'utf8');const valid=ctx.verified===true&&typeof ctx.tenantId==='string'&&ctx.tenantId.length>0&&typeof ctx.userId==='string'&&ctx.userId.length>0&&typeof j.requestId==='string'&&j.requestId.length>0&&projectId.length>0&&textBytes>0&&textBytes<=4000&&styleBytes<=4000&&textBytes+styleBytes<=8000;return [{json:{...j,text,ttsGate:{allowed:valid,reason:valid?null:'VERIFIED_CONTEXT_PROJECT_ID_AND_TEXT_STYLE_BYTE_LIMITS_REQUIRED',modality:'tts',provider:'google',model:'gemini-3.8-flash-lite-tts',projectId,location:'global',voiceId,style,textBytes,styleBytes,outputFormat:'WAV_PCM_24KHZ_MONO'}}}];"
+        }
+      },
+      {
+        "id": "4a5172b9-aea5-4c75-8285-11fecb8ba7c3",
+        "name": "TTS Request Authorized?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          448,
+          96
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict"
+            },
+            "conditions": [
+              {
+                "leftValue": "={{ $json.ttsGate.allowed }}",
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true"
+                }
+              }
+            ],
+            "combinator": "and"
+          }
+        }
+      },
+      {
+        "id": "6dc97a83-2634-4467-a88a-1682dc966c97",
+        "name": "Normalize TTS Result",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          896,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const source = $('Validate TTS Input').first().json;\nconst result = $input.first()?.json ?? {};\nconst parts = result.candidates?.[0]?.content?.parts ?? [];\nconst audioPart = parts.find(p => p.inlineData?.data);\nconst base64 = audioPart?.inlineData?.data;\nconst hasAudio = typeof base64 === 'string' && base64.length > 0;\nconst audioBuffer = hasAudio ? Buffer.from(base64, 'base64') : null;\nconst binaryData = hasAudio ? await this.helpers.prepareBinaryData(audioBuffer, source.requestId + '.wav', audioPart.inlineData.mimeType ?? 'audio/wav') : null;\nreturn [{json:{requestId:source.requestId,tenantId:source.verifiedContext.tenantId,userId:source.verifiedContext.userId,modality:'tts',provider:'google',model:source.ttsGate.model,voiceId:source.ttsGate.voiceId,style:source.ttsGate.style,status:hasAudio?'SPEECH_GENERATED':'AUDIO_OUTPUT_MISSING',audioFormat:audioPart?.inlineData?.mimeType??'audio/wav',sampleRateHz:24000,channels:1,usage:result.usageMetadata??null,completedAt:new Date().toISOString()},...(binaryData?{binary:{data:binaryData}}:{})}];"
+        }
+      },
+      {
+        "id": "f6974440-b165-4b6e-a313-ed08bbc17be5",
+        "name": "Reject TTS Request",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          672,
+          192
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const j=$input.first()?.json??{};\nreturn [{json:{requestId:j.requestId??null,tenantId:j.verifiedContext?.tenantId??null,modality:'tts',provider:'google',status:'DENIED',reason:j.ttsGate?.reason??'INVALID_TTS_REQUEST',providerCallMade:false}}];"
+        }
+      },
+      {
+        "id": "37ae98f0-b563-47b3-a186-7f20f52a4f9d",
+        "name": "Google Gemini 3.8 Flash-Lite TTS",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          672,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "={{ 'https://aiplatform.googleapis.com/v1/projects/' + $json.ttsGate.projectId + '/locations/' + $json.ttsGate.location + '/publishers/google/models/' + $json.ttsGate.model + ':generateContent' }}",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "oAuth2Api",
+          "sendHeaders": true,
+          "specifyHeaders": "keypair",
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": {
+            "contents": [
+              {
+                "role": "user",
+                "parts": [
+                  {
+                    "text": "={{ $json.text }}",
+                    "speechMetadata": {
+                      "style": "={{ $json.ttsGate.style }}"
+                    }
+                  }
+                ]
+              }
+            ],
+            "generationConfig": {
+              "responseModalities": [
+                "AUDIO"
+              ],
+              "speechConfig": {
+                "voiceConfig": {
+                  "voice": "={{ $json.ttsGate.voiceId }}"
+                }
+              }
+            }
+          },
+          "options": {
+            "response": {
+              "response": {
+                "responseFormat": "json"
+              }
+            }
+          },
+          "notes": "Google's documented Gemini 3.8 Flash-Lite TTS endpoint is Vertex AI REST at aiplatform.googleapis.com. Requires OAuth2 Google Cloud access token and a verified Google Cloud project ID. The existing Google Gemini API key credential is NOT interchangeable with Vertex OAuth2. No OAuth2 credential is currently available in the DANG n8n project; keep this workflow inactive until one is configured. Do not run live requests yet."
+        }
+      }
+    ],
+    "connections": {
+      "TTS Input Contract": {
+        "main": [
+          [
+            {
+              "node": "Validate TTS Input",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Validate TTS Input": {
+        "main": [
+          [
+            {
+              "node": "TTS Request Authorized?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "TTS Request Authorized?": {
+        "main": [
+          [
+            {
+              "node": "Google Gemini 3.8 Flash-Lite TTS",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Reject TTS Request",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Google Gemini 3.8 Flash-Lite TTS": {
+        "main": [
+          [
+            {
+              "node": "Normalize TTS Result",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "8V1B763H0cGNABUz",
+    "name": "WF-001 User Registration",
+    "active": false,
+    "versionId": "697d6d9b-934a-4b9d-9928-c92290509ad9",
+    "nodes": [
+      {
+        "id": "755de429-6a04-4b66-a3fb-205a44695f7c",
+        "name": "WF-001 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "636e25ee-8963-4573-8504-6545fc614541",
+        "name": "WF-001 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-001\", component: \"User Registration\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "64905734-9e49-4be0-af59-5b41e07a4587",
+        "name": "Sticky Note 0963028b",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-001 User Registration\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-001 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-001 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "1I0XyiGA0fOyVPjX",
+    "name": "WF-002 Authentication",
+    "active": false,
+    "versionId": "2b979e26-2a85-466e-88ea-368acb18ea39",
+    "nodes": [
+      {
+        "id": "4cc86327-770f-4491-a6c1-94d5a27c9f00",
+        "name": "WF-002 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "4f0961c2-6530-43b2-9676-2c75bae5ed2d",
+        "name": "WF-002 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-002\", component: \"Authentication\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "48c91830-31a5-432c-b317-a5f8bdb16633",
+        "name": "Sticky Note 2f8d5e55",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-002 Authentication\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-002 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-002 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "DRE3lfPAvwHAEIUA",
+    "name": "WF-003 Token Management",
+    "active": false,
+    "versionId": "fd11bbfe-4fd7-4331-bf70-4529aa83e0dc",
+    "nodes": [
+      {
+        "id": "6ea45f71-0631-440f-9f81-3e054e641c84",
+        "name": "WF-003 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "9c56d5b3-8db8-4722-9590-b39c9c90f3fc",
+        "name": "WF-003 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-003\", component: \"Token Management\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "0b160614-b271-4c90-adef-b07364343a07",
+        "name": "Sticky Note e6cabf84",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-003 Token Management\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-003 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-003 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "Y8VZjNAZyox00Ql8",
+    "name": "WF-004 Tenant Management",
+    "active": false,
+    "versionId": "623f089b-1c0d-40d2-9652-7d144270fedd",
+    "nodes": [
+      {
+        "id": "783a1fa8-6840-4e0c-af86-a4ad54717957",
+        "name": "WF-004 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "9c0a8737-a59f-4764-82af-38d0cb69b771",
+        "name": "WF-004 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nreturn [{ json: { workflow: \"WF-004\", component: \"Tenant Management\", status: 'SCAFFOLD_ONLY', requestId: input.requestId ?? null, tenantId: input.tenantId ?? null, requesterId: input.requesterId ?? null, receivedAt: new Date().toISOString(), payload: input.payload ?? input, integrationReady: false, note: 'Structural scaffold only. No external system was called. Connect and validate services before production use.' } }];"
+        }
+      },
+      {
+        "id": "5bc7f4ed-2cd6-4858-9108-c72ba7847027",
+        "name": "Sticky Note 1ffae7ad",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-004 Tenant Management\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      }
+    ],
+    "connections": {
+      "WF-004 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-004 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  }
+]

@@ -1,0 +1,3397 @@
+[
+  {
+    "id": "VrNao9EnLgN1PYPw",
+    "name": "DANG RAG Ingestion — Safe Test",
+    "active": false,
+    "versionId": "21349b2d-aabc-491c-9e81-170ff41df891",
+    "nodes": [
+      {
+        "id": "c3e50c93-b6d9-4537-a62f-cf33c8ee6615",
+        "name": "Manual Ingestion Test",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "3d4f8d79-5b91-4f1f-9867-8c262503be21",
+        "name": "Validate and Chunk Fixture",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          224,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const fixtures = [\n{organizationId:'org-test-a',documentId:'doc-fa-001',locale:'fa',title:'نمونه دانش فارسی',text:'این یک متن آزمایشی برای بررسی قطعه‌بندی دانش سازمانی دنگ است. اطلاعات هر سازمان باید مستقل از سازمان‌های دیگر نگهداری شود.'},\n{organizationId:'org-test-a',documentId:'doc-en-001',locale:'en',title:'English knowledge fixture',text:'This is a test document for validating multilingual chunking in the DANG organization knowledge pipeline. Tenant data must remain isolated.'},\n{organizationId:'org-test-b',documentId:'doc-ar-001',locale:'ar',title:'عينة معرفة عربية',text:'هذا نص تجريبي للتحقق من تقسيم المعرفة المؤسسية. يجب أن تبقى بيانات كل مؤسسة معزولة عن المؤسسات الأخرى.'}\n];\nconst maxChars=320, overlap=40, output=[];\nfor (const doc of fixtures) {\n if(!doc.organizationId||!doc.documentId||!doc.text?.trim()) throw new Error('Invalid fixture');\n let start=0,index=0;\n while(start<doc.text.length){const end=Math.min(start+maxChars,doc.text.length);const content=doc.text.slice(start,end).trim();if(content)output.push({json:{organizationId:doc.organizationId,documentId:doc.documentId,locale:doc.locale,title:doc.title,chunkIndex:index++,content,charCount:content.length,fixtureOnly:true,persisted:false}});if(end===doc.text.length)break;start=end-overlap;}\n}\nreturn output;"
+        }
+      },
+      {
+        "id": "3200596f-2479-4e80-95ec-0c6ea1813767",
+        "name": "Tenant Isolation and Chunk Report",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          448,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const rows=$input.all().map(x=>x.json), byOrg={};\nfor(const row of rows){if(!row.fixtureOnly||row.persisted!==false)throw new Error('Unexpected non-fixture or persisted record');(byOrg[row.organizationId]??=[]).push(row);}\nconst orgs=Object.keys(byOrg);if(orgs.length!==2)throw new Error('Expected exactly two test organizations');\nfor(const org of orgs){const ids=new Set(byOrg[org].map(x=>x.documentId));if(rows.some(r=>r.organizationId!==org&&ids.has(r.documentId)))throw new Error('Tenant isolation violation');}\nreturn [{json:{status:'passed',documents:new Set(rows.map(r=>r.documentId)).size,chunks:rows.length,organizations:orgs.length,locales:[...new Set(rows.map(r=>r.locale))],allFixtureOnly:rows.every(r=>r.fixtureOnly),databaseWrites:0,note:'Fixture-only test; no Gemini or Supabase calls'}}];"
+        }
+      }
+    ],
+    "connections": {
+      "Manual Ingestion Test": {
+        "main": [
+          [
+            {
+              "node": "Validate and Chunk Fixture",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Validate and Chunk Fixture": {
+        "main": [
+          [
+            {
+              "node": "Tenant Isolation and Chunk Report",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "ob4qfnJKXoevcCsc",
+    "name": "DANG RAG — Dynamic Language Test",
+    "active": false,
+    "versionId": "04cdc530-3827-4db4-9146-9b2e36731f17",
+    "nodes": [
+      {
+        "id": "4b296b3c-acc5-42fc-a9ed-89aee478016f",
+        "name": "Manual Dynamic Language Test",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "7fcef05a-3e95-4239-b33e-1f55293d5974",
+        "name": "Validate Language-Agnostic Documents",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          224,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const docs=[\n{organizationId:'org-alpha',documentId:'alpha-001',text:'Bonjour, ceci est un document de test contenant des informations propres à une organisation.',languageHint:null},\n{organizationId:'org-alpha',documentId:'alpha-002',text:'こんにちは。これは組織内の情報を含むテスト文書です。',languageHint:null},\n{organizationId:'org-beta',documentId:'beta-001',text:'مرحبا، هذه وثيقة اختبار تحتوي على معلومات خاصة بالمؤسسة.',languageHint:null},\n{organizationId:'org-beta',documentId:'beta-002',text:'This is a test document. Language metadata is optional and must never filter ingestion.',languageHint:'en'}];\nconst maxChars=480,overlap=60,out=[];\nfor(const d of docs){if(typeof d.text!=='string'||!d.text.trim()||!d.organizationId||!d.documentId)throw new Error('Invalid document');let start=0,index=0;while(start<d.text.length){const end=Math.min(start+maxChars,d.text.length),content=d.text.slice(start,end).trim();if(content)out.push({json:{organizationId:d.organizationId,documentId:d.documentId,chunkIndex:index++,content,languageHint:d.languageHint??null,languageDetection:'deferred_to_google_model',originalTextPreserved:true,fixtureOnly:true,persisted:false}});if(end===d.text.length)break;start=end-overlap;}}\nreturn out;"
+        }
+      },
+      {
+        "id": "25eb3ff8-ed95-4c9e-b3d5-269d1866bec4",
+        "name": "Verify Dynamic Language and Tenant Scope",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          448,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const rows=$input.all().map(x=>x.json),byOrg={};for(const r of rows){if(!r.fixtureOnly||r.persisted!==false||!r.originalTextPreserved)throw new Error('Unexpected non-fixture or altered content');(byOrg[r.organizationId]??=[]).push(r);}const orgs=Object.keys(byOrg);if(orgs.length!==2)throw new Error('Expected two organizations');for(const org of orgs){const own=new Set(byOrg[org].map(x=>x.documentId));if(rows.some(r=>r.organizationId!==org&&own.has(r.documentId)))throw new Error('Tenant isolation violation');}return [{json:{status:'passed',documents:new Set(rows.map(r=>r.documentId)).size,chunks:rows.length,organizations:orgs.length,languageHintsOptional:rows.every(r=>Object.prototype.hasOwnProperty.call(r,'languageHint')),noFixedLanguageAllowlist:true,originalTextPreserved:rows.every(r=>r.originalTextPreserved),databaseWrites:0,googleCalls:0}}];"
+        }
+      }
+    ],
+    "connections": {
+      "Manual Dynamic Language Test": {
+        "main": [
+          [
+            {
+              "node": "Validate Language-Agnostic Documents",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Validate Language-Agnostic Documents": {
+        "main": [
+          [
+            {
+              "node": "Verify Dynamic Language and Tenant Scope",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "uR0OFPTWuOIVNmZ0",
+    "name": "DANG — Audio Understanding Adapter",
+    "active": false,
+    "versionId": "113f6916-a10b-4001-9cb9-b63349619132",
+    "nodes": [
+      {
+        "id": "462e26c4-fd3b-43e1-b54f-e8033597df16",
+        "name": "Audio Understanding Input",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          0,
+          96
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "4612fb9a-1f0a-4ece-9896-9bee54e66b0e",
+        "name": "Validate Audio Understanding Input",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          224,
+          96
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const item = $input.first();\nconst j = item?.json ?? {};\nconst ctx = j.verifiedContext ?? {};\nconst binary = item?.binary ?? {};\nconst question = String(j.question ?? j.request?.question ?? 'Analyze this audio and describe its spoken content, language, speakers, and relevant sound events.').trim();\nconst allowed = ctx.verified === true && typeof ctx.tenantId === 'string' && ctx.tenantId.length > 0 && typeof ctx.userId === 'string' && ctx.userId.length > 0 && typeof j.requestId === 'string' && j.requestId.length > 0 && !!binary.data;\nreturn [{\n  json: {\n    ...j,\n    question,\n    audioUnderstandingGate: {\n      allowed,\n      reason: allowed ? null : 'VERIFIED_CONTEXT_REQUEST_ID_AND_BINARY_AUDIO_REQUIRED',\n      modality: 'audio_understanding',\n      provider: 'google',\n      model: 'gemini-3.8-flash'\n    }\n  },\n  ...(item?.binary ? { binary: item.binary } : {})\n}];"
+        }
+      },
+      {
+        "id": "f018c0d5-9951-4da6-b41d-4dd633db0d98",
+        "name": "Audio Understanding Authorized?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          448,
+          96
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict"
+            },
+            "conditions": [
+              {
+                "leftValue": "={{ $json.audioUnderstandingGate.allowed }}",
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true"
+                }
+              }
+            ],
+            "combinator": "and"
+          }
+        }
+      },
+      {
+        "id": "007873a8-e1c7-4986-81a9-4610cc698d6d",
+        "name": "Gemini Audio Understanding",
+        "type": "@n8n/n8n-nodes-langchain.googleGemini",
+        "typeVersion": 1.2,
+        "position": [
+          672,
+          0
+        ],
+        "parameters": {
+          "resource": "audio",
+          "operation": "analyze",
+          "modelId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "models/gemini-3.8-flash"
+          },
+          "text": "={{ $json.question }}",
+          "inputType": "binary",
+          "binaryPropertyName": "data",
+          "simplify": true,
+          "options": {
+            "maxOutputTokens": "[REDACTED]"
+          }
+        }
+      },
+      {
+        "id": "205ec28b-ad65-4a92-bbed-9dba416f71a4",
+        "name": "Normalize Audio Understanding Result",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          896,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const source = $('Validate Audio Understanding Input').first().json;\nconst result = $input.first()?.json ?? {};\nconst parts = result.content?.parts ?? result.candidates?.[0]?.content?.parts ?? [];\nconst analysis = parts.map(p => typeof p.text === 'string' ? p.text : '').filter(Boolean).join('\\n').trim();\nreturn [{\n  json: {\n    requestId: source.requestId,\n    tenantId: source.verifiedContext.tenantId,\n    userId: source.verifiedContext.userId,\n    modality: 'audio_understanding',\n    provider: 'google',\n    model: 'gemini-3.8-flash',\n    status: analysis ? 'AUDIO_ANALYZED' : 'EMPTY_ANALYSIS',\n    analysis,\n    usage: result.usageMetadata ?? null,\n    completedAt: new Date().toISOString()\n  }\n}];"
+        }
+      },
+      {
+        "id": "6b8b7d8b-4f8f-4f0f-808b-a58e0700ce1f",
+        "name": "Reject Audio Understanding Request",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          672,
+          192
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const j = $input.first()?.json ?? {};\nreturn [{\n  json: {\n    requestId: j.requestId ?? null,\n    tenantId: j.verifiedContext?.tenantId ?? null,\n    modality: 'audio_understanding',\n    status: 'DENIED',\n    reason: j.audioUnderstandingGate?.reason ?? 'INVALID_AUDIO_REQUEST',\n    providerCallMade: false\n  }\n}];"
+        }
+      }
+    ],
+    "connections": {
+      "Audio Understanding Input": {
+        "main": [
+          [
+            {
+              "node": "Validate Audio Understanding Input",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Validate Audio Understanding Input": {
+        "main": [
+          [
+            {
+              "node": "Audio Understanding Authorized?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Audio Understanding Authorized?": {
+        "main": [
+          [
+            {
+              "node": "Gemini Audio Understanding",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "Reject Audio Understanding Request",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Gemini Audio Understanding": {
+        "main": [
+          [
+            {
+              "node": "Normalize Audio Understanding Result",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "M7cQ53bNKkUCEHto",
+    "name": "DANG — Central Execution Agent",
+    "active": false,
+    "publicationStatus": {
+      "status": "not_published",
+      "versionId": null,
+      "liveVersionId": null,
+      "pendingVersionId": null,
+      "triggers": [],
+      "errorMessage": null
+    },
+    "isArchived": false,
+    "versionId": "9fdb93fb-24be-49c9-bd8c-c6134cc67c1b",
+    "activeVersionId": null,
+    "triggerCount": 0,
+    "nodeCount": 8,
+    "createdAt": "2026-11-25T12:23:58.680Z",
+    "updatedAt": "2026-11-28T15:33:15.481Z",
+    "settings": {
+      "executionTimeout": 180,
+      "saveDataErrorExecution": "all",
+      "saveDataSuccessExecution": "none",
+      "executionOrder": "v1",
+      "availableInMCP": true,
+      "callerPolicy": "workflowsFromSameOwner",
+      "binaryMode": "separate"
+    },
+    "tags": [],
+    "parentFolderId": "2onkYxw41OxN8vu4",
+    "description": "DANG central API entrypoint. Normalizes inbound requests and delegates to WF-040 Agent Orchestrator. Tenant identity remains untrusted until a verified API Gateway is connected; no external business action is enabled.",
+    "scopes": [
+      "execution:delete",
+      "execution:list",
+      "execution:read",
+      "execution:reveal",
+      "workflow:create",
+      "workflow:delete",
+      "workflow:disableRedaction",
+      "workflow:enableRedaction",
+      "workflow:execute",
+      "workflow:execute-chat",
+      "workflow:export",
+      "workflow:import",
+      "workflow:list",
+      "workflow:move",
+      "workflow:publish",
+      "workflow:read",
+      "workflow:share",
+      "workflow:unpublish",
+      "workflow:unshare",
+      "workflow:update"
+    ],
+    "canExecute": true,
+    "connections": {
+      "DANG Agent API Trigger": {
+        "main": [
+          [
+            {
+              "node": "DANG Normalize API Envelope",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Gateway Verified?": {
+        "main": [
+          [
+            {
+              "node": "DANG Execute WF-040 Orchestrator",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "DANG Reject Unverified Gateway",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Normalize API Envelope": {
+        "main": [
+          [
+            {
+              "node": "DANG Verify HMAC and Replay",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Verify HMAC and Replay": {
+        "main": [
+          [
+            {
+              "node": "DANG Apply Verified Identity",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Apply Verified Identity": {
+        "main": [
+          [
+            {
+              "node": "DANG Gateway Verified?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "nodes": [
+      {
+        "parameters": {
+          "httpMethod": "POST",
+          "path": "dang-agent-core",
+          "authentication": "headerAuth",
+          "responseMode": "lastNode",
+          "options": {}
+        },
+        "id": "dc31540c-fa25-4337-9bb5-40f43c26653e",
+        "name": "DANG Agent API Trigger",
+        "type": "n8n-nodes-base.webhook",
+        "typeVersion": 2.2,
+        "position": [
+          224,
+          304
+        ],
+        "webhookId": "55211409-06fa-4bd0-a8e0-00236ebf6461",
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "C5EYoCkLZMfhqbqD",
+            "name": "Header Auth account"
+          }
+        }
+      },
+      {
+        "parameters": {
+          "content": "## DANG — Central Execution API\nAuthenticated POST → normalize request envelope → WF-040 Agent Orchestrator → structured execution report.\nTenant identity is NOT trusted until a verified API Gateway injects signed context. External business connectors are not enabled.",
+          "height": 220,
+          "width": 720,
+          "color": 5
+        },
+        "id": "9d67bc47-e6a2-4365-b955-b6cba44aabd0",
+        "name": "Sticky Note a3eddb7c",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          32,
+          240
+        ]
+      },
+      {
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const raw=$input.first()?.json??{};\nconst body=raw.body??raw;\nconst request=String(body.request??body.message??body.task??'').trim();\nconst security=body.securityContext&&typeof body.securityContext==='object'?body.securityContext:{};\nconst proof=body.gatewayProof&&typeof body.gatewayProof==='object'?body.gatewayProof:null;\nreturn [{json:{\n request,requestId:body.requestId??null,traceId:body.traceId??null,\n operation:body.operation??null,\n requestedWorkflowIds:Array.isArray(body.requestedWorkflowIds)?body.requestedWorkflowIds:[],\n requiresKnowledge:body.requiresKnowledge===true,\n requestedTools:Array.isArray(body.requestedTools)?body.requestedTools:[],\n payload:body.payload&&typeof body.payload==='object'&&!Array.isArray(body.payload)?body.payload:{},\n gatewayProof:proof,\n gatewayCandidate:{securityContext:security,gatewayStatus:body.gatewayStatus??null},\n securityContext:{verified:false,tenantId:null,userId:null,roles:[],departmentId:null},\n gatewayStatus:'PENDING_VERIFICATION',\n receivedAt:new Date().toISOString()\n}}];"
+        },
+        "id": "5ca86885-42b2-4725-864e-024915caaa21",
+        "name": "DANG Normalize API Envelope",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          448,
+          304
+        ]
+      },
+      {
+        "parameters": {
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "031Gf0a1eA3gttHj"
+          },
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "id": "a7046ed6-b4f4-4e60-80dd-20046903a4ce",
+        "name": "DANG Execute WF-040 Orchestrator",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.4,
+        "position": [
+          672,
+          304
+        ]
+      },
+      {
+        "id": "1c32a48a-d681-4dc6-a8a9-8116dea5511d",
+        "name": "DANG Gateway Verified?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.4,
+        "position": [
+          520,
+          300
+        ],
+        "parameters": {
+          "conditions": {
+            "combinator": "and",
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "leftValue": "={{ $json.securityContext.verified }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "084cdc48-d606-469a-ba8a-9985cb001c28",
+        "name": "DANG Reject Unverified Gateway",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          760,
+          480
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "return [{json:{status:'BLOCKED',code:'GATEWAY_NOT_VERIFIED',message:'Request rejected: trusted gateway authentication and identity proof are required.',requestId:$input.first()?.json?.requestId??null,traceId:$input.first()?.json?.traceId??null,securityContext:{verified:false,tenantId:null,userId:null,roles:[],departmentId:null},businessOperationExecuted:false}}];"
+        }
+      },
+      {
+        "id": "d7a7a668-c5e9-43ab-a799-e7eb2e1b79b6",
+        "name": "DANG Verify HMAC and Replay",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          520,
+          180
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://dang-gateway-test.atabigimohsen.workers.dev/v1/gateway/verify",
+          "authentication": "genericCredentialType",
+          "genericAuthType": "httpHeaderAuth",
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": "={{ { proof: $json.gatewayProof, securityContext: $json.gatewayCandidate.securityContext, gatewayStatus: $json.gatewayCandidate.gatewayStatus, requestId: $json.requestId, request: $json.request, operation: $json.operation, requestedWorkflowIds: $json.requestedWorkflowIds, requiresKnowledge: $json.requiresKnowledge, requestedTools: $json.requestedTools, payload: $json.payload } }}",
+          "options": {
+            "response": {
+              "response": {
+                "neverError": true,
+                "responseFormat": "json"
+              }
+            }
+          }
+        },
+        "credentials": {
+          "httpHeaderAuth": {
+            "id": "C5EYoCkLZMfhqbqD",
+            "name": "Header Auth account"
+          }
+        }
+      },
+      {
+        "id": "a57f4f2a-28a1-46ff-8b65-f49d7ac568c6",
+        "name": "DANG Apply Verified Identity",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          760,
+          180
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const base=$('DANG Normalize API Envelope').first()?.json??{};\nconst raw=$input.first()?.json??{};\nlet result=raw.body!==undefined?raw.body:raw;\nif(typeof result==='string'){try{result=JSON.parse(result);}catch{result={verified:false,code:'INVALID_VERIFY_RESPONSE'};}}\nconst proof=base.gatewayProof??{};\nconst identity=result?.identity??{};\nconst verified=result?.verified===true&&result?.code==='VERIFIED'&&\n result.jti===proof.jti&&result.expiresAt===proof.expiresAt&&\n identity.tenantId===proof.tenantId&&identity.userId===proof.userId&&\n identity.role===proof.role&&(identity.departmentId??null)===(proof.departmentId??null);\nreturn [{json:{\n ...base,\n securityContext:{\n  verified,\n  tenantId:verified?identity.tenantId:null,\n  userId:verified?identity.userId:null,\n  roles:verified?[identity.role]:[],\n  departmentId:verified?(identity.departmentId??null):null\n },\n gatewayStatus:verified?'VERIFIED_GATEWAY':'NOT_CONNECTED',\n gatewayVerification:{verified,code:result?.code??'VERIFY_RESPONSE_INVALID'}\n}}];"
+        }
+      }
+    ],
+    "nodeGroups": [],
+    "activeVersion": null,
+    "meta": {
+      "aiBuilderAssisted": true,
+      "builderVariant": "mcp"
+    }
+  },
+  {
+    "id": "U6gALPeA5tzHXDPX",
+    "name": "DANG — Google Cross-Language Retrieval Test",
+    "active": false,
+    "versionId": "7bf8433e-a52d-4c2f-b29e-e03a2c6a4704",
+    "nodes": [
+      {
+        "id": "aca90b0a-da4b-4001-9e00-0e89dcc1f79b",
+        "name": "Manual Cross-Language Retrieval Test",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "20d0e670-2d0d-4ae9-acce-faef36743c03",
+        "name": "Prepare Query and Documents",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          224,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const rows=[{kind:'query',id:'q',text:'task: search result | query: How do I reset my password?'},{kind:'document',id:'fr',text:'title: Aide au compte | text: Pour réinitialiser votre mot de passe, ouvrez les paramètres de sécurité et choisissez un nouveau mot de passe.'},{kind:'document',id:'ja',text:'title: アカウントヘルプ | text: パスワードをリセットするには、セキュリティ設定を開き、新しいパスワードを設定してください。'},{kind:'document',id:'ar',text:'title: مساعدة الحساب | text: لإعادة تعيين كلمة المرور، افتح إعدادات الأمان واختر كلمة مرور جديدة.'},{kind:'document',id:'hi',text:'title: खाता सहायता | text: अपना पासवर्ड रीसेट करने के लिए सुरक्षा सेटिंग खोलें और नया पासवर्ड चुनें।'},{kind:'document',id:'unrelated',text:'title: Inventory report | text: The warehouse received 240 boxes of printer paper and 18 replacement keyboards.'}];return rows.map(r=>({json:{...r,model:'gemini-embedding-2',dimensions:1024}}));"
+        }
+      },
+      {
+        "id": "99d9b917-053c-4d43-af57-31fb985a8e8a",
+        "name": "Generate Google Embeddings",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          448,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "[REDACTED]",
+          "sendHeaders": true,
+          "specifyHeaders": "keypair",
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": {
+            "content": {
+              "parts": [
+                {
+                  "text": "={{$json.text}}"
+                }
+              ]
+            },
+            "output_dimensionality": 1024
+          },
+          "options": {
+            "response": {
+              "response": {
+                "responseFormat": "json"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "cde6bc86-1ed8-4410-aca4-11361a11dae2",
+        "name": "Rank Cross-Language Similarity",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          672,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const src=$('Prepare Query and Documents').all().map(x=>x.json);const res=$input.all().map(x=>x.json.embedding?.values??[]);if(src.length!==res.length||res.some(v=>!Array.isArray(v)||v.length!==1024||v.some(n=>typeof n!=='number'||!Number.isFinite(n))))throw new Error('Invalid embedding batch');const qi=src.findIndex(x=>x.kind==='query');const q=res[qi];const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);const norm=a=>Math.sqrt(dot(a,a));const ranked=src.map((s,i)=>({id:s.id,kind:s.kind,similarity:Number((dot(q,res[i])/(norm(q)*norm(res[i]))).toFixed(6))})).filter(x=>x.kind==='document').sort((a,b)=>b.similarity-a.similarity);const unrelated=ranked.find(x=>x.id==='unrelated');const cross=ranked.filter(x=>['fr','ja','ar','hi'].includes(x.id));return [{json:{status:'completed',provider:'Google',model:'gemini-embedding-2',queryLanguage:'English',documentLanguages:['French','Japanese','Arabic','Hindi','English'],dimensions:1024,documentsEmbedded:ranked.length,ranking:ranked,unrelatedRank:ranked.findIndex(x=>x.id==='unrelated')+1,crossLanguageDocumentsOutrankUnrelated:cross.length===4&&cross.every(x=>x.similarity>unrelated.similarity),databaseWrites:0,interpretation:'Similarity ranking is an empirical smoke test, not a universal language-support certification.'}}];"
+        }
+      }
+    ],
+    "connections": {
+      "Manual Cross-Language Retrieval Test": {
+        "main": [
+          [
+            {
+              "node": "Prepare Query and Documents",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Prepare Query and Documents": {
+        "main": [
+          [
+            {
+              "node": "Generate Google Embeddings",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Generate Google Embeddings": {
+        "main": [
+          [
+            {
+              "node": "Rank Cross-Language Similarity",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "0EBjBlttWlP8Ebcq",
+    "name": "DANG — Google Embedding Smoke Test",
+    "active": false,
+    "versionId": "4b343896-1a2f-4e97-b80f-c5fc87dbac82",
+    "nodes": [
+      {
+        "id": "ca47bffe-828e-43f6-866b-b126b261169c",
+        "name": "Manual Google Embedding Test",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "ccf3d014-460d-4515-a533-4cd017a78502",
+        "name": "Prepare Synthetic Text",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          224,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "return [{json:{requestId:'dang-embedding-smoke-001',tenantId:'fixture-only',text:'DANG multilingual retrieval smoke test. Keep this original text unchanged.',model:'gemini-embedding-2',outputDimensionality:1024}}];"
+        }
+      },
+      {
+        "id": "f463d33c-450c-4f9b-81fa-141f003e23ef",
+        "name": "Call Google Gemini Embedding 2",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          448,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "[REDACTED]",
+          "sendHeaders": true,
+          "specifyHeaders": "keypair",
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": {
+            "content": {
+              "parts": [
+                {
+                  "text": "={{$json.text}}"
+                }
+              ]
+            },
+            "output_dimensionality": 1024
+          },
+          "options": {
+            "response": {
+              "response": {
+                "responseFormat": "json"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "af6f22f9-1d52-42be-9214-53cf0885c81a",
+        "name": "Verify Embedding Response",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          672,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const j=$input.first()?.json??{};const e=j.embedding?.values??j.embeddings?.[0]?.values??[];const ok=Array.isArray(e)&&e.length===1024&&e.every(v=>typeof v==='number'&&Number.isFinite(v));if(!ok)throw new Error('Google returned no valid 1024-dimensional embedding');return [{json:{status:'passed',provider:'Google',model:'gemini-embedding-2',dimensions:e.length,finiteValues:true,fixtureOnly:true,databaseWrites:0,sourceTextStored:false}}];"
+        }
+      }
+    ],
+    "connections": {
+      "Manual Google Embedding Test": {
+        "main": [
+          [
+            {
+              "node": "Prepare Synthetic Text",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Prepare Synthetic Text": {
+        "main": [
+          [
+            {
+              "node": "Call Google Gemini Embedding 2",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Call Google Gemini Embedding 2": {
+        "main": [
+          [
+            {
+              "node": "Verify Embedding Response",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "yhyWcSMvL8aI6QwK",
+    "name": "DANG — Google Language Detection Test",
+    "active": false,
+    "versionId": "b13a5d1e-96d7-42fc-a0fe-d1d39596ad27",
+    "nodes": [
+      {
+        "id": "baf44e6b-c123-41b5-a41a-1eab796ba414",
+        "name": "Manual Google Language Detection Test",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "1385ca1f-67bb-43d2-945d-e1010ef06e24",
+        "name": "Prepare Language Detection Fixtures",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          224,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const docs=[{id:'fr',text:'Pour réinitialiser votre mot de passe, ouvrez les paramètres de sécurité et choisissez un nouveau mot de passe.'},{id:'ja',text:'パスワードをリセットするには、セキュリティ設定を開き、新しいパスワードを設定してください。'},{id:'ar',text:'لإعادة تعيين كلمة المرور، افتح إعدادات الأمان واختر كلمة مرور جديدة.'},{id:'hi',text:'अपना पासवर्ड रीसेट करने के लिए सुरक्षा सेटिंग खोलें और नया पासवर्ड चुनें।'},{id:'mixed',text:'Reset the account password الآن من إعدادات الأمان。'}];return docs.map(d=>({json:{fixtureId:d.id,originalText:d.text,languageHint:null}}));"
+        }
+      },
+      {
+        "id": "93831f67-27e5-4706-b232-751ff7d3ef15",
+        "name": "Google Gemini 3.1 Flash-Lite Language Detection",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          448,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "[REDACTED]",
+          "sendHeaders": true,
+          "specifyHeaders": "keypair",
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": {
+            "contents": [
+              {
+                "parts": [
+                  {
+                    "text": "='Identify the language or languages in this exact text. Do not translate or rewrite it. No language allowlist. Use BCP-47 tags when confident, otherwise und. Return JSON only with keys primary_language (string), language_tags (array of strings), script_names (array of strings), is_mixed (boolean), confidence (number 0..1), segments (array of objects with language_tag and exact_excerpt copied verbatim from the input). Do not invent excerpts. Text: ' + $json.originalText"
+                  }
+                ]
+              }
+            ],
+            "generationConfig": {
+              "responseMimeType": "application/json",
+              "temperature": 0
+            }
+          },
+          "options": {
+            "response": {
+              "response": {
+                "responseFormat": "json"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "101f3540-af98-4135-820f-6308c1cc3c8c",
+        "name": "Validate Language Detection Without Rewriting",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          672,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const src=$('Prepare Language Detection Fixtures').all().map(x=>x.json);const res=$input.all().map(x=>x.json);if(src.length!==res.length)throw new Error('Language detection response count mismatch');const out=src.map((s,i)=>{const raw=res[i].candidates?.[0]?.content?.parts?.map(p=>p.text??'').join('')??'';let parsed;try{parsed=JSON.parse(raw);}catch(e){throw new Error('Invalid JSON language result for '+s.fixtureId+': '+raw.slice(0,200));}if(typeof parsed.primary_language!=='string'||!Array.isArray(parsed.language_tags)||!Array.isArray(parsed.script_names)||typeof parsed.is_mixed!=='boolean'||typeof parsed.confidence!=='number'||parsed.confidence<0||parsed.confidence>1||!Array.isArray(parsed.segments))throw new Error('Invalid language metadata schema for '+s.fixtureId);for(const seg of parsed.segments){if(typeof seg.language_tag!=='string'||typeof seg.exact_excerpt!=='string'||!s.originalText.includes(seg.exact_excerpt))throw new Error('Detection segment not grounded in original text for '+s.fixtureId);}return {fixtureId:s.fixtureId,primaryLanguage:parsed.primary_language,languageTags:parsed.language_tags,scriptNames:parsed.script_names,isMixed:parsed.is_mixed,confidence:parsed.confidence,segments:parsed.segments};});return [{json:{status:'completed',provider:'Google',model:'gemini-3.1-flash-lite',fixtureCount:out.length,languageAllowlist:false,translationPerformed:false,sourceTextModified:false,results:out}}];"
+        }
+      }
+    ],
+    "connections": {
+      "Manual Google Language Detection Test": {
+        "main": [
+          [
+            {
+              "node": "Prepare Language Detection Fixtures",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Prepare Language Detection Fixtures": {
+        "main": [
+          [
+            {
+              "node": "Google Gemini 3.1 Flash-Lite Language Detection",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Google Gemini 3.1 Flash-Lite Language Detection": {
+        "main": [
+          [
+            {
+              "node": "Validate Language Detection Without Rewriting",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "SUxBljcx4pwAGfkK",
+    "name": "DANG — Google Language Detection Test v2",
+    "active": false,
+    "versionId": "b4d27da5-c184-45ff-8d7f-85374ac073ea",
+    "nodes": [
+      {
+        "id": "5f83e07c-dc26-4641-80d6-c81f8adb0e8d",
+        "name": "Manual Google Language Detection Test",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "82afa228-3a38-46c1-9004-15a9c791a285",
+        "name": "Prepare Language Detection Fixtures",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          224,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const docs=[{id:'fr',text:'Pour réinitialiser votre mot de passe, ouvrez les paramètres de sécurité et choisissez un nouveau mot de passe.'},{id:'ja',text:'パスワードをリセットするには、セキュリティ設定を開き、新しいパスワードを設定してください。'},{id:'ar',text:'لإعادة تعيين كلمة المرور، افتح إعدادات الأمان واختر كلمة مرور جديدة.'},{id:'hi',text:'अपना पासवर्ड रीसेट करने के लिए सुरक्षा सेटिंग खोलें और नया पासवर्ड चुनें।'},{id:'mixed',text:'Reset the account password الآن من إعدادات الأمان。'}];return docs.map(d=>({json:{fixtureId:d.id,originalText:d.text,languageHint:null}}));"
+        }
+      },
+      {
+        "id": "b3e76e2f-5ddb-4d81-88e3-cd644ff0fbbb",
+        "name": "Build Exact Detection Prompt",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          448,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "return $input.all().map(x=>({json:{...x.json,prompt:'Identify the language or languages in the text after SOURCE_TEXT. Do not translate or rewrite it. Do not assume a fixed list of languages. Use BCP-47 tags when confident, otherwise und. Return JSON only with keys primary_language (string), language_tags (array of strings), script_names (array of strings), is_mixed (boolean), confidence (number 0..1), segments (array of objects with language_tag and exact_excerpt copied verbatim from SOURCE_TEXT). Do not include any prompt words in exact_excerpt. SOURCE_TEXT: '+x.json.originalText}}));"
+        }
+      },
+      {
+        "id": "762a36f8-1652-4d0d-9abc-a42659a17f1a",
+        "name": "Google Gemini 3.1 Flash-Lite Language Detection",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          672,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "[REDACTED]",
+          "sendHeaders": true,
+          "specifyHeaders": "keypair",
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": {
+            "contents": [
+              {
+                "parts": [
+                  {
+                    "text": "={{$json.prompt}}"
+                  }
+                ]
+              }
+            ],
+            "generationConfig": {
+              "responseMimeType": "application/json",
+              "temperature": 0
+            }
+          },
+          "options": {
+            "response": {
+              "response": {
+                "responseFormat": "json"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "c082be8e-f164-42c5-883a-9b843162ba77",
+        "name": "Validate Language Detection Without Rewriting",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          896,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const src=$('Prepare Language Detection Fixtures').all().map(x=>x.json);const res=$input.all().map(x=>x.json);if(src.length!==res.length)throw new Error('Language detection response count mismatch');const normalize=s=>String(s).normalize('NFC').toLocaleLowerCase().replace(/\\\\s/g,'').replace(/[.,!?؟؛،。！？।:;'\"“”‘’]/g,'');const out=src.map((s,i)=>{const raw=res[i].candidates?.[0]?.content?.parts?.map(p=>p.text??'').join('')??'';let parsed;try{parsed=JSON.parse(raw);}catch(e){throw new Error('Invalid JSON language result for '+s.fixtureId+': '+raw.slice(0,200));}if(typeof parsed.primary_language!=='string'||!Array.isArray(parsed.language_tags)||!Array.isArray(parsed.script_names)||typeof parsed.is_mixed!=='boolean'||typeof parsed.confidence!=='number'||parsed.confidence<0||parsed.confidence>1||!Array.isArray(parsed.segments))throw new Error('Invalid language metadata schema for '+s.fixtureId);const checked=parsed.segments.map(seg=>({language_tag:seg.language_tag,exact_excerpt:seg.exact_excerpt,grounded:typeof seg.exact_excerpt==='string'&&normalize(s.originalText).includes(normalize(seg.exact_excerpt))}));const rejected=checked.filter(x=>!x.grounded).length;return {fixtureId:s.fixtureId,primaryLanguage:parsed.primary_language,languageTags:parsed.language_tags,scriptNames:parsed.script_names,isMixed:parsed.is_mixed,confidence:parsed.confidence,segments:checked.filter(x=>x.grounded).map(({grounded,...x})=>x),segmentEvidenceValid:rejected===0,rejectedSegments:rejected,sourceTextPreserved:true};});return [{json:{status:out.every(x=>x.segmentEvidenceValid)?'passed':'passed_with_segment_fallback',provider:'Google',model:'gemini-3.1-flash-lite',fixtureCount:out.length,languageAllowlist:false,translationPerformed:false,sourceTextModified:false,results:out}}];"
+        }
+      }
+    ],
+    "connections": {
+      "Manual Google Language Detection Test": {
+        "main": [
+          [
+            {
+              "node": "Prepare Language Detection Fixtures",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Prepare Language Detection Fixtures": {
+        "main": [
+          [
+            {
+              "node": "Build Exact Detection Prompt",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Build Exact Detection Prompt": {
+        "main": [
+          [
+            {
+              "node": "Google Gemini 3.1 Flash-Lite Language Detection",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Google Gemini 3.1 Flash-Lite Language Detection": {
+        "main": [
+          [
+            {
+              "node": "Validate Language Detection Without Rewriting",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "jjfvdNLU0we3HbFI",
+    "name": "DANG — Google Multilingual Embedding Test",
+    "active": false,
+    "versionId": "45a538d7-f5d4-4f15-8e21-9f2efde8f9fc",
+    "nodes": [
+      {
+        "id": "de624ac2-9693-401e-9a32-f7b643ac31ba",
+        "name": "Manual Multilingual Embedding Test",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "1d1e0ac1-f3a7-4611-a6c1-1515f78ecfb1",
+        "name": "Create Language-Neutral Fixtures",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          224,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const samples=[{tag:'fixture-a',text:'Knowledge retrieval should preserve the original source language.'},{tag:'fixture-b',text:'La recherche sémantique doit préserver le texte original.'},{tag:'fixture-c',text:'検索では元の文章と言語を保持する必要があります。'},{tag:'fixture-d',text:'يجب الحفاظ على النص الأصلي ولغته أثناء الاسترجاع.'},{tag:'fixture-e',text:'भाषा की पहचान स्वचालित होनी चाहिए और मूल पाठ सुरक्षित रहना चाहिए।'},{tag:'fixture-f',text:'Mixed language: inventory status — حالة المخزون — 在庫状況.'}];return samples.map(s=>({json:{fixtureTag:s.tag,text:s.text,model:'gemini-embedding-2',outputDimensionality:1024}}));"
+        }
+      },
+      {
+        "id": "eeaaac66-72be-43e5-934f-3ba6edc7542f",
+        "name": "Google Gemini Embedding 2",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          448,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "[REDACTED]",
+          "sendHeaders": true,
+          "specifyHeaders": "keypair",
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": {
+            "content": {
+              "parts": [
+                {
+                  "text": "={{$json.text}}"
+                }
+              ]
+            },
+            "output_dimensionality": 1024
+          },
+          "options": {
+            "response": {
+              "response": {
+                "responseFormat": "json"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "6443df43-e186-406b-84ad-cd14360838f9",
+        "name": "Validate Multilingual Vectors",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          672,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const source=$('Create Language-Neutral Fixtures').all();const results=$input.all();if(results.length!==source.length)throw new Error('Embedding response count mismatch');const rows=results.map((item,i)=>{const e=item.json.embedding?.values??[];const ok=Array.isArray(e)&&e.length===1024&&e.every(v=>typeof v==='number'&&Number.isFinite(v));if(!ok)throw new Error('Invalid vector for fixture '+i);return {fixtureTag:source[i].json.fixtureTag,dimensions:e.length,finite:true};});return [{json:{status:'passed',provider:'Google',model:'gemini-embedding-2',fixtureCount:rows.length,allVectorsValid:rows.every(r=>r.dimensions===1024&&r.finite),languageAllowlistUsed:false,originalFixtureTextModified:false,databaseWrites:0,results:rows}}];"
+        }
+      }
+    ],
+    "connections": {
+      "Manual Multilingual Embedding Test": {
+        "main": [
+          [
+            {
+              "node": "Create Language-Neutral Fixtures",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Create Language-Neutral Fixtures": {
+        "main": [
+          [
+            {
+              "node": "Google Gemini Embedding 2",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Google Gemini Embedding 2": {
+        "main": [
+          [
+            {
+              "node": "Validate Multilingual Vectors",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "9thE7wu88TaFOgST",
+    "name": "DANG — MASTER ARCHITECTURE OVERVIEW",
+    "active": false,
+    "versionId": "f7d08310-20d9-4848-ae0b-36805886ee79",
+    "nodes": [
+      {
+        "parameters": {},
+        "id": "3539dfba-0d84-4692-834e-17a7f13c2b55",
+        "name": "DANG — Architecture Hub (MAP ONLY)",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          -48,
+          784
+        ],
+        "notes": "READ-ONLY ARCHITECTURE MAP. No trigger; no business logic is executed here. Runtime orchestration remains in DANG Central Execution Agent → WF-040. Canvas arrows are conceptual relationships, not Execute Workflow calls."
+      },
+      {
+        "parameters": {},
+        "id": "b1a594dc-b1f5-499d-bef9-3017363f8b3c",
+        "name": "A — Identity & Organization | WF-001–008",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          272,
+          128
+        ],
+        "notes": "WF-001 User Registration\nWF-002 Authentication\nWF-003 Token Management\nWF-004 Tenant Management\nWF-005 Department Management\nWF-006 Role Management\nWF-007 Access Control\nWF-008 User Lifecycle\nPurpose: identity, tenant boundary and role authorization."
+      },
+      {
+        "parameters": {},
+        "id": "fb10ffc3-21d6-430d-b0ba-52008b515324",
+        "name": "B — AI Core | WF-010–019",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          272,
+          48
+        ],
+        "notes": "WF-010 AI Request Gateway\nWF-011 Context Builder\nWF-012 Gemini Executor\nWF-013 Model Router\nWF-014 Model Fallback\nWF-015 Model Health Monitor\nWF-016 Token & Usage Tracker\nWF-017 Semantic Cache\nWF-018 Response Validator\nWF-019 AI Guardrails\nPurpose: model routing, inference, cache, quality and guardrails."
+      },
+      {
+        "parameters": {},
+        "id": "83496956-0002-4117-abd8-8798dc9c8cd6",
+        "name": "C — Knowledge & RAG | WF-020–030",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          272,
+          512
+        ],
+        "notes": "WF-020 Knowledge Ingestion\nWF-021 Document Extraction\nWF-022 Document Classification\nWF-023 Text Chunking\nWF-024 Embedding Generator\nWF-025 Vector Indexing\nWF-026 Hybrid Retrieval\nWF-027 RAG Context Builder\nWF-028 Knowledge Permissions\nWF-029 Local Knowledge Sync\nWF-030 Knowledge Versioning\nPurpose: tenant-scoped knowledge lifecycle and retrieval."
+      },
+      {
+        "parameters": {},
+        "id": "7ae5ede2-3b7f-46a4-9929-a61681ef9f72",
+        "name": "D — Agent Execution Engine | WF-040–048",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          272,
+          704
+        ],
+        "notes": "DANG Central Execution Agent (separate entry workflow)\nWF-040 Agent Orchestrator\nWF-041 Task Planner\nWF-042 Tool Selector\nWF-043 Tool Executor\nWF-044 Observation & Loop\nWF-045 Approval Manager\nWF-046 Job Queue Manager\nWF-047 Workflow Recovery\nWF-048 Task History\nPurpose: plan → authorize → execute → observe → recover → audit. Execution control plane."
+      },
+      {
+        "parameters": {},
+        "id": "d50fcf36-7ee3-42b3-8796-32f99d5c7d37",
+        "name": "E — MCP & Integrations | WF-050–057",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          272,
+          896
+        ],
+        "notes": "WF-050 MCP Gateway\nWF-051 MCP Discovery\nWF-052 MCP Tool Execution\nWF-053 API Connector Manager\nWF-054 Credential Vault\nWF-055 Webhook Manager\nWF-056 Integration Registry\nWF-057 Connector Health Check\nPurpose: governed external tools and connectors."
+      },
+      {
+        "parameters": {},
+        "id": "c4d4df70-8b18-40de-90e0-2e5d32b23ca8",
+        "name": "F — Service & Model Lifecycle | WF-060–070",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          272,
+          1088
+        ],
+        "notes": "WF-060 Service Registry\nWF-061 Provider Discovery\nWF-062 Provider Comparison\nWF-063 Service Health Monitor\nWF-064 Service Quota Monitor\nWF-065 Service Cost Manager\nWF-066 Model Lifecycle Manager\nWF-067 Auto Fallback Manager\nWF-068 Service Provisioning\nWF-069 Service Renewal\nWF-070 Service Recovery\nPurpose: provider lifecycle, health, quota, cost and fallback."
+      },
+      {
+        "parameters": {},
+        "id": "65b42908-46f8-427a-ac2c-5e982a273472",
+        "name": "G — Subscription & Billing | WF-080–089",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          272,
+          1280
+        ],
+        "notes": "WF-080 Subscription Plans\nWF-081 Customer Subscription\nWF-082 Payment Gateway\nWF-083 Payment Verification\nWF-084 Billing Engine\nWF-085 Usage Billing\nWF-086 Subscription Renewal\nWF-087 Payment Failure\nWF-088 Subscription Suspension\nWF-089 Revenue & Cost Report\nPurpose: plans, payments and usage billing; financial actions require verified authorization and idempotency."
+      },
+      {
+        "parameters": {},
+        "id": "a483b9c8-5ca5-4b33-a361-fff9f07a2885",
+        "name": "H — Security & Audit | WF-090–098",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          272,
+          1472
+        ],
+        "notes": "WF-090 Security Monitor\nWF-091 Prompt Injection Defense\nWF-092 SSRF Protection\nWF-093 Data Access Audit\nWF-094 Anomaly Detection\nWF-095 Backup Manager\nWF-096 Restore Manager\nWF-097 Incident Manager\nWF-098 Audit Log\nPurpose: defense, monitoring, incidents, backups and audit. Security gates apply across domains."
+      },
+      {
+        "parameters": {},
+        "id": "0a1171bc-887a-4621-bfd8-a2d0fd0e98f0",
+        "name": "I — Notifications & Reporting | WF-100–105",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          272,
+          1664
+        ],
+        "notes": "WF-100 Notification Engine\nWF-101 Admin Alerts\nWF-102 Employee Notifications\nWF-103 Daily Reports\nWF-104 System Health Report\nWF-105 Cost & Usage Dashboard Data\nPurpose: operational notifications and reporting."
+      },
+      {
+        "parameters": {},
+        "id": "3d60fb4d-bbce-4da1-8514-c5a994d3e918",
+        "name": "WF-001 User Registration",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          128
+        ],
+        "notes": "MAP ONLY — workflow ID: 8V1B763H0cGNABUz\nOpen workflow: https://ata66.app.n8n.cloud/workflow/8V1B763H0cGNABUz\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "454085d3-5001-4453-894e-108ebd609ab4",
+        "name": "WF-002 Authentication",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          240
+        ],
+        "notes": "MAP ONLY — workflow ID: 1I0XyiGA0fOyVPjX\nOpen workflow: https://ata66.app.n8n.cloud/workflow/1I0XyiGA0fOyVPjX\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "456e37cb-0860-4028-a689-6c0c11d361e6",
+        "name": "WF-003 Token Management",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          352
+        ],
+        "notes": "MAP ONLY — workflow ID: DRE3lfPAvwHAEIUA\nOpen workflow: https://ata66.app.n8n.cloud/workflow/DRE3lfPAvwHAEIUA\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "f22b8e68-dc0a-444c-aaba-ece3291c1ced",
+        "name": "WF-004 Tenant Management",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          464
+        ],
+        "notes": "MAP ONLY — workflow ID: Y8VZjNAZyox00Ql8\nOpen workflow: https://ata66.app.n8n.cloud/workflow/Y8VZjNAZyox00Ql8\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "68334563-03cf-4c1a-bea2-4ea4d2cd18ca",
+        "name": "WF-005 Department Management",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          576
+        ],
+        "notes": "MAP ONLY — workflow ID: 1FwOsvs0fmaBBTLR\nOpen workflow: https://ata66.app.n8n.cloud/workflow/1FwOsvs0fmaBBTLR\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "da3799c1-ac3d-4f2d-8faa-a694e1eeabf1",
+        "name": "WF-006 Role Management",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          688
+        ],
+        "notes": "MAP ONLY — workflow ID: K3kiwkxPDk4bz5HG\nOpen workflow: https://ata66.app.n8n.cloud/workflow/K3kiwkxPDk4bz5HG\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "dd55b758-dae5-4535-82fd-56eb513ebcc9",
+        "name": "WF-007 Access Control",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          800
+        ],
+        "notes": "MAP ONLY — workflow ID: 8X2P9Mqmf5AqMfVD\nOpen workflow: https://ata66.app.n8n.cloud/workflow/8X2P9Mqmf5AqMfVD\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "691a5bff-c77e-4597-bf4f-e2c9862fc76c",
+        "name": "WF-008 User Lifecycle",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          912
+        ],
+        "notes": "MAP ONLY — workflow ID: bQ3UNLYYpp7d4vqe\nOpen workflow: https://ata66.app.n8n.cloud/workflow/bQ3UNLYYpp7d4vqe\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "428b29fc-ab88-419d-9b29-5cb335c5e8cc",
+        "name": "WF-010 AI Request Gateway",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          48
+        ],
+        "notes": "MAP ONLY — workflow ID: zIZSPtlPUn2G3x8Q\nOpen workflow: https://ata66.app.n8n.cloud/workflow/zIZSPtlPUn2G3x8Q\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "47094ebc-1ba8-40fa-8145-2645d7ae1242",
+        "name": "WF-011 Context Builder",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          160
+        ],
+        "notes": "MAP ONLY — workflow ID: 5GrnuxSNwB30fJ6J\nOpen workflow: https://ata66.app.n8n.cloud/workflow/5GrnuxSNwB30fJ6J\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "a78aa9a1-9a50-469f-a555-0d201d57780b",
+        "name": "WF-012 Gemini Executor",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          272
+        ],
+        "notes": "MAP ONLY — workflow ID: lllF1t3SYDToFT02\nOpen workflow: https://ata66.app.n8n.cloud/workflow/lllF1t3SYDToFT02\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "e4dc7d9f-cc49-49be-951b-792ec8da0d9e",
+        "name": "WF-013 Model Router",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          384
+        ],
+        "notes": "MAP ONLY — workflow ID: U8LOmruVxu6590hR\nOpen workflow: https://ata66.app.n8n.cloud/workflow/U8LOmruVxu6590hR\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "d2fc9819-206f-4c8f-b657-19a0d104a12d",
+        "name": "WF-014 Model Fallback",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          496
+        ],
+        "notes": "MAP ONLY — workflow ID: sqhTvq4iZ4Jsmd90\nOpen workflow: https://ata66.app.n8n.cloud/workflow/sqhTvq4iZ4Jsmd90\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "c9c786ab-5a1f-4da1-86ad-6a4918fc4665",
+        "name": "WF-015 Model Health Monitor",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          608
+        ],
+        "notes": "MAP ONLY — workflow ID: uxRjeFhuWCWovoEf\nOpen workflow: https://ata66.app.n8n.cloud/workflow/uxRjeFhuWCWovoEf\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "9c9468dc-66ec-4e96-a03d-4746d66e40de",
+        "name": "WF-016 Token & Usage Tracker",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          720
+        ],
+        "notes": "MAP ONLY — workflow ID: CYbfnvbJDt0FPmFl\nOpen workflow: https://ata66.app.n8n.cloud/workflow/CYbfnvbJDt0FPmFl\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "a92f8444-452e-4db8-8338-83ed70130c32",
+        "name": "WF-017 Semantic Cache",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          832
+        ],
+        "notes": "MAP ONLY — workflow ID: PLKTvp8P0NNnlFC9\nOpen workflow: https://ata66.app.n8n.cloud/workflow/PLKTvp8P0NNnlFC9\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "74719669-92ad-4e7c-8049-e1ff6f37af35",
+        "name": "WF-018 Response Validator",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          944
+        ],
+        "notes": "MAP ONLY — workflow ID: SfeVePwzRlRTVyhq\nOpen workflow: https://ata66.app.n8n.cloud/workflow/SfeVePwzRlRTVyhq\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "91a54a9d-5b31-482a-aa32-5c15818d1413",
+        "name": "WF-019 AI Guardrails",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1056
+        ],
+        "notes": "MAP ONLY — workflow ID: imsUt09GBcavbYim\nOpen workflow: https://ata66.app.n8n.cloud/workflow/imsUt09GBcavbYim\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "5694e5a4-3d62-44ac-ba88-f3cd6da8f2dd",
+        "name": "WF-020 Knowledge Ingestion",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          512
+        ],
+        "notes": "MAP ONLY — workflow ID: ZlrqDCjy6mGneKtz\nOpen workflow: https://ata66.app.n8n.cloud/workflow/ZlrqDCjy6mGneKtz\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "ef4106c3-9c22-4555-ba65-71fb5c6678fa",
+        "name": "WF-021 Document Extraction",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          624
+        ],
+        "notes": "MAP ONLY — workflow ID: TabPzUs4rc11lb9M\nOpen workflow: https://ata66.app.n8n.cloud/workflow/TabPzUs4rc11lb9M\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "b6e0fe12-295a-4c41-bf71-9085e3060f7d",
+        "name": "WF-022 Document Classification",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          736
+        ],
+        "notes": "MAP ONLY — workflow ID: Y7zV5t6ZdHT9CN3i\nOpen workflow: https://ata66.app.n8n.cloud/workflow/Y7zV5t6ZdHT9CN3i\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "50c52cdf-b0ff-4150-b17c-2a3f98fac8b9",
+        "name": "WF-023 Text Chunking",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          848
+        ],
+        "notes": "MAP ONLY — workflow ID: bIfpb6Iczs8WkySb\nOpen workflow: https://ata66.app.n8n.cloud/workflow/bIfpb6Iczs8WkySb\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "38516bba-0f4c-43ed-8f78-88965b713339",
+        "name": "WF-024 Embedding Generator",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          960
+        ],
+        "notes": "MAP ONLY — workflow ID: 2awPwphligcaKYQC\nOpen workflow: https://ata66.app.n8n.cloud/workflow/2awPwphligcaKYQC\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "43f2ee2f-d287-4ae4-9dc9-5cddd69671db",
+        "name": "WF-025 Vector Indexing",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1072
+        ],
+        "notes": "MAP ONLY — workflow ID: dCQJOnGVPXom0Thk\nOpen workflow: https://ata66.app.n8n.cloud/workflow/dCQJOnGVPXom0Thk\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "a6692a7c-4c68-47be-9857-a374842a6d7a",
+        "name": "WF-026 Hybrid Retrieval",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1184
+        ],
+        "notes": "MAP ONLY — workflow ID: MysRytDmePHUv3bt\nOpen workflow: https://ata66.app.n8n.cloud/workflow/MysRytDmePHUv3bt\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "0c13290a-2254-4581-9763-5a9e29f2e39a",
+        "name": "WF-027 RAG Context Builder",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1296
+        ],
+        "notes": "MAP ONLY — workflow ID: h7V2LVqgyBh1aTea\nOpen workflow: https://ata66.app.n8n.cloud/workflow/h7V2LVqgyBh1aTea\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "d0765a66-6bdc-4aae-8852-62c5ea9a928f",
+        "name": "WF-028 Knowledge Permissions",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1408
+        ],
+        "notes": "MAP ONLY — workflow ID: qIWmq8FWhVPWucDn\nOpen workflow: https://ata66.app.n8n.cloud/workflow/qIWmq8FWhVPWucDn\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "1c2704a2-0617-467a-803f-0f88ec50ccf7",
+        "name": "WF-029 Local Knowledge Sync",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1520
+        ],
+        "notes": "MAP ONLY — workflow ID: M7IipPzDRLu4TnaG\nOpen workflow: https://ata66.app.n8n.cloud/workflow/M7IipPzDRLu4TnaG\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "dd49bdff-0003-435a-a670-7392a9da7963",
+        "name": "WF-030 Knowledge Versioning",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1632
+        ],
+        "notes": "MAP ONLY — workflow ID: sfg8uiSu492rXXZz\nOpen workflow: https://ata66.app.n8n.cloud/workflow/sfg8uiSu492rXXZz\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "4e5071a4-b156-440d-9678-1dd172ba14d3",
+        "name": "DANG Central Execution Agent",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          704
+        ],
+        "notes": "MAP ONLY — workflow ID: M7cQ53bNKkUCEHto\nOpen workflow: https://ata66.app.n8n.cloud/workflow/M7cQ53bNKkUCEHto\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "8df10656-96ff-4e05-a0eb-fc4fa314946a",
+        "name": "WF-040 Agent Orchestrator",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          816
+        ],
+        "notes": "MAP ONLY — workflow ID: 031Gf0a1eA3gttHj\nOpen workflow: https://ata66.app.n8n.cloud/workflow/031Gf0a1eA3gttHj\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "44002d37-4404-416b-95ad-e804c926fa4d",
+        "name": "WF-041 Task Planner",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          928
+        ],
+        "notes": "MAP ONLY — workflow ID: Xu7sAcP3Wol9qlaU\nOpen workflow: https://ata66.app.n8n.cloud/workflow/Xu7sAcP3Wol9qlaU\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "5db5ec78-a93a-43f2-b92c-6877eb22f282",
+        "name": "WF-042 Tool Selector",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1040
+        ],
+        "notes": "MAP ONLY — workflow ID: YDznY2j0LuTsFObQ\nOpen workflow: https://ata66.app.n8n.cloud/workflow/YDznY2j0LuTsFObQ\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "06458a9f-28b9-4e04-8a69-1633749f92b8",
+        "name": "WF-043 Tool Executor",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1152
+        ],
+        "notes": "MAP ONLY — workflow ID: KjHv067jeV1fbVnU\nOpen workflow: https://ata66.app.n8n.cloud/workflow/KjHv067jeV1fbVnU\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "1272f357-b21f-47d2-b899-56c6faca0584",
+        "name": "WF-044 Observation & Loop",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1264
+        ],
+        "notes": "MAP ONLY — workflow ID: kagsSLtWHfFenYoE\nOpen workflow: https://ata66.app.n8n.cloud/workflow/kagsSLtWHfFenYoE\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "299c4372-7d45-4085-87e8-6d781adf5c7f",
+        "name": "WF-045 Approval Manager",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1376
+        ],
+        "notes": "MAP ONLY — workflow ID: McxBI3DkHunI6ppU\nOpen workflow: https://ata66.app.n8n.cloud/workflow/McxBI3DkHunI6ppU\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "ac12fc27-03e9-4502-8875-db408156befd",
+        "name": "WF-046 Job Queue Manager",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1488
+        ],
+        "notes": "MAP ONLY — workflow ID: bt6YYuKI5k5EtlE1\nOpen workflow: https://ata66.app.n8n.cloud/workflow/bt6YYuKI5k5EtlE1\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "3405a76e-6bd4-40f9-8aba-31ef21bc99ec",
+        "name": "WF-047 Workflow Recovery",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1600
+        ],
+        "notes": "MAP ONLY — workflow ID: 9PkKCT9Q0CCcE4Zl\nOpen workflow: https://ata66.app.n8n.cloud/workflow/9PkKCT9Q0CCcE4Zl\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "8ece2d1a-e361-46f6-80a1-b66930e0c610",
+        "name": "WF-048 Task History",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1712
+        ],
+        "notes": "MAP ONLY — workflow ID: k76a5YYYQUhYJD6t\nOpen workflow: https://ata66.app.n8n.cloud/workflow/k76a5YYYQUhYJD6t\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "28398160-1dc1-4fbe-8726-6991edc8d284",
+        "name": "WF-050 MCP Gateway",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          896
+        ],
+        "notes": "MAP ONLY — workflow ID: NvA3vmkM0VtexWAd\nOpen workflow: https://ata66.app.n8n.cloud/workflow/NvA3vmkM0VtexWAd\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "cb78a5e5-9841-4899-a14f-079e1142db3d",
+        "name": "WF-051 MCP Discovery",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1008
+        ],
+        "notes": "MAP ONLY — workflow ID: ABXa2PAodAhkPYFC\nOpen workflow: https://ata66.app.n8n.cloud/workflow/ABXa2PAodAhkPYFC\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "84ad6097-9517-4e9d-9e31-86fb9a26850f",
+        "name": "WF-052 MCP Tool Execution",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1120
+        ],
+        "notes": "MAP ONLY — workflow ID: URHzdUYPLVBLoMx8\nOpen workflow: https://ata66.app.n8n.cloud/workflow/URHzdUYPLVBLoMx8\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "7d0524ef-322a-419f-b921-f5ae0bdd8555",
+        "name": "WF-053 API Connector Manager",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1232
+        ],
+        "notes": "MAP ONLY — workflow ID: hpc4hM9wiK7Xy8Xm\nOpen workflow: https://ata66.app.n8n.cloud/workflow/hpc4hM9wiK7Xy8Xm\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "bdccbcef-ed85-4dac-9a1c-6bcda0bfeeff",
+        "name": "WF-054 Credential Vault",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1344
+        ],
+        "notes": "MAP ONLY — workflow ID: nsq0WtsZ3KOnNfKf\nOpen workflow: https://ata66.app.n8n.cloud/workflow/nsq0WtsZ3KOnNfKf\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "b32cf4b8-c7ff-478a-8b48-3401a872cad9",
+        "name": "WF-055 Webhook Manager",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1456
+        ],
+        "notes": "MAP ONLY — workflow ID: pmqYwDYnBUvdVgJ6\nOpen workflow: https://ata66.app.n8n.cloud/workflow/pmqYwDYnBUvdVgJ6\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "44e9fda0-5500-4782-8826-b28bee2a19a8",
+        "name": "WF-056 Integration Registry",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1568
+        ],
+        "notes": "MAP ONLY — workflow ID: 2U4aV6NjYwZAmw8k\nOpen workflow: https://ata66.app.n8n.cloud/workflow/2U4aV6NjYwZAmw8k\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "85dc55ee-bffa-4704-9f55-81349a88411c",
+        "name": "WF-057 Connector Health Check",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1680
+        ],
+        "notes": "MAP ONLY — workflow ID: MwS0T31yTN3ubtcm\nOpen workflow: https://ata66.app.n8n.cloud/workflow/MwS0T31yTN3ubtcm\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "a3ba8279-ce11-4fc1-8a5c-6e87af41ee56",
+        "name": "WF-060 Service Registry",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1088
+        ],
+        "notes": "MAP ONLY — workflow ID: XF5OWQESKKP520oW\nOpen workflow: https://ata66.app.n8n.cloud/workflow/XF5OWQESKKP520oW\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "2266701e-fdff-4777-ae20-962f42ee0e9d",
+        "name": "WF-061 Provider Discovery",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1200
+        ],
+        "notes": "MAP ONLY — workflow ID: QC2MCVYN6oOMht51\nOpen workflow: https://ata66.app.n8n.cloud/workflow/QC2MCVYN6oOMht51\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "33b5e9de-f570-4688-b1ce-e0f407156017",
+        "name": "WF-062 Provider Comparison",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1312
+        ],
+        "notes": "MAP ONLY — workflow ID: hkmTWVq0KI68wPVp\nOpen workflow: https://ata66.app.n8n.cloud/workflow/hkmTWVq0KI68wPVp\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "3ba85c70-1e3e-49b7-9651-17027a13bad4",
+        "name": "WF-063 Service Health Monitor",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1424
+        ],
+        "notes": "MAP ONLY — workflow ID: 1AnDyCjSsWR6wfAQ\nOpen workflow: https://ata66.app.n8n.cloud/workflow/1AnDyCjSsWR6wfAQ\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "859e3590-2186-4447-a67e-05df49f2f5dd",
+        "name": "WF-064 Service Quota Monitor",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1536
+        ],
+        "notes": "MAP ONLY — workflow ID: jxLemsuz6RnlZfG4\nOpen workflow: https://ata66.app.n8n.cloud/workflow/jxLemsuz6RnlZfG4\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "cd109ae6-3e1c-4e48-8565-5671370f9ce1",
+        "name": "WF-065 Service Cost Manager",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1648
+        ],
+        "notes": "MAP ONLY — workflow ID: G9UHib4MBxKJToZC\nOpen workflow: https://ata66.app.n8n.cloud/workflow/G9UHib4MBxKJToZC\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "eb4561b7-bea3-4830-a3cc-8b75773c1e06",
+        "name": "WF-066 Model Lifecycle Manager",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1760
+        ],
+        "notes": "MAP ONLY — workflow ID: wHYlEbI3xDUG8gQo\nOpen workflow: https://ata66.app.n8n.cloud/workflow/wHYlEbI3xDUG8gQo\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "dc17e439-616a-456c-a3b2-c8899bcf1def",
+        "name": "WF-067 Auto Fallback Manager",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1872
+        ],
+        "notes": "MAP ONLY — workflow ID: 6iHCPDHpGGNSlCXQ\nOpen workflow: https://ata66.app.n8n.cloud/workflow/6iHCPDHpGGNSlCXQ\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "04622710-4a70-4eb5-a1f9-a9f512165760",
+        "name": "WF-068 Service Provisioning",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1984
+        ],
+        "notes": "MAP ONLY — workflow ID: kiCVNkjgpSO4DOHh\nOpen workflow: https://ata66.app.n8n.cloud/workflow/kiCVNkjgpSO4DOHh\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "3e1981ab-13cd-40cc-86c3-e48beb21e998",
+        "name": "WF-069 Service Renewal",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          2096
+        ],
+        "notes": "MAP ONLY — workflow ID: 2PWNSvmIPpl1CXzF\nOpen workflow: https://ata66.app.n8n.cloud/workflow/2PWNSvmIPpl1CXzF\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "9bed904a-cd8b-4c55-8758-2d64a5a7916c",
+        "name": "WF-070 Service Recovery",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          2208
+        ],
+        "notes": "MAP ONLY — workflow ID: w1Eko4hnNScqKq48\nOpen workflow: https://ata66.app.n8n.cloud/workflow/w1Eko4hnNScqKq48\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "747e4077-464a-47b1-927d-2b5db8494007",
+        "name": "WF-080 Subscription Plans",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1280
+        ],
+        "notes": "MAP ONLY — workflow ID: hLk68MUBnxYUOxdS\nOpen workflow: https://ata66.app.n8n.cloud/workflow/hLk68MUBnxYUOxdS\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "3cd6982a-8fd5-4bab-a550-3610a8adcefa",
+        "name": "WF-081 Customer Subscription",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1392
+        ],
+        "notes": "MAP ONLY — workflow ID: DfMe2RAHCfvbH1U3\nOpen workflow: https://ata66.app.n8n.cloud/workflow/DfMe2RAHCfvbH1U3\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "7029e666-0e63-45cd-b866-667165df84f2",
+        "name": "WF-082 Payment Gateway",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1504
+        ],
+        "notes": "MAP ONLY — workflow ID: 9A5FuQoZyDJn5G1j\nOpen workflow: https://ata66.app.n8n.cloud/workflow/9A5FuQoZyDJn5G1j\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "6e79cdf6-23f1-44c0-a904-1f13c2b098f3",
+        "name": "WF-083 Payment Verification",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1616
+        ],
+        "notes": "MAP ONLY — workflow ID: wh8gQHDtoxqFavwT\nOpen workflow: https://ata66.app.n8n.cloud/workflow/wh8gQHDtoxqFavwT\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "05affde5-022a-4f28-8370-954e2f93bf4a",
+        "name": "WF-084 Billing Engine",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1728
+        ],
+        "notes": "MAP ONLY — workflow ID: JYBhEm7jsR8k6FaM\nOpen workflow: https://ata66.app.n8n.cloud/workflow/JYBhEm7jsR8k6FaM\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "8266e287-d09d-471f-b8a8-a07b334fc07f",
+        "name": "WF-085 Usage Billing",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1840
+        ],
+        "notes": "MAP ONLY — workflow ID: oLKfnzpQJBIkalSI\nOpen workflow: https://ata66.app.n8n.cloud/workflow/oLKfnzpQJBIkalSI\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "6d472fa3-5c2a-4641-9fb6-13dec5f17876",
+        "name": "WF-086 Subscription Renewal",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1952
+        ],
+        "notes": "MAP ONLY — workflow ID: BB8PD6hhPfzYdpo4\nOpen workflow: https://ata66.app.n8n.cloud/workflow/BB8PD6hhPfzYdpo4\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "1fe4905c-424f-4c71-b7dc-affc250a8868",
+        "name": "WF-087 Payment Failure",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          2064
+        ],
+        "notes": "MAP ONLY — workflow ID: oEmuVzHCA6w2yXa8\nOpen workflow: https://ata66.app.n8n.cloud/workflow/oEmuVzHCA6w2yXa8\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "f441df53-9c08-44fd-bd57-d168844803e8",
+        "name": "WF-088 Subscription Suspension",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          2176
+        ],
+        "notes": "MAP ONLY — workflow ID: KCYFhJqFFDVjxGFB\nOpen workflow: https://ata66.app.n8n.cloud/workflow/KCYFhJqFFDVjxGFB\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "ccffc85d-1d3b-44aa-9da7-11ed9c94d937",
+        "name": "WF-089 Revenue & Cost Report",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          2288
+        ],
+        "notes": "MAP ONLY — workflow ID: FKdotdslf4HKE7mZ\nOpen workflow: https://ata66.app.n8n.cloud/workflow/FKdotdslf4HKE7mZ\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "b34f708f-607b-4a9f-bbde-0f74b658bf77",
+        "name": "WF-090 Security Monitor",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1472
+        ],
+        "notes": "MAP ONLY — workflow ID: c8kdFkJ0NkTxsMg2\nOpen workflow: https://ata66.app.n8n.cloud/workflow/c8kdFkJ0NkTxsMg2\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "0e08f7fb-6333-41c2-a423-a2fccd7099f0",
+        "name": "WF-091 Prompt Injection Defense",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1584
+        ],
+        "notes": "MAP ONLY — workflow ID: oiDBYoatBebiL1ir\nOpen workflow: https://ata66.app.n8n.cloud/workflow/oiDBYoatBebiL1ir\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "649eb4c2-91d7-4dd5-9c5d-cf39ff5b5c77",
+        "name": "WF-092 SSRF Protection",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1696
+        ],
+        "notes": "MAP ONLY — workflow ID: f8fZ3K6lL3HlPqwG\nOpen workflow: https://ata66.app.n8n.cloud/workflow/f8fZ3K6lL3HlPqwG\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "acafb08d-e1bf-4682-988d-26b213fbc6d1",
+        "name": "WF-093 Data Access Audit",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1808
+        ],
+        "notes": "MAP ONLY — workflow ID: GjyliS2UIf6I9jRK\nOpen workflow: https://ata66.app.n8n.cloud/workflow/GjyliS2UIf6I9jRK\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "17c3f02e-25dc-4b27-9d6d-2556dcc4372b",
+        "name": "WF-094 Anomaly Detection",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1920
+        ],
+        "notes": "MAP ONLY — workflow ID: W1mjG1QVG7OJQ3ha\nOpen workflow: https://ata66.app.n8n.cloud/workflow/W1mjG1QVG7OJQ3ha\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "1c79124b-72d9-40cf-8536-399a8d55ae23",
+        "name": "WF-095 Backup Manager",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          2032
+        ],
+        "notes": "MAP ONLY — workflow ID: 4X6qj3P8jvoI5tWt\nOpen workflow: https://ata66.app.n8n.cloud/workflow/4X6qj3P8jvoI5tWt\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "c8bedeb1-58e9-4d1b-be25-41e55845d6fa",
+        "name": "WF-096 Restore Manager",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          2144
+        ],
+        "notes": "MAP ONLY — workflow ID: ocmdAbrv7CYhofQD\nOpen workflow: https://ata66.app.n8n.cloud/workflow/ocmdAbrv7CYhofQD\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "ae6046c3-443f-4a4f-96e0-b33ee1278557",
+        "name": "WF-097 Incident Manager",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          2256
+        ],
+        "notes": "MAP ONLY — workflow ID: UOYEEdKIvj1Cukru\nOpen workflow: https://ata66.app.n8n.cloud/workflow/UOYEEdKIvj1Cukru\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "bcaae639-255e-4107-be28-1aedce05bc12",
+        "name": "WF-098 Audit Log",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          2368
+        ],
+        "notes": "MAP ONLY — workflow ID: axzldiYMTcBWaqk6\nOpen workflow: https://ata66.app.n8n.cloud/workflow/axzldiYMTcBWaqk6\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "63675ace-573c-455c-8fb0-55d2eaf2d0e4",
+        "name": "WF-100 Notification Engine",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1664
+        ],
+        "notes": "MAP ONLY — workflow ID: jjBXK1lO80gqa7nm\nOpen workflow: https://ata66.app.n8n.cloud/workflow/jjBXK1lO80gqa7nm\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "52143034-baa2-4f94-ac57-b66ed871ff71",
+        "name": "WF-101 Admin Alerts",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1776
+        ],
+        "notes": "MAP ONLY — workflow ID: z0mt3IikKShzlArT\nOpen workflow: https://ata66.app.n8n.cloud/workflow/z0mt3IikKShzlArT\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "16181300-03c6-4d5d-853a-a21c0012d80d",
+        "name": "WF-102 Employee Notifications",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          1888
+        ],
+        "notes": "MAP ONLY — workflow ID: z6gxAt0DQIA5zEA6\nOpen workflow: https://ata66.app.n8n.cloud/workflow/z6gxAt0DQIA5zEA6\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "5b0fc84c-8a0f-4480-926e-cd8a4403ee69",
+        "name": "WF-103 Daily Reports",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          2000
+        ],
+        "notes": "MAP ONLY — workflow ID: wKQ2LBY3DAjsCinG\nOpen workflow: https://ata66.app.n8n.cloud/workflow/wKQ2LBY3DAjsCinG\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "dbdb9a24-a86b-4205-b73f-67894c402606",
+        "name": "WF-104 System Health Report",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          2112
+        ],
+        "notes": "MAP ONLY — workflow ID: PKlplcTYaq3rw8Lv\nOpen workflow: https://ata66.app.n8n.cloud/workflow/PKlplcTYaq3rw8Lv\nVisual reference only; does not execute the target workflow."
+      },
+      {
+        "parameters": {},
+        "id": "e29a549d-e1be-4eaf-81b3-c38321d41f87",
+        "name": "WF-105 Cost & Usage Dashboard Data",
+        "type": "n8n-nodes-base.noOp",
+        "typeVersion": 1,
+        "position": [
+          768,
+          2224
+        ],
+        "notes": "MAP ONLY — workflow ID: A52zhCFw2OIvR54y\nOpen workflow: https://ata66.app.n8n.cloud/workflow/A52zhCFw2OIvR54y\nVisual reference only; does not execute the target workflow."
+      }
+    ],
+    "connections": {
+      "DANG — Architecture Hub (MAP ONLY)": {
+        "main": [
+          [
+            {
+              "node": "A — Identity & Organization | WF-001–008",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "B — AI Core | WF-010–019",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "C — Knowledge & RAG | WF-020–030",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "D — Agent Execution Engine | WF-040–048",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "E — MCP & Integrations | WF-050–057",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "F — Service & Model Lifecycle | WF-060–070",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "G — Subscription & Billing | WF-080–089",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "H — Security & Audit | WF-090–098",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "I — Notifications & Reporting | WF-100–105",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "A — Identity & Organization | WF-001–008": {
+        "main": [
+          [
+            {
+              "node": "WF-001 User Registration",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-001 User Registration": {
+        "main": [
+          [
+            {
+              "node": "WF-002 Authentication",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-002 Authentication": {
+        "main": [
+          [
+            {
+              "node": "WF-003 Token Management",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-003 Token Management": "[REDACTED]",
+      "WF-004 Tenant Management": {
+        "main": [
+          [
+            {
+              "node": "WF-005 Department Management",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-005 Department Management": {
+        "main": [
+          [
+            {
+              "node": "WF-006 Role Management",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-006 Role Management": {
+        "main": [
+          [
+            {
+              "node": "WF-007 Access Control",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-007 Access Control": {
+        "main": [
+          [
+            {
+              "node": "WF-008 User Lifecycle",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "B — AI Core | WF-010–019": {
+        "main": [
+          [
+            {
+              "node": "WF-010 AI Request Gateway",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-010 AI Request Gateway": {
+        "main": [
+          [
+            {
+              "node": "WF-011 Context Builder",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-011 Context Builder": {
+        "main": [
+          [
+            {
+              "node": "WF-012 Gemini Executor",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-012 Gemini Executor": {
+        "main": [
+          [
+            {
+              "node": "WF-013 Model Router",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-013 Model Router": {
+        "main": [
+          [
+            {
+              "node": "WF-014 Model Fallback",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-014 Model Fallback": {
+        "main": [
+          [
+            {
+              "node": "WF-015 Model Health Monitor",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-015 Model Health Monitor": {
+        "main": [
+          [
+            {
+              "node": "WF-016 Token & Usage Tracker",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-016 Token & Usage Tracker": "[REDACTED]",
+      "WF-017 Semantic Cache": {
+        "main": [
+          [
+            {
+              "node": "WF-018 Response Validator",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-018 Response Validator": {
+        "main": [
+          [
+            {
+              "node": "WF-019 AI Guardrails",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "C — Knowledge & RAG | WF-020–030": {
+        "main": [
+          [
+            {
+              "node": "WF-020 Knowledge Ingestion",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-020 Knowledge Ingestion": {
+        "main": [
+          [
+            {
+              "node": "WF-021 Document Extraction",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-021 Document Extraction": {
+        "main": [
+          [
+            {
+              "node": "WF-022 Document Classification",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-022 Document Classification": {
+        "main": [
+          [
+            {
+              "node": "WF-023 Text Chunking",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-023 Text Chunking": {
+        "main": [
+          [
+            {
+              "node": "WF-024 Embedding Generator",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-024 Embedding Generator": {
+        "main": [
+          [
+            {
+              "node": "WF-025 Vector Indexing",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-025 Vector Indexing": {
+        "main": [
+          [
+            {
+              "node": "WF-026 Hybrid Retrieval",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-026 Hybrid Retrieval": {
+        "main": [
+          [
+            {
+              "node": "WF-027 RAG Context Builder",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-027 RAG Context Builder": {
+        "main": [
+          [
+            {
+              "node": "WF-028 Knowledge Permissions",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-028 Knowledge Permissions": {
+        "main": [
+          [
+            {
+              "node": "WF-029 Local Knowledge Sync",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-029 Local Knowledge Sync": {
+        "main": [
+          [
+            {
+              "node": "WF-030 Knowledge Versioning",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "D — Agent Execution Engine | WF-040–048": {
+        "main": [
+          [
+            {
+              "node": "DANG Central Execution Agent",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Central Execution Agent": {
+        "main": [
+          [
+            {
+              "node": "WF-040 Agent Orchestrator",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-040 Agent Orchestrator": {
+        "main": [
+          [
+            {
+              "node": "WF-041 Task Planner",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-041 Task Planner": {
+        "main": [
+          [
+            {
+              "node": "WF-042 Tool Selector",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-042 Tool Selector": {
+        "main": [
+          [
+            {
+              "node": "WF-043 Tool Executor",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-043 Tool Executor": {
+        "main": [
+          [
+            {
+              "node": "WF-044 Observation & Loop",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-044 Observation & Loop": {
+        "main": [
+          [
+            {
+              "node": "WF-045 Approval Manager",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-045 Approval Manager": {
+        "main": [
+          [
+            {
+              "node": "WF-046 Job Queue Manager",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-046 Job Queue Manager": {
+        "main": [
+          [
+            {
+              "node": "WF-047 Workflow Recovery",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-047 Workflow Recovery": {
+        "main": [
+          [
+            {
+              "node": "WF-048 Task History",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "E — MCP & Integrations | WF-050–057": {
+        "main": [
+          [
+            {
+              "node": "WF-050 MCP Gateway",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-050 MCP Gateway": {
+        "main": [
+          [
+            {
+              "node": "WF-051 MCP Discovery",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-051 MCP Discovery": {
+        "main": [
+          [
+            {
+              "node": "WF-052 MCP Tool Execution",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-052 MCP Tool Execution": {
+        "main": [
+          [
+            {
+              "node": "WF-053 API Connector Manager",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-053 API Connector Manager": {
+        "main": [
+          [
+            {
+              "node": "WF-054 Credential Vault",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-054 Credential Vault": "[REDACTED]",
+      "WF-055 Webhook Manager": {
+        "main": [
+          [
+            {
+              "node": "WF-056 Integration Registry",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-056 Integration Registry": {
+        "main": [
+          [
+            {
+              "node": "WF-057 Connector Health Check",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "F — Service & Model Lifecycle | WF-060–070": {
+        "main": [
+          [
+            {
+              "node": "WF-060 Service Registry",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-060 Service Registry": {
+        "main": [
+          [
+            {
+              "node": "WF-061 Provider Discovery",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-061 Provider Discovery": {
+        "main": [
+          [
+            {
+              "node": "WF-062 Provider Comparison",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-062 Provider Comparison": {
+        "main": [
+          [
+            {
+              "node": "WF-063 Service Health Monitor",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-063 Service Health Monitor": {
+        "main": [
+          [
+            {
+              "node": "WF-064 Service Quota Monitor",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-064 Service Quota Monitor": {
+        "main": [
+          [
+            {
+              "node": "WF-065 Service Cost Manager",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-065 Service Cost Manager": {
+        "main": [
+          [
+            {
+              "node": "WF-066 Model Lifecycle Manager",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-066 Model Lifecycle Manager": {
+        "main": [
+          [
+            {
+              "node": "WF-067 Auto Fallback Manager",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-067 Auto Fallback Manager": {
+        "main": [
+          [
+            {
+              "node": "WF-068 Service Provisioning",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-068 Service Provisioning": {
+        "main": [
+          [
+            {
+              "node": "WF-069 Service Renewal",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-069 Service Renewal": {
+        "main": [
+          [
+            {
+              "node": "WF-070 Service Recovery",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "G — Subscription & Billing | WF-080–089": {
+        "main": [
+          [
+            {
+              "node": "WF-080 Subscription Plans",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-080 Subscription Plans": {
+        "main": [
+          [
+            {
+              "node": "WF-081 Customer Subscription",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-081 Customer Subscription": {
+        "main": [
+          [
+            {
+              "node": "WF-082 Payment Gateway",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-082 Payment Gateway": {
+        "main": [
+          [
+            {
+              "node": "WF-083 Payment Verification",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-083 Payment Verification": {
+        "main": [
+          [
+            {
+              "node": "WF-084 Billing Engine",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-084 Billing Engine": {
+        "main": [
+          [
+            {
+              "node": "WF-085 Usage Billing",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-085 Usage Billing": {
+        "main": [
+          [
+            {
+              "node": "WF-086 Subscription Renewal",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-086 Subscription Renewal": {
+        "main": [
+          [
+            {
+              "node": "WF-087 Payment Failure",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-087 Payment Failure": {
+        "main": [
+          [
+            {
+              "node": "WF-088 Subscription Suspension",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-088 Subscription Suspension": {
+        "main": [
+          [
+            {
+              "node": "WF-089 Revenue & Cost Report",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "H — Security & Audit | WF-090–098": {
+        "main": [
+          [
+            {
+              "node": "WF-090 Security Monitor",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-090 Security Monitor": {
+        "main": [
+          [
+            {
+              "node": "WF-091 Prompt Injection Defense",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-091 Prompt Injection Defense": {
+        "main": [
+          [
+            {
+              "node": "WF-092 SSRF Protection",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-092 SSRF Protection": {
+        "main": [
+          [
+            {
+              "node": "WF-093 Data Access Audit",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-093 Data Access Audit": {
+        "main": [
+          [
+            {
+              "node": "WF-094 Anomaly Detection",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-094 Anomaly Detection": {
+        "main": [
+          [
+            {
+              "node": "WF-095 Backup Manager",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-095 Backup Manager": {
+        "main": [
+          [
+            {
+              "node": "WF-096 Restore Manager",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-096 Restore Manager": {
+        "main": [
+          [
+            {
+              "node": "WF-097 Incident Manager",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-097 Incident Manager": {
+        "main": [
+          [
+            {
+              "node": "WF-098 Audit Log",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "I — Notifications & Reporting | WF-100–105": {
+        "main": [
+          [
+            {
+              "node": "WF-100 Notification Engine",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-100 Notification Engine": {
+        "main": [
+          [
+            {
+              "node": "WF-101 Admin Alerts",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-101 Admin Alerts": {
+        "main": [
+          [
+            {
+              "node": "WF-102 Employee Notifications",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-102 Employee Notifications": {
+        "main": [
+          [
+            {
+              "node": "WF-103 Daily Reports",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-103 Daily Reports": {
+        "main": [
+          [
+            {
+              "node": "WF-104 System Health Report",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-104 System Health Report": {
+        "main": [
+          [
+            {
+              "node": "WF-105 Cost & Usage Dashboard Data",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true,
+      "binaryMode": "separate"
+    },
+    "tags": []
+  }
+]

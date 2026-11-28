@@ -1,0 +1,79 @@
+{
+  "capturedAt": "2026-11-28",
+  "batch": "5A",
+  "count": 10,
+  "allObservedInactive": true,
+  "secretsOmitted": true,
+  "workflowList": [
+    {
+      "id": "sfg8uiSu492rXXZz",
+      "name": "WF-030 Knowledge Versioning",
+      "active": false,
+      "versionId": "970e42b6-d86c-455c-8f67-1b74695bf197",
+      "nodes": 3
+    },
+    {
+      "id": "hpc4hM9wiK7Xy8Xm",
+      "name": "WF-053 API Connector Manager",
+      "active": false,
+      "versionId": "19185b88-86c4-4718-a0c3-a9a19a1a86aa",
+      "nodes": 3
+    },
+    {
+      "id": "nsq0WtsZ3KOnNfKf",
+      "name": "WF-054 Credential Vault",
+      "active": false,
+      "versionId": "9ef06914-4bd9-4c08-a1fd-3ab017abf005",
+      "nodes": 3
+    },
+    {
+      "id": "pmqYwDYnBUvdVgJ6",
+      "name": "WF-055 Webhook Manager",
+      "active": false,
+      "versionId": "ea3993f1-771b-4660-81cb-7dc0c7b9ad08",
+      "nodes": 3
+    },
+    {
+      "id": "2U4aV6NjYwZAmw8k",
+      "name": "WF-056 Integration Registry",
+      "active": false,
+      "versionId": "e805f471-da11-4f4a-995a-8be7fb7a6d7c",
+      "nodes": 3
+    },
+    {
+      "id": "MwS0T31yTN3ubtcm",
+      "name": "WF-057 Connector Health Check",
+      "active": false,
+      "versionId": "4b204b93-8193-4a95-b09b-31fb10fe7bae",
+      "nodes": 3
+    },
+    {
+      "id": "XF5OWQESKKP520oW",
+      "name": "WF-060 Service Registry",
+      "active": false,
+      "versionId": "feb23e55-147c-409d-836b-46f29f288296",
+      "nodes": 3
+    },
+    {
+      "id": "QC2MCVYN6oOMht51",
+      "name": "WF-061 Provider Discovery",
+      "active": false,
+      "versionId": "8199cdbd-46d6-4827-aea1-4be78193892c",
+      "nodes": 3
+    },
+    {
+      "id": "hkmTWVq0KI68wPVp",
+      "name": "WF-062 Provider Comparison",
+      "active": false,
+      "versionId": "3c4f3447-6415-476c-a51b-e27dd9c00cff",
+      "nodes": 3
+    },
+    {
+      "id": "1AnDyCjSsWR6wfAQ",
+      "name": "WF-063 Service Health Monitor",
+      "active": false,
+      "versionId": "ab79203d-ef8f-4e83-8b40-d617581e8f46",
+      "nodes": 3
+    }
+  ]
+}

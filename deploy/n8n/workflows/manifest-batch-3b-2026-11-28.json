@@ -1,0 +1,79 @@
+{
+  "capturedAt": "2026-11-28",
+  "batch": "3B",
+  "count": 10,
+  "allObservedInactive": true,
+  "secretsOmitted": true,
+  "workflowList": [
+    {
+      "id": "TAg3BO5QvKGs4B9z",
+      "name": "DANG — RAG Chunking Engine (Draft)",
+      "active": false,
+      "versionId": "cf231a09-9abe-44ed-b54c-b7151c756051",
+      "nodes": 2
+    },
+    {
+      "id": "7z3dDgbF7Qzq89UJ",
+      "name": "DANG — RAG Ingestion Dry Run",
+      "active": false,
+      "versionId": "f47ec116-bdde-485b-86d8-8c26c39ec3ab",
+      "nodes": 5
+    },
+    {
+      "id": "NPxD1r8e8RIdz9I0",
+      "name": "DANG — RAG Readiness Audit",
+      "active": false,
+      "versionId": "e1e63b28-45f9-41e7-8152-9814d464db49",
+      "nodes": 2
+    },
+    {
+      "id": "wFiiAZM0idzRi4JQ",
+      "name": "DANG — Speech-to-Text Adapter",
+      "active": false,
+      "versionId": "14e791ba-4f45-458f-b175-96c1ebaf30a6",
+      "nodes": 6
+    },
+    {
+      "id": "Sh2hIh77xZGBMeYd",
+      "name": "DANG — Supabase Connection Test",
+      "active": false,
+      "versionId": "a9f3fc36-eedd-4e71-9aed-8ec5b0895d29",
+      "nodes": 2
+    },
+    {
+      "id": "PF4dE7cJxmtJW645",
+      "name": "DANG — Text-to-Speech Adapter",
+      "active": false,
+      "versionId": "fb5b48a2-85a2-4e04-9ff0-a97ddc9a02a9",
+      "nodes": 6
+    },
+    {
+      "id": "8V1B763H0cGNABUz",
+      "name": "WF-001 User Registration",
+      "active": false,
+      "versionId": "697d6d9b-934a-4b9d-9928-c92290509ad9",
+      "nodes": 3
+    },
+    {
+      "id": "1I0XyiGA0fOyVPjX",
+      "name": "WF-002 Authentication",
+      "active": false,
+      "versionId": "2b979e26-2a85-466e-88ea-368acb18ea39",
+      "nodes": 3
+    },
+    {
+      "id": "DRE3lfPAvwHAEIUA",
+      "name": "WF-003 Token Management",
+      "active": false,
+      "versionId": "fd11bbfe-4fd7-4331-bf70-4529aa83e0dc",
+      "nodes": 3
+    },
+    {
+      "id": "Y8VZjNAZyox00Ql8",
+      "name": "WF-004 Tenant Management",
+      "active": false,
+      "versionId": "623f089b-1c0d-40d2-9652-7d144270fedd",
+      "nodes": 3
+    }
+  ]
+}

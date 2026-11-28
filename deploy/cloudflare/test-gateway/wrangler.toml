@@ -1,0 +1,27 @@
+name = "dang-gateway-test"
+main = "worker.js"
+compatibility_date = "2026-11-25"
+compatibility_flags = ["nodejs_compat"]
+
+# TEST-ONLY snapshot. Do not use as a production deployment manifest.
+# Secret values are intentionally not stored in Git.
+[[hyperdrive]]
+binding = "DANG_TEST_DB"
+id = "480e90afa6b047a289448f1a97e983bb"
+
+# Required non-secret variables (set out-of-band in the test Worker):
+# DANG_SUPABASE_URL
+# DANG_SUPABASE_PUBLISHABLE_KEY
+#
+# Required secret bindings (set out-of-band):
+# DANG_GATEWAY_HMAC_KEY
+# DANG_N8N_WEBHOOK_KEY
+
+# Durable replay guard: one SQLite-backed object per signed proof JTI.
+[[durable_objects.bindings]]
+name = "DANG_REPLAY"
+class_name = "GatewayReplayGuard"
+
+[exports.GatewayReplayGuard]
+type = "durable-object"
+storage = "sqlite"

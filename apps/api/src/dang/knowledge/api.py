@@ -119,6 +119,7 @@ async def _process_document(
             "document_id": str(result.document_id),
             "chunk_count": result.chunk_count,
             "embedding_dimensions": result.embedding_dimensions,
+            "language_tags": list(result.language_tags),
             "status": "ready",
         }
     except ValueError as exc:
@@ -190,6 +191,10 @@ async def create_and_ingest_knowledge_document(
             logger.exception("Failed to remove orphaned knowledge object")
         if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 403:
             raise HTTPException(status_code=403, detail="Knowledge document permission denied") from exc
+        if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 409:
+            raise HTTPException(
+                status_code=409, detail="A document with identical content already exists"
+            ) from exc
         raise HTTPException(status_code=502, detail="Knowledge document creation failed") from exc
 
     if runtime.queue is None:

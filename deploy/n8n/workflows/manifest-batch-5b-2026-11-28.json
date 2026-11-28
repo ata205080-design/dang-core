@@ -1,0 +1,79 @@
+{
+  "capturedAt": "2026-11-28",
+  "batch": "5B",
+  "count": 10,
+  "allObservedInactive": true,
+  "secretsOmitted": true,
+  "workflowList": [
+    {
+      "id": "jxLemsuz6RnlZfG4",
+      "name": "WF-064 Service Quota Monitor",
+      "active": false,
+      "versionId": "cdcd0a62-61b2-4fc4-847b-4ac7f1427181",
+      "nodes": 3
+    },
+    {
+      "id": "G9UHib4MBxKJToZC",
+      "name": "WF-065 Service Cost Manager",
+      "active": false,
+      "versionId": "877bcdf4-04fc-4f98-94ee-e5bb1c570463",
+      "nodes": 3
+    },
+    {
+      "id": "wHYlEbI3xDUG8gQo",
+      "name": "WF-066 Model Lifecycle Manager",
+      "active": false,
+      "versionId": "8feb46d6-cefc-4ac4-a14d-cac4cc75866a",
+      "nodes": 3
+    },
+    {
+      "id": "6iHCPDHpGGNSlCXQ",
+      "name": "WF-067 Auto Fallback Manager",
+      "active": false,
+      "versionId": "33d6315f-7847-468d-b38f-a8f848e4215b",
+      "nodes": 3
+    },
+    {
+      "id": "kiCVNkjgpSO4DOHh",
+      "name": "WF-068 Service Provisioning",
+      "active": false,
+      "versionId": "7d1c79f9-4e48-4970-bd1d-976060d645dd",
+      "nodes": 3
+    },
+    {
+      "id": "2PWNSvmIPpl1CXzF",
+      "name": "WF-069 Service Renewal",
+      "active": false,
+      "versionId": "a21723c7-a42e-4e25-91cc-efef5f6ba53f",
+      "nodes": 3
+    },
+    {
+      "id": "w1Eko4hnNScqKq48",
+      "name": "WF-070 Service Recovery",
+      "active": false,
+      "versionId": "4413ed26-fbb7-403e-b02a-7e6eac751461",
+      "nodes": 3
+    },
+    {
+      "id": "hLk68MUBnxYUOxdS",
+      "name": "WF-080 Subscription Plans",
+      "active": false,
+      "versionId": "0a72e1de-5ec0-46cc-bc8a-31aedcd3775b",
+      "nodes": 3
+    },
+    {
+      "id": "DfMe2RAHCfvbH1U3",
+      "name": "WF-081 Customer Subscription",
+      "active": false,
+      "versionId": "8774f4e3-7468-4e4c-83cb-c5cb7734707a",
+      "nodes": 3
+    },
+    {
+      "id": "9A5FuQoZyDJn5G1j",
+      "name": "WF-082 Payment Gateway",
+      "active": false,
+      "versionId": "d7523fd0-2cb5-4eae-8214-ebdf0f79d3bb",
+      "nodes": 3
+    }
+  ]
+}

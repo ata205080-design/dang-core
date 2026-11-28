@@ -1,0 +1,86 @@
+schema_version: 1
+project: DANG
+captured_at: 2026-11-28
+repository:
+  name: ata205080-design/dang-core
+  branch: feature/google-rag-ingestion-completion
+  pull_request: 1
+  state: open-draft
+components:
+  supabase:
+    authority: canonical-project
+    migration_history:
+      recorded_versions: 7
+      original_sql_files_recovered: 0
+    catalog_snapshot: supabase/baseline/catalog-snapshot-2026-11-28.json
+    generated_candidate: supabase/baseline/generated-candidate-2026-11-28.sql
+    candidate_is_historical_chain: false
+    candidate_table_grants_replayed: false
+    candidate_default_privileges_replayed: false
+    disposable_test_bootstrap: supabase/tests/baseline_bootstrap.sql
+    snapshot_is_executable_migration: false
+    contains_customer_rows: false
+    notes:
+      - Snapshot captures DANG public-schema catalog, private helper-function metadata, and the auth-user trigger; it excludes Auth users, Storage objects, secrets, project settings, and Edge Function source.
+      - Two newer source migrations on the branch are not applied to canonical project.
+  n8n:
+    project_inventory_count: 102
+    observed_active_count: 0
+    exported_workflow_count: 102
+    export_file: deploy/n8n/workflows/core-workflows-2026-11-28.json
+    batch_exports:
+      - deploy/n8n/workflows/core-workflows-batch-2-2026-11-28.json
+      - deploy/n8n/workflows/core-workflows-batch-3a-2026-11-28.json
+      - deploy/n8n/workflows/core-workflows-batch-3b-2026-11-28.json
+      - deploy/n8n/workflows/core-workflows-batch-4a-2026-11-28.json
+      - deploy/n8n/workflows/core-workflows-batch-4b-2026-11-28.json
+      - deploy/n8n/workflows/core-workflows-batch-5a-2026-11-28.json
+      - deploy/n8n/workflows/core-workflows-batch-5b-2026-11-28.json
+      - deploy/n8n/workflows/core-workflows-batch-6a-2026-11-28.json
+      - deploy/n8n/workflows/core-workflows-batch-6b-2026-11-28.json
+      - deploy/n8n/workflows/core-workflows-batch-7-final-2026-11-28.json
+    manifest_file: deploy/n8n/workflows/manifest-2026-11-28.json
+    consolidated_manifest: deploy/n8n/workflows/manifest-all-2026-11-28.json
+    credential_reference_manifest: deploy/n8n/credentials/manifest-all-2026-11-28.json
+    credential_reference_workflows: 102
+    credential_reference_count: 18
+    credential_values_included: false
+    credential_definitions_included: false
+    export_is_complete_instance_backup: false
+    notes:
+      - All 102 workflow definitions were retrieved and exported in sanitized JSON batches; 0 workflows remain unexported in this snapshot. Credential definitions/values, users, projects, variables, execution history, and instance settings are excluded.
+      - Workflow exports are snapshots and must be imported/tested in a disposable n8n project.
+  cloudflare:
+    worker: dang-gateway-test
+    environment: test-only
+    entrypoint_snapshot: deploy/cloudflare/test-gateway/worker.js
+    config_snapshot: deploy/cloudflare/test-gateway/wrangler.toml
+    auth_migration_plan: docs/CLOUDFLARE_GATEWAY_SUPABASE_AUTH_PLAN.md
+    complete_multipart_source_snapshot: true
+    complete_deployable_bundle: false
+    agent_execute_supabase_auth: partial
+    conversation_routes_legacy_neon_auth: true
+    hmac_receiver_envelope_consistency_check: enforced_by_worker_verifier
+    hmac_cryptographic_verification: implemented_in_branch_not_deployed
+    replay_nonce_persistence: implemented_in_branch_not_deployed
+    durable_object_namespace_deployed: false
+    live_supabase_token_e2e: false
+    required_supabase_bindings_configured: false
+    worker_observability_enabled: false
+    source_bundle: deploy/cloudflare/test-gateway/bundle-2026-11-28.json
+    source_assembly_script: scripts/assemble_cloudflare_test_worker.py
+    source_assembly_test: tests/test_cloudflare_assembly.py
+    source_file_count: 16
+    secrets_included: false
+    production_ready: false
+    notes:
+      - The agent execution route now validates Supabase Auth and tenant membership; conversation routes still validate against legacy Neon Auth.
+      - PR branch includes a dedicated HMAC verifier endpoint and SQLite Durable Object replay guard; neither is deployed to the live test Worker yet.
+      - The n8n draft calls the verifier with its existing Header Auth credential reference; the configured outbound header still needs live test confirmation.
+      - Live test Worker is missing DANG_SUPABASE_URL and DANG_SUPABASE_PUBLISHABLE_KEY bindings; they must be configured out of band before a live test.
+      - The complete multipart source export is preserved in bundle-2026-11-28.json; package lockfile, build config, and dependency license metadata are still missing.
+safety:
+  production_migrations_applied: false
+  n8n_workflows_activated: false
+  cloudflare_worker_deployed: false
+  secrets_committed: false

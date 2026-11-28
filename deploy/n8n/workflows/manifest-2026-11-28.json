@@ -1,0 +1,89 @@
+{
+  "generatedAt": "2026-11-28",
+  "source": "n8n live workflow detail API",
+  "scope": "10 selected core workflows, not all 102",
+  "secretsPolicy": "credential objects omitted; sensitive-key parameters and token-like literals redacted",
+  "activationPolicy": "no workflow was activated or published",
+  "workflows": [
+    {
+      "id": "zIZSPtlPUn2G3x8Q",
+      "name": "WF-010 AI Request Gateway",
+      "active": false,
+      "versionId": "f0bca3e7-c730-4cc8-b5bd-cd3c1bc582cc",
+      "nodeCount": 6,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "U8LOmruVxu6590hR",
+      "name": "WF-013 Model Router",
+      "active": false,
+      "versionId": "a3229e49-9483-4c49-a415-e4169a10d2dd",
+      "nodeCount": 18,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "ZlrqDCjy6mGneKtz",
+      "name": "WF-020 Knowledge Ingestion",
+      "active": false,
+      "versionId": "442441e8-7573-495a-9f88-e5986124f754",
+      "nodeCount": 4,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "hzm5c5t6NPOusJHJ",
+      "name": "WF-020 — Google Multilingual Ingestion v2",
+      "active": false,
+      "versionId": "1e92f861-c70a-4a15-92f1-1a5007fc1020",
+      "nodeCount": 9,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "2awPwphligcaKYQC",
+      "name": "WF-024 Embedding Generator",
+      "active": false,
+      "versionId": "2de1bc45-a0ce-4092-b7dd-aadbb4c25584",
+      "nodeCount": 7,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "7MOBmfKQnYdjTAoV",
+      "name": "WF-027 — Google Multilingual Query Embedding v2",
+      "active": false,
+      "versionId": "828d831d-61f7-45ce-963f-047d30481887",
+      "nodeCount": 6,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "031Gf0a1eA3gttHj",
+      "name": "WF-040 Agent Orchestrator",
+      "active": false,
+      "versionId": "ce238895-e6fe-4f42-bae7-3143c2bcafd0",
+      "nodeCount": 21,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "Xu7sAcP3Wol9qlaU",
+      "name": "WF-041 Task Planner",
+      "active": false,
+      "versionId": "a125b723-2ec6-43dc-a883-2e2398c09edc",
+      "nodeCount": 7,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "YDznY2j0LuTsFObQ",
+      "name": "WF-042 Tool Selector",
+      "active": false,
+      "versionId": "0aa7d76e-c108-4733-b15f-cbbb66c4fe63",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    },
+    {
+      "id": "KjHv067jeV1fbVnU",
+      "name": "WF-043 Tool Executor",
+      "active": false,
+      "versionId": "9dca2947-6f74-4e65-ba4d-0a95cf0dc3db",
+      "nodeCount": 3,
+      "credentialsIncluded": false
+    }
+  ]
+}

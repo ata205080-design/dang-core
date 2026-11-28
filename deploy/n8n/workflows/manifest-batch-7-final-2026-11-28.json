@@ -1,0 +1,30 @@
+{
+  "capturedAt": "2026-11-28",
+  "batch": "7-final",
+  "count": 3,
+  "allObservedInactive": true,
+  "secretsOmitted": true,
+  "workflowList": [
+    {
+      "id": "McxBI3DkHunI6ppU",
+      "name": "WF-045 Approval Manager",
+      "active": false,
+      "versionId": "57673cf5-b137-4d54-8d93-60836ab47372",
+      "nodes": 3
+    },
+    {
+      "id": "PKlplcTYaq3rw8Lv",
+      "name": "WF-104 System Health Report",
+      "active": false,
+      "versionId": "db7efe72-4d58-4c4d-aaf8-6802764d29a3",
+      "nodes": 3
+    },
+    {
+      "id": "A52zhCFw2OIvR54y",
+      "name": "WF-105 Cost & Usage Dashboard Data",
+      "active": false,
+      "versionId": "eae1559a-2169-4a41-91cc-901ccebc3a5c",
+      "nodes": 3
+    }
+  ]
+}

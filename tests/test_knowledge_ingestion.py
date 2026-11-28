@@ -21,6 +21,11 @@ class CharacterCodec:
         return "".join(chr(token) for token in tokens)
 
 
+class OffsetCharacterCodec(CharacterCodec):
+    def encode_with_offsets(self, text):
+        return self.encode(text), [(index, index + 1) for index in range(len(text))]
+
+
 class EmbeddingsFake:
     async def embed_documents(self, texts):
         return [[0.01] * 4 for _ in texts]
@@ -256,3 +261,70 @@ async def test_tei_adapter_batches_document_embeddings():
     vectors = await provider.embed_documents(["one", "two", "three"])
     assert len(vectors) == 3
     assert all(len(vector) == 4 for vector in vectors)
+
+
+
+@pytest.mark.asyncio
+async def test_ingestion_persists_open_vocabulary_language_metadata_without_rewriting_text():
+    class LanguageDetectorFake:
+        async def detect(self, text):
+            from types import SimpleNamespace
+            assert "在庫管理" in text
+            return SimpleNamespace(
+                primary_language="de",
+                language_tags=("de", "ja"),
+                script_names=("Latin", "Han", "Hiragana"),
+                is_mixed=True,
+                confidence=0.96,
+                status="detected",
+                sampled=False,
+            )
+
+    source = "Betriebsanleitung und 在庫管理の手順."
+    repository = RepositoryFake()
+    pipeline = KnowledgeIngestionPipeline(
+        extractor=DocumentTextExtractor(),
+        chunker=TokenAwareChunker(tokenizer=CharacterCodec(), chunk_tokens=128, overlap_tokens=8),
+        embeddings=EmbeddingsFake(),
+        repository=repository,
+        embedding_dimensions=4,
+        language_detector=LanguageDetectorFake(),
+    )
+    result = await pipeline.ingest(
+        organization_id=uuid4(),
+        document_id=uuid4(),
+        filename="mixed.txt",
+        content=source.encode("utf-8"),
+        content_type="text/plain",
+    )
+
+    assert result.language_tags == ("de", "ja")
+    persisted = repository.calls[0]["chunks"]
+    assert "".join(item["content"] for item in persisted).strip() == source
+    assert persisted[0]["metadata"]["language_primary"] == "de"
+    assert persisted[0]["metadata"]["language_tags"] == ["de", "ja"]
+    assert persisted[0]["metadata"]["is_mixed_language"] is True
+    assert persisted[0]["metadata"]["source_text_preserved"] is True
+
+
+
+def test_offset_chunker_never_splits_combining_marks_or_emoji_joiner_sequences():
+    import unicodedata
+
+    text = (
+        "Intro e\u0301 text "
+        "👨‍👩‍👧‍👦 family "
+        "🇩🇪 flag "
+        "日本語の文章。"
+    ) * 4
+    chunks = TokenAwareChunker(
+        tokenizer=OffsetCharacterCodec(),
+        chunk_tokens=18,
+        overlap_tokens=3,
+    ).split(text)
+
+    assert len(chunks) > 1
+    for chunk in chunks:
+        assert not chunk.content.endswith("\u200d")
+        assert not unicodedata.combining(chunk.content[0])
+        assert chunk.content

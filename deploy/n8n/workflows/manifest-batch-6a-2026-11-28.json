@@ -1,0 +1,79 @@
+{
+  "capturedAt": "2026-11-28",
+  "batch": "6A",
+  "count": 10,
+  "allObservedInactive": true,
+  "secretsOmitted": true,
+  "workflowList": [
+    {
+      "id": "wh8gQHDtoxqFavwT",
+      "name": "WF-083 Payment Verification",
+      "active": false,
+      "versionId": "4adada6d-0f5c-40b3-9df6-8afc016bcc86",
+      "nodes": 3
+    },
+    {
+      "id": "JYBhEm7jsR8k6FaM",
+      "name": "WF-084 Billing Engine",
+      "active": false,
+      "versionId": "f00e3343-7208-4101-819c-3733ba9424f4",
+      "nodes": 3
+    },
+    {
+      "id": "oLKfnzpQJBIkalSI",
+      "name": "WF-085 Usage Billing",
+      "active": false,
+      "versionId": "3e5bfa19-1c83-49cb-8ef1-f30621ae00e7",
+      "nodes": 3
+    },
+    {
+      "id": "BB8PD6hhPfzYdpo4",
+      "name": "WF-086 Subscription Renewal",
+      "active": false,
+      "versionId": "1bcdea28-38df-460d-840a-cab314b32857",
+      "nodes": 3
+    },
+    {
+      "id": "oEmuVzHCA6w2yXa8",
+      "name": "WF-087 Payment Failure",
+      "active": false,
+      "versionId": "4f6097a9-8730-4c1f-94a9-acc8901a3f9b",
+      "nodes": 3
+    },
+    {
+      "id": "KCYFhJqFFDVjxGFB",
+      "name": "WF-088 Subscription Suspension",
+      "active": false,
+      "versionId": "24b620cf-09ab-4641-8aa9-72fa011bff99",
+      "nodes": 3
+    },
+    {
+      "id": "FKdotdslf4HKE7mZ",
+      "name": "WF-089 Revenue & Cost Report",
+      "active": false,
+      "versionId": "68ccfd39-e734-4fcf-9465-cac146b50c06",
+      "nodes": 3
+    },
+    {
+      "id": "c8kdFkJ0NkTxsMg2",
+      "name": "WF-090 Security Monitor",
+      "active": false,
+      "versionId": "503b0c25-091c-4ef1-ad6a-d9c75aa57fef",
+      "nodes": 3
+    },
+    {
+      "id": "oiDBYoatBebiL1ir",
+      "name": "WF-091 Prompt Injection Defense",
+      "active": false,
+      "versionId": "77440ca1-b6e6-4e82-8cf3-3af7b3506525",
+      "nodes": 3
+    },
+    {
+      "id": "f8fZ3K6lL3HlPqwG",
+      "name": "WF-092 SSRF Protection",
+      "active": false,
+      "versionId": "7efdb981-2275-4142-a9e8-b73c0f8e815b",
+      "nodes": 3
+    }
+  ]
+}

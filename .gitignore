@@ -13,3 +13,8 @@ build/
 # Local model artifacts and deployment secrets
 /models/
 /data/
+
+# Cloudflare Workers local secrets (keep example template tracked)
+.dev.vars
+.dev.vars.*
+!.dev.vars.example

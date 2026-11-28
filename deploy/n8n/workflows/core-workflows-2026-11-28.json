@@ -1,0 +1,2442 @@
+[
+  {
+    "id": "zIZSPtlPUn2G3x8Q",
+    "name": "WF-010 AI Request Gateway",
+    "active": false,
+    "versionId": "f0bca3e7-c730-4cc8-b5bd-cd3c1bc582cc",
+    "nodes": [
+      {
+        "id": "7598ee6c-eab0-4297-9581-e540659fd0af",
+        "name": "WF-010 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "e41be2a9-f784-4e5d-bdd6-cd5ad2ffd8b8",
+        "name": "WF-010 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const input = $input.first()?.json ?? {};\nconst security = input.securityContext ?? {};\nconst raw = input.request ?? input.payload ?? null;\nconst requestId = typeof input.requestId === \"string\" ? input.requestId.trim() : \"\";\nconst tenantId = typeof security.tenantId === \"string\" ? security.tenantId.trim() : \"\";\nconst userId = typeof security.userId === \"string\" ? security.userId.trim() : \"\";\nconst roles = Array.isArray(security.roles) ? security.roles.filter(x=>typeof x===\"string\").slice(0,20) : [];\nconst scopes = Array.isArray(security.scopes) ? security.scopes.filter(x=>typeof x===\"string\").slice(0,100) : [];\nconst request = typeof raw===\"string\" ? {text:raw} : (raw&&typeof raw===\"object\"&&!Array.isArray(raw)?raw:null);\nconst text = typeof request?.text===\"string\" ? request.text.trim() : (typeof request?.message===\"string\"?request.message.trim():\"\");\nconst operation = typeof request?.operation===\"string\" ? request.operation.trim().toLowerCase() : \"general\";\nconst size = request ? JSON.stringify(request).length : 0;\nconst mutating = [\"create\",\"update\",\"delete\",\"remove\",\"send\",\"publish\",\"execute\",\"approve\",\"payment\",\"transfer\"].includes(operation);\nconst key = typeof input.idempotencyKey===\"string\" ? input.idempotencyKey.trim() : \"\";\nconst checks = {\n trustedGatewayContext:security.verified===true&&security.source===\"cloudflare-gateway\",\n tenantIdValid:/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tenantId),\n userIdValid:/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId),\n requestIdValid:requestId.length>=8&&requestId.length<=128,\n requestPresent:!!request,\n requestSizeValid:size>0&&size<=12000,\n requestTextValid:text.length<=10000,\n idempotencyValid:!mutating||(key.length>=8&&key.length<=128)\n};\nconst valid=Object.values(checks).every(Boolean);\nconst normalized= request ? {operation,text,requestedTools:Array.isArray(request.requestedTools)?request.requestedTools.filter(x=>typeof x===\"string\").slice(0,20):[],requiresKnowledge:request.requiresKnowledge===true,language:typeof request.language===\"string\"?request.language.slice(0,20):\"auto\",dataClassification:typeof request.dataClassification===\"string\"?request.dataClassification:\"internal\",isRealtime:request.isRealtime===true,personalized:request.personalized===true,hasSideEffects:mutating||request.hasSideEffects===true,metadata:request.metadata&&typeof request.metadata===\"object\"&&!Array.isArray(request.metadata)?request.metadata:{}}:null;\nreturn [{json:{workflow:\"WF-010\",component:\"AI Request Gateway\",valid,requestId:requestId||null,receivedAt:new Date().toISOString(),verifiedContext:valid?{verified:true,tenantId,userId,roles,scopes,source:\"cloudflare-gateway\"}:null,request:valid?normalized:null,idempotencyKey:valid&&mutating?key:null,validation:{checks,failedChecks:Object.entries(checks).filter(([,ok])=>!ok).map(([k])=>k)},routing:{allowed:valid,next:valid?\"WF-011 Context Builder\":\"REJECT\"},integrationReady:false,note:\"Validates internal Gateway-to-n8n contract only. Caller must be restricted; JWT/HMAC verification is performed by Cloudflare Gateway, not this node.\"}}];"
+        }
+      },
+      {
+        "id": "d49de84e-d4b7-4df1-a46e-cf1f3ae7556b",
+        "name": "Sticky Note 4243d13e",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-010 AI Request Gateway\\nInternal-only contract boundary for WF-040 → AI Core. Requires verified securityContext from Cloudflare Gateway, tenant/user UUIDs, bounded request size and requestId. Mutating operations require idempotencyKey. Emits ACCEPTED or REJECTED. This workflow does NOT verify JWT/HMAC itself; Cloudflare Worker must verify signed context before invocation and caller policy must be restricted. Next: WF-011 Context Builder. Not production-ready until caller restriction and E2E auth are verified.",
+          "color": 5,
+          "width": 620,
+          "height": 280
+        }
+      },
+      {
+        "id": "7404f13d-2305-4029-afef-7a2e7edfedfd",
+        "name": "WF-010 Contract Valid?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": [
+          840,
+          300
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "leftValue": "={{$json.valid}}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true"
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "f1a7770a-319f-4887-bc54-533b66765bc7",
+        "name": "WF-010 Accepted Contract",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1120,
+          200
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const d=$input.first()?.json??{}; if(d.valid!==true||d.verifiedContext?.verified!==true)return [{json:{workflow:\"WF-010\",status:\"REJECTED\",error:\"VALIDATION_GATE_FAILED\",requestId:d.requestId??null}}]; return [{json:{workflow:\"WF-010\",status:\"ACCEPTED\",requestId:d.requestId,receivedAt:d.receivedAt,verifiedContext:d.verifiedContext,request:d.request,idempotencyKey:d.idempotencyKey??null,nextWorkflow:\"WF-011 Context Builder\",integrationReady:false}}];"
+        }
+      },
+      {
+        "id": "1da200bb-f951-4982-93ea-21c5937e3d0a",
+        "name": "WF-010 Rejected Contract",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1120,
+          420
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const d=$input.first()?.json??{}; return [{json:{workflow:\"WF-010\",status:\"REJECTED\",requestId:d.requestId??null,error:\"INVALID_OR_UNTRUSTED_REQUEST\",failedChecks:d.validation?.failedChecks??[\"VALIDATION_RESULT_MISSING\"],retryable:false,executionAllowed:false}}];"
+        }
+      }
+    ],
+    "connections": {
+      "WF-010 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-010 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-010 Validate & Normalize": {
+        "main": [
+          [
+            {
+              "node": "WF-010 Contract Valid?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-010 Contract Valid?": {
+        "main": [
+          [
+            {
+              "node": "WF-010 Accepted Contract",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "WF-010 Rejected Contract",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true,
+      "callerPolicy": "workflowsFromAList",
+      "callerIds": "031Gf0a1eA3gttHj"
+    },
+    "tags": []
+  },
+  {
+    "id": "U8LOmruVxu6590hR",
+    "name": "WF-013 Model Router",
+    "active": false,
+    "versionId": "a3229e49-9483-4c49-a415-e4169a10d2dd",
+    "nodes": [
+      {
+        "id": "b95d463b-ac49-4fd9-8712-d23dadc079a3",
+        "name": "WF-013 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "24f1d1be-a38d-4ba5-9471-3c30efe5353b",
+        "name": "WF-013 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const item = $input.first();\nconst input = item?.json ?? {};\nconst ctx = input.verifiedContext ?? {};\nconst request = input.request ?? input.payload ?? {};\nconst validContext = ctx.verified === true && typeof ctx.tenantId === 'string' && typeof ctx.userId === 'string';\nreturn [{\n  json: {\n    ...input,\n    request,\n    verifiedContext: validContext ? ctx : { verified: false },\n    contractValid: validContext,\n    contractError: validContext ? null : 'VERIFIED_GATEWAY_CONTEXT_REQUIRED'\n  },\n  ...(item?.binary ? { binary: item.binary } : {})\n}];"
+        }
+      },
+      {
+        "id": "35ad52e6-a66c-45f6-bcea-57bf874db904",
+        "name": "Sticky Note a06910a4",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## DANG — Google AI Model Catalog (Google-only, non-retired)\\n\\nProvider policy: Google models only. No OpenAI, Anthropic, MiniMax, Mistral, Groq, Alibaba, NVIDIA, or other third-party model providers are allowed in the DANG model registry or execution paths.\\n\\nCatalog families: Gemini text/reasoning, Gemini Live, Gemini TTS, Gemini Transcribe, Gemini multimodal/image, Gemini Omni, Gemma open models, Embeddings, Veo video, Lyria music, Robotics, and Google safety/translation models. Retired and near-retirement models are excluded from the active catalog. Preview, allowlisted, Vertex AI, MaaS, and self-hosted models are clearly marked and are not assumed executable by the current Gemini API adapter.\\n\\nRuntime: LLM uses only current Google Gemini API chat models. STT uses Gemini 3.5 Transcribe. TTS uses Gemini 3.8 Flash-Lite TTS via Vertex AI. Audio understanding uses Gemini 3.8 Flash. TTS requires a Google Cloud OAuth2 credential and verified googleCloudProjectId. All workflows remain drafts/inactive; no production traffic is enabled.",
+          "color": 5,
+          "width": 640,
+          "height": 440
+        }
+      },
+      {
+        "id": "00eeb4bd-e9f2-4842-8bec-0944734884df",
+        "name": "WF-013 Task & Complexity Classifier",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          860,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const item = $input.first();\nconst input = item?.json ?? {};\nconst binary = item?.binary ?? {};\nconst ctx = input.verifiedContext ?? {};\nconst request = input.request ?? input.payload ?? {};\nconst modality = String(request.modality ?? input.modality ?? (binary.data ? 'stt' : 'llm')).toLowerCase();\nconst text = String(request.query ?? request.message ?? request.text ?? input.text ?? '').trim();\nconst voiceId = String(request.voiceId ?? input.voiceId ?? '').trim();\nconst languageBoost = String(request.languageBoost ?? input.languageBoost ?? 'auto');\nconst tenantId = ctx.tenantId;\nconst userId = ctx.userId;\nconst common = {\n  ...input,\n  request,\n  verifiedContext: ctx,\n  contractValid: input.contractValid === true,\n  requestId: input.requestId ?? request.requestId ?? null,\n  tenantId: tenantId ?? null,\n  userId: userId ?? null,\n  modality,\n  text,\n  voiceId,\n  languageBoost\n};\nconst emit = (json) => [{ json, ...(item?.binary ? { binary: item.binary } : {}) }];\nif (!common.contractValid || ctx.verified !== true || !tenantId || !userId) {\n  return emit({ workflow: 'WF-013', component: 'Model Router', ...common, status: 'DENIED', reason: 'VERIFIED_TENANT_CONTEXT_REQUIRED', dispatchReady: false });\n}\nif (!['llm', 'stt', 'tts', 'audio_understanding'].includes(modality)) {\n  return emit({ workflow: 'WF-013', component: 'Model Router', ...common, status: 'INVALID_INPUT', reason: 'UNSUPPORTED_MODALITY', dispatchReady: false });\n}\nif (['stt', 'audio_understanding'].includes(modality) && !binary.data) {\n  return emit({ workflow: 'WF-013', component: 'Model Router', ...common, status: 'INVALID_INPUT', reason: 'BINARY_AUDIO_REQUIRED', dispatchReady: false });\n}\nif (!['stt', 'audio_understanding'].includes(modality) && !text) {\n  return emit({ workflow: 'WF-013', component: 'Model Router', ...common, status: 'INVALID_INPUT', reason: 'TEXT_REQUIRED', dispatchReady: false });\n}\nif (modality === 'tts' && !voiceId) {\n  return emit({ workflow: 'WF-013', component: 'Model Router', ...common, status: 'INVALID_INPUT', reason: 'VOICE_ID_REQUIRED', dispatchReady: false });\n}\nif (modality === 'tts') {\n  return emit({ workflow: 'WF-013', component: 'Model Router', ...common, status: 'BLOCKED_CONFIGURATION', reason: 'GOOGLE_CLOUD_TTS_OAUTH2_NOT_CONFIGURED', dispatchReady: false, providerCallMade: false });\n}\nconst task = String(request.taskType ?? (modality === 'stt' ? 'transcription' : modality === 'audio_understanding' ? 'audio_analysis' : modality === 'tts' ? 'speech_generation' : 'general')).toLowerCase();\nconst complexity = String(request.complexity ?? '').toLowerCase();\nconst toolUse = request.requiresTools === true;\nconst sensitive = request.sensitive === true || request.dataClassification === 'restricted';\nconst language = String(request.language ?? 'auto');\nconst longContext = text.length > 12000 || request.contextTokens > 16000;\nlet tier = 'balanced', reason = 'DEFAULT_BALANCED';\nif (sensitive) { tier = 'restricted'; reason = 'SENSITIVE_DATA_POLICY'; }\nelse if (complexity === 'high' || task === 'planning' || task === 'reasoning' || toolUse || longContext) { tier = 'large'; reason = 'HIGH_COMPLEXITY_OR_TOOL_USE'; }\nelse if (complexity === 'low' || ['classification', 'extraction', 'rewrite', 'short_answer'].includes(task)) { tier = 'small'; reason = 'LOW_COMPLEXITY_TASK'; }\nreturn emit({\n  workflow: 'WF-013',\n  component: 'Model Router',\n  ...common,\n  status: 'ROUTE_DECIDED',\n  taskType: task,\n  language,\n  complexity: tier,\n  reason,\n  dispatchReady: false,\n  providerHealthChecked: false,\n  capabilityVerified: false,\n  costEstimated: false,\n  latencyEstimated: false,\n  fallbackConfigured: false,\n  usageTrackingConnected: false,\n  requiresProviderRegistry: modality === 'llm'\n});"
+        }
+      },
+      {
+        "id": "dd7a9f15-ba02-4c5e-a7e1-652413bc57a5",
+        "name": "WF-013 Provider Registry Contract",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1160,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const d = $input.first()?.json ?? {};\nconst verified = d.contractValid === true && d.verifiedContext?.verified === true && !!d.tenantId && !!d.userId;\nconst catalog = {\n \"gemini-3.8-flash\": {id:\"gemini-3.8-flash\",label:\"Gemini 3.8 Flash\",provider:\"google\",stage:\"GA\",tier:\"balanced\",surface:\"Gemini API\",input:[\"text\",\"image\",\"audio\",\"video\",\"pdf\"],output:[\"text\"],reasoning:true,tools:true},\n \"gemini-3.5-flash\": {id:\"gemini-3.5-flash\",label:\"Gemini 3.5 Flash\",provider:\"google\",stage:\"GA\",tier:\"large\",surface:\"Gemini API\",input:[\"text\",\"image\",\"audio\",\"video\",\"pdf\"],output:[\"text\"],reasoning:true,tools:true},\n \"gemini-3.5-flash-lite\": {id:\"gemini-3.5-flash-lite\",label:\"Gemini 3.5 Flash-Lite\",provider:\"google\",stage:\"GA\",tier:\"small\",surface:\"Gemini API\",input:[\"text\",\"image\",\"audio\",\"video\",\"pdf\"],output:[\"text\"],reasoning:true,tools:true}\n};\nconst defaults = {small:\"gemini-3.5-flash-lite\",balanced:\"gemini-3.8-flash\",large:\"gemini-3.8-flash\"};\nconst requested = String(d.request?.modelId ?? d.request?.model ?? \"\").replace(/^models\\//,\"\");\nconst requestedProvider = String(d.request?.provider ?? d.request?.modelProvider ?? d.request?.model_provider ?? \"\").trim().toLowerCase();\nconst requestedProviderAllowed = !requestedProvider || requestedProvider === \"google\" || requestedProvider === \"gemini\";\nconst requestedKnown = !requested || Object.prototype.hasOwnProperty.call(catalog,requested);\nconst selectedId = requested ? requested : defaults[d.complexity] ?? defaults.balanced;\nconst selected = catalog[selectedId];\nconst restricted = d.complexity === \"restricted\" || !requestedKnown || !selected;\nconst requestedInputs = Array.isArray(d.request?.inputModalities) ? d.request.inputModalities.map(x=>String(x).toLowerCase()) : [\"text\"];\nconst requestedOutputs = Array.isArray(d.request?.outputModalities) ? d.request.outputModalities.map(x=>String(x).toLowerCase()) : [\"text\"];\nconst supportedInputs = selected ? requestedInputs.every(x=>selected.input.includes(x)) : false;\nconst supportedOutputs = selected ? requestedOutputs.every(x=>selected.output.includes(x)) : false;\nconst toolRequired = d.request?.requiresTools === true;\nconst toolSupported = !toolRequired || selected?.tools === true;\nconst capabilityAllowed = supportedInputs && supportedOutputs && toolSupported;\nconst allowed = verified && !restricted && requestedProviderAllowed && capabilityAllowed;\nconst capabilityReason = !supportedInputs ? \"MODEL_INPUT_MODALITY_UNSUPPORTED\" : !supportedOutputs ? \"MODEL_OUTPUT_MODALITY_UNSUPPORTED\" : !toolSupported ? \"MODEL_TOOL_CALLING_UNSUPPORTED\" : null;\nreturn [{json:{\n ...d,\n registryStatus:allowed?\"GOOGLE_GEMINI_RUNTIME_READY\":\"DISPATCH_BLOCKED\",\n providerRegistry:{provider:\"google\",providerCount:1,models:catalog,modelCount:Object.keys(catalog).length,onlyCurrentGeminiApiChatModels:true},\n selectedModel:selected?{provider:\"google\",model:selected.id,label:selected.label,stage:selected.stage,surface:selected.surface}:null,\n capabilityResolution:{requiredInputs:requestedInputs,requiredOutputs:requestedOutputs,supportedInputs,supportedOutputs,toolRequired,toolSupported,allowed:capabilityAllowed,reason:capabilityReason},\n dispatch:{enabled:allowed,provider:allowed?\"google\":null,model:allowed?selected.id:null,modelLabel:allowed?selected.label:null,reason:!verified?\"VERIFIED_CONTEXT_REQUIRED\":!requestedProviderAllowed?\"NON_GOOGLE_PROVIDER_BLOCKED\":!requestedKnown?\"REQUESTED_MODEL_NOT_SUPPORTED_BY_CURRENT_GEMINI_API_ADAPTER\":restricted?\"MODEL_NOT_ALLOWED_FOR_TASK\":!capabilityAllowed?capabilityReason:\"GOOGLE_GEMINI_MODEL_READY\"},\n fallback:{enabled:false,reason:\"NO_SECOND_PROVIDER_ALLOWED_BY_PRODUCT_POLICY\"},\n governance:{tenantScopeEnforced:verified,providerAllowlist:[\"google\"],nonGoogleProvidersBlocked:true,retiredModelsExcluded:true,previewModelsExcludedFromRuntime:true,approvalRequiredForTools:true}\n}}];"
+        }
+      },
+      {
+        "id": "19283bc8-bd69-49e0-b5ed-df2ca8c7106b",
+        "name": "WF-013 Gemini Dispatch Gate",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.4,
+        "position": [
+          1450,
+          300
+        ],
+        "parameters": {
+          "conditions": {
+            "combinator": "and",
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "leftValue": "={{ $json.dispatch.enabled }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true"
+                }
+              }
+            ]
+          },
+          "options": {
+            "ignoreCase": true
+          }
+        }
+      },
+      {
+        "id": "3d584025-925f-4ff6-b4e4-224f96d9c8ab",
+        "name": "WF-013 Gemini Basic Chain",
+        "type": "@n8n/n8n-nodes-langchain.chainLlm",
+        "typeVersion": 1.9,
+        "position": [
+          1760,
+          220
+        ],
+        "parameters": {
+          "promptType": "define",
+          "text": "={{ $json.request.query ?? $json.request.message ?? $json.request.text }}",
+          "hasOutputParser": false,
+          "needsFallback": false,
+          "batching": {
+            "batchSize": 1,
+            "delayBetweenBatches": 0
+          }
+        }
+      },
+      {
+        "id": "a8681ce8-7e0d-4cd8-b5a2-0784ce0ff6bd",
+        "name": "WF-013 Gemini 3.8 Flash Model",
+        "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+        "typeVersion": 1.2,
+        "position": [
+          1760,
+          500
+        ],
+        "parameters": {
+          "modelName": "={{ 'models/' + $json.dispatch.model }}",
+          "options": {
+            "temperature": 0.2,
+            "maxOutputTokens": "[REDACTED]",
+            "topP": 0.9
+          }
+        }
+      },
+      {
+        "id": "a6a3b159-6e11-4909-8615-e6e2e4eddeb5",
+        "name": "WF-013 Dispatch Denied",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1760,
+          390
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const d=$input.first()?.json??{};\nreturn [{json:{workflow:\"WF-013\",component:\"Model Router\",status:\"DISPATCH_BLOCKED\",reason:d.dispatch?.reason??\"DISPATCH_NOT_ALLOWED\",tenantId:d.tenantId??null,requestId:d.requestId??null,modelCallMade:false}}];"
+        }
+      },
+      {
+        "id": "3e8b6a8d-d38d-40da-83f6-8d77aa4b64b0",
+        "name": "WF-013 LLM Catalog Registry",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          -120,
+          500
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const models = [\n {provider:\"google\",family:\"Gemini Live\",id:null,displayName:\"Gemini 3.8 Live Extended Thinking\",stage:\"GOOGLE_MODEL_CARD_DOCUMENTED_API_ID_UNVERIFIED\",surface:\"Gemini Live API\",capabilities:[\"realtime_audio_input\",\"realtime_audio_output\",\"extended_reasoning\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini\",id:\"gemini-4-argon\",stage:\"GA_SHORT_TERM_AVAILABILITY\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"text\",\"reasoning\",\"tools\",\"image_input\",\"audio_input\",\"video_input\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini\",id:\"gemini-4-hydrogen\",stage:\"GA_SHORT_TERM_AVAILABILITY\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"text\",\"reasoning\",\"tools\",\"image_input\",\"audio_input\",\"video_input\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini\",id:\"gemini-4-carbon\",stage:\"GA_SHORT_TERM_AVAILABILITY\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"text\",\"reasoning\",\"tools\",\"image_input\",\"audio_input\",\"video_input\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini\",id:\"gemini-4-neon\",stage:\"GA_SHORT_TERM_AVAILABILITY\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"text\",\"reasoning\",\"tools\",\"image_input\",\"audio_input\",\"video_input\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini\",id:\"gemini-3.8-flash\",stage:\"GA\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"text\",\"reasoning\",\"tools\",\"image_input\",\"audio_input\",\"video_input\",\"pdf_input\",\"audio_transcription\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini\",id:\"gemini-3.5-flash\",stage:\"GA\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"text\",\"reasoning\",\"tools\",\"image_input\",\"audio_input\",\"video_input\",\"pdf_input\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini\",id:\"gemini-3.5-flash-lite\",stage:\"GA\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"text\",\"reasoning\",\"tools\",\"image_input\",\"audio_input\",\"video_input\",\"pdf_input\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini\",id:\"gemini-3.1-flash-lite\",stage:\"GA\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"text\",\"reasoning\",\"tools\",\"image_input\",\"audio_input\",\"video_input\",\"pdf_input\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini\",id:\"gemini-3.7-flash\",stage:\"GA_SCHEDULED_RETIREMENT_2027-01-28\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"text\",\"reasoning\",\"tools\",\"image_input\",\"audio_input\",\"video_input\",\"pdf_input\",\"audio_transcription\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini\",id:\"gemini-3.6-flash\",stage:\"EXISTING_ACTIVE_PROJECTS_ONLY_RETIREMENT_2027-01-28\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"text\",\"reasoning\",\"tools\",\"image_input\",\"audio_input\",\"video_input\",\"pdf_input\",\"audio_transcription\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini Live\",id:\"gemini-3.8-live\",stage:\"GA\",surface:\"Gemini Live API\",capabilities:[\"realtime_audio_input\",\"realtime_audio_output\",\"realtime_video_input\",\"transcription\",\"tool_use\",\"multilingual_switching\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini Live\",id:\"gemini-live-2.5-flash-native-audio\",stage:\"GA_SCHEDULED_RETIREMENT_2026-12-13\",surface:\"Gemini Live API\",capabilities:[\"realtime_audio_input\",\"realtime_audio_output\",\"transcription\",\"tool_use\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini Live\",id:\"gemini-3.5-transcribe-live\",stage:\"GA\",surface:\"Gemini Live API\",capabilities:[\"realtime_audio_input\",\"interim_transcription\",\"final_transcription\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini TTS\",id:\"gemini-3.8-flash-tts\",stage:\"GA\",surface:\"Gemini Enterprise API\",capabilities:[\"text_input\",\"audio_output\",\"single_speaker\",\"multi_speaker\",\"streaming\",\"voice_design_preview\",\"voice_remixing_preview\",\"voice_replication_preview\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini TTS\",id:\"gemini-3.8-flash-lite-tts\",stage:\"GA\",surface:\"Gemini Enterprise API\",capabilities:[\"text_input\",\"audio_output\",\"single_speaker\",\"multi_speaker\",\"streaming\",\"voice_design_preview\",\"voice_remixing_preview\",\"voice_replication_preview\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini Image\",id:\"gemini-3.1-flash-lite-image\",stage:\"GA\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"image_generation\",\"image_editing\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini Image\",id:\"gemini-3.1-flash-image\",stage:\"GA\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"image_generation\",\"image_editing\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini Image\",id:\"gemini-3-pro-image\",stage:\"GA\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"image_generation\",\"image_editing\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini Image\",id:\"gemini-2.5-flash-image\",stage:\"GA_SCHEDULED_RETIREMENT_2027-03-15\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"image_generation\",\"image_editing\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini Omni\",id:\"gemini-omni-1.2-flash\",stage:\"GA\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"multimodal_generation\",\"video_generation\",\"audio_generation\"],runtimeEligible:false},\n {provider:\"google\",family:\"Veo\",id:\"veo-3.1-generate-001\",stage:\"GA\",surface:\"Vertex AI\",capabilities:[\"video_generation\",\"audio_generation\"],runtimeEligible:false},\n {provider:\"google\",family:\"Veo\",id:\"veo-3.1-fast-generate-001\",stage:\"GA\",surface:\"Vertex AI\",capabilities:[\"video_generation\",\"audio_generation\"],runtimeEligible:false},\n {provider:\"google\",family:\"Embedding\",id:\"gemini-embedding-2\",stage:\"GA\",surface:\"Gemini API / Gemini Enterprise Agent Platform\",capabilities:[\"text_embedding\",\"image_embedding\",\"audio_embedding\",\"video_embedding\",\"pdf_embedding\"],runtimeEligible:false},\n {provider:\"google\",family:\"Embedding\",id:\"gemini-embedding-001\",stage:\"GA\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"text_embedding\"],runtimeEligible:false},\n {provider:\"google\",family:\"Embedding\",id:\"text-embedding-005\",stage:\"GA_SCHEDULED_RETIREMENT_2027-04-01\",surface:\"Vertex AI\",capabilities:[\"text_embedding\"],runtimeEligible:false},\n {provider:\"google\",family:\"Embedding\",id:\"text-embedding-004\",stage:\"GA_SCHEDULED_RETIREMENT_2027-04-01\",surface:\"Vertex AI\",capabilities:[\"text_embedding\"],runtimeEligible:false},\n {provider:\"google\",family:\"Embedding\",id:\"text-multilingual-embedding-002\",stage:\"GA_SCHEDULED_RETIREMENT_2027-04-01\",surface:\"Vertex AI\",capabilities:[\"multilingual_text_embedding\"],runtimeEligible:false},\n {provider:\"google\",family:\"Embedding\",id:\"multimodalembedding@001\",stage:\"GA_SCHEDULED_RETIREMENT_2027-04-01\",surface:\"Vertex AI\",capabilities:[\"image_text_embedding\"],runtimeEligible:false}\n];\n\nmodels.push(\n {provider:\"google\",family:\"Gemini Audio\",id:\"gemini-3.5-transcribe\",displayName:\"Gemini 3.5 Transcribe\",stage:\"GA\",surface:\"Gemini API / Gemini Enterprise Agent Platform\",capabilities:[\"audio_input\",\"transcription\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini Audio\",id:\"gemini-3.5-live-translate-preview\",displayName:\"Gemini 3.5 Live Translate\",stage:\"PREVIEW\",surface:\"Gemini API / Gemini Enterprise Agent Platform\",capabilities:[\"realtime_audio_input\",\"audio_output\",\"speech_translation\"],runtimeEligible:false},\n {provider:\"google\",family:\"Veo\",id:\"veo-3.1-lite-generate-001\",displayName:\"Veo 3.1 Lite\",stage:\"PREVIEW\",surface:\"Gemini API / Vertex AI\",capabilities:[\"video_generation\",\"image_to_video\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini Robotics\",id:\"gemini-robotics-er-2-preview\",displayName:\"Gemini Robotics-ER 2\",stage:\"PREVIEW\",surface:\"Vertex AI\",capabilities:[\"robotics\",\"spatial_reasoning\"],runtimeEligible:false},\n {provider:\"google\",family:\"Lyria\",id:null,displayName:\"Lyria 3.5\",stage:\"GOOGLE_MODEL_CARD_DOCUMENTED_API_ID_UNVERIFIED\",surface:\"Google generative media\",capabilities:[\"music_generation\"],runtimeEligible:false},\n {provider:\"google\",family:\"Lyria\",id:null,displayName:\"Lyria 3\",stage:\"GOOGLE_MODEL_CARD_DOCUMENTED_API_ID_UNVERIFIED\",surface:\"Google generative media\",capabilities:[\"music_generation\"],runtimeEligible:false},\n {provider:\"google\",family:\"Genie\",id:null,displayName:\"Genie 4\",stage:\"GOOGLE_MODEL_CARD_DOCUMENTED_API_ID_UNVERIFIED\",surface:\"Google generative media\",capabilities:[\"interactive_world_generation\",\"video_generation\",\"audio_generation\"],runtimeEligible:false},\n {provider:\"google\",family:\"Veo\",id:null,displayName:\"Veo 3.1 Lite\",stage:\"GOOGLE_MODEL_CARD_DOCUMENTED_API_ID_UNVERIFIED\",surface:\"Google generative media\",capabilities:[\"video_generation\",\"audio_generation\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"Gemma 4 E2B\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted / Google AI Edge\",capabilities:[\"text\",\"image_input\",\"audio_input\",\"video_input\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"Gemma 4 E4B\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted / Google AI Edge\",capabilities:[\"text\",\"image_input\",\"audio_input\",\"video_input\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"Gemma 4 12B Unified\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"text\",\"image_input\",\"audio_input\",\"video_input\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"Gemma 4 26B A4B\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"text\",\"image_input\",\"video_input\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"Gemma 4 31B\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"text\",\"image_input\",\"video_input\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"Gemma 3n E2B\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted / Google AI Edge\",capabilities:[\"text\",\"image_input\",\"audio_input\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"Gemma 3n E4B\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted / Google AI Edge\",capabilities:[\"text\",\"image_input\",\"audio_input\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"Gemma 3\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"text\",\"image_input\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"Gemma 2\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"text\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"FunctionGemma\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"function_calling\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"EmbeddingGemma 2\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"multimodal_embedding\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"EmbeddingGemma\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"text_embedding\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"DiffusionGemma\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"text_generation\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"ShieldGemma 2\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"safety_classification\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"PaliGemma 2\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"vision_language\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"MedGemma 1.5\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"medical_text_image_understanding\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"TranslateGemma\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"translation\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"T5Gemma\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"text_understanding_generation\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"VaultGemma\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"privacy_preserving_text_generation\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"RecurrentGemma\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"text_generation\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"ShieldGemma 1\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"safety_classification\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"CodeGemma\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"code_generation\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"PaliGemma\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"vision_language\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemma\",id:null,displayName:\"Gemma 1\",stage:\"OPEN_WEIGHTS\",surface:\"Self-hosted\",capabilities:[\"text\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini Robotics\",id:null,displayName:\"Gemini Robotics On-Device 2\",stage:\"GOOGLE_MODEL_CARD_DOCUMENTED_API_ID_UNVERIFIED\",surface:\"Robotics / On-device\",capabilities:[\"robotics\",\"on_device\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini Robotics\",id:null,displayName:\"Gemini Robotics-ER 1.6\",stage:\"GOOGLE_MODEL_CARD_DOCUMENTED_API_ID_UNVERIFIED\",surface:\"Vertex AI\",capabilities:[\"robotics\",\"spatial_reasoning\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini Robotics\",id:null,displayName:\"Gemini Robotics 1.5\",stage:\"GOOGLE_MODEL_CARD_DOCUMENTED_API_ID_UNVERIFIED\",surface:\"Robotics\",capabilities:[\"robotics\"],runtimeEligible:false},\n {provider:\"google\",family:\"Generative Media\",id:null,displayName:\"Imagen 4\",stage:\"GOOGLE_MODEL_CARD_DOCUMENTED_API_ID_UNVERIFIED\",surface:\"Google generative media\",capabilities:[\"image_generation\"],runtimeEligible:false}\n);\n\n\nmodels.push(\n {provider:\"google\",family:\"Gemini\",id:\"gemini-3.1-pro-preview\",displayName:\"Gemini 3.1 Pro\",stage:\"PREVIEW\",surface:\"Gemini API / Gemini Enterprise Agent Platform\",capabilities:[\"text\",\"reasoning\",\"tools\",\"multimodal\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini\",id:\"gemini-3-flash-preview\",displayName:\"Gemini 3 Flash\",stage:\"PREVIEW\",surface:\"Gemini API / Gemini Enterprise Agent Platform\",capabilities:[\"text\",\"reasoning\",\"tools\",\"multimodal\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini\",id:\"gemini-3.8-flash-cyber\",displayName:\"Gemini 3.8 Flash Cyber\",stage:\"LIMITED_ACCESS\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"cybersecurity_reasoning\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini\",id:\"gemini-4-neon-cyber-permissive\",displayName:\"Gemini 4 Neon Cyber Permissive\",stage:\"LIMITED_ACCESS\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"cybersecurity_reasoning\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini\",id:\"gemini-4-carbon-cyber-permissive\",displayName:\"Gemini 4 Carbon Cyber Permissive\",stage:\"LIMITED_ACCESS\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"cybersecurity_reasoning\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini\",id:\"gemini-4-argon-cyber-permissive\",displayName:\"Gemini 4 Argon Cyber Permissive\",stage:\"LIMITED_ACCESS\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"cybersecurity_reasoning\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini Omni\",id:\"gemini-omni-1.1-flash-preview\",displayName:\"Gemini Omni 1.1 Flash\",stage:\"PREVIEW\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"multimodal_generation\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini Omni\",id:\"gemini-omni-flash-preview\",displayName:\"Gemini Omni Flash\",stage:\"PREVIEW\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"multimodal_generation\"],runtimeEligible:false},\n {provider:\"google\",family:\"Gemini Image\",id:\"gemini-nano-banana-2.1\",displayName:\"Nano Banana 2.1\",stage:\"GA\",surface:\"Gemini Enterprise Agent Platform\",capabilities:[\"image_generation\",\"image_editing\",\"multiturn_image_editing\"],runtimeEligible:false},\n {provider:\"google\",family:\"Image\",id:\"virtual-try-on-001\",displayName:\"Virtual Try-On\",stage:\"GA\",surface:\"Google Cloud / Vertex AI\",capabilities:[\"image_generation\",\"virtual_try_on\"],runtimeEligible:false},\n {provider:\"google\",family:\"Speech\",id:\"chirp_3\",displayName:\"Chirp 3 Transcription\",stage:\"GA\",surface:\"Cloud Speech-to-Text API V2\",capabilities:[\"audio_transcription\",\"streaming\",\"batch\"],runtimeEligible:false},\n {provider:\"google\",family:\"Speech\",id:\"chirp_2\",displayName:\"Chirp 2 Transcription\",stage:\"GA\",surface:\"Cloud Speech-to-Text API V2\",capabilities:[\"audio_transcription\"],runtimeEligible:false},\n {provider:\"google\",family:\"TTS\",id:\"gemini-2.5-pro-tts\",displayName:\"Gemini 2.5 Pro TTS\",stage:\"LEGACY_SUPPORTED_MODEL\",surface:\"Cloud Text-to-Speech API / Vertex AI\",capabilities:[\"text_input\",\"audio_output\"],runtimeEligible:false},\n {provider:\"google\",family:\"TTS\",id:\"gemini-2.5-flash-tts\",displayName:\"Gemini 2.5 Flash TTS\",stage:\"LEGACY_SUPPORTED_MODEL\",surface:\"Cloud Text-to-Speech API / Vertex AI\",capabilities:[\"text_input\",\"audio_output\"],runtimeEligible:false},\n {provider:\"google\",family:\"Veo\",id:null,displayName:\"Veo 3\",stage:\"GOOGLE_MODEL_CARD_DOCUMENTED_API_ID_UNVERIFIED\",surface:\"Google generative media\",capabilities:[\"video_generation\",\"audio_generation\"],runtimeEligible:false},\n {provider:\"google\",family:\"Generative Media\",id:null,displayName:\"Imagen 4\",stage:\"GOOGLE_MODEL_CARD_DOCUMENTED_API_ID_UNVERIFIED\",surface:\"Google generative media\",capabilities:[\"image_generation\"],runtimeEligible:false}\n);\n\nconst retiredModelsExcluded = [\"gemini-2.5-pro\",\"gemini-2.5-flash\",\"gemini-2.5-flash-lite\",\"gemini-2.0-flash\",\"gemini-2.0-flash-lite\",\"gemini-1.5-pro-001\",\"gemini-1.5-pro-002\",\"gemini-1.5-flash-001\",\"gemini-1.5-flash-002\",\"gemini-1.0-pro-001\",\"gemini-1.0-pro-002\",\"gemini-1.0-pro-vision-001\",\"textembedding-gecko@001\",\"textembedding-gecko@002\",\"textembedding-gecko-multilingual@001\",\"textembedding-gecko@003\",\"text-bison\",\"chat-bison\",\"code-gecko\",\"gemini-3-pro-preview\"];\nreturn [{json:{catalog:\"Google First-Party AI Model Catalog\",provider:\"google\",providerCount:1,modelCount:models.length,models,nonGoogleProviders:[],retiredModelsExcluded,catalogOnly:true,executionReady:false,lastLifecycleAudit:\"2026-11-28\",sourceOfTruth:\"Google Gemini Enterprise Agent Platform model versions and individual official model/API documentation\",notes:\"Only exact Google model IDs with official documentation are listed. Availability and retirement are scoped to the named Google API surface. Gemini 3.6 Flash is blocked for new/inactive projects since 2026-11-19 and retires 2027-01-28 for existing projects. Gemini 3.7 Flash remains available until 2027-01-28. Model discovery is separate from runtime eligibility: no catalog entry is executable until a dedicated API-surface adapter and credential are verified. This catalog deliberately does not invent Gemma variants, model IDs, or unverified Google research model aliases.\"}}];"
+        }
+      },
+      {
+        "id": "b54fae7d-8ac5-456b-984c-96aefba4b402",
+        "name": "WF-013 STT Catalog Registry",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          140,
+          500
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const models = [\n {provider:\"google\",family:\"Gemini Transcribe\",id:\"gemini-3.5-transcribe\",stage:\"GA\",input:[\"audio\"],output:[\"text\"],surface:\"Gemini API / Gemini Enterprise Agent Platform\",features:[\"audio_transcription\"],adapter:\"DANG — Speech-to-Text Adapter\",selectable:true},\n {provider:\"google\",family:\"Gemini Live Transcribe\",id:\"gemini-3.5-transcribe-live\",stage:\"GA\",input:[\"streaming_audio\"],output:[\"streaming_text\"],surface:\"Gemini Live API\",features:[\"interim_transcription\",\"final_transcription\"],adapter:\"future realtime adapter\",selectable:false},\n {provider:\"google\",family:\"Chirp 3 Transcription\",id:\"chirp_3\",stage:\"GA\",input:[\"audio\"],output:[\"text\"],surface:\"Cloud Speech-to-Text API V2\",features:[\"multilingual_asr\",\"streaming\",\"batch\"],adapter:\"future Google Cloud STT adapter\",selectable:false},\n {provider:\"google\",family:\"Chirp 2 Transcription\",id:\"chirp_2\",stage:\"GA\",input:[\"audio\"],output:[\"text\"],surface:\"Cloud Speech-to-Text API V2\",adapter:\"future Google Cloud STT adapter\",selectable:false},\n {provider:\"google\",family:\"Gemini Live\",id:\"gemini-3.8-live\",stage:\"GA\",input:[\"audio\",\"text\"],output:[\"audio\",\"text\"],surface:\"Gemini Live API\",adapter:\"future realtime speech-to-speech adapter\",selectable:false},\n {provider:\"google\",family:\"Gemini Live Translate\",id:\"gemini-3.5-live-translate-preview\",stage:\"PREVIEW\",input:[\"audio\"],output:[\"audio\",\"text\"],surface:\"Gemini Live API\",adapter:\"future realtime translation adapter\",selectable:false}\n];\nreturn [{json:{catalog:\"Google Audio Input / STT Models\",provider:\"google\",modelCount:models.length,models,nonGoogleProviders:[],retiredModelsExcluded:[\"gemini-2.0-flash-live-001\",\"gemini-live-2.5-flash-preview\",\"gemini-2.5-flash-native-audio-preview-12-2025\"],catalogOnly:true,executionReady:true,notes:\"Gemini 3.5 Transcribe is the current batch/file STT adapter. Chirp 3 and Chirp 2 are distinct Google Cloud Speech-to-Text V2 models and require separate OAuth-authenticated adapters. Live models require WebSocket/BidiGenerateContent handling.\"}}];"
+        }
+      },
+      {
+        "id": "b347e0b0-9ba2-4206-83be-664505507adf",
+        "name": "WF-013 TTS Catalog Registry",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          400,
+          500
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const models = [\n {provider:\"google\",family:\"Gemini TTS\",id:\"gemini-3.8-flash-tts\",stage:\"GA\",input:[\"text\"],output:[\"audio\"],languages:132,quality:\"studio fidelity, expressive acting, regional dialects\",surface:\"Gemini Enterprise API\",adapter:\"DANG — Text-to-Speech Adapter (premium)\",selectable:false},\n {provider:\"google\",family:\"Gemini TTS\",id:\"gemini-3.8-flash-lite-tts\",stage:\"GA\",input:[\"text\"],output:[\"audio\"],languages:103,quality:\"low latency, high throughput, cost-efficient speech\",surface:\"Gemini Enterprise API\",adapter:\"DANG — Text-to-Speech Adapter\",selectable:false},\n {provider:\"google\",family:\"Gemini TTS\",id:\"gemini-3.1-flash-tts-preview\",stage:\"PREVIEW_SUPERSEDED\",input:[\"text\"],output:[\"audio\"],surface:\"Gemini Enterprise API\",selectable:false},\n {provider:\"google\",family:\"Cloud TTS Chirp 3 HD\",id:null,voiceIdPattern:\"{languageCode}-Chirp3-HD-{voiceName}\",stage:\"GA\",input:[\"text\"],output:[\"audio\"],surface:\"Cloud Text-to-Speech API\",streaming:true,adapter:\"future Google Cloud TTS adapter\",selectable:false},\n {provider:\"google\",family:\"Cloud TTS Neural2\",id:null,stage:\"GA\",input:[\"text\"],output:[\"audio\"],surface:\"Cloud Text-to-Speech API\",adapter:\"future Google Cloud TTS adapter\",selectable:false},\n {provider:\"google\",family:\"Cloud TTS WaveNet\",id:null,stage:\"GA\",input:[\"text\"],output:[\"audio\"],surface:\"Cloud Text-to-Speech API\",adapter:\"future Google Cloud TTS adapter\",selectable:false}\n];\nreturn [{json:{catalog:\"Google Text-to-Speech Models and Voice Families\",provider:\"google\",modelCount:models.length,models,nonGoogleProviders:[],retiredOrSupersededModelsExcluded:[\"gemini-2.5-flash-preview-tts\",\"gemini-2.5-pro-preview-tts\",\"gemini-2.5-flash-lite-preview-tts\"],catalogOnly:true,executionReady:false,blockedReason:\"GOOGLE_CLOUD_OAUTH2_CREDENTIAL_NOT_CONFIGURED\",activeAdapter:\"DANG — Text-to-Speech Adapter\",defaultModel:\"gemini-3.8-flash-lite-tts\",premiumModel:\"gemini-3.8-flash-tts\",notes:\"Gemini 3.8 TTS models require the Gemini Enterprise API and Google Cloud OAuth2/ADC, not the Google AI Studio Gemini API key. TTS routing remains blocked until a Google Cloud OAuth2 credential is configured in n8n. Chirp 3 HD, Neural2, and WaveNet are separate Cloud Text-to-Speech voice families and need a dedicated Cloud TTS adapter.\"}}];"
+        }
+      },
+      {
+        "id": "16a61e8d-bc2f-462a-bef6-e2d4131ef69c",
+        "name": "WF-013 Modality Router",
+        "type": "n8n-nodes-base.switch",
+        "typeVersion": 3.5,
+        "position": [
+          -180,
+          360
+        ],
+        "parameters": {
+          "mode": "rules",
+          "rules": {
+            "values": [
+              {
+                "outputKey": "LLM",
+                "conditions": {
+                  "options": {
+                    "caseSensitive": false,
+                    "leftValue": "",
+                    "typeValidation": "strict"
+                  },
+                  "conditions": [
+                    {
+                      "leftValue": "={{ $json.modality }}",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals"
+                      },
+                      "rightValue": "llm"
+                    }
+                  ],
+                  "combinator": "and"
+                }
+              },
+              {
+                "outputKey": "STT",
+                "conditions": {
+                  "options": {
+                    "caseSensitive": false,
+                    "leftValue": "",
+                    "typeValidation": "strict"
+                  },
+                  "conditions": [
+                    {
+                      "leftValue": "={{ $json.modality }}",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals"
+                      },
+                      "rightValue": "stt"
+                    }
+                  ],
+                  "combinator": "and"
+                }
+              },
+              {
+                "outputKey": "TTS",
+                "conditions": {
+                  "options": {
+                    "caseSensitive": false,
+                    "leftValue": "",
+                    "typeValidation": "strict"
+                  },
+                  "conditions": [
+                    {
+                      "leftValue": "={{ $json.modality }}",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals"
+                      },
+                      "rightValue": "tts"
+                    }
+                  ],
+                  "combinator": "and"
+                }
+              },
+              {
+                "outputKey": "Audio Understanding",
+                "conditions": {
+                  "options": {
+                    "caseSensitive": false,
+                    "leftValue": "",
+                    "typeValidation": "strict"
+                  },
+                  "conditions": [
+                    {
+                      "leftValue": "={{ $json.modality }}",
+                      "operator": {
+                        "type": "string",
+                        "operation": "equals"
+                      },
+                      "rightValue": "audio_understanding"
+                    }
+                  ],
+                  "combinator": "and"
+                }
+              }
+            ]
+          },
+          "options": {
+            "fallbackOutput": "extra",
+            "renameFallbackOutput": "Unsupported"
+          }
+        }
+      },
+      {
+        "id": "9d24c46d-7563-4470-8f64-35d3333f2148",
+        "name": "WF-013 Call STT Adapter",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.4,
+        "position": [
+          80,
+          520
+        ],
+        "parameters": {
+          "source": "database",
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "wFiiAZM0idzRi4JQ"
+          },
+          "mode": "once",
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        }
+      },
+      {
+        "id": "110a7731-c2b5-4d00-8638-612c2566c9e9",
+        "name": "WF-013 Call TTS Adapter",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.4,
+        "position": [
+          80,
+          680
+        ],
+        "parameters": {
+          "source": "database",
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "PF4dE7cJxmtJW645"
+          },
+          "mode": "once",
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        }
+      },
+      {
+        "id": "9ae4b9da-378d-4f82-a6e7-2588c4584a0c",
+        "name": "WF-013 Call Audio Understanding Adapter",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.4,
+        "position": [
+          80,
+          840
+        ],
+        "parameters": {
+          "source": "database",
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "uR0OFPTWuOIVNmZ0"
+          },
+          "mode": "once",
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        }
+      },
+      {
+        "id": "ef43db3a-45b6-4302-9a91-1420e7355c0f",
+        "name": "WF-013 Resolve Only?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": [
+          -320,
+          560
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "leftValue": "={{ $json.resolveOnly }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true"
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "d195f0a7-894e-4063-8689-ff2a55a60303",
+        "name": "WF-013 Capability Resolution Output",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          -80,
+          760
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const d=$input.first()?.json??{};\nconst selected=d.selectedModel??null;\nreturn [{json:{\n workflow:\"WF-013\",\n component:\"Model Capability Resolver\",\n status:d.dispatch?.enabled?\"CAPABILITY_RESOLVED\":\"CAPABILITY_DENIED\",\n requestId:d.requestId??null,\n tenantId:d.tenantId??null,\n provider:d.dispatch?.provider??null,\n model:d.dispatch?.model??null,\n modelLabel:d.dispatch?.modelLabel??null,\n tier:d.complexity??null,\n requiredCapabilities:d.capabilityResolution??null,\n providerAllowlist:[\"google\"],\n modelCallMade:false,\n costIncurred:false,\n nextStep:d.dispatch?.enabled?\"PLANNER_CAN_USE_SELECTED_MODEL\":\"PLANNER_MUST_STOP\",\n reason:d.dispatch?.reason??\"UNKNOWN\"\n}}];"
+        }
+      }
+    ],
+    "connections": {
+      "WF-013 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-013 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-013 Validate & Normalize": {
+        "main": [
+          [
+            {
+              "node": "WF-013 Task & Complexity Classifier",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-013 Gemini Dispatch Gate": {
+        "main": [
+          [
+            {
+              "node": "WF-013 Gemini Basic Chain",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "WF-013 Dispatch Denied",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-013 Gemini 3.8 Flash Model": {
+        "ai_languageModel": [
+          [
+            {
+              "node": "WF-013 Gemini Basic Chain",
+              "type": "ai_languageModel",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-013 Task & Complexity Classifier": {
+        "main": [
+          [
+            {
+              "node": "WF-013 Modality Router",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-013 Modality Router": {
+        "main": [
+          [
+            {
+              "node": "WF-013 Provider Registry Contract",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "WF-013 Call STT Adapter",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "WF-013 Call TTS Adapter",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "WF-013 Call Audio Understanding Adapter",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "WF-013 Dispatch Denied",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-013 Provider Registry Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-013 Resolve Only?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-013 Resolve Only?": {
+        "main": [
+          [
+            {
+              "node": "WF-013 Capability Resolution Output",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "WF-013 Gemini Dispatch Gate",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "ZlrqDCjy6mGneKtz",
+    "name": "WF-020 Knowledge Ingestion",
+    "active": false,
+    "versionId": "442441e8-7573-495a-9f88-e5986124f754",
+    "nodes": [
+      {
+        "id": "cce4a0f6-bd3c-466f-b950-3c1278f0e80c",
+        "name": "WF-020 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "bb4f444b-b917-4157-b7e3-73a0d4e03da2",
+        "name": "WF-020 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nconst ctx = input.verifiedContext ?? {};\nif (ctx.verified !== true || typeof ctx.tenantId !== 'string' || typeof ctx.userId !== 'string') {\n  throw new Error('DENY: verified tenant and user context are required');\n}\nconst payload = input.payload ?? input;\nreturn [{ json: {\n  workflow: 'WF-020',\n  status: 'VALIDATED_TEXT_INGESTION_REQUEST',\n  requestId: input.requestId ?? null,\n  verifiedContext: { verified: true, tenantId: ctx.tenantId, userId: ctx.userId },\n  payload,\n  receivedAt: new Date().toISOString(),\n  integrationReady: false,\n  note: 'Text validation complete. Binary upload, extraction, embedding and persistent writes remain separate integration stages.'\n} }];"
+        }
+      },
+      {
+        "id": "80705760-6a68-44b6-bf0e-010f40cd89c8",
+        "name": "Sticky Note 8af72e6c",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-020 Knowledge Ingestion\\nReusable DANG sub-workflow contract. No external system is called. Add tenant-aware authorization, validation, credentials, error handling, audit, idempotency where relevant, and tests before production.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      },
+      {
+        "id": "d51953c2-8398-452e-b228-124bd0a39fbc",
+        "name": "WF-020 Text Chunker",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          520,
+          220
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const items = $input.all();\nconst input = items[0]?.json ?? {};\nconst ctx = input.verifiedContext ?? {};\nif (ctx.verified !== true || typeof ctx.tenantId !== 'string' || typeof ctx.userId !== 'string') {\n  throw new Error('DENY: verified tenant and user context are required');\n}\nconst payload = input.payload ?? {};\nconst rawText = payload.extractedText ?? payload.text;\nif (typeof rawText !== 'string' || !rawText.trim()) {\n  throw new Error('INVALID_INPUT: payload.extractedText or payload.text is required');\n}\nif (rawText.length > 400000) throw new Error('LIMIT_EXCEEDED: document text exceeds 400000 characters');\nconst normalized = rawText.normalize('NFC').replace(/\\u0000/g, '').replace(/\\r\\n?/g, '\\n').trim();\nconst chunkSize = 4000;\nconst overlap = 400;\nconst chunks = [];\nlet start = 0;\nwhile (start < normalized.length && chunks.length < 100) {\n  let end = Math.min(start + chunkSize, normalized.length);\n  if (end < normalized.length) {\n    const boundary = normalized.lastIndexOf('\\n', end);\n    if (boundary > start + Math.floor(chunkSize * 0.65)) end = boundary;\n  }\n  const content = normalized.slice(start, end).trim();\n  if (content) chunks.push({\n    workflow: 'WF-020',\n    status: 'CHUNK_READY_FOR_EMBEDDING',\n    requestId: input.requestId ?? null,\n    tenantId: ctx.tenantId,\n    userId: ctx.userId,\n    documentId: payload.documentId ?? null,\n    sourceId: payload.sourceId ?? null,\n    title: String(payload.title ?? 'Untitled document').slice(0, 500),\n    chunkNo: chunks.length,\n    content,\n    tokenCountEstimate: Math.ceil(content.length / 4),\n    embeddingModel: 'gemini-embedding-001',\n    embeddingDimensions: 768,\n    embeddingStatus: 'PENDING',\n    storageStatus: 'PENDING'\n  });\n  if (end >= normalized.length) break;\n  start = Math.max(end - overlap, start + 1);\n}\nif (start < normalized.length && chunks.length >= 100) throw new Error('LIMIT_EXCEEDED: document creates more than 100 chunks');\nreturn chunks.map(chunk => ({ json: chunk }));"
+        }
+      }
+    ],
+    "connections": {
+      "WF-020 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-020 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-020 Validate & Normalize": {
+        "main": [
+          [
+            {
+              "node": "WF-020 Text Chunker",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "hzm5c5t6NPOusJHJ",
+    "name": "WF-020 — Google Multilingual Ingestion v2",
+    "active": false,
+    "versionId": "1e92f861-c70a-4a15-92f1-1a5007fc1020",
+    "nodes": [
+      {
+        "id": "063573b3-7ce6-48bb-ad82-431e764e2caa",
+        "name": "WF-020 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "1371ab07-6d95-4b1c-bfd3-76567069ba73",
+        "name": "WF-020 Validate Trusted Ingestion Request",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          224,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const input=$input.first()?.json??{};const ctx=input.verifiedContext??{};const p=input.payload??input;const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;if(ctx.verified!==true||!uuid.test(ctx.tenantId??'')||!uuid.test(ctx.userId??''))throw new Error('DENY: trusted backend must supply verified tenant and user UUIDs');if(!uuid.test(p.documentId??''))throw new Error('INVALID_INPUT: documentId UUID is required before chunking');if(typeof p.text!=='string'||!p.text.trim())throw new Error('INVALID_INPUT: payload.text is required');if(p.text.length>400000)throw new Error('LIMIT_EXCEEDED: text exceeds 400000 UTF-16 code units');const title=String(p.title??'Untitled document').trim();if(!title||title.length>300)throw new Error('INVALID_INPUT: title must be 1..300 characters');const sourceType=p.sourceType??'text';if(!['text','file','url','integration'].includes(sourceType))throw new Error('INVALID_INPUT: unsupported sourceType');if(p.agentId&&!uuid.test(p.agentId))throw new Error('INVALID_INPUT: agentId must be UUID');const text=p.text.normalize('NFC').replace(/\\u0000/g,'').replace(/\\r\\n?/g,'\\n');if(!text.trim())throw new Error('INVALID_INPUT: text is empty after normalization');return [{json:{requestId:input.requestId??null,organizationId:ctx.tenantId,userId:ctx.userId,documentId:p.documentId,agentId:p.agentId??null,title,sourceType,sourceUri:p.sourceUri??null,languageHint:typeof p.languageHint==='string'?p.languageHint:null,text,receivedAt:new Date().toISOString(),fixtureOnly:input.fixtureOnly===true}}];"
+        }
+      },
+      {
+        "id": "3bb242f2-857b-4748-9b6b-db0cf44b5056",
+        "name": "Build Google Language Detection Prompt",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          448,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const x=$input.first().json;const hint=x.languageHint?' Optional user language hint (advisory only, may be wrong): '+x.languageHint+'. Detect from the content; do not constrain output to the hint.':'';return [{json:{...x,prompt:'Identify every language present in SOURCE_TEXT. Do not translate, summarize, normalize, or rewrite the source. There is no language allowlist. Use BCP-47 tags when confident; use und when uncertain. Return JSON only with primary_language (string), language_tags (array of strings), script_names (array of strings), is_mixed (boolean), confidence (number 0..1), and segments (array of objects with language_tag and exact_excerpt copied verbatim from SOURCE_TEXT). Never invent excerpts.'+hint+' SOURCE_TEXT:\\n'+x.text}}];"
+        }
+      },
+      {
+        "id": "0404d050-6a43-4cc3-944e-0ae9ec1f9831",
+        "name": "Google Gemini Language Detection",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          672,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "[REDACTED]",
+          "sendHeaders": true,
+          "specifyHeaders": "keypair",
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": {
+            "contents": [
+              {
+                "parts": [
+                  {
+                    "text": "={{$json.prompt}}"
+                  }
+                ]
+              }
+            ],
+            "generationConfig": {
+              "responseMimeType": "application/json",
+              "temperature": 0
+            }
+          },
+          "options": {
+            "response": {
+              "response": {
+                "responseFormat": "json"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "a1fc278c-a4bd-41c5-aec8-42a5dff57056",
+        "name": "Unicode-Safe Dynamic Chunking",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          896,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const source=$('WF-020 Validate Trusted Ingestion Request').first().json;const response=$input.first().json;const raw=response.candidates?.[0]?.content?.parts?.map(p=>p.text??'').join('')??'';let meta;try{meta=JSON.parse(raw);}catch(e){throw new Error('Google language detection returned invalid JSON');}if(typeof meta.primary_language!=='string'||!Array.isArray(meta.language_tags)||typeof meta.confidence!=='number'||meta.confidence<0||meta.confidence>1||!Array.isArray(meta.script_names??[])||!Array.isArray(meta.segments??[]))throw new Error('Invalid language metadata schema');const norm=s=>String(s).normalize('NFC').toLocaleLowerCase().replace(/\\s/g,'').replace(/[.,!?؟؛،。！？।:;'\"“”‘’]/g,'');const grounded=(meta.segments??[]).every(s=>typeof s.exact_excerpt==='string'&&s.exact_excerpt.length>0&&norm(source.text).includes(norm(s.exact_excerpt)));const languageTags=grounded&&meta.confidence>=0.6&&meta.language_tags.length?meta.language_tags:['und'];const text=source.text;const gs=Array.from(new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(text),x=>({s:x.segment,i:x.index}));const max=4000,overlap=400,out=[];let start=0,index=0;while(start<gs.length&&index<100){let end=Math.min(start+max,gs.length);if(end<gs.length){const lower=start+Math.floor(max*0.65);for(let k=end;k>lower;k--){if(/[\\s\\n。！？.!?؟؛،]/u.test(gs[k-1].s)){end=k;break;}}}if(end<=start)throw new Error('Chunker made no progress');const startOffset=gs[start].i,endOffset=end<gs.length?gs[end].i:text.length;const content=text.slice(startOffset,endOffset);if(content.trim())out.push({json:{...source,chunkIndex:index++,startOffset,endOffset,content,language:{primary:grounded?meta.primary_language:'und',tags:languageTags,scripts:meta.script_names??[],mixed:meta.is_mixed===true,confidence:grounded?meta.confidence:0,evidenceValid:grounded,status:grounded?'detected':'uncertain'}}});if(end===gs.length)break;start=Math.max(start+1,end-overlap);}if(start<gs.length&&index>=100)throw new Error('LIMIT_EXCEEDED: more than 100 chunks');if(!out.length)throw new Error('No chunks produced');if(out[0].json.startOffset!==0||out[out.length-1].json.endOffset!==text.length)throw new Error('Chunk coverage boundary mismatch');for(let i=1;i<out.length;i++)if(out[i].json.startOffset>out[i-1].json.endOffset||out[i].json.endOffset<=out[i-1].json.endOffset)throw new Error('Chunk coverage gap or overlap error');return out;"
+        }
+      },
+      {
+        "id": "53ed2ffa-497f-407a-acb5-16eeda5951b9",
+        "name": "Google Gemini Embedding 2",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          1120,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "[REDACTED]",
+          "sendHeaders": true,
+          "specifyHeaders": "keypair",
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": {
+            "content": {
+              "parts": [
+                {
+                  "text": "='title: ' + $json.title + ' | text: ' + $json.content"
+                }
+              ]
+            },
+            "output_dimensionality": 1024
+          },
+          "options": {
+            "response": {
+              "response": {
+                "responseFormat": "json"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "91b36c18-b1f9-4dd6-aa77-ada2baa38350",
+        "name": "Prepare Tenant-Scoped Supabase Payload",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1344,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const source=$('Unicode-Safe Dynamic Chunking').all().map(x=>x.json);const vectors=$input.all().map(x=>x.json);if(source.length!==vectors.length)throw new Error('Embedding count mismatch');const first=source[0];const chunks=[];for(let i=0;i<source.length;i++){const s=source[i],v=vectors[i].embedding?.values??[];if(!Array.isArray(v)||v.length!==1024||!v.every(n=>typeof n==='number'&&Number.isFinite(n)))throw new Error('Invalid Google embedding vector at chunk '+i);chunks.push({organization_id:s.organizationId,document_id:s.documentId,chunk_index:s.chunkIndex,content:s.content,embedding:v,token_count:null,metadata:{language_primary:s.language.primary,language_tags:s.language.tags,script_names:s.language.scripts,is_mixed_language:s.language.mixed,language_confidence:s.language.confidence,language_detection_status:s.language.status,language_evidence_valid:s.language.evidenceValid,start_offset:s.startOffset,end_offset:s.endOffset,source_length:s.text.length,embedding_provider:'google',embedding_model:'gemini-embedding-2',embedding_dimensions:1024}});}const document={organization_id:first.organizationId,id:first.documentId,...(first.agentId?{agent_id:first.agentId}:{}),title:first.title,source_type:first.sourceType,...(first.sourceUri?{source_uri:first.sourceUri}:{}),status:'processing',metadata:{language_hint:first.languageHint,language_primary:first.language.primary,language_tags:first.language.tags,script_names:first.language.scripts,is_mixed_language:first.language.mixed,language_confidence:first.language.confidence,language_detection_status:first.language.status,language_evidence_valid:first.language.evidenceValid,original_text_preserved:true,ingestion_provider:'google',embedding_model:'gemini-embedding-2',embedding_dimensions:1024,request_id:first.requestId,fixture_only:first.fixtureOnly}};if(first.userId)document.created_by=first.userId;return [{json:{status:'READY_FOR_TRUSTED_PERSISTENCE',provider:'Google',language_model:'gemini-3.1-flash-lite',embedding_model:'gemini-embedding-2',embedding_dimensions:1024,document,chunks,chunk_count:chunks.length,language_allowlist:false,source_text_modified:false,tenant_id:first.organizationId,verified_user_id:first.userId,persistence:{performed:false,required_component:'FastAPI trusted backend using authenticated user context and Supabase RLS',transaction_required:true,initial_document_status:'processing',set_ready_only_after_all_chunks_commit:true,service_role_from_n8n:false},idempotency:{document_id:first.documentId,content_hash_required_at_backend:true},request_id:first.requestId,fixture_only:first.fixtureOnly}}];"
+        }
+      },
+      {
+        "id": "4d0e033d-edf9-4902-b170-20cecd802754",
+        "name": "Manual Test Trigger",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          -900,
+          300
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "4ed67d19-a267-45e0-93f2-a5ba01fa3df6",
+        "name": "Synthetic Trusted Test Input",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          -650,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "return [{json:{fixtureOnly:true,requestId:'dry-run-002',verifiedContext:{verified:true,tenantId:'00000000-0000-4000-8000-000000000001',userId:'00000000-0000-4000-8000-000000000201'},payload:{documentId:'00000000-0000-4000-8000-000000000102',title:'Long mixed-language operations guide',sourceType:'text',languageHint:'en',text:('Inventory workflow: receive goods, verify quantities, and record damaged items. إدارة المخزون: استلم البضائع وتحقق من الكميات وسجل العناصر التالفة. 在庫管理では、入荷品を確認し、数量を照合し、破損品を記録します。\\n').repeat(35)}}}];"
+        }
+      }
+    ],
+    "connections": {
+      "WF-020 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-020 Validate Trusted Ingestion Request",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-020 Validate Trusted Ingestion Request": {
+        "main": [
+          [
+            {
+              "node": "Build Google Language Detection Prompt",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Build Google Language Detection Prompt": {
+        "main": [
+          [
+            {
+              "node": "Google Gemini Language Detection",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Google Gemini Language Detection": {
+        "main": [
+          [
+            {
+              "node": "Unicode-Safe Dynamic Chunking",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Unicode-Safe Dynamic Chunking": {
+        "main": [
+          [
+            {
+              "node": "Google Gemini Embedding 2",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Google Gemini Embedding 2": {
+        "main": [
+          [
+            {
+              "node": "Prepare Tenant-Scoped Supabase Payload",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Manual Test Trigger": {
+        "main": [
+          [
+            {
+              "node": "Synthetic Trusted Test Input",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Synthetic Trusted Test Input": {
+        "main": [
+          [
+            {
+              "node": "WF-020 Validate Trusted Ingestion Request",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "2awPwphligcaKYQC",
+    "name": "WF-024 Embedding Generator",
+    "active": false,
+    "versionId": "2de1bc45-a0ce-4092-b7dd-aadbb4c25584",
+    "nodes": [
+      {
+        "id": "326c2620-f59d-473c-83a7-5780e2bd1aa3",
+        "name": "WF-024 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "9a09d433-a353-4ad9-914f-28ff71c95f2f",
+        "name": "WF-024 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const item=$input.first();const j=item?.json??{};const ctx=j.verifiedContext??{};const request=j.request??j.payload??{};const rawText=String(request.text??j.text??'').trim();const modality=String(request.modality??'text').toLowerCase();const allowedMimes={image:['image/png','image/jpeg','image/webp'],audio:['audio/mpeg','audio/mp3','audio/wav','audio/flac','audio/ogg','audio/mp4','audio/m4a'],video:['video/mp4','video/quicktime','video/webm'],pdf:['application/pdf']};const hasBinary=!!item?.binary?.data;let parts=[];let binaryError=null;const taskType=request.taskType==='RETRIEVAL_QUERY'?'RETRIEVAL_QUERY':'RETRIEVAL_DOCUMENT';if(modality==='text'&&rawText){const title=String(request.title??'none').trim()||'none';parts.push({text:taskType==='RETRIEVAL_QUERY'?('task: search result | query: '+rawText):('title: '+title+' | text: '+rawText)});}if(modality!=='text'){if(rawText)parts.push({text:rawText});const mime=String(item?.binary?.data?.mimeType??'').toLowerCase();if(!allowedMimes[modality])binaryError='UNSUPPORTED_MODALITY';else if(!hasBinary)binaryError='BINARY_INPUT_REQUIRED';else if(!allowedMimes[modality].includes(mime))binaryError='UNSUPPORTED_MIME_TYPE';else{const buffer=await this.helpers.getBinaryDataBuffer(0,'data');if(buffer.length>20*1024*1024)binaryError='BINARY_INPUT_TOO_LARGE';else parts.push({inlineData:{mimeType:mime,data:buffer.toString('base64')}});}}const dims=1024;const identity=ctx.verified===true&&typeof ctx.tenantId==='string'&&ctx.tenantId.length>0&&typeof ctx.userId==='string'&&ctx.userId.length>0&&typeof j.requestId==='string'&&j.requestId.length>0;const contentValid=(modality==='text'&&rawText.length>0&&rawText.length<=30000)||(modality!=='text'&&!binaryError&&rawText.length<=30000);const allowed=identity&&contentValid&&parts.length>0;return [{json:{...j,request,embeddingGate:{allowed,reason:allowed?null:!identity?'VERIFIED_CONTEXT_AND_REQUEST_ID_REQUIRED':binaryError??'BOUNDED_TEXT_OR_SUPPORTED_BINARY_REQUIRED',provider:'google',model:'gemini-embedding-2',dimensions:dims,modality,taskType,parts}}}];"
+        }
+      },
+      {
+        "id": "5aea3024-eee6-4a03-8478-da5b217dc40a",
+        "name": "Sticky Note 386af88c",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-024 — Google Gemini Embedding 2 (Multimodal)\nProvider: Google only. Model: gemini-embedding-2 (GA). Supports text, images, audio, video, and PDF inputs using an explicit MIME allowlist. Binary input limit: 20 MB per request.\n\nOutput: 1024-dimensional vectors, matching the existing public.knowledge_chunks.embedding vector(1024) column. The adapter validates vector length and numeric values. It returns the embedding only; it does not write to Supabase or alter schema. Tenant and user context must be server-verified. Workflow remains inactive; provider calls require the existing Google Gemini API credential.",
+          "color": 5,
+          "width": 480,
+          "height": 224
+        }
+      },
+      {
+        "id": "c39dab64-a616-4ab7-bbfa-21ef0d28457a",
+        "name": "WF-024 Embedding Request Authorized?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          500,
+          0
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict"
+            },
+            "conditions": [
+              {
+                "leftValue": "={{ $json.embeddingGate.allowed }}",
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true"
+                }
+              }
+            ],
+            "combinator": "and"
+          }
+        }
+      },
+      {
+        "id": "95f1d329-13bf-4352-a75c-5a545587fc13",
+        "name": "Google Gemini Embedding 2",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          760,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "[REDACTED]",
+          "sendHeaders": true,
+          "specifyHeaders": "keypair",
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": {
+            "content": {
+              "parts": "={{ $json.embeddingGate.parts }}"
+            },
+            "output_dimensionality": 1024
+          },
+          "options": {
+            "response": {
+              "response": {
+                "responseFormat": "json"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "0ddb4599-4798-4d19-99f3-d0304c8666ca",
+        "name": "WF-024 Normalize Google Embedding",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1000,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const source=$('WF-024 Validate & Normalize').first().json;const result=$input.first()?.json??{};const embedding=result.embedding?.values??result.embeddings?.[0]?.values??[];const valid=Array.isArray(embedding)&&embedding.length===source.embeddingGate.dimensions&&embedding.every(v=>typeof v==='number'&&Number.isFinite(v));return [{json:{requestId:source.requestId,tenantId:source.verifiedContext.tenantId,userId:source.verifiedContext.userId,provider:'google',model:source.embeddingGate.model,modality:source.embeddingGate.modality+'_embedding',taskType:source.embeddingGate.taskType,dimensions:embedding.length,status:valid?'EMBEDDED':'EMBEDDING_DIMENSION_MISMATCH',embedding:valid?embedding:null,usage:result.usageMetadata??null,completedAt:new Date().toISOString(),databaseWritePerformed:false}}];"
+        }
+      },
+      {
+        "id": "1821db96-c0ba-459e-848a-eb65a7fcf55b",
+        "name": "WF-024 Reject Invalid Request",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          760,
+          240
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const j=$input.first()?.json??{};return [{json:{requestId:j.requestId??null,tenantId:j.verifiedContext?.tenantId??null,provider:'google',modality:'text_embedding',status:'DENIED',reason:j.embeddingGate?.reason??'INVALID_EMBEDDING_REQUEST',providerCallMade:false,databaseWritePerformed:false}}];"
+        }
+      }
+    ],
+    "connections": {
+      "WF-024 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-024 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-024 Validate & Normalize": {
+        "main": [
+          [
+            {
+              "node": "WF-024 Embedding Request Authorized?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-024 Embedding Request Authorized?": {
+        "main": [
+          [
+            {
+              "node": "Google Gemini Embedding 2",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "WF-024 Reject Invalid Request",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Google Gemini Embedding 2": {
+        "main": [
+          [
+            {
+              "node": "WF-024 Normalize Google Embedding",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "7MOBmfKQnYdjTAoV",
+    "name": "WF-027 — Google Multilingual Query Embedding v2",
+    "active": false,
+    "versionId": "828d831d-61f7-45ce-963f-047d30481887",
+    "nodes": [
+      {
+        "id": "d7363fd3-1271-4d8f-9c59-af3b38c9e648",
+        "name": "WF-027 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1,
+        "position": [
+          224,
+          192
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "80820558-fe6b-43c3-973d-4fdfca98f5c6",
+        "name": "Validate Trusted Retrieval Request",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          448,
+          96
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const input=$input.first()?.json??{};const ctx=input.verifiedContext??{};const p=input.payload??input;const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;if(ctx.verified!==true||!uuid.test(ctx.tenantId??'')||!uuid.test(ctx.userId??''))throw new Error('DENY: verified tenant and user context required');if(typeof p.query!=='string'||!p.query.trim())throw new Error('INVALID_INPUT: query is required');if(p.query.length>12000)throw new Error('LIMIT_EXCEEDED: query too long');if(p.agentId&&!uuid.test(p.agentId))throw new Error('INVALID_INPUT: agentId must be UUID');const count=Number.isInteger(p.matchCount)?p.matchCount:8;if(count<1||count>50)throw new Error('INVALID_INPUT: matchCount must be 1..50');return [{json:{requestId:input.requestId??null,organizationId:ctx.tenantId,userId:ctx.userId,agentId:p.agentId??null,matchCount:count,query:p.query.normalize('NFC').replace(/\\u0000/g,'').trim(),queryLanguageHint:p.languageHint??null,fixtureOnly:input.fixtureOnly===true}}];"
+        }
+      },
+      {
+        "id": "5ad29e31-375e-4704-8432-dbf6d3463339",
+        "name": "Google Gemini Embedding 2 Query",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.5,
+        "position": [
+          672,
+          96
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:embedContent",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "[REDACTED]",
+          "sendHeaders": true,
+          "specifyHeaders": "keypair",
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": {
+            "content": {
+              "parts": [
+                {
+                  "text": "=$json.query"
+                }
+              ]
+            },
+            "output_dimensionality": 1024
+          },
+          "options": {
+            "response": {
+              "response": {
+                "responseFormat": "json"
+              }
+            }
+          }
+        }
+      },
+      {
+        "id": "8883b9d7-a052-4c29-b17e-0b0caa578cd5",
+        "name": "Build Secure Search RPC Request",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          896,
+          96
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const source=$('Validate Trusted Retrieval Request').first().json;const result=$input.first().json;const vector=result.embedding?.values??[];if(!Array.isArray(vector)||vector.length!==1024||!vector.every(n=>typeof n==='number'&&Number.isFinite(n)))throw new Error('Invalid Gemini query embedding; expected 1024 finite dimensions');return [{json:{status:'READY_FOR_AUTHENTICATED_SEARCH',provider:'Google',model:'gemini-embedding-2',dimensions:1024,rpc:'public.search_knowledge_chunks',rpcArgs:{p_organization_id:source.organizationId,p_query_embedding:vector,p_match_count:source.matchCount,p_agent_id:source.agentId},authorization:{verifiedTenantContext:true,verifiedUserId:source.userId,callMustUseAuthenticatedUserJwt:true,neverUseServiceRoleForUserSearch:true},queryLanguageHint:source.queryLanguageHint,originalQueryPreserved:true,query:source.query,requestId:source.requestId,fixtureOnly:source.fixtureOnly}}];"
+        }
+      },
+      {
+        "id": "3ced85ff-262b-4cbb-8f15-f84c5c076e84",
+        "name": "Manual Retrieval Test Trigger",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "b106b6bf-47aa-4b4d-9781-7c3480cc31b9",
+        "name": "Synthetic Retrieval Test Input",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          224,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "return [{json:{fixtureOnly:true,requestId:'retrieval-dry-run-001',verifiedContext:{verified:true,tenantId:'00000000-0000-4000-8000-000000000001',userId:'00000000-0000-4000-8000-000000000201'},payload:{query:'How do I verify incoming inventory quantities? 入荷した在庫の数量をどのように確認しますか？',languageHint:null,matchCount:8}}}];"
+        }
+      }
+    ],
+    "connections": {
+      "WF-027 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "Validate Trusted Retrieval Request",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Validate Trusted Retrieval Request": {
+        "main": [
+          [
+            {
+              "node": "Google Gemini Embedding 2 Query",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Google Gemini Embedding 2 Query": {
+        "main": [
+          [
+            {
+              "node": "Build Secure Search RPC Request",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Manual Retrieval Test Trigger": {
+        "main": [
+          [
+            {
+              "node": "Synthetic Retrieval Test Input",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Synthetic Retrieval Test Input": {
+        "main": [
+          [
+            {
+              "node": "Validate Trusted Retrieval Request",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "031Gf0a1eA3gttHj",
+    "name": "WF-040 Agent Orchestrator",
+    "active": false,
+    "versionId": "ce238895-e6fe-4f42-bae7-3143c2bcafd0",
+    "nodes": [
+      {
+        "parameters": {
+          "inputSource": "passthrough"
+        },
+        "id": "434b9583-05c8-4381-975c-4206f87959d7",
+        "name": "WF-040 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          304
+        ]
+      },
+      {
+        "parameters": {
+          "content": "## WF-040 Agent Orchestrator — controlled draft\\nTrusted Gateway context → canonical versioned runtime contract → planning → risk/approval → tenant-scoped tool selection → AI Core ordering (WF-017 → WF-013) → observation/report. External side effects remain disabled until adapters, signed identity propagation, persistence and approval contracts are verified. Child modules remain scaffolds/selection-only. Do not publish before full contract review and one approved integrated test.",
+          "height": 300,
+          "width": 860,
+          "color": 5
+        },
+        "id": "156a183d-9c4c-47bc-b9ac-520699e122fa",
+        "name": "Sticky Note b7574848",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ]
+      },
+      {
+        "parameters": {
+          "jsCode": "const input = $input.first()?.json ?? {};\nconst request = String(input.request ?? input.message ?? input.task ?? '').trim();\nconst security = input.securityContext ?? {};\nconst tenantId = security.tenantId ?? null;\nconst requesterId = security.userId ?? null;\nconst trusted = security.verified === true && Boolean(tenantId) && Boolean(requesterId);\nconst valid = request.length > 0 && request.length <= 12000 && trusted;\nreturn [{json:{...input, request, requestId:input.requestId ?? `dang-${Date.now()}`, receivedAt:new Date().toISOString(), context:{tenantId,requesterId,roles:Array.isArray(security.roles)?security.roles:[],departmentId:security.departmentId??null,verified:trusted}, validation:{valid,requestPresent:request.length>0,requestWithinLimit:request.length<=12000,trustedTenantContext:trusted}, status:valid?'CONTEXT_VALIDATED':'BLOCKED_INVALID_OR_UNTRUSTED_CONTEXT'}}];"
+        },
+        "id": "d96515b8-f11d-41df-8e81-0545c9b79c70",
+        "name": "WF-040 Validate Trusted Context",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          304
+        ]
+      },
+      {
+        "parameters": {
+          "jsCode": "const d=$input.first()?.json??{};\nif(!d.validation?.valid) return [{json:{...d,plan:{steps:[],strategy:'blocked'},status:d.status}}];\nconst text=String(d.request??'').toLowerCase();\nconst category=/invoice|payment|پرداخت|فاکتور|مالی/.test(text)?'financial':/delete|remove|حذف|پاک کن/.test(text)?'destructive':/send|publish|ارسال|انتشار/.test(text)?'external_communication':/employee|user|کارمند|کاربر|دسترسی/.test(text)?'identity_or_access':/sensitive|confidential|personal data|اطلاعات محرمانه|اطلاعات شخصی|داده حساس/.test(text)?'sensitive_data':/report|گزارش|analy[sz]e|تحلیل/.test(text)?'analysis':'business_operation';\nconst steps=[{step:1,action:'understand_request',state:'planned'},{step:2,action:'resolve_authorized_organizational_context',state:'planned'},{step:3,action:'retrieve_permitted_knowledge',state:'planned'},{step:4,action:'select_approved_tools',state:'planned'},{step:5,action:'execute_only_after_policy_and_approval_checks',state:'planned'},{step:6,action:'observe_and_evaluate_result',state:'planned'},{step:7,action:'report_evidence_and_blockers',state:'planned'}];\nreturn [{json:{...d,plan:{category,steps,maxIterations:3,loopPolicy:'bounded; stop on success, policy block, or no progress'},status:'PLAN_CREATED'}}];"
+        },
+        "id": "98e1bee2-563c-4c4c-8bf6-661f9bba6d1f",
+        "name": "WF-040 Build Task Plan",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          848,
+          304
+        ]
+      },
+      {
+        "parameters": {
+          "jsCode": "const d=$input.first()?.json??{}; if(!d.validation?.valid)return [{json:{...d,risk:{level:'blocked',approvalRequired:true,reason:'Trusted tenant/requester context is missing'}}}];\nconst c=d.plan?.category??'business_operation';\nconst high=['financial','destructive','external_communication','identity_or_access','sensitive_data'].includes(c);\nconst approval=d.approvalContext??{}; const approved=approval.status==='approved'&&approval.tenantId===d.context.tenantId&&approval.requesterId===d.context.requesterId&&Boolean(approval.approvalId);\nreturn [{json:{...d,approvalRequest:{...(d.approvalRequest??{}),riskCategory:c},risk:{category:c,level:high?'high':'standard',approvalRequired:high,approved,approvalId:approved?approval.approvalId:null,decision:high&&!approved?'WAITING_FOR_APPROVAL':'CONTINUE_TO_TOOL_DISCOVERY'}}}];"
+        },
+        "id": "0db06dfb-0fa3-4b19-aa88-4b3c199b488b",
+        "name": "WF-040 Risk & Approval Gate",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1120,
+          304
+        ]
+      },
+      {
+        "parameters": {
+          "jsCode": "const d=$input.first()?.json??{};\nconst registry=Array.isArray(d.runtime?.toolRegistry)?d.runtime.toolRegistry:[];\nconst requested=Array.isArray(d.requestedTools)?d.requestedTools:[];\nconst tenant=d.context?.tenantId;\nconst trusted=d.validation?.valid===true&&d.context?.verified===true&&typeof tenant==='string'&&tenant.length>0;\nconst approvalRequired=d.risk?.approvalRequired!==false;\nconst approval=d.approval??{};\nconst approvalValid=!approvalRequired||(approval.status==='APPROVED'&&approval.tenantBound===true&&approval.requestBound===true&&approval.actionBound===true&&approval.separationOfDuties===true&&typeof approval.approvalId==='string'&&approval.approvalId.length>0);\nconst names=registry.map(t=>t?.name).filter(x=>typeof x==='string');\nconst duplicates=names.filter((x,i,a)=>a.indexOf(x)!==i);\nconst eligible=trusted&&approvalValid&&duplicates.length===0?registry.filter(t=>t&&t.enabled===true&&t.approved===true&&t.tenantId===tenant&&typeof t.name==='string'&&requested.includes(t.name)&&typeof t.adapterId==='string'&&t.adapterId.trim()&&Array.isArray(t.capabilities)&&(!Array.isArray(t.allowedRoles)||t.allowedRoles.some(r=>(d.context.roles??[]).includes(r)))):[];\nconst blocked=!trusted||!approvalValid||duplicates.length>0;\nreturn [{json:{...d,toolSelection:{requested,eligible:eligible.map(t=>({name:t.name,adapterId:t.adapterId,capabilities:t.capabilities,riskLevel:t.riskLevel??'unknown'})),availableCount:eligible.length,blocked,approvalRequired,approvalVerified:approvalValid,decision:blocked?'BLOCKED_BY_POLICY':eligible.length?'TOOLS_SELECTED':'NO_APPROVED_CONNECTORS',registryDuplicateNames:[...new Set(duplicates)]},execution:{attempted:false,executed:false,reason:!trusted?'Trusted tenant context missing':!approvalValid?'A matching, distinct, unexpired human approval is required':duplicates.length?'Duplicate registry entries detected':'Adapter invocation remains disabled until registry proof and adapter implementation are connected'}}}];"
+        },
+        "id": "67d50563-c782-4e0f-8740-007b9504db3c",
+        "name": "WF-040 Select Authorized Tools",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1408,
+          304
+        ]
+      },
+      {
+        "parameters": {
+          "jsCode": "const d=$input.first()?.json??{}; const valid=d.validation?.valid===true; const approvalStatus=d.approval?.status??(d.risk?.approvalRequired?(d.risk?.approved?'APPROVED':'PENDING'):'NOT_REQUIRED'); const rejected=approvalStatus==='REJECTED'; const approved=!d.risk?.approvalRequired||approvalStatus==='APPROVED'; const executed=d.execution?.executed===true; const selected=Array.isArray(d.toolSelection?.selected)?d.toolSelection.selected.length:0; const status=!valid?'BLOCKED':rejected?'APPROVAL_REJECTED':!approved?'AWAITING_APPROVAL':d.execution?.status==='BLOCKED_FAIL_CLOSED'?'BLOCKED_EXECUTION_PRECHECK':executed?'EXECUTED_PENDING_VERIFICATION':'PLAN_ONLY_NO_EXECUTION';\nconst observations=[{phase:'authorization',ok:valid,detail:valid?'Trusted tenant context supplied':'Missing verified tenant/user claims'},{phase:'approval',ok:approved,detail:approvalStatus},{phase:'tool_availability',ok:selected>0,detail:selected+' approved connector(s) selected'},{phase:'execution',ok:executed,detail:d.execution?.reason??'No execution evidence'},{phase:'module_dispatch',ok:false,detail:'Child modules were selected but not invoked'}];\nconst message=status==='EXECUTED_PENDING_VERIFICATION'?'Action submitted; verify downstream evidence.':status==='AWAITING_APPROVAL'?'Human approval is required before execution.':status==='APPROVAL_REJECTED'?'The requested action was rejected by the approver.':status==='BLOCKED'?'Request blocked: trusted tenant context is required.':status==='BLOCKED_EXECUTION_PRECHECK'?'Execution preflight blocked the action; no operation was executed.':'A structured plan was created; no external business operation was executed.';\nconst next=status==='BLOCKED'?'Connect the authenticated API Gateway and verified tenant claims.':status==='AWAITING_APPROVAL'?'Complete tenant-bound approval and provide its decision to the workflow.':status==='APPROVAL_REJECTED'?'Review the rejected request with an authorized approver.':'Verify module contracts, connect approved adapters and persistent stores, then run controlled tests.';\nreturn [{json:{requestId:d.requestId,status,tenantId:d.context?.tenantId??null,plan:d.plan??{steps:[]},risk:{...(d.risk??{}),approvalStatus},approval:d.approval??null,toolSelection:d.toolSelection??null,execution:d.execution??{attempted:false,executed:false},moduleDispatch:d.moduleDispatch??{invoked:false},observation:{iterations:1,maxIterations:3,checks:observations,success:executed&&valid&&approved},report:{message,nextRequired:next},integrationReady:false}}];"
+        },
+        "id": "d87d030c-5da1-43a3-81de-a5771493742a",
+        "name": "WF-040 Observe Evaluate & Report",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1680,
+          304
+        ]
+      },
+      {
+        "parameters": {
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "Xu7sAcP3Wol9qlaU"
+          },
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "id": "a0a3b83c-df6d-4fa7-bcca-40b036a4ffbc",
+        "name": "DANG Call WF-041 Task Planner",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.4,
+        "position": [
+          1904,
+          256
+        ]
+      },
+      {
+        "parameters": {
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "McxBI3DkHunI6ppU"
+          },
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "id": "f404bfca-74d6-4091-8c27-a25ca765b32f",
+        "name": "DANG Call WF-045 Approval Manager",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.4,
+        "position": [
+          2176,
+          256
+        ]
+      },
+      {
+        "parameters": {
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "YDznY2j0LuTsFObQ"
+          },
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "id": "986dbbc2-16d1-443a-bac4-027605f6a128",
+        "name": "DANG Call WF-042 Tool Selector",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.4,
+        "position": [
+          2464,
+          256
+        ]
+      },
+      {
+        "parameters": {
+          "jsCode": "const d=$input.first()?.json??{}; const selected=d.toolSelection?.selected??[]; const approval=d.approval??{}; return [{json:{...d,selectedTool:selected[0]??null,approvalContext:{status:approval.status==='APPROVED'?'approved':approval.status,tenantId:d.context?.tenantId,requesterId:d.context?.requesterId,approvalId:approval.approvalId??null},observationHistory:Array.isArray(d.observationHistory)?d.observationHistory:[],queueSnapshot:Array.isArray(d.queueSnapshot)?d.queueSnapshot:[],failure:d.failure??{kind:'none',attempts:0,idempotent:false},taskEvent:d.taskEvent??{requestId:d.requestId,type:'agent_run',timestamp:d.receivedAt,status:d.status,evidenceRefs:[]}}}];"
+        },
+        "id": "f1762422-71aa-4068-8b46-338bfd70cffc",
+        "name": "DANG Prepare Executor Contract",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          2736,
+          256
+        ]
+      },
+      {
+        "parameters": {
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "KjHv067jeV1fbVnU"
+          },
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "id": "81122cab-5471-4ca1-90ba-2edf0c774ad6",
+        "name": "DANG Call WF-043 Tool Executor",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.4,
+        "position": [
+          3024,
+          256
+        ]
+      },
+      {
+        "parameters": {
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "kagsSLtWHfFenYoE"
+          },
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "id": "2ce6157b-f6fb-41c3-9699-b1ca57c3513e",
+        "name": "DANG Call WF-044 Observation Loop",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.4,
+        "position": [
+          3296,
+          256
+        ]
+      },
+      {
+        "parameters": {
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "bt6YYuKI5k5EtlE1"
+          },
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "id": "efc91e92-5c23-42fd-9bfd-d4fb2b7df7e8",
+        "name": "DANG Call WF-046 Job Queue",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.4,
+        "position": [
+          3584,
+          256
+        ]
+      },
+      {
+        "parameters": {
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "9PkKCT9Q0CCcE4Zl"
+          },
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "id": "e428a015-3a3c-4005-8819-6f50f5e71727",
+        "name": "DANG Call WF-047 Recovery",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.4,
+        "position": [
+          3856,
+          256
+        ]
+      },
+      {
+        "parameters": {
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "k76a5YYYQUhYJD6t"
+          },
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        },
+        "id": "7bec372d-5c6e-481c-97b7-2aad61c636f9",
+        "name": "DANG Call WF-048 Task History",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.4,
+        "position": [
+          4144,
+          256
+        ]
+      },
+      {
+        "parameters": {
+          "jsCode": "const d=$input.first()?.json??{}; const registry={\"WF-001\":\"8V1B763H0cGNABUz\",\"WF-002\":\"1I0XyiGA0fOyVPjX\",\"WF-003\":\"DRE3lfPAvwHAEIUA\",\"WF-004\":\"Y8VZjNAZyox00Ql8\",\"WF-005\":\"1FwOsvs0fmaBBTLR\",\"WF-006\":\"K3kiwkxPDk4bz5HG\",\"WF-007\":\"8X2P9Mqmf5AqMfVD\",\"WF-008\":\"bQ3UNLYYpp7d4vqe\",\"WF-010\":\"zIZSPtlPUn2G3x8Q\",\"WF-011\":\"5GrnuxSNwB30fJ6J\",\"WF-012\":\"lllF1t3SYDToFT02\",\"WF-013\":\"U8LOmruVxu6590hR\",\"WF-014\":\"sqhTvq4iZ4Jsmd90\",\"WF-015\":\"uxRjeFhuWCWovoEf\",\"WF-016\":\"CYbfnvbJDt0FPmFl\",\"WF-017\":\"PLKTvp8P0NNnlFC9\",\"WF-018\":\"SfeVePwzRlRTVyhq\",\"WF-019\":\"imsUt09GBcavbYim\",\"WF-020\":\"ZlrqDCjy6mGneKtz\",\"WF-021\":\"TabPzUs4rc11lb9M\",\"WF-022\":\"Y7zV5t6ZdHT9CN3i\",\"WF-023\":\"bIfpb6Iczs8WkySb\",\"WF-024\":\"2awPwphligcaKYQC\",\"WF-025\":\"dCQJOnGVPXom0Thk\",\"WF-026\":\"MysRytDmePHUv3bt\",\"WF-027\":\"h7V2LVqgyBh1aTea\",\"WF-028\":\"qIWmq8FWhVPWucDn\",\"WF-029\":\"M7IipPzDRLu4TnaG\",\"WF-030\":\"sfg8uiSu492rXXZz\",\"WF-050\":\"NvA3vmkM0VtexWAd\",\"WF-051\":\"ABXa2PAodAhkPYFC\",\"WF-052\":\"URHzdUYPLVBLoMx8\",\"WF-053\":\"hpc4hM9wiK7Xy8Xm\",\"WF-054\":\"nsq0WtsZ3KOnNfKf\",\"WF-055\":\"pmqYwDYnBUvdVgJ6\",\"WF-056\":\"2U4aV6NjYwZAmw8k\",\"WF-057\":\"MwS0T31yTN3ubtcm\",\"WF-060\":\"XF5OWQESKKP520oW\",\"WF-061\":\"QC2MCVYN6oOMht51\",\"WF-062\":\"hkmTWVq0KI68wPVp\",\"WF-063\":\"1AnDyCjSsWR6wfAQ\",\"WF-064\":\"jxLemsuz6RnlZfG4\",\"WF-065\":\"G9UHib4MBxKJToZC\",\"WF-066\":\"wHYlEbI3xDUG8gQo\",\"WF-067\":\"6iHCPDHpGGNSlCXQ\",\"WF-068\":\"kiCVNkjgpSO4DOHh\",\"WF-069\":\"2PWNSvmIPpl1CXzF\",\"WF-070\":\"w1Eko4hnNScqKq48\",\"WF-080\":\"hLk68MUBnxYUOxdS\",\"WF-081\":\"DfMe2RAHCfvbH1U3\",\"WF-082\":\"9A5FuQoZyDJn5G1j\",\"WF-083\":\"wh8gQHDtoxqFavwT\",\"WF-084\":\"JYBhEm7jsR8k6FaM\",\"WF-085\":\"oLKfnzpQJBIkalSI\",\"WF-086\":\"BB8PD6hhPfzYdpo4\",\"WF-087\":\"oEmuVzHCA6w2yXa8\",\"WF-088\":\"KCYFhJqFFDVjxGFB\",\"WF-089\":\"FKdotdslf4HKE7mZ\",\"WF-090\":\"c8kdFkJ0NkTxsMg2\",\"WF-091\":\"oiDBYoatBebiL1ir\",\"WF-092\":\"f8fZ3K6lL3HlPqwG\",\"WF-093\":\"GjyliS2UIf6I9jRK\",\"WF-094\":\"W1mjG1QVG7OJQ3ha\",\"WF-095\":\"4X6qj3P8jvoI5tWt\",\"WF-096\":\"ocmdAbrv7CYhofQD\",\"WF-097\":\"UOYEEdKIvj1Cukru\",\"WF-098\":\"axzldiYMTcBWaqk6\",\"WF-100\":\"jjBXK1lO80gqa7nm\",\"WF-101\":\"z0mt3IikKShzlArT\",\"WF-102\":\"z6gxAt0DQIA5zEA6\",\"WF-103\":\"wKQ2LBY3DAjsCinG\",\"WF-104\":\"PKlplcTYaq3rw8Lv\",\"WF-105\":\"A52zhCFw2OIvR54y\"}; const requested=Array.isArray(d.requestedWorkflowIds)?d.requestedWorkflowIds:[]; const selected=new Set(); if(d.validation?.valid!==true){['WF-090','WF-091','WF-092','WF-093','WF-098'].forEach(x=>selected.add(x));} else {['WF-010','WF-011','WF-013','WF-018','WF-019'].forEach(x=>selected.add(x)); for(const id of requested){if(Object.prototype.hasOwnProperty.call(registry,id))selected.add(id);} const op=String(d.operation??'').toLowerCase(); if(d.requiresKnowledge)['WF-026','WF-027','WF-028'].forEach(x=>selected.add(x)); if(op==='knowledge_ingestion')['WF-020','WF-021','WF-022','WF-023','WF-024','WF-025','WF-030'].forEach(x=>selected.add(x)); if(op==='local_knowledge_sync')selected.add('WF-029'); if(op==='mcp_tool'||(Array.isArray(d.requestedTools)&&d.requestedTools.length))['WF-050','WF-051','WF-052','WF-056','WF-057'].forEach(x=>selected.add(x)); if(op==='user_registration')selected.add('WF-001'); if(op==='identity_admin')['WF-002','WF-003','WF-004','WF-005','WF-006','WF-007','WF-008'].forEach(x=>selected.add(x)); if(op==='service_management')['WF-060','WF-061','WF-062','WF-063','WF-064','WF-065','WF-066','WF-067','WF-068','WF-069','WF-070'].forEach(x=>selected.add(x)); if(op==='billing')['WF-080','WF-081','WF-082','WF-083','WF-084','WF-085','WF-086','WF-087','WF-088','WF-089'].forEach(x=>selected.add(x)); if(op==='security_incident')['WF-092','WF-094','WF-097'].forEach(x=>selected.add(x)); if(op==='backup_restore')['WF-095','WF-096'].forEach(x=>selected.add(x)); if(op==='reporting')['WF-100','WF-101','WF-102','WF-103','WF-104','WF-105'].forEach(x=>selected.add(x)); if(op==='model_execution')selected.add('WF-012'); if(op==='model_fallback')selected.add('WF-014'); if(op==='model_health')selected.add('WF-015'); if(op==='usage_tracking')selected.add('WF-016'); if(op==='semantic_cache')selected.add('WF-017'); } return [{json:{...d,selectedModuleIds:[...selected].filter(x=>registry[x]),moduleDispatch:{status:'SELECTION_ONLY',invoked:false,reason:'Dynamic workflow dispatch is disabled until static routing and module contracts are verified.'}}}];"
+        },
+        "id": "2f48705e-a8ce-490c-a82f-f517133d74f9",
+        "name": "DANG Route All Modules",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          4416,
+          304
+        ]
+      },
+      {
+        "parameters": {
+          "jsCode": "const d=$input.first()?.json??{}; const selected=Array.isArray(d.selectedModuleIds)?d.selectedModuleIds:[];\nreturn [{json:{...d,moduleDispatch:{status:'NOT_INVOKED',selectedCount:selected.length,selectedModuleIds:selected,invoked:false,allProductionReady:false,note:'Module selection only. No child workflow was invoked; static dispatch and module contracts remain unverified.'},integrationReady:false}}];"
+        },
+        "id": "e7c0db43-4b80-47a3-baf7-929cda1d1539",
+        "name": "DANG Aggregate Module Results",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          4976,
+          304
+        ]
+      },
+      {
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "leftValue": "={{$json.contractValidation.valid}}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true"
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        },
+        "id": "959481fb-e285-4b99-8af3-f48150a479f1",
+        "name": "WF-040 Trusted Context Gate",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.4,
+        "position": [
+          736,
+          416
+        ]
+      },
+      {
+        "id": "950adba2-9005-44dd-8cef-cfd423271068",
+        "name": "DANG AI Core Pipeline Order",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1740,
+          500
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const d=$input.first()?.json??{};\nconst selected=Array.isArray(d.selectedModuleIds)?d.selectedModuleIds:[];\nconst aiCoreOrder=[\"WF-017\",\"WF-013\"].filter(id=>selected.includes(id));\nconst remaining=selected.filter(id=>![\"WF-017\",\"WF-013\"].includes(id));\nreturn [{json:{...d,selectedModuleIds:[...aiCoreOrder,...remaining],aiCorePipeline:{order:aiCoreOrder,semanticCacheBeforeModelRouter:true,cacheHitMayShortCircuitModelCall:true,dispatchMode:\"SELECTION_ONLY\",invoked:false,reason:\"WF-040 currently selects modules but does not invoke dynamic child workflows. Enable actual dispatch only after cache/provider adapters and child workflow publication are verified.\"}}}];"
+        }
+      },
+      {
+        "id": "f5a56f78-0b56-4482-8270-e565c40ec174",
+        "name": "DANG Canonical Runtime Contract",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          736,
+          160
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const d = $input.first()?.json ?? {};\nconst v = d.validation ?? {};\nconst c = d.context ?? {};\nconst requestId = String(d.requestId ?? '').trim();\nconst tenantId = String(c.tenantId ?? '').trim();\nconst actorId = String(c.requesterId ?? '').trim();\nconst trusted = v.valid === true && c.verified === true && Boolean(tenantId) && Boolean(actorId) && Boolean(requestId);\nconst contract = {\n  schema: 'dang.agent.runtime',\n  schemaVersion: '1.0.0',\n  request: {\n    id: requestId,\n    text: String(d.request ?? '').trim(),\n    receivedAt: d.receivedAt ?? null,\n    locale: d.locale ?? null\n  },\n  identity: {\n    verified: trusted,\n    tenantId: trusted ? tenantId : null,\n    actorId: trusted ? actorId : null,\n    roles: trusted && Array.isArray(c.roles) ? c.roles : [],\n    departmentId: trusted ? (c.departmentId ?? null) : null\n  },\n  authorization: {\n    source: 'trusted_gateway_context',\n    approvalRequired: false,\n    approvalId: null,\n    decision: trusted ? 'PENDING_POLICY_EVALUATION' : 'DENY'\n  },\n  execution: {\n    mode: 'controlled',\n    externalSideEffectsAllowed: false,\n    idempotencyKey: requestId || null,\n    attempted: false,\n    completed: false\n  },\n  evidence: {\n    refs: [],\n    observed: false\n  }\n};\nreturn [{ json: { ...d, runtimeContract: contract, contractValidation: {\n  valid: trusted,\n  schema: contract.schema,\n  schemaVersion: contract.schemaVersion,\n  errors: trusted ? [] : ['Trusted tenant, actor and request identity are required']\n}, status: trusted ? 'RUNTIME_CONTRACT_VALIDATED' : 'BLOCKED_INVALID_RUNTIME_CONTRACT' } }];"
+        }
+      }
+    ],
+    "connections": {
+      "WF-040 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-040 Validate Trusted Context",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-040 Build Task Plan": {
+        "main": [
+          [
+            {
+              "node": "WF-040 Risk & Approval Gate",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Call WF-041 Task Planner": {
+        "main": [
+          [
+            {
+              "node": "DANG Call WF-045 Approval Manager",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Call WF-045 Approval Manager": {
+        "main": [
+          [
+            {
+              "node": "WF-040 Select Authorized Tools",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Call WF-042 Tool Selector": {
+        "main": [
+          [
+            {
+              "node": "DANG Prepare Executor Contract",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Prepare Executor Contract": {
+        "main": [
+          [
+            {
+              "node": "DANG Call WF-043 Tool Executor",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Call WF-043 Tool Executor": {
+        "main": [
+          [
+            {
+              "node": "DANG Call WF-044 Observation Loop",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Call WF-044 Observation Loop": {
+        "main": [
+          [
+            {
+              "node": "DANG Call WF-046 Job Queue",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Call WF-046 Job Queue": {
+        "main": [
+          [
+            {
+              "node": "DANG Call WF-047 Recovery",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Call WF-047 Recovery": {
+        "main": [
+          [
+            {
+              "node": "DANG Call WF-048 Task History",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Call WF-048 Task History": {
+        "main": [
+          [
+            {
+              "node": "DANG Route All Modules",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Aggregate Module Results": {
+        "main": [
+          [
+            {
+              "node": "WF-040 Observe Evaluate & Report",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-040 Trusted Context Gate": {
+        "main": [
+          [
+            {
+              "node": "WF-040 Build Task Plan",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "WF-040 Observe Evaluate & Report",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Route All Modules": {
+        "main": [
+          [
+            {
+              "node": "DANG AI Core Pipeline Order",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG AI Core Pipeline Order": {
+        "main": [
+          [
+            {
+              "node": "DANG Aggregate Module Results",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-040 Validate Trusted Context": {
+        "main": [
+          [
+            {
+              "node": "DANG Canonical Runtime Contract",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Canonical Runtime Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-040 Trusted Context Gate",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-040 Risk & Approval Gate": {
+        "main": [
+          [
+            {
+              "node": "DANG Call WF-041 Task Planner",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-040 Select Authorized Tools": {
+        "main": [
+          [
+            {
+              "node": "DANG Call WF-042 Tool Selector",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true,
+      "saveDataErrorExecution": "all",
+      "saveDataSuccessExecution": "none",
+      "executionTimeout": 120,
+      "callerPolicy": "workflowsFromSameOwner",
+      "binaryMode": "separate"
+    },
+    "tags": []
+  },
+  {
+    "id": "Xu7sAcP3Wol9qlaU",
+    "name": "WF-041 Task Planner",
+    "active": false,
+    "versionId": "a125b723-2ec6-43dc-a883-2e2398c09edc",
+    "nodes": [
+      {
+        "id": "e5d16a47-9f1a-4b8b-b9f9-f931fdd81c38",
+        "name": "WF-041 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "6f80e737-e5e4-47b7-b1d0-e9831b218e5c",
+        "name": "WF-041 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const d=$input.first()?.json??{};\nconst request=typeof d.request==='string'?d.request.trim():'';\nconst trusted=d.validation?.valid===true&&d.context?.verified===true&&Boolean(d.context?.tenantId)&&Boolean(d.context?.requesterId);\nif(!request||request.length>12000||!trusted) return [{json:{...d,planner:{status:'BLOCKED',steps:[],errors:[!trusted?'Trusted tenant context is required':!request?'Request is required':'Request exceeds 12000 characters']}}}];\nconst supplied=Array.isArray(d.taskPlan)?d.taskPlan:null;\nconst steps=supplied??[{id:'s1',goal:'Clarify desired outcome and constraints',dependsOn:[]},{id:'s2',goal:'Resolve authorized organizational context',dependsOn:['s1']},{id:'s3',goal:'Retrieve permitted organizational knowledge',dependsOn:['s2']},{id:'s4',goal:'Identify required tools and approvals',dependsOn:['s3']},{id:'s5',goal:'Execute approved actions and verify outcomes',dependsOn:['s4']}];\nconst errors=[];\nif(!Array.isArray(steps)||steps.length<1||steps.length>20) errors.push('Plan must contain 1 to 20 steps');\nconst ids=new Set();\nfor(const s of steps){if(!s||typeof s.id!=='string'||!/^[A-Za-z0-9_-]{1,64}$/.test(s.id)) errors.push('Each step needs a valid id'); else if(ids.has(s.id)) errors.push('Duplicate step id: '+s.id); else ids.add(s.id); if(!s||typeof s.goal!=='string'||!s.goal.trim()||s.goal.length>1000) errors.push('Each step needs a goal of 1 to 1000 characters'); if(s&&!Array.isArray(s.dependsOn??[])) errors.push('dependsOn must be an array');}\nfor(const s of steps){if(!s||typeof s.id!=='string') continue; const deps=Array.isArray(s.dependsOn)?s.dependsOn:[]; const seen=new Set(); for(const dep of deps){if(typeof dep!=='string'||!ids.has(dep)) errors.push('Unknown dependency in '+s.id); if(dep===s.id) errors.push('Self dependency in '+s.id); if(seen.has(dep)) errors.push('Duplicate dependency in '+s.id); seen.add(dep);}}\nconst completed=new Set(); let progressed=true; while(progressed){progressed=false; for(const s of steps){if(s&&typeof s.id==='string'&&!completed.has(s.id)){const deps=Array.isArray(s.dependsOn)?s.dependsOn:[]; if(deps.every(dep=>completed.has(dep))){completed.add(s.id);progressed=true;}}}}\nif(completed.size!==steps.length) errors.push('Plan contains a dependency cycle or unresolved dependency');\nconst valid=errors.length===0;\nreturn [{json:{...d,planner:{status:valid?'PLAN_READY':'INVALID_PLAN',steps:valid?steps:[],stepCount:valid?steps.length:0,source:supplied?'upstream_planner':'safe_default_template',maxSteps:20,dependencyGraphValidated:valid,errors}}}];"
+        }
+      },
+      {
+        "id": "aa8ef68e-ee95-4746-baf5-b985284ec171",
+        "name": "Sticky Note 1dea0b4a",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-041 Task Planner\nBuilds bounded, dependency-checked task plans; it does not execute actions.\nExternal persistence and adapters are intentionally not connected yet.",
+          "color": 5,
+          "width": 520,
+          "height": 180
+        }
+      },
+      {
+        "id": "7d1366eb-ecfd-41e0-b4f2-0b0c5f7bbce2",
+        "name": "WF-041 Plan Ready?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2,
+        "position": [
+          800,
+          300
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "leftValue": "={{ $json.planner.status }}",
+                "rightValue": "PLAN_READY",
+                "operator": {
+                  "type": "string",
+                  "operation": "equals"
+                }
+              }
+            ],
+            "combinator": "and"
+          },
+          "options": {}
+        }
+      },
+      {
+        "id": "a9ede650-8da3-4727-a143-0a66ff38ebf3",
+        "name": "WF-041 Build Model Resolution Request",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1040,
+          220
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const d=$input.first()?.json??{};\nconst trusted=d.validation?.valid===true&&d.context?.verified===true&&Boolean(d.context?.tenantId)&&Boolean(d.context?.requesterId);\nconst ready=trusted&&d.planner?.status===\"PLAN_READY\";\nif(!ready) return [{json:{...d,modelResolution:{status:\"SKIPPED\",reason:\"PLANNER_NOT_READY\",modelCallMade:false}}}];\nconst requestId=String(d.requestId??d.context?.requestId??\"\").trim();\nif(!requestId) return [{json:{...d,modelResolution:{status:\"BLOCKED\",reason:\"REQUEST_ID_REQUIRED\",modelCallMade:false}}}];\nreturn [{json:{\n requestId,\n verifiedContext:{verified:true,tenantId:d.context.tenantId,userId:d.context.requesterId},\n resolveOnly:true,\n request:{modality:\"llm\",taskType:\"planning\",complexity:\"high\",provider:\"google\",inputModalities:[\"text\"],outputModalities:[\"text\"],requiresTools:false,query:d.request},\n planner:{status:d.planner.status,stepCount:d.planner.stepCount,dependencyGraphValidated:d.planner.dependencyGraphValidated}\n}}];"
+        }
+      },
+      {
+        "id": "adc400c9-bb71-4488-8105-02b5b1980276",
+        "name": "WF-041 Call Model Capability Resolver",
+        "type": "n8n-nodes-base.executeWorkflow",
+        "typeVersion": 1.2,
+        "position": [
+          1320,
+          220
+        ],
+        "parameters": {
+          "source": "database",
+          "workflowId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "U8LOmruVxu6590hR"
+          },
+          "mode": "once",
+          "options": {
+            "waitForSubWorkflow": true
+          }
+        }
+      },
+      {
+        "id": "c2a24036-4e1b-4ce0-9ff9-6c726ee10211",
+        "name": "WF-041 Planner Blocked Output",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1040,
+          440
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const d=$input.first()?.json??{};return [{json:{requestId:d.requestId??null,tenantId:d.context?.tenantId??null,planner:d.planner??{status:\"BLOCKED\"},modelResolution:{status:\"SKIPPED\",reason:\"PLAN_NOT_READY\",modelCallMade:false},executionStarted:false}}];"
+        }
+      }
+    ],
+    "connections": {
+      "WF-041 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-041 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-041 Validate & Normalize": {
+        "main": [
+          [
+            {
+              "node": "WF-041 Plan Ready?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-041 Plan Ready?": {
+        "main": [
+          [
+            {
+              "node": "WF-041 Build Model Resolution Request",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "WF-041 Planner Blocked Output",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "WF-041 Build Model Resolution Request": {
+        "main": [
+          [
+            {
+              "node": "WF-041 Call Model Capability Resolver",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "YDznY2j0LuTsFObQ",
+    "name": "WF-042 Tool Selector",
+    "active": false,
+    "versionId": "0aa7d76e-c108-4733-b15f-cbbb66c4fe63",
+    "nodes": [
+      {
+        "id": "396033b8-347e-4cbc-bf01-a3e220268ecb",
+        "name": "WF-042 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "344f327f-fb60-488d-8876-591103c27212",
+        "name": "WF-042 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const d=$input.first()?.json??{};\nconst registry=Array.isArray(d.toolRegistry)?d.toolRegistry:(Array.isArray(d.runtime?.toolRegistry)?d.runtime.toolRegistry:[]);\nconst requested=Array.isArray(d.requestedTools)?d.requestedTools:[];\nconst tenant=d.context?.tenantId;\nconst roles=Array.isArray(d.context?.roles)?d.context.roles:[];\nconst trusted=d.context?.verified===true&&typeof tenant==='string'&&tenant.length>0&&typeof d.context?.requesterId==='string'&&d.context.requesterId.length>0;\nconst errors=[];\nif(!trusted) errors.push('Verified tenant and requester context is required');\nif(requested.some(x=>typeof x!=='string'||!x.trim())) errors.push('Requested tool names must be non-empty strings');\nconst names=registry.map(t=>t?.name).filter(x=>typeof x==='string');\nconst duplicates=names.filter((x,i,a)=>a.indexOf(x)!==i);\nif(duplicates.length) errors.push('Duplicate tool names in registry: '+[...new Set(duplicates)].join(', '));\nconst validRegistry=registry.filter(t=>t&&typeof t.name==='string'&&t.name.trim()&&typeof t.adapterId==='string'&&t.adapterId.trim()&&Array.isArray(t.capabilities)&&t.capabilities.every(c=>typeof c==='string'&&c.trim()));\nconst selected=trusted&&errors.length===0?validRegistry.filter(t=>t.enabled===true&&t.approved===true&&t.tenantId===tenant&&requested.includes(t.name)&&(!Array.isArray(t.allowedRoles)||t.allowedRoles.some(r=>roles.includes(r)))):[];\nreturn [{json:{...d,toolSelection:{status:!trusted?'BLOCKED_UNTRUSTED_CONTEXT':errors.length?'BLOCKED_INVALID_REGISTRY':selected.length?'TOOLS_SELECTED':'NO_APPROVED_TOOL',selected:selected.map(t=>({name:t.name,adapterId:t.adapterId,capabilities:t.capabilities,riskLevel:t.riskLevel??'unknown',tenantId:t.tenantId})),requested,duplicateRegistryEntries:[...new Set(duplicates)],tenantScoped:true,registrySource:Array.isArray(d.toolRegistry)?'toolRegistry':'runtime.toolRegistry',errors}}}];"
+        }
+      },
+      {
+        "id": "d6e05a28-0a97-44a6-9d31-83da2faea8f4",
+        "name": "Sticky Note 17954ea2",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-042 Tool Selector\nSelects only enabled, approved, tenant-bound tools compatible with requester roles.\nExternal persistence and adapters are intentionally not connected yet.",
+          "color": 5,
+          "width": 520,
+          "height": 180
+        }
+      }
+    ],
+    "connections": {
+      "WF-042 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-042 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  },
+  {
+    "id": "KjHv067jeV1fbVnU",
+    "name": "WF-043 Tool Executor",
+    "active": false,
+    "versionId": "9dca2947-6f74-4e65-ba4d-0a95cf0dc3db",
+    "nodes": [
+      {
+        "id": "31b9c226-40bd-49a8-86a4-7e5154e12ffe",
+        "name": "WF-043 Input Contract",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.3,
+        "position": [
+          240,
+          300
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "d2c3fd0c-cde2-405a-a85a-9b7ba03d29e9",
+        "name": "WF-043 Validate & Normalize",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          560,
+          300
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const d=$input.first()?.json??{};\nconst t=d.selectedTool??null;\nconst context=d.context??{};\nconst approval=d.approvalContext??{};\nconst approvalRequired=d.risk?.approvalRequired===true;\nconst approvalOk=!approvalRequired||(approval.status==='approved'&&approval.tenantId===context.tenantId&&approval.requesterId===context.requesterId&&typeof approval.approvalId==='string'&&approval.approvalId.length>0);\nconst tenantOk=context.verified===true&&typeof context.tenantId==='string'&&context.tenantId.length>0&&typeof context.requesterId==='string'&&context.requesterId.length>0;\nconst toolOk=Boolean(t&&t.enabled===true&&t.approved===true&&t.tenantId===context.tenantId&&typeof t.name==='string'&&t.name.length>0&&typeof t.adapterId==='string'&&t.adapterId.length>0&&Array.isArray(t.capabilities)&&t.capabilities.length>0);\nconst required=Array.isArray(d.requiredCapabilities)?d.requiredCapabilities:[];\nconst capabilityOk=toolOk&&required.every(c=>t.capabilities.includes(c));\nconst idempotencyKey=typeof d.idempotencyKey==='string'?d.idempotencyKey:'';\nconst keyValid=/^[A-Za-z0-9:_-]{16,128}$/.test(idempotencyKey);\nconst preflightValid=tenantOk&&toolOk&&capabilityOk&&approvalOk&&keyValid;\nconst reason=!tenantOk?'Verified tenant and requester context is required':!toolOk?'An enabled, approved, tenant-scoped tool with an adapter and capabilities is required':!capabilityOk?'Selected tool lacks required capabilities':!approvalOk?'Matching human approval is required for this high-risk action':!keyValid?'A valid 16-128 character idempotency key is required':'Preflight passed, but the persistent idempotency store and concrete adapter are not connected';\nreturn [{json:{...d,execution:{status:preflightValid?'BLOCKED_ADAPTER_NOT_CONFIGURED':'BLOCKED_FAIL_CLOSED',preflightValid,attempted:false,executed:false,adapterId:null,idempotencyKeyValid:keyValid,requiresPersistentIdempotency:true,requiresAdapterImplementation:true,reason}}}];"
+        }
+      },
+      {
+        "id": "31dd75f0-536f-40bc-a66c-c04e9f8e7f6e",
+        "name": "Sticky Note 320ae5ff",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          208,
+          208
+        ],
+        "parameters": {
+          "content": "## WF-043 Tool Executor\nFail-closed execution preflight; no dynamic code or arbitrary URL execution is permitted.\nExternal persistence and adapters are intentionally not connected yet.",
+          "color": 5,
+          "width": 520,
+          "height": 180
+        }
+      }
+    ],
+    "connections": {
+      "WF-043 Input Contract": {
+        "main": [
+          [
+            {
+              "node": "WF-043 Validate & Normalize",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "settings": {
+      "executionOrder": "v1",
+      "availableInMCP": true
+    },
+    "tags": []
+  }
+]

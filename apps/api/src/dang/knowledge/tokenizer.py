@@ -24,3 +24,11 @@ class LocalTokenizerCodec:
 
     def decode(self, tokens: Sequence[int]) -> str:
         return self._tokenizer.decode(list(tokens), skip_special_tokens=True)
+
+    def encode_with_offsets(
+        self, text: str
+    ) -> tuple[Sequence[int], Sequence[tuple[int, int]]]:
+        if not isinstance(text, str):
+            raise TypeError("Tokenizer input must be text")
+        encoded = self._tokenizer.encode(text, add_special_tokens=False)
+        return encoded.ids, encoded.offsets

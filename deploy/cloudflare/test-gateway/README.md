@@ -1,0 +1,39 @@
+# DANG test gateway source snapshot
+
+Captured from Cloudflare Workers script content API on 2026-11-28.
+
+## Authoritative source export
+
+- `bundle-2026-11-28.json` is the immutable capture of the live test Worker source as observed on 2026-11-28 (16 files).
+- `worker.js` is the updated PR-branch entrypoint; it is ahead of the live Worker and must not be described as deployed.
+- `wrangler.toml` is test-only configuration, including a not-yet-provisioned SQLite Durable Object export for replay protection.
+- No secret values are included.
+
+## Local Supabase-auth test configuration
+
+Copy `.dev.vars.example` to `.dev.vars` and supply the test environment values out of band.
+
+Required bindings:
+- `DANG_SUPABASE_URL`: canonical Supabase project URL.
+- `DANG_SUPABASE_PUBLISHABLE_KEY`: publishable key used with the user's bearer token for Auth and RLS-protected PostgREST calls.
+- `DANG_GATEWAY_HMAC_KEY`: 32-byte hexadecimal HMAC key.
+- `DANG_N8N_WEBHOOK_KEY`: existing test webhook shared secret.
+
+The Worker does not need a Supabase service-role key. The agent execution route calls Supabase Auth `/auth/v1/user`, then queries `organization_members` using the same user token. RLS restricts the row to the authenticated user; the Worker additionally filters by requested organization and authenticated user ID, requires exactly one active membership, and derives role/department from that row.
+
+The PR branch also contains `POST /v1/gateway/verify`, which checks the canonical HMAC proof with Web Crypto and consumes its JTI through the SQLite-backed `GatewayReplayGuard` Durable Object. The inactive n8n Central Agent draft calls this verifier using its existing Header Auth credential reference and applies identity only from the verified response.
+
+## Migration status
+
+This is still a test-only partial migration. Conversation routes use the legacy Neon test auth/database path. The new verifier and replay guard exist only in the GitHub PR branch; the live Worker has not been redeployed and its Durable Object namespace has not been provisioned. The inactive n8n workflow has not been published. The two Supabase bindings remain absent on the live Worker. Do not deploy until the credential header name, valid/invalid signature behavior, replay behavior and Supabase token path have passed test-environment E2E.
+
+
+## Rebuild the PR test Worker source
+
+The captured multipart bundle preserves the live source as observed on 2026-11-28. To assemble a local directory with the captured dependency modules plus the reviewed PR entrypoint and Wrangler config:
+
+```bash
+python scripts/assemble_cloudflare_test_worker.py --output ./dang-gateway-test-assembled
+```
+
+The script does not deploy anything and never copies a local `.dev.vars` file. Review the output and configure test-only values separately before any approved test deployment.
