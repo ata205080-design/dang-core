@@ -185,13 +185,6 @@ const storage = {
         const expiries = [...replayRows.values()].map(row => row.expiresAt);
         return { one: () => ({ expires_at: expiries.length ? Math.min(...expiries) : null }) };
       }
-      if (query.startsWith("DELETE FROM replay_proofs WHERE expires_at <=")) {
-        const [now] = values;
-        for (const [key, row] of replayRows) {
-          if (row.expiresAt <= now) { replayRows.delete(key); replayJtis.delete(row.jti); }
-        }
-        return { one: () => ({}) };
-      }
       if (query.startsWith("DELETE FROM replay_proofs")) {
         replayRows.clear(); replayJtis.clear();
         return { one: () => ({}) };
