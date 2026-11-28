@@ -117,7 +117,16 @@ class _GoogleCloudREST:
             await self._client.aclose()
 
     async def post_json(self, url: str, payload: Mapping[str, Any]) -> dict[str, Any]:
-        token = await self.token_source.get_access_token()
+        try:
+            token = await self.token_source.get_access_token()
+        except ProviderUnavailableError:
+            raise
+        except RuntimeError:
+            raise
+        except Exception as exc:
+            raise ProviderUnavailableError(
+                "Google Cloud authentication is temporarily unavailable"
+            ) from exc
         try:
             response = await self._client.post(
                 url,
