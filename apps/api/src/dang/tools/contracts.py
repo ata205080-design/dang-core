@@ -6,6 +6,8 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
+from jsonschema.exceptions import SchemaError
+from jsonschema.validators import validator_for
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
@@ -47,8 +49,51 @@ class ToolDefinition(StrictModel):
     def validate_input_schema(cls, value: dict[str, Any]) -> dict[str, Any]:
         if value.get("type") != "object":
             raise ValueError("Tool input_schema must define a JSON object")
-        if value.get("additionalProperties") is not False:
-            raise ValueError("Tool input_schema must set additionalProperties to false")
+        try:
+            validator_for(value).check_schema(value)
+        except SchemaError as exc:
+            raise ValueError("Tool input_schema must be a valid JSON Schema") from exc
+
+        def validate_closed_objects(node: Any, path: str = "$") -> None:
+            if isinstance(node, dict):
+                schema_type = node.get("type")
+                is_object_schema = (
+                    schema_type == "object"
+                    or (isinstance(schema_type, list) and "object" in schema_type)
+                    or any(
+                        key in node
+                        for key in (
+                            "properties",
+                            "patternProperties",
+                            "required",
+                            "dependentSchemas",
+                            "additionalProperties",
+                            "minProperties",
+                            "maxProperties",
+                            "propertyNames",
+                            "dependentRequired",
+                            "dependencies",
+                        )
+                    )
+                )
+                if is_object_schema and node.get("additionalProperties") is not False:
+                    raise ValueError(
+                        "Every object schema must set additionalProperties to false "
+                        f"(at {path})"
+                    )
+                for key, child in node.items():
+                    if (
+                        key in {"$ref", "$dynamicRef"}
+                        and isinstance(child, str)
+                        and not child.startswith("#")
+                    ):
+                        raise ValueError("External JSON Schema references are not allowed")
+                    validate_closed_objects(child, f"{path}/{key}")
+            elif isinstance(node, list):
+                for index, child in enumerate(node):
+                    validate_closed_objects(child, f"{path}/{index}")
+
+        validate_closed_objects(value)
         return value
 
 

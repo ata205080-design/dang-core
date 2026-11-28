@@ -24,3 +24,75 @@ def test_tool_execution_request_accepts_finite_nested_json_values() -> None:
     )
 
     assert request.arguments["quantity"] == 3.5
+
+
+def _tool_definition(input_schema):
+    from dang.tools.contracts import RiskLevel, ToolDefinition
+
+    return ToolDefinition(
+        tool_id="inventory.read",
+        version="1.0.0",
+        description="Read inventory",
+        allowed_roles={"operator"},
+        risk_level=RiskLevel.LOW,
+        workflow_id="wf-inventory-read",
+        input_schema=input_schema,
+    )
+
+
+def test_tool_definition_rejects_open_nested_object_schemas():
+    with pytest.raises(
+        ValidationError,
+        match="Every object schema must set additionalProperties to false",
+    ):
+        _tool_definition(
+            {
+                "type": "object",
+                "properties": {
+                    "filters": {
+                        "type": "object",
+                        "properties": {"warehouse": {"type": "string"}},
+                    }
+                },
+                "additionalProperties": False,
+            }
+        )
+
+
+def test_tool_definition_accepts_closed_nested_object_schemas():
+    definition = _tool_definition(
+        {
+            "type": "object",
+            "properties": {
+                "filters": {
+                    "type": "object",
+                    "properties": {"warehouse": {"type": "string"}},
+                    "additionalProperties": False,
+                }
+            },
+            "additionalProperties": False,
+        }
+    )
+    assert definition.input_schema["properties"]["filters"]["additionalProperties"] is False
+
+
+def test_tool_definition_rejects_invalid_json_schema():
+    with pytest.raises(ValidationError, match="valid JSON Schema"):
+        _tool_definition(
+            {
+                "type": "object",
+                "properties": {"quantity": {"type": "not-a-json-schema-type"}},
+                "additionalProperties": False,
+            }
+        )
+
+
+def test_tool_definition_rejects_external_schema_references():
+    with pytest.raises(ValidationError, match="External JSON Schema references"):
+        _tool_definition(
+            {
+                "type": "object",
+                "properties": {"value": {"$ref": "https://example.com/schema.json"}},
+                "additionalProperties": False,
+            }
+        )
