@@ -32,7 +32,11 @@ jobs:
         run: >-
           ruff check
           apps/api/src/dang/app.py
-          apps/api/src/dang/knowledge
+          apps/api/src/dang/app.py
+          apps/api/src/dang/knowledge/api.py
+          apps/api/src/dang/knowledge/google.py
+          apps/api/src/dang/knowledge/ingestion.py
+          apps/api/src/dang/knowledge/runtime_factory.py
           tests/test_knowledge_api.py
           tests/test_knowledge_google.py
           tests/test_knowledge_ingestion.py
