@@ -83,3 +83,10 @@ def test_n8n_receiver_snapshot_fails_closed_without_consistent_gateway_proof():
     assert "proof.tenantId===security.tenantId" in code
     assert "gatewayProofEnvelopeConsistent:proofEnvelopeConsistent" in code
     assert "cryptographic HMAC verification and replay storage remain separate release gates" in code
+
+
+def test_cloudflare_local_secrets_are_ignored_but_template_is_tracked():
+    ignore = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert ".dev.vars" in ignore
+    assert ".dev.vars.*" in ignore
+    assert "!.dev.vars.example" in ignore
