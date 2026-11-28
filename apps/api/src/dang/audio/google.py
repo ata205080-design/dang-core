@@ -922,6 +922,10 @@ class GoogleGeminiTextToSpeech(_GoogleCloudREST):
             raise ValueError("Cloud Text-to-Speech Gemini-TTS prompt exceeds 4000 bytes")
         if len(request.text.encode("utf-8")) + len(request.style_prompt.encode("utf-8")) > 8000:
             raise ValueError("Cloud Text-to-Speech Gemini-TTS combined input exceeds 8000 bytes")
+        if request.language == "auto":
+            raise ValueError(
+                "Legacy Cloud Text-to-Speech requires an explicit BCP-47 language code"
+            )
         audio_config: dict[str, Any] = {"audioEncoding": request.audio_encoding}
         if request.sample_rate_hz is not None:
             audio_config["sampleRateHertz"] = request.sample_rate_hz
@@ -991,7 +995,14 @@ class GoogleGeminiEnterpriseTTS(_GoogleCloudREST):
                 "Gemini 3.8 TTS supports LINEAR16, PCM, MULAW, or ALAW output; "
                 "MP3 and OGG_OPUS require a separate encoder"
             )
+        if request.sample_rate_hz is not None:
+            raise ValueError("Gemini 3.8 TTS does not support a sample-rate override")
         response_format, output_mime_type, sample_rate = audio_formats[request.audio_encoding]
+        speech_config: dict[str, Any] = {
+            "voiceConfig": {"voice": request.voice_name}
+        }
+        if request.language != "auto":
+            speech_config["languageCode"] = request.language
         parts: list[dict[str, Any]] = [{"text": request.text}]
         if request.style_prompt.strip():
             parts[0]["speechMetadata"] = {"style": request.style_prompt}
@@ -1000,10 +1011,7 @@ class GoogleGeminiEnterpriseTTS(_GoogleCloudREST):
             "generationConfig": {
                 "responseModalities": ["AUDIO"],
                 "responseFormat": [{"audio": {"mimeType": response_format}}],
-                "speechConfig": {
-                    "languageCode": request.language,
-                    "voiceConfig": {"voice": request.voice_name},
-                },
+                "speechConfig": speech_config,
             },
         }
         url = (
