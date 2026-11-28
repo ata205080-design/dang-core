@@ -7,6 +7,8 @@ const noStore={"Cache-Control":"no-store","Content-Type":"application/json; char
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:noStore});
 const b64u=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(s.length/4)*4,"=")),c=>c.charCodeAt(0));
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");
+function stableJson(value){if(value===null||typeof value!=="object")return JSON.stringify(value);if(Array.isArray(value))return "["+value.map(stableJson).join(",")+"]";return "{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableJson(value[key])).join(",")+"}";}
+async function hashRequestPayload(value){return hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(stableJson(value))));}
 function constantTimeStringEqual(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;}
 async function getJwks(){
  if(jwksCache&&Date.now()-jwksFetchedAt<300000)return jwksCache;
@@ -75,12 +77,12 @@ async function verifySupabaseMembership(env,accessToken,tenantId){
  if(membership.department_id!==null&&membership.department_id!==undefined&&!uuid(membership.department_id))throw new Error("organization_department_invalid");
  return {userId:user.id,role:membership.role,departmentId:membership.department_id??null,issuer:base+"/auth/v1"};
 }
-async function signGatewayProof(env,identity,tenantId,idempotencyKey){
+async function signGatewayProof(env,identity,tenantId,idempotencyKey,requestHash){
  if(!env.DANG_GATEWAY_HMAC_KEY||!/^[0-9a-f]{64}$/i.test(env.DANG_GATEWAY_HMAC_KEY))throw new Error("gateway_signing_key_unconfigured");
  const keyId="dang-gateway-test-key-20261128",issuedAt=Math.floor(Date.now()/1000),expiresAt=issuedAt+120,jti=crypto.randomUUID();
- const claims={version:1,keyId,issuer:identity.issuer,userId:identity.userId,tenantId,role:identity.role,departmentId:identity.departmentId,idempotencyKey,issuedAt,expiresAt,jti};
+ const claims={version:1,keyId,issuer:identity.issuer,userId:identity.userId,tenantId,role:identity.role,departmentId:identity.departmentId,idempotencyKey,requestHash,issuedAt,expiresAt,jti};
  const key=await crypto.subtle.importKey("raw",Uint8Array.from(env.DANG_GATEWAY_HMAC_KEY.match(/.{2}/g),x=>parseInt(x,16)),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
- const payload=["v1",keyId,identity.issuer,identity.userId,tenantId,identity.role,identity.departmentId??"",idempotencyKey,String(issuedAt),String(expiresAt),jti].join("|");
+ const payload=["v1",keyId,identity.issuer,identity.userId,tenantId,identity.role,identity.departmentId??"",idempotencyKey,requestHash,String(issuedAt),String(expiresAt),jti].join("|");
  const signature=hex(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(payload)));
  return {...claims,signature};
 }
@@ -135,20 +137,24 @@ async function verifyGatewayProof(env,body){
  const now=Math.floor(Date.now()/1000);
  const issuer=base+"/auth/v1";
  const roles=Array.isArray(security.roles)?security.roles:[];
+ const requestPayload={request:body.request,operation:body.operation??null,requestedWorkflowIds:Array.isArray(body.requestedWorkflowIds)?body.requestedWorkflowIds:[],requiresKnowledge:body.requiresKnowledge===true,requestedTools:Array.isArray(body.requestedTools)?body.requestedTools:[],payload:body.payload&&typeof body.payload==="object"&&!Array.isArray(body.payload)?body.payload:{}};
+ const requestHash=await hashRequestPayload(requestPayload);
  const validShape=
+  typeof body.request==="string"&&body.request.length>0&&body.request.length<=12000&&
   proof.version===1&&proof.keyId==="dang-gateway-test-key-20261128"&&proof.issuer===issuer&&
   uuid(proof.userId)&&uuid(proof.tenantId)&&uuid(security.userId)&&uuid(security.tenantId)&&
   proof.userId===security.userId&&proof.tenantId===security.tenantId&&
   roles.length===1&&roles[0]===proof.role&&
   (proof.departmentId??null)===(security.departmentId??null)&&
   proof.idempotencyKey===requestId&&typeof requestId==="string"&&/^[A-Za-z0-9:_-]{16,128}$/.test(requestId)&&
+  proof.requestHash===requestHash&&/^[a-f0-9]{64}$/i.test(proof.requestHash||"")&&
   Number.isInteger(proof.issuedAt)&&Number.isInteger(proof.expiresAt)&&
   proof.issuedAt<=now+30&&proof.expiresAt>now&&proof.expiresAt-proof.issuedAt===120&&
   uuid(proof.jti)&&/^[a-f0-9]{64}$/i.test(proof.signature||"")&&
   ["owner","admin","manager","operator","viewer"].includes(proof.role)&&
   (proof.departmentId===null||proof.departmentId===undefined||uuid(proof.departmentId));
  if(!validShape)return {verified:false,code:"PROOF_CLAIMS_INVALID"};
- const payload=["v1",proof.keyId,proof.issuer,proof.userId,proof.tenantId,proof.role,proof.departmentId??"",proof.idempotencyKey,String(proof.issuedAt),String(proof.expiresAt),proof.jti].join("|");
+ const payload=["v1",proof.keyId,proof.issuer,proof.userId,proof.tenantId,proof.role,proof.departmentId??"",proof.idempotencyKey,proof.requestHash,String(proof.issuedAt),String(proof.expiresAt),proof.jti].join("|");
  const rawKey=Uint8Array.from(env.DANG_GATEWAY_HMAC_KEY.match(/.{2}/g),x=>parseInt(x,16));
  const key=await crypto.subtle.importKey("raw",rawKey,{name:"HMAC",hash:"SHA-256"},false,["verify"]);
  const signature=Uint8Array.from(proof.signature.match(/.{2}/g),x=>parseInt(x,16));
@@ -191,17 +197,21 @@ export default {async fetch(request,env){
   const task=String(body.request??body.message??body.task??"").trim();
   if(!task||task.length>12000)return json({ok:false,error:"invalid_request_text",trace_id:traceId},400);
   try{
-   const gatewayProof=await signGatewayProof(env,identity,tenantId,idem);
    if(!env.DANG_N8N_WEBHOOK_KEY)throw new Error("n8n_gateway_secret_missing");
    const safeArray=(value,max)=>Array.isArray(value)?value.filter(x=>typeof x==="string"&&x.length<=100).slice(0,max):[];
-   const envelope={
+   const requestEnvelope={
     request:task,
-    requestId:idem,
     operation:typeof body.operation==="string"?body.operation.slice(0,80):null,
     requestedWorkflowIds:safeArray(body.requestedWorkflowIds,20),
     requiresKnowledge:body.requiresKnowledge===true,
     requestedTools:safeArray(body.requestedTools,20),
-    payload:body.payload&&typeof body.payload==="object"&&!Array.isArray(body.payload)?body.payload:{},
+    payload:body.payload&&typeof body.payload==="object"&&!Array.isArray(body.payload)?body.payload:{}
+   };
+   const requestHash=await hashRequestPayload(requestEnvelope);
+   const gatewayProof=await signGatewayProof(env,identity,tenantId,idem,requestHash);
+   const envelope={
+    ...requestEnvelope,
+    requestId:idem,
     securityContext:{verified:true,tenantId,userId:identity.userId,roles:[identity.role],departmentId:identity.departmentId},
     gatewayProof,
     gatewayStatus:"VERIFIED_GATEWAY",
