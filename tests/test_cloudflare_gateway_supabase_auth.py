@@ -159,6 +159,17 @@ def test_worker_and_live_n8n_share_the_gateway_header_credential():
     # Header Auth credential name/value are intentionally not stored in the workflow export.
 
 
+def test_agent_gateway_uses_guarded_configurable_n8n_webhook_target():
+    source = WORKER.read_text(encoding="utf-8")
+    assert 'env.DANG_N8N_WEBHOOK_URL||"https://ata66.app.n8n.cloud/webhook-test/dang-agent-core"' in source
+    assert 'webhookTarget.protocol!=="https:"' in source
+    assert 'webhookTarget.hostname!=="ata66.app.n8n.cloud"' in source
+    assert '"/webhook-test/dang-agent-core","/webhook/dang-agent-core"' in source
+    assert "AbortSignal.timeout(10000)" in source
+    example = (ROOT / "deploy" / "cloudflare" / "test-gateway" / ".dev.vars.example").read_text(encoding="utf-8")
+    assert "DANG_N8N_WEBHOOK_URL=https://ata66.app.n8n.cloud/webhook-test/dang-agent-core" in example
+
+
 def test_worker_cryptographically_verifies_gateway_hmac():
     source = WORKER.read_text(encoding="utf-8")
     assert 'if(url.pathname==="/v1/gateway/verify")' in source
