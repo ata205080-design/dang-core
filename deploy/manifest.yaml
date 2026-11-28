@@ -55,6 +55,7 @@ components:
     environment: test-only
     entrypoint_snapshot: deploy/cloudflare/test-gateway/worker.js
     config_snapshot: deploy/cloudflare/test-gateway/wrangler.toml
+    auth_migration_plan: docs/CLOUDFLARE_GATEWAY_SUPABASE_AUTH_PLAN.md
     complete_bundle: true
     source_bundle: deploy/cloudflare/test-gateway/bundle-2026-11-28.json
     source_file_count: 16
