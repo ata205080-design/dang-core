@@ -79,7 +79,8 @@ async function signGatewayProof(env,identity,tenantId,idempotencyKey){
  const keyId="dang-gateway-test-key-20261128",issuedAt=Math.floor(Date.now()/1000),expiresAt=issuedAt+120,jti=crypto.randomUUID();
  const claims={version:1,keyId,issuer:identity.issuer,userId:identity.userId,tenantId,role:identity.role,departmentId:identity.departmentId,idempotencyKey,issuedAt,expiresAt,jti};
  const key=await crypto.subtle.importKey("raw",Uint8Array.from(env.DANG_GATEWAY_HMAC_KEY.match(/.{2}/g),x=>parseInt(x,16)),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
- const signature=hex(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(JSON.stringify(claims))));
+ const payload=["v1",keyId,identity.issuer,identity.userId,tenantId,identity.role,identity.departmentId??"",idempotencyKey,String(issuedAt),String(expiresAt),jti].join("|");
+ const signature=hex(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(payload)));
  return {...claims,signature};
 }
 async function runWithIdentity(env,claims,tenantId,traceId,work){
