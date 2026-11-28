@@ -76,3 +76,16 @@ They are source-only and were not applied to the canonical project during this a
 - Do not apply the two source-only migrations to the canonical Supabase project without explicit approval.
 - Do not deploy or change Cloudflare production resources without explicit approval.
 - Treat the current PR CI success as code/test evidence only, not proof of live Google API, n8n, or production database integration.
+
+
+## Final n8n capture verification
+
+A recursive re-inventory and a second detail retrieval pass completed the export:
+- 102/102 workflow definitions exported across 11 JSON files.
+- 102 unique workflow IDs, zero duplicates.
+- All 102 were observed inactive.
+- The consolidated manifest was regenerated and committed.
+- A repository-side validator checks JSON parsing, ID uniqueness, inactive state, manifest counts, Supabase snapshot structure, and secret-like patterns.
+- The new validator step passed in GitHub Actions run 336 for commit `931dcfcfc19d265c4498a2ddd1974fe95bed1447`.
+
+This is not a complete n8n instance backup; see `deploy/n8n/README.md`.
