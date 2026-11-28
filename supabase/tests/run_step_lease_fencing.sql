@@ -1,0 +1,90 @@
+\set ON_ERROR_STOP on
+begin;
+
+do $$
+declare
+    v_org uuid := gen_random_uuid();
+    v_user uuid := gen_random_uuid();
+    v_run uuid := gen_random_uuid();
+    v_first jsonb;
+    v_second jsonb;
+    v_old_token uuid;
+    v_new_token uuid;
+    v_saved boolean;
+begin
+    insert into auth.users (id) values (v_user);
+    insert into public.organizations (id, created_by) values (v_org, v_user);
+    insert into public.agent_runs (id, organization_id, user_id, request_id, status)
+    values (v_run, v_org, v_user, 'lease-fencing-test', 'queued');
+
+    v_first := public.claim_agent_run(v_org, v_run, 'worker-a', 60);
+    if v_first->>'outcome' <> 'acquired' then
+        raise exception 'First worker could not claim run';
+    end if;
+    v_old_token := (v_first->>'lease_token')::uuid;
+
+    v_saved := public.record_agent_run_step(
+        v_org, v_run, 0, 'tool', 'inventory.read', 'pending',
+        '{"input":"safe"}'::jsonb, '{}'::jsonb, 'step-lease-key-0001',
+        null, null, null
+    );
+    if not v_saved then
+        raise exception 'Initial pending step was not inserted';
+    end if;
+
+    begin
+        perform public.record_agent_run_step(
+            v_org, v_run, 0, 'tool', 'inventory.read', 'pending',
+            '{"input":"tampered"}'::jsonb, '{}'::jsonb, null,
+            null, null, null
+        );
+        raise exception 'Pending-step update without lease unexpectedly succeeded';
+    exception when insufficient_privilege then
+        null;
+    end;
+
+    v_saved := public.record_agent_run_step(
+        v_org, v_run, 0, 'tool', 'inventory.read', 'pending',
+        '{"input":"safe"}'::jsonb, '{}'::jsonb, null,
+        null, v_old_token, null
+    );
+    if not v_saved then
+        raise exception 'Current lease owner could not update pending step';
+    end if;
+
+    update public.agent_run_leases
+       set expires_at = now() - interval '1 second'
+     where organization_id = v_org and run_id = v_run;
+
+    v_second := public.claim_agent_run(v_org, v_run, 'worker-b', 60);
+    if v_second->>'outcome' <> 'acquired' then
+        raise exception 'Second worker could not reclaim expired run lease';
+    end if;
+    v_new_token := (v_second->>'lease_token')::uuid;
+    if v_new_token = v_old_token then
+        raise exception 'Reclaimed lease did not rotate fencing token';
+    end if;
+
+    begin
+        perform public.record_agent_run_step(
+            v_org, v_run, 0, 'tool', 'inventory.read', 'pending',
+            '{"input":"stale-downgrade"}'::jsonb, '{}'::jsonb, null,
+            null, v_old_token, null
+        );
+        raise exception 'Stale worker downgraded step to pending';
+    exception when insufficient_privilege then
+        null;
+    end;
+
+    v_saved := public.record_agent_run_step(
+        v_org, v_run, 0, 'tool', 'inventory.read', 'running',
+        '{"input":"safe"}'::jsonb, '{}'::jsonb, null,
+        null, v_new_token, null
+    );
+    if not v_saved then
+        raise exception 'Current lease owner could not advance step';
+    end if;
+end;
+$$;
+
+rollback;
