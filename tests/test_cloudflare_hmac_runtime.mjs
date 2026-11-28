@@ -64,7 +64,7 @@ const body = {
     roles: [identity.role],
     departmentId: null,
   },
-  proof,
+  gatewayProof: proof,
 };
 
 const consumed = new Set();
@@ -181,6 +181,17 @@ const storage = {
         return { one: () => ({}) };
       }
       if (query.startsWith("SELECT changes()")) return { one: () => ({ changed: lastChanges }) };
+      if (query.startsWith("SELECT MIN(expires_at)")) {
+        const expiries = [...replayRows.values()].map(row => row.expiresAt);
+        return { one: () => ({ expires_at: expiries.length ? Math.min(...expiries) : null }) };
+      }
+      if (query.startsWith("DELETE FROM replay_proofs WHERE expires_at <=")) {
+        const [now] = values;
+        for (const [key, row] of replayRows) {
+          if (row.expiresAt <= now) { replayRows.delete(key); replayJtis.delete(row.jti); }
+        }
+        return { one: () => ({}) };
+      }
       if (query.startsWith("DELETE FROM replay_proofs")) {
         replayRows.clear(); replayJtis.clear();
         return { one: () => ({}) };
@@ -208,8 +219,17 @@ const duplicateJti = await consume(doJti, "dang-test-idempotency-0002");
 assert.equal(duplicateJti.status, 409, "a JTI cannot be reused under another idempotency key");
 const duplicateIdempotency = await consume("44444444-4444-4444-8444-444444444444", doIdempotencyKey);
 assert.equal(duplicateIdempotency.status, 409, "a new JTI cannot reuse an existing idempotency key");
+// Expired rows are removed without deleting a newer, still-valid request.
+const secondJti = "55555555-5555-4555-8555-555555555555";
+const laterExpiry = doExpiry + 90;
+const later = await guard.fetch(new Request("https://replay.internal/consume", {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ jti: secondJti, idempotencyKey: "dang-test-idempotency-0003", expiresAt: laterExpiry }),
+}));
+assert.equal(later.status, 200);
 await guard.alarm();
-assert.equal(replayRows.size, 0);
-assert.equal(replayJtis.size, 0);
+assert.equal(replayRows.size, 1, "alarm cleanup must retain unexpired proofs");
+assert.equal(replayJtis.has(secondJti), true);
 
 console.log("HMAC + replay runtime checks passed: request binding, invalid signature, expiry, one-time JTI, and Durable Object insert-once behavior.");
