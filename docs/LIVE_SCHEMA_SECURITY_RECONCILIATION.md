@@ -95,3 +95,22 @@ A candidate DDL file was generated at `supabase/baseline/generated-candidate-202
 The candidate deliberately omits table grants and ALTER DEFAULT PRIVILEGES. The live catalog shows broad privileges, including TRUNCATE for anon/authenticated across public tables and broad default ACLs. These grants must be redesigned under least privilege rather than blindly replayed. The candidate also requires Supabase-managed roles, auth schema/uid(), and compatible extensions.
 
 A CI-only bootstrap at `supabase/tests/baseline_bootstrap.sql` provides a disposable mock auth schema and roles. CI now attempts a clean isolated PostgreSQL restore and asserts expected table, policy, and trigger counts. Passing this test will prove only the candidate's structural compatibility with that test harness, not a production Supabase restore.
+
+
+## Latest live advisor and privilege verification (2026-11-28 14:08 UTC)
+
+### Security advisor
+- `public.create_organization(text,text)` is a SECURITY DEFINER function callable by `authenticated` and `service_role`, but not `anon`.
+- Its current definition checks `auth.uid()`, uses a fixed `search_path = pg_catalog, public`, and writes the new organization plus owner membership. The advisor warning therefore requires an intentionality review; do not revoke it blindly because this may be the intended organization-creation RPC.
+- Supabase Auth leaked-password protection is reported disabled. Enablement is a project Auth setting, not a SQL migration; it was not changed.
+
+### TRUNCATE privilege verification
+The live project still reports TRUNCATE grants:
+- `anon`: 4 public tables (`conversations`, `messages`, `profiles`, `user_settings`)
+- `authenticated`: 14 public tables
+- `service_role`: 14 public tables
+
+TRUNCATE bypasses row-level security. The source migration `20261128134000_dang_revoke_client_truncate_privileges.sql` revokes it from `PUBLIC`, `anon`, and `authenticated`, including future table defaults. It passed in the isolated CI migration test but has not been applied to the canonical project.
+
+### Performance advisor
+The live advisor reports 22 unused indexes. This is informational because the project currently has insufficient representative workload history. Do not remove these indexes solely on this warning; measure query patterns after real traffic exists.
