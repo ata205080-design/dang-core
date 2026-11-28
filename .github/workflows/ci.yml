@@ -32,6 +32,10 @@ jobs:
         run: >-
           ruff check
           apps/api/src/dang/app.py
+          apps/api/src/dang/core/runtime_factory.py
+          apps/api/src/dang/core/responder.py
+          apps/api/src/dang/planner/planner.py
+          apps/api/src/dang/providers/routing.py
           apps/api/src/dang/app.py
           apps/api/src/dang/knowledge/api.py
           apps/api/src/dang/knowledge/google.py
@@ -41,6 +45,8 @@ jobs:
           tests/test_knowledge_google.py
           tests/test_knowledge_ingestion.py
           tests/test_knowledge_runtime_factory.py
+          tests/test_agent_api.py
+          tests/test_google_only_runtime.py
 
       - name: Run test suite
         run: pytest -q
