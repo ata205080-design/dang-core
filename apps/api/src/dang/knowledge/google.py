@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from math import isfinite
@@ -209,12 +210,21 @@ class GoogleGeminiLanguageDetector:
         scripts = result.get("script_names")
         mixed = result.get("is_mixed")
         confidence = result.get("confidence")
+        language_tag_pattern = re.compile(
+            r"^(?:und|[A-Za-z0-9]{1,8}(?:-[A-Za-z0-9]{1,8})*)$"
+        )
         if (
             not isinstance(primary, str)
-            or not primary.strip()
+            or not language_tag_pattern.fullmatch(primary.strip())
+            or len(primary.strip()) > 63
             or not isinstance(tags, list)
             or not tags
-            or any(not isinstance(tag, str) or not tag.strip() for tag in tags)
+            or any(
+                not isinstance(tag, str)
+                or len(tag.strip()) > 63
+                or not language_tag_pattern.fullmatch(tag.strip())
+                for tag in tags
+            )
             or not isinstance(scripts, list)
             or any(not isinstance(script, str) or not script.strip() for script in scripts)
             or not isinstance(mixed, bool)
