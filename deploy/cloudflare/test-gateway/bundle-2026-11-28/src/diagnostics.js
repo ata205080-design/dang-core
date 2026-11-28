@@ -58,4 +58,16 @@ export function finish(t, context, error, result) {
 
 function tracing(name) {
   try {
-    return typeof dc.tracingChannel === 'function' ? dc.t --- TRUNCATED --- 1,578 chars
+    return typeof dc.tracingChannel === 'function' ? dc.tracingChannel(name) : null
+  } catch (error) {
+    return null
+  }
+}
+
+function plain(name) {
+  try {
+    return dc.channel(name)
+  } catch (error) {
+    return null
+  }
+}
