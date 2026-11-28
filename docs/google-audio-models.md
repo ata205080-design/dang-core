@@ -13,7 +13,7 @@ This module adds audio contracts and Google-only adapters. It does not add phone
 | Newer preview TTS | Gemini 3.1 Flash TTS Preview (`gemini-3.1-flash-tts-preview`) | Cloud Text-to-Speech API | Accepted as a model ID; preview, not production default |
 | Real-time audio-to-audio | Gemini 3.8 Live / Gemini 3.1 Flash Live Preview | Gemini Live API over WebSocket | Catalogued for the next implementation stage; no adapter/session runtime in this branch |
 
-The Gemini audio understanding guide documents audio transcription, translation, diarization, emotion analysis, timestamps, and non-speech sound understanding. Chirp 3 supports automatic language detection and speaker diarization for supported recognition methods. Gemini Live API supports real-time audio/video and 70 languages. The exact locale and feature availability remains model/region-specific.
+The Gemini audio understanding guide documents audio transcription, translation, diarization, emotion analysis, timestamps, and non-speech sound understanding. Chirp 3 supports automatic language detection and speaker diarization for supported recognition methods. Gemini Live API supports real-time audio/video and 70 languages. The exact locale and feature availability remains model/region-specific. The retired `gemini-3.1-flash-tts-preview` model (shutdown November 17, 2026) is deliberately excluded.
 
 ## Language policy
 
@@ -57,4 +57,6 @@ The Cloud adapters obtain short-lived OAuth access tokens through ADC. No static
 - [Gemini Live API](https://ai.google.dev/gemini-api/docs/live-api)
 - [Cloud Speech-to-Text Chirp 3](https://docs.cloud.google.com/speech-to-text/docs/models/chirp-3)
 - [Gemini-TTS models, voices, languages, and regions](https://docs.cloud.google.com/text-to-speech/docs/gemini-tts)
+- [Gemini 3.8 TTS migration guide](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/text-to-speech/migration-guide)
+- [Gemini model deprecation schedule](https://ai.google.dev/gemini-api/docs/deprecations)
 - [Gemini API pricing and current Live/TTS model IDs](https://ai.google.dev/gemini-api/docs/pricing)
