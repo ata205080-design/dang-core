@@ -120,3 +120,10 @@ The inactive `DANG — Central Execution Agent` draft now rejects an envelope un
 The webhook's existing Header Auth credential is the actual gateway-sender authentication boundary. The Code node checks HMAC envelope shape and cross-field consistency only; it does **not** cryptographically verify the HMAC signature and does not persist replay nonces. Those remain explicit release blockers.
 
 A manual negative-path execution (execution 103) supplied a forged `VERIFIED_GATEWAY` flag without a proof. It completed successfully with the request status `BLOCKED`, tenant/user context cleared, and no business operation executed. The central workflow remains inactive and unpublished.
+
+
+## Live test Worker binding audit — 2026-11-28
+
+A read-only Cloudflare settings inspection found only these binding names/types on the deployed test Worker: HMAC secret, n8n webhook secret, and test Hyperdrive. The two new Supabase bindings (`DANG_SUPABASE_URL` and `DANG_SUPABASE_PUBLISHABLE_KEY`) are **not configured yet**. Worker observability settings were also absent.
+
+Therefore the new agent execution route cannot succeed against the live test Worker until those two values are configured out of band. No binding, secret, Worker version, or deployment was changed during this audit. The secret values were not read or displayed.
