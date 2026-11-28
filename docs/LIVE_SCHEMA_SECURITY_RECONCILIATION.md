@@ -87,3 +87,11 @@ Next recovery options, in order:
 1. Locate the original migration source in the original development workspace or a verified backup.
 2. If unavailable, generate a new baseline from the live catalog using reviewed DDL, explicitly marked as a newly generated baseline and tested against a clean disposable PostgreSQL/Supabase-compatible environment.
 3. Keep the historical migration ledger as historical evidence; do not invent source SQL or claim a clean historical replay.
+
+
+## Generated baseline candidate and privilege boundary
+A candidate DDL file was generated at `supabase/baseline/generated-candidate-2026-11-28.sql` from the live catalog snapshot. It creates the 14 public tables, constraints, standalone indexes, public/private functions, triggers, RLS policies, and schema grants. It is not the seven missing historical migrations.
+
+The candidate deliberately omits table grants and ALTER DEFAULT PRIVILEGES. The live catalog shows broad privileges, including TRUNCATE for anon/authenticated across public tables and broad default ACLs. These grants must be redesigned under least privilege rather than blindly replayed. The candidate also requires Supabase-managed roles, auth schema/uid(), and compatible extensions.
+
+A CI-only bootstrap at `supabase/tests/baseline_bootstrap.sql` provides a disposable mock auth schema and roles. CI now attempts a clean isolated PostgreSQL restore and asserts expected table, policy, and trigger counts. Passing this test will prove only the candidate's structural compatibility with that test harness, not a production Supabase restore.
