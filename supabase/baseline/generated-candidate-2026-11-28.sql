@@ -515,6 +515,8 @@ GRANT USAGE ON SCHEMA "public" TO "pg_database_owner";
 GRANT USAGE ON SCHEMA "public" TO "postgres";
 GRANT USAGE ON SCHEMA "public" TO "service_role";
 
+ALTER SEQUENCE public.audit_events_id_seq OWNED BY public."audit_events"."id";
+
 -- SECURITY REVIEW REQUIRED:
 -- 1. Live table grants include TRUNCATE for anon/authenticated. Table grants are omitted here until least-privilege grants are reviewed.
 -- 2. ALTER DEFAULT PRIVILEGES include broad table/sequence/function rights for anon/authenticated/service_role. They are recorded in the JSON snapshot but not replayed.
