@@ -624,7 +624,6 @@ grant execute on function public.replace_knowledge_document_chunks_from_worker(u
 grant execute on function public.search_knowledge_chunks_v2(uuid,extensions.vector,integer,uuid) to authenticated;
 grant execute on function public.search_knowledge_chunks_lexical(uuid,text,integer,uuid) to authenticated;
 
-    );
 
 -- Keep tenant-configurable model selection within Google's active provider family.
 alter table public.agents
