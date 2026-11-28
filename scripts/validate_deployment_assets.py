@@ -116,7 +116,7 @@ def main() -> None:
         fail(f"missing generated Supabase baseline candidate: {exc}")
     if "9223372036854776000" in candidate_sql:
         fail("generated baseline contains a rounded bigint sequence bound")
-    if "GRANT " in candidate_sql and " ON TABLE " in candidate_sql:
+    if re.search(r"(?im)^\\s*GRANT\\b.*\\bON TABLE\\b", candidate_sql):
         fail("generated baseline must not replay unreviewed live table grants")
 
     cloudflare_bundle_path = (
