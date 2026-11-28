@@ -6,7 +6,7 @@ Captured from Cloudflare Workers script content API on 2026-11-28.
 
 - `bundle-2026-11-28.json` is the immutable capture of the live test Worker source as observed on 2026-11-28 (16 files).
 - `worker.js` is the updated PR-branch entrypoint; it is ahead of the live Worker and must not be described as deployed.
-- `wrangler.toml` is test-only configuration, including a not-yet-provisioned SQLite Durable Object migration for replay protection.
+- `wrangler.toml` is test-only configuration, including a not-yet-provisioned SQLite Durable Object export for replay protection.
 - No secret values are included.
 
 ## Local Supabase-auth test configuration
