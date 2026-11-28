@@ -101,9 +101,31 @@ def main() -> None:
     if snapshot.get("metadata", {}).get("kind") != "read-only-live-catalog-snapshot":
         fail("Supabase snapshot is not labelled as a read-only catalog capture")
 
+    cloudflare_bundle_path = (
+        ROOT / "deploy" / "cloudflare" / "test-gateway" / "bundle-2026-11-28.json"
+    )
+    try:
+        cloudflare_bundle = json.loads(cloudflare_bundle_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        fail(f"invalid Cloudflare source bundle: {exc}")
+    bundle_files = cloudflare_bundle.get("files")
+    if not isinstance(bundle_files, list) or cloudflare_bundle.get("partCount") != len(bundle_files):
+        fail("Cloudflare source bundle part count does not match files")
+    bundle_paths = [item.get("path") for item in bundle_files if isinstance(item, dict)]
+    if len(bundle_paths) != len(bundle_files) or len(set(bundle_paths)) != len(bundle_paths):
+        fail("Cloudflare source bundle has missing or duplicate paths")
+    if "worker.js" not in bundle_paths:
+        fail("Cloudflare source bundle is missing worker.js")
+    bundle_text = json.dumps(bundle_files, ensure_ascii=False)
+    for pattern in SECRET_PATTERNS:
+        if pattern.search(bundle_text):
+            fail(f"secret-like value detected in Cloudflare bundle: {pattern.pattern}")
+    for item in bundle_files:
+        if not isinstance(item.get("content"), str) or len(item["content"]) != item.get("bytes"):
+            fail(f"Cloudflare bundle content length mismatch: {item.get('path')}")
     print(
         "Deployment assets validated: "
-        f"{len(files)} n8n batches, {len(workflows)} unique inactive workflows, "
+        f"{len(files)} n8n batches, {len(workflows)} unique inactive workflows, {len(bundle_files)} Cloudflare modules, "
         f"{len(snapshot['tables'])} Supabase tables, "
         f"{len(snapshot['policies'])} RLS policies; no secret patterns detected."
     )
