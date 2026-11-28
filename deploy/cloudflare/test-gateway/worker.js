@@ -1,4 +1,5 @@
 import postgres from "./src/cf.js";
+import { DurableObject } from "cloudflare:workers";
 const AUTH_BASE="https://ep-red-cell-bgzjtadg.neonauth.c-9.eu-central-1.aws.neon.tech/neondb/auth";
 const AUTH_ORIGIN=new URL(AUTH_BASE).origin;
 const JWKS_URL=AUTH_BASE+"/.well-known/jwks.json";
@@ -103,8 +104,9 @@ async function runWithIdentity(env,claims,tenantId,traceId,work){
  }finally{await sql.end({timeout:2}).catch(()=>{});}
 }
 
-export class GatewayReplayGuard {
+export class GatewayReplayGuard extends DurableObject {
  constructor(ctx,env){
+  super(ctx,env);
   this.ctx=ctx;
   this.env=env;
   this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS replay_proofs (jti TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)");
