@@ -1,0 +1,79 @@
+{
+  "capturedAt": "2026-11-28",
+  "batch": "4B",
+  "count": 10,
+  "allObservedInactive": true,
+  "secretsOmitted": true,
+  "workflowList": [
+    {
+      "id": "SfeVePwzRlRTVyhq",
+      "name": "WF-018 Response Validator",
+      "active": false,
+      "versionId": "3af964eb-9f4f-498c-823c-60045f5b2c2a",
+      "nodes": 3
+    },
+    {
+      "id": "imsUt09GBcavbYim",
+      "name": "WF-019 AI Guardrails",
+      "active": false,
+      "versionId": "4628295f-137b-4c60-b67d-60e697ccbab8",
+      "nodes": 3
+    },
+    {
+      "id": "TabPzUs4rc11lb9M",
+      "name": "WF-021 Document Extraction",
+      "active": false,
+      "versionId": "cffbb8cd-099b-4686-9358-b17565ff8eb7",
+      "nodes": 3
+    },
+    {
+      "id": "Y7zV5t6ZdHT9CN3i",
+      "name": "WF-022 Document Classification",
+      "active": false,
+      "versionId": "1ecf5f1b-088d-4c3f-8110-645900519672",
+      "nodes": 3
+    },
+    {
+      "id": "bIfpb6Iczs8WkySb",
+      "name": "WF-023 Text Chunking",
+      "active": false,
+      "versionId": "c9f3bc2d-b215-474c-a701-72b73657362e",
+      "nodes": 3
+    },
+    {
+      "id": "dCQJOnGVPXom0Thk",
+      "name": "WF-025 Vector Indexing",
+      "active": false,
+      "versionId": "5b9259c8-1dd0-4477-aaa8-bbfdcf3377dd",
+      "nodes": 3
+    },
+    {
+      "id": "MysRytDmePHUv3bt",
+      "name": "WF-026 Hybrid Retrieval",
+      "active": false,
+      "versionId": "ad05644b-e4b1-4d98-89fa-4f8c7376b610",
+      "nodes": 3
+    },
+    {
+      "id": "h7V2LVqgyBh1aTea",
+      "name": "WF-027 RAG Context Builder",
+      "active": false,
+      "versionId": "4d6b25fe-4380-45e9-8b6c-b807595ee889",
+      "nodes": 3
+    },
+    {
+      "id": "qIWmq8FWhVPWucDn",
+      "name": "WF-028 Knowledge Permissions",
+      "active": false,
+      "versionId": "73191717-f51b-42bb-a3b8-4cc3e42faba4",
+      "nodes": 3
+    },
+    {
+      "id": "M7IipPzDRLu4TnaG",
+      "name": "WF-029 Local Knowledge Sync",
+      "active": false,
+      "versionId": "5a9cb05f-7b10-40b8-ad0f-fbbc12addb17",
+      "nodes": 3
+    }
+  ]
+}
