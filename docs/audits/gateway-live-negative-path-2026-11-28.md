@@ -56,3 +56,16 @@ This demonstrates fail-closed behavior when the live Cloudflare Worker does not 
 ## Safety boundary
 
 No deployment, activation, merge, or canonical database mutation was performed. Do not treat this report as a production-readiness approval.
+
+
+## Follow-up repository integrity work
+
+After reviewing the Worker source, a packaging defect was found: `worker.js` imports the Cloudflare-compatible Postgres adapter at `src/cf.js`, but the adapter and its 14 supporting local modules were present only inside the historical multipart bundle capture, not as deployable source files.
+
+The 15 runtime modules under `deploy/cloudflare/test-gateway/src/` have now been restored as individual tracked files from that captured bundle. A repository test was added to verify that the Worker and its local source modules have no unresolved relative imports. The import graph was independently checked against the restored files and reported zero missing relative imports.
+
+This is source-integrity verification only. The Worker has not been built with Wrangler, deployed, or exercised against the live Cloudflare Durable Object runtime.
+
+## Latest CI status
+
+The latest branch head at the time of this update is `3ce04577a145f0ac34deb193c7378d92eaa42103`. GitHub Actions run `46183417466` failed before exposing any job steps (`steps: null`). No test result can be inferred from that run.
