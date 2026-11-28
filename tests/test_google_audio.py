@@ -267,6 +267,10 @@ async def test_gemini_38_enterprise_tts_uses_agent_platform_generate_content():
         "publishers/google/models/gemini-3.8-flash-lite-tts:generateContent"
     )
     assert seen["body"]["generationConfig"]["responseModalities"] == ["AUDIO"]
+    assert seen["body"]["generationConfig"]["responseFormat"] == [
+        {"audio": {"mimeType": "AUDIO_WAV"}}
+    ]
+    assert seen["body"]["generationConfig"]["speechConfig"]["languageCode"] == "en-US"
     assert seen["body"]["generationConfig"]["speechConfig"]["voiceConfig"]["voice"] == "Kore"
     assert seen["body"]["contents"][0]["parts"][0]["speechMetadata"]["style"] == "Warm and natural"
     assert result.audio == b"RIFF-wav"
@@ -468,4 +472,77 @@ async def test_gemini_38_tts_uses_europe_multi_region_endpoint():
         )
     )
     assert seen["url"].startswith("https://aiplatform.eu.rep.googleapis.com/")
+    await client.aclose()
+
+
+
+@pytest.mark.asyncio
+async def test_gemini_38_tts_supports_mulaw_for_interoperable_audio_pipelines():
+    seen = {}
+
+    async def handler(request):
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [{
+                    "finishReason": "STOP",
+                    "content": {
+                        "parts": [{
+                            "inlineData": {
+                                "mimeType": "audio/mulaw",
+                                "data": base64.b64encode(b"mulaw").decode(),
+                            }
+                        }]
+                    },
+                }]
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = GoogleGeminiEnterpriseTTS(
+        project_id="dang-test-123",
+        region="global",
+        token_source=TokenSource(),
+        client=client,
+    )
+    result = await provider.synthesize(
+        SpeechSynthesisRequest(
+            text="Hello",
+            language="en-US",
+            voice_name="Kore",
+            model_id="gemini-3.8-flash-lite-tts",
+            audio_encoding="MULAW",
+        )
+    )
+    assert seen["body"]["generationConfig"]["responseFormat"] == [
+        {"audio": {"mimeType": "AUDIO_MULAW"}}
+    ]
+    assert result.audio == b"mulaw"
+    assert result.mime_type == "audio/mulaw"
+    assert result.sample_rate_hz == 8000
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_gemini_38_tts_rejects_mp3_without_silent_format_mismatch():
+    client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json={})
+    ))
+    provider = GoogleGeminiEnterpriseTTS(
+        project_id="dang-test-123",
+        region="global",
+        token_source=TokenSource(),
+        client=client,
+    )
+    with pytest.raises(ValueError, match="MP3 and OGG_OPUS"):
+        await provider.synthesize(
+            SpeechSynthesisRequest(
+                text="Hello",
+                language="en-US",
+                voice_name="Kore",
+                model_id="gemini-3.8-flash-lite-tts",
+                audio_encoding="MP3",
+            )
+        )
     await client.aclose()
