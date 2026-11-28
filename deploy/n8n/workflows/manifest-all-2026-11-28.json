@@ -274,11 +274,12 @@
       "id": "M7cQ53bNKkUCEHto",
       "name": "DANG — Central Execution Agent",
       "active": false,
-      "versionId": "98acad35-019a-4adb-9a43-bedd7a6e12ad",
+      "versionId": "738799e5-7dab-434a-8c05-f41c557a34d1",
       "nodes": 4,
-      "updatedAt": "2026-11-26T14:00:14.542Z",
+      "updatedAt": "2026-11-28T14:58:39.235Z",
       "inventoryName": "DANG — Central Execution Agent",
-      "inventoryActive": false
+      "inventoryActive": false,
+      "nodeCount": 4
     },
     {
       "id": "U6gALPeA5tzHXDPX",
