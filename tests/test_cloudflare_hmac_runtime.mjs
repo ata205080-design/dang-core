@@ -134,7 +134,7 @@ assert.equal(consumed.size, 1, "a fresh JTI must not bypass a consumed idempoten
 
 const expired = await verifyGatewayProof(env, {
   ...body,
-  proof: { ...proof, issuedAt: Math.floor(Date.now() / 1000) - 300, expiresAt: Math.floor(Date.now() / 1000) - 180 },
+  gatewayProof: { ...proof, issuedAt: Math.floor(Date.now() / 1000) - 300, expiresAt: Math.floor(Date.now() / 1000) - 180 },
 });
 assert.equal(expired.verified, false);
 assert.equal(expired.code, "PROOF_CLAIMS_INVALID");
