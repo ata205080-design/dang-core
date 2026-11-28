@@ -43,7 +43,7 @@ def _tool_definition(input_schema):
 def test_tool_definition_rejects_open_nested_object_schemas():
     with pytest.raises(
         ValidationError,
-        match="Every object schema must set additionalProperties to false",
+        match="must set additionalProperties to false",
     ):
         _tool_definition(
             {
@@ -95,4 +95,29 @@ def test_tool_definition_rejects_external_schema_references():
                 "properties": {"value": {"$ref": "https://example.com/schema.json"}},
                 "additionalProperties": False,
             }
+        )
+
+
+def test_tool_definition_rejects_open_nested_output_schema():
+    from dang.tools.contracts import RiskLevel, ToolDefinition
+
+    with pytest.raises(ValidationError, match="must set additionalProperties to false"):
+        ToolDefinition(
+            tool_id="inventory.read",
+            version="1.0.0",
+            description="Read inventory",
+            allowed_roles={"operator"},
+            risk_level=RiskLevel.LOW,
+            workflow_id="wf-inventory-read",
+            input_schema={"type": "object", "additionalProperties": False},
+            output_schema={
+                "type": "object",
+                "properties": {
+                    "metadata": {
+                        "type": "object",
+                        "properties": {"source": {"type": "string"}},
+                    }
+                },
+                "additionalProperties": False,
+            },
         )

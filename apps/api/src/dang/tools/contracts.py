@@ -30,6 +30,57 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
+def _validate_closed_object_schema(value: dict[str, Any], schema_name: str) -> dict[str, Any]:
+    if value.get("type") != "object":
+        raise ValueError(f"Tool {schema_name} must define a JSON object")
+    try:
+        validator_for(value).check_schema(value)
+    except SchemaError as exc:
+        raise ValueError(f"Tool {schema_name} must be a valid JSON Schema") from exc
+
+    def validate_closed_objects(node: Any, path: str = "$") -> None:
+        if isinstance(node, dict):
+            schema_type = node.get("type")
+            is_object_schema = (
+                schema_type == "object"
+                or (isinstance(schema_type, list) and "object" in schema_type)
+                or any(
+                    key in node
+                    for key in (
+                        "properties",
+                        "patternProperties",
+                        "required",
+                        "dependentSchemas",
+                        "additionalProperties",
+                        "minProperties",
+                        "maxProperties",
+                        "propertyNames",
+                        "dependentRequired",
+                        "dependencies",
+                    )
+                )
+            )
+            if is_object_schema and node.get("additionalProperties") is not False:
+                raise ValueError(
+                    f"Every object schema in tool {schema_name} must set "
+                    f"additionalProperties to false (at {path})"
+                )
+            for key, child in node.items():
+                if (
+                    key in {"$ref", "$dynamicRef"}
+                    and isinstance(child, str)
+                    and not child.startswith("#")
+                ):
+                    raise ValueError("External JSON Schema references are not allowed")
+                validate_closed_objects(child, f"{path}/{key}")
+        elif isinstance(node, list):
+            for index, child in enumerate(node):
+                validate_closed_objects(child, f"{path}/{index}")
+
+    validate_closed_objects(value)
+    return value
+
+
 class ToolDefinition(StrictModel):
     tool_id: str = Field(min_length=3, max_length=128, pattern=r"^[a-z][a-z0-9_.-]+$")
     version: str = Field(min_length=1, max_length=32)
@@ -47,54 +98,14 @@ class ToolDefinition(StrictModel):
     @field_validator("input_schema")
     @classmethod
     def validate_input_schema(cls, value: dict[str, Any]) -> dict[str, Any]:
-        if value.get("type") != "object":
-            raise ValueError("Tool input_schema must define a JSON object")
-        try:
-            validator_for(value).check_schema(value)
-        except SchemaError as exc:
-            raise ValueError("Tool input_schema must be a valid JSON Schema") from exc
+        return _validate_closed_object_schema(value, "input_schema")
 
-        def validate_closed_objects(node: Any, path: str = "$") -> None:
-            if isinstance(node, dict):
-                schema_type = node.get("type")
-                is_object_schema = (
-                    schema_type == "object"
-                    or (isinstance(schema_type, list) and "object" in schema_type)
-                    or any(
-                        key in node
-                        for key in (
-                            "properties",
-                            "patternProperties",
-                            "required",
-                            "dependentSchemas",
-                            "additionalProperties",
-                            "minProperties",
-                            "maxProperties",
-                            "propertyNames",
-                            "dependentRequired",
-                            "dependencies",
-                        )
-                    )
-                )
-                if is_object_schema and node.get("additionalProperties") is not False:
-                    raise ValueError(
-                        "Every object schema must set additionalProperties to false "
-                        f"(at {path})"
-                    )
-                for key, child in node.items():
-                    if (
-                        key in {"$ref", "$dynamicRef"}
-                        and isinstance(child, str)
-                        and not child.startswith("#")
-                    ):
-                        raise ValueError("External JSON Schema references are not allowed")
-                    validate_closed_objects(child, f"{path}/{key}")
-            elif isinstance(node, list):
-                for index, child in enumerate(node):
-                    validate_closed_objects(child, f"{path}/{index}")
-
-        validate_closed_objects(value)
-        return value
+    @field_validator("output_schema")
+    @classmethod
+    def validate_output_schema(cls, value: dict[str, Any]) -> dict[str, Any]:
+        if not value:
+            return value
+        return _validate_closed_object_schema(value, "output_schema")
 
 
 class TrustedExecutionContext(StrictModel):

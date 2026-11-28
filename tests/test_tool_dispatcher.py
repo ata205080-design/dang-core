@@ -188,3 +188,35 @@ def test_tool_input_schema_must_reject_unknown_properties():
             workflow_id="wf-read",
             input_schema={"type": "object"},
         )
+
+
+@pytest.mark.asyncio
+async def test_dispatch_rejects_executor_result_outside_output_schema(setup):
+    context, dispatcher, request, executor = setup
+    tool = await dispatcher._registry.get(context.organization_id, request.tool_id)
+    tool = tool.model_copy(
+        update={
+            "output_schema": {
+                "type": "object",
+                "properties": {"count": {"type": "integer"}},
+                "additionalProperties": False,
+            }
+        }
+    )
+    dispatcher._registry = InMemoryToolRegistry([tool])
+
+    async def invalid_execute(payload):
+        return SimpleNamespace(
+            status="succeeded",
+            result={"count": 3, "unexpected": True},
+            execution_id="exec-invalid-output",
+            error_code=None,
+            message=None,
+        )
+
+    executor.execute = invalid_execute
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.FAILED
+    assert result.error_code == "EXECUTOR_FAILURE"
+    assert result.result is None

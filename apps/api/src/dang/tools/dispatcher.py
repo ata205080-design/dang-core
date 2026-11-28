@@ -248,6 +248,8 @@ class ToolDispatcher:
                 raise ValueError("Unsupported executor status")
             if result.status == "succeeded" and result.result is None:
                 raise ValueError("Executor reported success without a result payload")
+            if result.status == "succeeded" and tool.output_schema:
+                validate(instance=result.result, schema=tool.output_schema)
             final = ToolExecutionResult(
                 request_id=context.request_id,
                 status=ExecutionStatus(result.status),
@@ -256,7 +258,15 @@ class ToolDispatcher:
                 message=result.message,
                 workflow_execution_id=result.execution_id,
             )
-        except (httpx.HTTPError, ValidationError, ValueError, AttributeError, KeyError, TypeError):
+        except (
+            httpx.HTTPError,
+            JsonSchemaValidationError,
+            ValidationError,
+            ValueError,
+            AttributeError,
+            KeyError,
+            TypeError,
+        ):
             final = ToolExecutionResult(
                 request_id=context.request_id,
                 status=ExecutionStatus.FAILED,
