@@ -106,7 +106,7 @@ The Cloudflare Supabase Auth migration design and source-level implementation ar
 
 The test Worker agent-execution route now authenticates with Supabase Auth `/auth/v1/user`, performs an RLS-protected self-membership lookup scoped to the returned user ID and requested organization, requires one active membership, and derives role/department from the database row. It does not use a Supabase service-role key. Request bodies are bounded to 24 KB and the gateway emits a canonical short-lived HMAC envelope.
 
-The inactive n8n Central Execution Agent checks proof shape, expiry and cross-field consistency before passing identity into WF-040. Manual negative-path execution 103 rejected a forged verified flag and returned BLOCKED with tenant/user context cleared. The central workflow and its batch snapshot are synchronized and remain inactive.
+The inactive n8n Central Execution Agent calls the Worker HMAC verifier and Durable Object replay guard before applying trusted identity and passing it to WF-040; these changes exist only in the PR branch. Manual negative-path execution 103 rejected a forged verified flag and returned BLOCKED with tenant/user context cleared. The central workflow and its batch snapshot are synchronized and remain inactive.
 
 Outstanding blockers:
 - The deployed test Worker is missing `DANG_SUPABASE_URL` and `DANG_SUPABASE_PUBLISHABLE_KEY` bindings; no live Supabase token test can run until configured out of band.
