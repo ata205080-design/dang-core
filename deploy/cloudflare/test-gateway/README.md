@@ -27,3 +27,6 @@ Then inspect imports, dependencies, license notices, compatibility settings, and
 - Secrets are not included in the export or Wrangler configuration.
 
 This snapshot is for audit/recovery only. It is not production-ready and must not be deployed until all blockers are resolved and end-to-end tenant isolation tests pass.
+
+## Next architecture step
+The Supabase Auth migration and tenant-membership trust flow is documented in `docs/CLOUDFLARE_GATEWAY_SUPABASE_AUTH_PLAN.md`. It is a design artifact only; the captured Worker remains on Neon Auth/test DB and is not production-ready.
