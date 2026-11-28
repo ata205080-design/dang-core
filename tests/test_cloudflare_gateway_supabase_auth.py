@@ -1,6 +1,7 @@
 import json
 import shutil
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -164,13 +165,14 @@ def test_worker_replay_guard_uses_sqlite_durable_object_and_one_time_jti():
     assert 'idempotency_key TEXT PRIMARY KEY' in source
     assert 'jti TEXT NOT NULL UNIQUE' in source
     assert 'body.idempotencyKey' in source
-    assert 'name = "DANG_REPLAY"' in config
-    assert 'name = "DANG_REPLAY"' in config
-    assert 'class_name = "GatewayReplayGuard"' in config
-    assert "[[migrations]]" in config
-    assert 'tag = "v1"' in config
-    assert 'new_sqlite_classes = ["GatewayReplayGuard"]' in config
-    assert "[exports.GatewayReplayGuard]" not in config
+    parsed_config = tomllib.loads(config)
+    assert parsed_config["durable_objects"]["bindings"] == [
+        {"name": "DANG_REPLAY", "class_name": "GatewayReplayGuard"}
+    ]
+    assert parsed_config["migrations"] == [
+        {"tag": "v1", "new_sqlite_classes": ["GatewayReplayGuard"]}
+    ]
+    assert "exports" not in parsed_config
 
 
 def test_worker_signature_verification_fails_closed_when_replay_guard_missing():
