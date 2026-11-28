@@ -53,6 +53,31 @@ alter table public.knowledge_ingestion_jobs enable row level security;
 revoke all on public.knowledge_ingestion_jobs from public, anon, authenticated;
 grant select, insert, update, delete on public.knowledge_ingestion_jobs to service_role;
 
+create or replace function private.has_active_knowledge_ingestion_job(
+    p_organization_id uuid,
+    p_document_id uuid
+) returns boolean
+language sql
+stable
+security definer
+set search_path = pg_catalog, public, private
+as $
+    select auth.uid() is not null
+       and private.is_org_member(p_organization_id)
+       and exists (
+           select 1
+             from public.knowledge_ingestion_jobs q
+            where q.organization_id = p_organization_id
+              and q.document_id = p_document_id
+              and q.status in ('queued','processing')
+       );
+$;
+
+revoke all on function private.has_active_knowledge_ingestion_job(uuid,uuid)
+    from public, anon;
+grant execute on function private.has_active_knowledge_ingestion_job(uuid,uuid)
+    to authenticated, service_role;
+
 create or replace function public.create_knowledge_document(
     p_organization_id uuid,
     p_document_id uuid,
@@ -119,11 +144,8 @@ begin
        set status = 'processing', updated_at = now()
      where d.id = p_document_id
        and d.status in ('pending','failed')
-       and not exists (
-           select 1 from public.knowledge_ingestion_jobs q
-            where q.organization_id = d.organization_id
-              and q.document_id = d.id
-              and q.status in ('queued','processing')
+       and not private.has_active_knowledge_ingestion_job(
+           d.organization_id, d.id
        )
        and private.has_org_role(
            d.organization_id, array['owner','admin','manager','operator']::text[]
@@ -150,11 +172,8 @@ begin
        set status = 'failed', updated_at = now()
      where d.id = p_document_id
        and d.status <> 'ready'
-       and not exists (
-           select 1 from public.knowledge_ingestion_jobs q
-            where q.organization_id = d.organization_id
-              and q.document_id = d.id
-              and q.status in ('queued','processing')
+       and not private.has_active_knowledge_ingestion_job(
+           d.organization_id, d.id
        )
        and private.has_org_role(
            d.organization_id, array['owner','admin','manager','operator']::text[]
@@ -222,11 +241,8 @@ begin
         select 1 from public.knowledge_documents d
          where d.id = p_document_id and d.organization_id = p_organization_id
            and d.status in ('pending','processing','failed')
-           and not exists (
-               select 1 from public.knowledge_ingestion_jobs q
-                where q.organization_id = d.organization_id
-                  and q.document_id = d.id
-                  and q.status in ('queued','processing')
+           and not private.has_active_knowledge_ingestion_job(
+               d.organization_id, d.id
            )
     ) then
         raise no_data_found using message = 'Knowledge document unavailable';
