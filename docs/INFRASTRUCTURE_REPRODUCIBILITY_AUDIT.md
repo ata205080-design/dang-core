@@ -99,7 +99,7 @@ The full Cloudflare multipart content response was captured as `deploy/cloudflar
 A second read-only pass inspected credential references on all 102 workflow definitions. The repository now includes a 12-batch sanitized reference map covering 102 unique workflows and 18 node-to-credential references across three credential types: Google Gemini, HTTP Header Auth, and Supabase API. It records only credential type, display name and n8n-instance-specific ID. Credential definitions and secret values remain outside Git. Destination n8n imports must recreate credentials out of band and remap node references.
 
 
-The Cloudflare Supabase Auth migration design is documented at `docs/CLOUDFLARE_GATEWAY_SUPABASE_AUTH_PLAN.md`; it is not yet implemented in the Worker.
+The Cloudflare Supabase Auth migration design and source-level implementation are documented at `docs/CLOUDFLARE_GATEWAY_SUPABASE_AUTH_PLAN.md`; the updated Worker source is on the PR branch but has not been deployed.
 
 
 ## Gateway Supabase-auth implementation checkpoint — 2026-11-28
@@ -110,8 +110,13 @@ The inactive n8n Central Execution Agent checks proof shape, expiry and cross-fi
 
 Outstanding blockers:
 - The deployed test Worker is missing `DANG_SUPABASE_URL` and `DANG_SUPABASE_PUBLISHABLE_KEY` bindings; no live Supabase token test can run until configured out of band.
-- n8n does not yet cryptographically verify the HMAC or persist replay nonces. Its existing Header Auth credential is the sender-authentication boundary.
+- The PR branch now contains a separate Worker HMAC verifier and SQLite Durable Object replay guard, and the inactive n8n draft calls that verifier. These changes have not been deployed or proven end-to-end; the live Worker still runs the prior source.
 - Conversation endpoints remain on legacy Neon test auth/database.
 - No Worker deployment, workflow activation, or canonical Supabase migration was performed.
 
 CI evidence: PR run 549 for commit `db0424946e6fa5cb2de1d0df30c6366bda4d7ca4` passed the full pytest suite, lint, isolated database baseline/migration checks, deployment snapshot validation and Worker JavaScript syntax check. Newer n8n snapshot/security-documentation commits are queued in PR run 567 and have not yet been claimed as passed.
+
+
+## HMAC and replay protection source checkpoint — 2026-11-28
+
+The PR branch now includes `/v1/gateway/verify`, Web Crypto HMAC verification, a SQLite-backed Durable Object with one-time JTI consumption and expiry cleanup, and an n8n HTTP Request verifier node followed by a trusted-identity application node. The export and manifests were refreshed. These are source snapshots only: no Worker deployment, Durable Object namespace provisioning, n8n publication, or production setting change was performed. Live test still requires Supabase URL/publishable-key bindings and verification of the reused Header Auth credential's header name.
