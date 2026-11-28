@@ -89,3 +89,7 @@ A recursive re-inventory and a second detail retrieval pass completed the export
 - The new validator step passed in GitHub Actions run 336 for commit `931dcfcfc19d265c4498a2ddd1974fe95bed1447`.
 
 This is not a complete n8n instance backup; see `deploy/n8n/README.md`.
+
+
+## Cloudflare source capture completion
+The full Cloudflare multipart content response was captured as `deploy/cloudflare/test-gateway/bundle-2026-11-28.json` (16 files, including the Worker entrypoint and bundled modules). A safe reconstruction script was added at `scripts/restore_cloudflare_bundle.py`; CI now validates part counts, unique relative paths, content lengths, required entrypoint, and secret-like patterns. This closes the source-file capture gap but not the dependency provenance/license, build reproducibility, identity-authority, tenant-RBAC, or production deployment gaps.
