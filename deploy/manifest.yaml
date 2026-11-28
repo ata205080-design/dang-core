@@ -22,7 +22,6 @@ components:
     contains_customer_rows: false
     notes:
       - Snapshot captures DANG public-schema catalog, private helper-function metadata, and the auth-user trigger; it excludes Auth users, Storage objects, secrets, project settings, and Edge Function source.
-      - Does not include auth, storage, secrets, project settings, or edge functions.
       - Two newer source migrations on the branch are not applied to canonical project.
   n8n:
     project_inventory_count: 102
