@@ -618,6 +618,18 @@ class GoogleGeminiEnterpriseTTS(_GoogleCloudREST):
     async def synthesize(self, request: SpeechSynthesisRequest) -> SpeechSynthesisResult:
         if request.model_id not in _AGENT_PLATFORM_TTS_MODEL_IDS:
             raise ValueError("Only active Gemini 3.8 TTS models are supported by this adapter")
+        audio_formats = {
+            "LINEAR16": ("AUDIO_WAV", "audio/wav", 24000),
+            "PCM": ("AUDIO_L16", "audio/l16", 24000),
+            "MULAW": ("AUDIO_MULAW", "audio/mulaw", 8000),
+            "ALAW": ("AUDIO_ALAW", "audio/alaw", 8000),
+        }
+        if request.audio_encoding not in audio_formats:
+            raise ValueError(
+                "Gemini 3.8 TTS supports LINEAR16, PCM, MULAW, or ALAW output; "
+                "MP3 and OGG_OPUS require a separate encoder"
+            )
+        response_format, output_mime_type, sample_rate = audio_formats[request.audio_encoding]
         parts: list[dict[str, Any]] = [{"text": request.text}]
         if request.style_prompt.strip():
             parts[0]["speechMetadata"] = {"style": request.style_prompt}
@@ -625,6 +637,7 @@ class GoogleGeminiEnterpriseTTS(_GoogleCloudREST):
             "contents": [{"role": "user", "parts": parts}],
             "generationConfig": {
                 "responseModalities": ["AUDIO"],
+                "responseFormat": [{"audio": {"mimeType": response_format}}],
                 "speechConfig": {
                     "languageCode": request.language,
                     "voiceConfig": {"voice": request.voice_name},
@@ -664,15 +677,15 @@ class GoogleGeminiEnterpriseTTS(_GoogleCloudREST):
             raise ProviderResponseInvalidError("Gemini 3.8 TTS returned invalid base64 audio") from exc
         if not audio:
             raise ProviderResponseInvalidError("Gemini 3.8 TTS returned an empty WAV payload")
-        mime_type = audio_part.get("mimeType", "audio/wav")
-        if mime_type != "audio/wav":
+        mime_type = audio_part.get("mimeType", output_mime_type)
+        if mime_type != output_mime_type:
             raise ProviderResponseInvalidError("Gemini 3.8 TTS returned an unexpected audio format")
         return SpeechSynthesisResult(
             audio=audio,
-            mime_type="audio/wav",
+            mime_type=output_mime_type,
             provider_id="google-agent-platform",
             model_id=request.model_id,
-            sample_rate_hz=24000,
+            sample_rate_hz=sample_rate,
         )
 
 
