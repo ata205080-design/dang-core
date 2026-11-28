@@ -138,7 +138,7 @@ async function verifyGatewayProof(env,body){
   proof.version===1&&proof.keyId==="dang-gateway-test-key-20261128"&&proof.issuer===issuer&&
   uuid(proof.userId)&&uuid(proof.tenantId)&&uuid(security.userId)&&uuid(security.tenantId)&&
   proof.userId===security.userId&&proof.tenantId===security.tenantId&&
-  proof.role===security.role&&roles.length===1&&roles[0]===proof.role&&
+  roles.length===1&&roles[0]===proof.role&&
   (proof.departmentId??null)===(security.departmentId??null)&&
   proof.idempotencyKey===requestId&&typeof requestId==="string"&&/^[A-Za-z0-9:_-]{16,128}$/.test(requestId)&&
   Number.isInteger(proof.issuedAt)&&Number.isInteger(proof.expiresAt)&&
