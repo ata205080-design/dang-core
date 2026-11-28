@@ -171,14 +171,20 @@ def main() -> None:
         fail("Cloudflare source bundle has missing or duplicate paths")
     if "worker.js" not in bundle_paths:
         fail("Cloudflare source bundle is missing worker.js")
-    worker_mirror_path = ROOT / "deploy" / "cloudflare" / "test-gateway" / "worker.js"
+    worker_overlay_path = ROOT / "deploy" / "cloudflare" / "test-gateway" / "worker.js"
     try:
-        worker_mirror = worker_mirror_path.read_text(encoding="utf-8")
+        worker_overlay = worker_overlay_path.read_text(encoding="utf-8")
     except OSError as exc:
-        fail(f"missing Cloudflare Worker entrypoint mirror: {exc}")
-    worker_source = next(item["content"] for item in bundle_files if item.get("path") == "worker.js")
-    if worker_mirror != worker_source:
-        fail("Cloudflare Worker entrypoint mirror differs from complete multipart source bundle")
+        fail(f"missing Cloudflare PR Worker overlay: {exc}")
+    captured_worker_source = next(item["content"] for item in bundle_files if item.get("path") == "worker.js")
+    if not isinstance(captured_worker_source, str):
+        fail("Cloudflare captured Worker entrypoint is not text")
+    if 'if(url.pathname==="/v1/gateway/verify")' not in worker_overlay:
+        fail("Cloudflare PR Worker overlay is missing the HMAC verification endpoint")
+    if "export class GatewayReplayGuard extends DurableObject" not in worker_overlay:
+        fail("Cloudflare PR Worker overlay is missing the Durable Object replay guard")
+    if worker_overlay == captured_worker_source:
+        fail("Cloudflare PR Worker overlay unexpectedly matches the immutable live-source capture")
     bundle_text = json.dumps(bundle_files, ensure_ascii=False)
     for pattern in SECRET_PATTERNS:
         if pattern.search(bundle_text):
