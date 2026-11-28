@@ -21,7 +21,7 @@ components:
     snapshot_is_executable_migration: false
     contains_customer_rows: false
     notes:
-      - Snapshot captures public schema catalog only.
+      - Snapshot captures DANG public-schema catalog, private helper-function metadata, and the auth-user trigger; it excludes Auth users, Storage objects, secrets, project settings, and Edge Function source.
       - Does not include auth, storage, secrets, project settings, or edge functions.
       - Two newer source migrations on the branch are not applied to canonical project.
   n8n:
@@ -40,15 +40,16 @@ components:
       - deploy/n8n/workflows/core-workflows-batch-6a-2026-11-28.json
       - deploy/n8n/workflows/core-workflows-batch-6b-2026-11-28.json
       - deploy/n8n/workflows/core-workflows-batch-7-final-2026-11-28.json
-    additional_export_file: deploy/n8n/workflows/core-workflows-batch-2-2026-11-28.json
     manifest_file: deploy/n8n/workflows/manifest-2026-11-28.json
     consolidated_manifest: deploy/n8n/workflows/manifest-all-2026-11-28.json
     credential_reference_manifest: deploy/n8n/credentials/manifest-all-2026-11-28.json
+    credential_reference_workflows: 102
+    credential_reference_count: 18
     credential_values_included: false
+    credential_definitions_included: false
     export_is_complete_instance_backup: false
-    credential_values_included: false
     notes:
-      - Only selected core workflows exported; 0 workflows remain unexported in the 2026-11-28 snapshot. All 102 workflow definitions were retrieved and exported in sanitized JSON batches; this is not a full n8n instance backup because credentials, users, projects, variables, execution history, and instance settings are excluded.
+      - All 102 workflow definitions were retrieved and exported in sanitized JSON batches; 0 workflows remain unexported in this snapshot. Credential definitions/values, users, projects, variables, execution history, and instance settings are excluded.
       - Workflow exports are snapshots and must be imported/tested in a disposable n8n project.
   cloudflare:
     worker: dang-gateway-test
@@ -56,7 +57,8 @@ components:
     entrypoint_snapshot: deploy/cloudflare/test-gateway/worker.js
     config_snapshot: deploy/cloudflare/test-gateway/wrangler.toml
     auth_migration_plan: docs/CLOUDFLARE_GATEWAY_SUPABASE_AUTH_PLAN.md
-    complete_bundle: true
+    complete_multipart_source_snapshot: true
+    complete_deployable_bundle: false
     source_bundle: deploy/cloudflare/test-gateway/bundle-2026-11-28.json
     source_file_count: 16
     secrets_included: false
