@@ -4340,11 +4340,11 @@
       "name": "public.audit_events_id_seq",
       "cycle": false,
       "data_type": "bigint",
-      "max_value": 9223372036854776000,
-      "min_value": 1,
-      "cache_size": 1,
-      "start_value": 1,
-      "increment_by": 1
+      "max_value": "9223372036854775807",
+      "min_value": "1",
+      "cache_size": "1",
+      "start_value": "1",
+      "increment_by": "1"
     }
   ],
   "column_details": [
