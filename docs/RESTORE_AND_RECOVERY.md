@@ -40,3 +40,7 @@ A release candidate is not recoverable until:
 - end-to-end auth, tenant isolation, RBAC, replay/idempotency, and failure handling pass tests;
 - CI validates manifests and scans for secret material;
 - an operator explicitly approves any production migration, workflow activation, or deployment.
+
+
+## Cloudflare source reconstruction
+The complete 16-file multipart source export is stored at `deploy/cloudflare/test-gateway/bundle-2026-11-28.json`. Reconstruct the original relative file layout with `python scripts/restore_cloudflare_bundle.py --output /tmp/dang-gateway-test-source`. This restores the captured files only; it does not reconstruct the missing package manifest, lockfile, build configuration, or third-party license files, and it does not make the test Worker production-ready.
