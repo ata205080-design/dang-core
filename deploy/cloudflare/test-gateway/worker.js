@@ -127,12 +127,15 @@ export class GatewayReplayGuard extends DurableObject {
   return json({accepted:inserted,code:inserted?"ACCEPTED":"REPLAY_DETECTED"},inserted?200:409);
  }
  async alarm(){
-  this.ctx.storage.sql.exec("DELETE FROM replay_proofs");
+  const now=Math.floor(Date.now()/1000);
+  this.ctx.storage.sql.exec("DELETE FROM replay_proofs WHERE expires_at <= ?",now);
+  const next=this.ctx.storage.sql.exec("SELECT MIN(expires_at) AS expires_at FROM replay_proofs").one().expires_at;
+  if(next!==null&&next!==undefined)await this.ctx.storage.setAlarm(next*1000+60000);
  }
 }
 
 async function verifyGatewayProof(env,body){
- const proof=body?.proof,security=body?.securityContext,requestId=body?.requestId;
+ const proof=body?.gatewayProof,security=body?.securityContext,requestId=body?.requestId;
  if(!proof||typeof proof!=="object"||!security||typeof security!=="object")return {verified:false,code:"PROOF_MISSING"};
  if(!env.DANG_GATEWAY_HMAC_KEY||!/^[0-9a-f]{64}$/i.test(env.DANG_GATEWAY_HMAC_KEY))return {verified:false,code:"SIGNING_KEY_UNAVAILABLE",status:503};
  if(!env.DANG_REPLAY)return {verified:false,code:"REPLAY_GUARD_UNAVAILABLE",status:503};
