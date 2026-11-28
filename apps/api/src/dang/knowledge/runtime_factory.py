@@ -6,12 +6,11 @@ from pathlib import Path
 from dang.integrations.clamav import ClamAVScanner
 from dang.integrations.ocrmypdf import OCRmyPDFProcessor
 from dang.integrations.supabase_rest import SupabaseRestClient
-from dang.knowledge.embeddings import TextEmbeddingInferenceProvider
+from dang.knowledge.google import GoogleGeminiEmbeddingProvider, GoogleGeminiLanguageDetector
 from dang.knowledge.extractors import DocumentTextExtractor
 from dang.knowledge.ingestion import KnowledgeIngestionPipeline, TokenAwareChunker
 from dang.knowledge.ocr import OCRDocumentTextExtractor, TesseractPdfOCRProvider
 from dang.knowledge.queue import SupabaseKnowledgeIngestionQueue
-from dang.knowledge.reranker import TEIReranker
 from dang.knowledge.retrieval import HybridKnowledgeSearch
 from dang.knowledge.runtime import KnowledgeRuntime
 from dang.knowledge.supabase_repository import SupabaseKnowledgeRepository
@@ -83,11 +82,9 @@ def build_knowledge_runtime(
     supabase_client: SupabaseRestClient,
 ) -> KnowledgeRuntime:
     """Build the knowledge runtime with mandatory malware scanning and PDF OCR."""
-    embedding_url = os.getenv("DANG_EMBEDDING_BASE_URL", "").strip()
+    gemini_api_key = os.getenv("GEMINI_API_KEY", "").strip()
     tokenizer_path = os.getenv("DANG_TOKENIZER_JSON", "").strip()
     clamav_host = os.getenv("DANG_CLAMAV_HOST", "").strip()
-    if not embedding_url:
-        raise RuntimeError("DANG_EMBEDDING_BASE_URL must be configured")
     if not tokenizer_path:
         raise RuntimeError("DANG_TOKENIZER_JSON must point to a local tokenizer.json file")
     if not clamav_host:
@@ -103,7 +100,9 @@ def build_knowledge_runtime(
         raise RuntimeError(
             "The current Supabase knowledge schema requires exactly 1024 embedding dimensions"
         )
-    batch_size = _integer_setting("DANG_EMBEDDING_BATCH_SIZE", 16, minimum=1, maximum=128)
+    if not gemini_api_key:
+        raise RuntimeError("GEMINI_API_KEY must be configured for Google Gemini knowledge models")
+    batch_size = _integer_setting("DANG_EMBEDDING_BATCH_SIZE", 4, minimum=1, maximum=16)
     chunk_tokens = _integer_setting("DANG_CHUNK_TOKENS", 700, minimum=1, maximum=8192)
     overlap_tokens = _integer_setting(
         "DANG_CHUNK_OVERLAP_TOKENS", 120, minimum=0, maximum=8191
@@ -147,11 +146,17 @@ def build_knowledge_runtime(
         max_scan_bytes=max_upload_bytes,
     )
     tokenizer = LocalTokenizerCodec(Path(tokenizer_path))
-    embeddings = TextEmbeddingInferenceProvider(
-        base_url=embedding_url,
+    embedding_model = os.getenv("DANG_GEMINI_EMBEDDING_MODEL", "gemini-embedding-2").strip()
+    language_model = os.getenv("DANG_GEMINI_LANGUAGE_MODEL", "gemini-3.1-flash-lite").strip()
+    embeddings = GoogleGeminiEmbeddingProvider(
+        api_key=gemini_api_key,
+        model=embedding_model,
         dimensions=dimensions,
-        api_key=os.getenv("DANG_EMBEDDING_API_KEY") or None,
-        batch_size=batch_size,
+        max_concurrency=batch_size,
+    )
+    language_detector = GoogleGeminiLanguageDetector(
+        api_key=gemini_api_key,
+        model=language_model,
     )
     repository = SupabaseKnowledgeRepository(supabase_client)
     extractor, pdf_ocr = build_pdf_ocr_components(
@@ -179,22 +184,12 @@ def build_knowledge_runtime(
         embedding_dimensions=dimensions,
         malware_scanner=scanner,
         pdf_ocr=pdf_ocr,
+        language_detector=language_detector,
     )
-    reranker_url = os.getenv("DANG_RERANKER_BASE_URL", "").strip()
-    reranker = None
-    if reranker_url:
-        reranker = TEIReranker(
-            base_url=reranker_url,
-            api_key=os.getenv("DANG_RERANKER_API_KEY") or None,
-            allow_insecure_http=(
-                os.getenv("DANG_RERANKER_ALLOW_INSECURE_HTTP", "").lower() == "true"
-            ),
-            batch_size=_integer_setting("DANG_RERANKER_BATCH_SIZE", 16, 1, 32),
-        )
     search = HybridKnowledgeSearch(
         repository=repository,
         embeddings=embeddings,
-        reranker=reranker,
+        reranker=None,
         embedding_dimensions=dimensions,
     )
     queue = SupabaseKnowledgeIngestionQueue(supabase_client)
