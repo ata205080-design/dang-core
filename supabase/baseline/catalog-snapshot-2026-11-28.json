@@ -8165,5 +8165,13 @@
       "definition": "CREATE OR REPLACE FUNCTION private.prevent_membership_identity_change()\n RETURNS trigger\n LANGUAGE plpgsql\n SET search_path TO 'pg_catalog', 'public'\nAS $function$\nbegin\n  if new.organization_id <> old.organization_id or new.user_id <> old.user_id then\n    raise exception 'Membership organization and user are immutable';\n  end if;\n  return new;\nend;\n$function$\n",
       "security_definer": false
     }
+  ],
+  "sequence_ownership": [
+    {
+      "table": "audit_events",
+      "column": "id",
+      "sequence": "public.audit_events_id_seq",
+      "dependency_type": "i"
+    }
   ]
 }
