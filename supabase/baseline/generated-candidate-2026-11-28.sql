@@ -2,14 +2,17 @@
 -- Generated from read-only catalog snapshot captured 2026-11-28.
 -- NOT a historical migration and NOT approved for direct production application.
 -- Requires Supabase-managed roles, auth schema/auth.users/auth.uid(), and listed extensions.
--- Default privileges are intentionally NOT replayed; review them separately before restore.
--- Function ACLs and table grants below reflect observed explicit grants only.
+-- Table grants and ALTER DEFAULT PRIVILEGES are intentionally omitted for security review.
+-- Explicit table grants from the live project include TRUNCATE for anon/authenticated; do NOT replay them blindly.
 
+CREATE SCHEMA IF NOT EXISTS extensions;
 CREATE EXTENSION IF NOT EXISTS "pgcrypto" WITH SCHEMA "extensions";
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA "extensions";
 CREATE EXTENSION IF NOT EXISTS "vector" WITH SCHEMA "extensions";
 
 CREATE SCHEMA IF NOT EXISTS private;
+ALTER SCHEMA "private" OWNER TO "postgres";
+ALTER SCHEMA "public" OWNER TO "pg_database_owner";
 CREATE SEQUENCE IF NOT EXISTS public.audit_events_id_seq AS bigint INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854776000 START WITH 1 CACHE 1 NO CYCLE;
 
 CREATE TABLE IF NOT EXISTS "public"."agent_runs" (
@@ -259,7 +262,7 @@ ALTER TABLE "public"."workflow_registry" ADD CONSTRAINT "workflow_registry_pkey"
 ALTER TABLE "public"."workflow_registry" ADD CONSTRAINT "workflow_registry_risk_level_check" CHECK ((risk_level = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text, 'critical'::text])));
 ALTER TABLE "public"."workflow_registry" ADD CONSTRAINT "workflow_registry_workflow_key_check" CHECK ((workflow_key ~ '^[a-z0-9][a-z0-9._-]{1,100}$'::text));
 
--- Standalone indexes (constraint-backed primary/unique indexes are created by constraints).
+-- Standalone indexes; primary/unique constraint-backed indexes are created by constraints.
 CREATE INDEX agent_runs_org_agent_idx ON public.agent_runs USING btree (organization_id, agent_id);
 CREATE INDEX agent_runs_org_created_idx ON public.agent_runs USING btree (organization_id, created_at DESC);
 CREATE INDEX agent_runs_user_created_idx ON public.agent_runs USING btree (user_id, created_at DESC);
@@ -400,6 +403,9 @@ begin
   return new;
 end;
 $function$;
+-- Explicit least-privilege function grants for public RPCs; anon is intentionally excluded.
+GRANT EXECUTE ON FUNCTION public.create_organization(text, text) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.search_knowledge_chunks(uuid, vector, integer, uuid) TO authenticated, service_role;
 
 -- trigger:public.agents.agents_set_updated_at
 CREATE TRIGGER agents_set_updated_at BEFORE UPDATE ON agents FOR EACH ROW EXECUTE FUNCTION set_org_updated_at();
@@ -508,54 +514,9 @@ GRANT CREATE ON SCHEMA "public" TO "pg_database_owner";
 GRANT USAGE ON SCHEMA "public" TO "pg_database_owner";
 GRANT USAGE ON SCHEMA "public" TO "postgres";
 GRANT USAGE ON SCHEMA "public" TO "service_role";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."agent_runs" TO "authenticated";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."agent_runs" TO "postgres";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."agent_runs" TO "service_role";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."agents" TO "authenticated";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."agents" TO "postgres";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."agents" TO "service_role";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."audit_events" TO "authenticated";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."audit_events" TO "postgres";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."audit_events" TO "service_role";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."conversations" TO "anon";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."conversations" TO "authenticated";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."conversations" TO "postgres";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."conversations" TO "service_role";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."departments" TO "authenticated";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."departments" TO "postgres";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."departments" TO "service_role";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."knowledge_chunks" TO "authenticated";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."knowledge_chunks" TO "postgres";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."knowledge_chunks" TO "service_role";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."knowledge_documents" TO "authenticated";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."knowledge_documents" TO "postgres";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."knowledge_documents" TO "service_role";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."messages" TO "anon";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."messages" TO "authenticated";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."messages" TO "postgres";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."messages" TO "service_role";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."organization_members" TO "authenticated";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."organization_members" TO "postgres";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."organization_members" TO "service_role";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."organizations" TO "authenticated";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."organizations" TO "postgres";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."organizations" TO "service_role";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."profiles" TO "anon";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."profiles" TO "authenticated";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."profiles" TO "postgres";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."profiles" TO "service_role";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."tool_registry" TO "authenticated";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."tool_registry" TO "postgres";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."tool_registry" TO "service_role";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."user_settings" TO "anon";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."user_settings" TO "authenticated";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."user_settings" TO "postgres";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."user_settings" TO "service_role";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."workflow_registry" TO "authenticated";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."workflow_registry" TO "postgres";
-GRANT DELETE, INSERT, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE ON TABLE "public"."workflow_registry" TO "service_role";
 
--- REVIEW REQUIRED: observed ALTER DEFAULT PRIVILEGES are recorded in the JSON snapshot.
--- They are not replayed here because current defaults include broad privileges for anon/authenticated/service_role.
--- Review function/table/sequence default ACLs and restore only the least-privilege policy approved for the target environment.
--- REVIEW REQUIRED: validate extension versions, role availability, Supabase auth schema dependencies, and function ownership.
+-- SECURITY REVIEW REQUIRED:
+-- 1. Live table grants include TRUNCATE for anon/authenticated. Table grants are omitted here until least-privilege grants are reviewed.
+-- 2. ALTER DEFAULT PRIVILEGES include broad table/sequence/function rights for anon/authenticated/service_role. They are recorded in the JSON snapshot but not replayed.
+-- 3. Verify role attributes, extension versions, auth schema, function ACLs, owners, and default ACLs on the target.
+-- 4. Test this candidate on a clean disposable Supabase-compatible database before any production use.
