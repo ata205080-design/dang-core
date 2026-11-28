@@ -35,3 +35,17 @@ def test_gateway_never_requires_supabase_service_role_key():
     source = WORKER.read_text(encoding="utf-8")
     assert "SUPABASE_SERVICE_ROLE_KEY" not in source
     assert "service_role" not in source
+
+
+def test_agent_gateway_bounds_chunked_request_bodies():
+    source = WORKER.read_text(encoding="utf-8")
+    assert "async function readJsonLimited(request,maxBytes)" in source
+    assert "total>maxBytes" in source
+    assert "readJsonLimited(request,24000)" in source
+
+
+def test_gateway_hmac_uses_explicit_canonical_context_fields():
+    source = WORKER.read_text(encoding="utf-8")
+    assert 'identity.issuer,identity.userId,tenantId,identity.role' in source
+    assert 'String(issuedAt),String(expiresAt),jti].join("|")' in source
+    assert '"X-DANG-Gateway-Signature":gatewayProof.signature' in source
