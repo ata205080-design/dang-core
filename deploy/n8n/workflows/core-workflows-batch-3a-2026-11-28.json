@@ -343,12 +343,12 @@
       "errorMessage": null
     },
     "isArchived": false,
-    "versionId": "9fdb93fb-24be-49c9-bd8c-c6134cc67c1b",
+    "versionId": "107463e7-5f2b-4311-8c32-f18bf1652a92",
     "activeVersionId": null,
     "triggerCount": 0,
-    "nodeCount": 8,
+    "nodeCount": 9,
     "createdAt": "2026-11-25T12:23:58.680Z",
-    "updatedAt": "2026-11-28T15:33:15.481Z",
+    "updatedAt": "2026-11-28T18:15:41.657Z",
     "settings": {
       "executionTimeout": 180,
       "saveDataErrorExecution": "all",
@@ -414,33 +414,58 @@
           ]
         ]
       },
-      "DANG Normalize API Envelope": {
-        "main": [
-          [
-            {
-              "node": "DANG Verify HMAC and Replay",
-              "type": "main",
-              "index": 0
-            }
-          ]
-        ]
-      },
-      "DANG Verify HMAC and Replay": {
-        "main": [
-          [
-            {
-              "node": "DANG Apply Verified Identity",
-              "type": "main",
-              "index": 0
-            }
-          ]
-        ]
-      },
-      "DANG Apply Verified Identity": {
+      "DANG Verify Authenticated Gateway Envelope": {
         "main": [
           [
             {
               "node": "DANG Gateway Verified?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Cloudflare Proof Verification": {
+        "main": [
+          [
+            {
+              "node": "DANG Verify Authenticated Gateway Envelope",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "DANG Reject Unverified Gateway",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Normalize API Envelope": {
+        "main": [
+          [
+            {
+              "node": "DANG Envelope Valid?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "DANG Envelope Valid?": {
+        "main": [
+          [
+            {
+              "node": "DANG Cloudflare Proof Verification",
+              "type": "main",
+              "index": 0
+            }
+          ],
+          [
+            {
+              "node": "DANG Reject Unverified Gateway",
               "type": "main",
               "index": 0
             }
@@ -493,7 +518,7 @@
         "parameters": {
           "mode": "runOnceForAllItems",
           "language": "javaScript",
-          "jsCode": "const raw=$input.first()?.json??{};\nconst body=raw.body??raw;\nconst request=String(body.request??body.message??body.task??'').trim();\nconst security=body.securityContext&&typeof body.securityContext==='object'?body.securityContext:{};\nconst proof=body.gatewayProof&&typeof body.gatewayProof==='object'?body.gatewayProof:null;\nreturn [{json:{\n request,requestId:body.requestId??null,traceId:body.traceId??null,\n operation:body.operation??null,\n requestedWorkflowIds:Array.isArray(body.requestedWorkflowIds)?body.requestedWorkflowIds:[],\n requiresKnowledge:body.requiresKnowledge===true,\n requestedTools:Array.isArray(body.requestedTools)?body.requestedTools:[],\n payload:body.payload&&typeof body.payload==='object'&&!Array.isArray(body.payload)?body.payload:{},\n gatewayProof:proof,\n gatewayCandidate:{securityContext:security,gatewayStatus:body.gatewayStatus??null},\n securityContext:{verified:false,tenantId:null,userId:null,roles:[],departmentId:null},\n gatewayStatus:'PENDING_VERIFICATION',\n receivedAt:new Date().toISOString()\n}}];"
+          "jsCode": "const raw=$input.first()?.json??{};\nconst body=raw.body??raw;\nconst request=typeof body.request==='string'?body.request:typeof body.message==='string'?body.message:typeof body.task==='string'?body.task:'';\nconst requestId=typeof body.requestId==='string'?body.requestId.trim():'';\nconst operation=typeof body.operation==='string'?body.operation.slice(0,80):null;\nconst security=body.securityContext&&typeof body.securityContext==='object'&&!Array.isArray(body.securityContext)?body.securityContext:{};\nconst proof=body.gatewayProof&&typeof body.gatewayProof==='object'&&!Array.isArray(body.gatewayProof)?body.gatewayProof:null;\nconst payload=body.payload&&typeof body.payload==='object'&&!Array.isArray(body.payload)?body.payload:{};\nlet payloadBytes=0;\ntry { payloadBytes=new TextEncoder().encode(JSON.stringify(payload)).length; } catch { payloadBytes=Number.MAX_SAFE_INTEGER; }\nconst safeArray=(value,max)=>Array.isArray(value)?value.filter(x=>typeof x==='string'&&x.length<=100).slice(0,max):[];\nconst requestedWorkflowIds=safeArray(body.requestedWorkflowIds,20);\nconst requestedTools=safeArray(body.requestedTools,20);\nconst requestIdValid=/^[A-Za-z0-9:_-]{16,128}$/.test(requestId);\nconst envelopeValidation={valid:request.trim().length>0&&request.length<=12000&&requestIdValid&&payloadBytes<=16000,requestPresent:request.trim().length>0,requestWithinLimit:request.length<=12000,requestIdValid,payloadWithinLimit:payloadBytes<=16000,payloadBytes};\nreturn [{json:{request:request.trim().slice(0,12000),requestId:requestIdValid?requestId:null,traceId:typeof body.traceId==='string'?body.traceId.slice(0,128):null,operation,requestedWorkflowIds,requiresKnowledge:body.requiresKnowledge===true,requestedTools,payload:envelopeValidation.payloadWithinLimit?payload:{},gatewayProof:proof,gatewayCandidate:{securityContext:security,gatewayStatus:typeof body.gatewayStatus==='string'?body.gatewayStatus.slice(0,64):null},securityContext:{verified:false,tenantId:null,userId:null,roles:[],departmentId:null},gatewayStatus:'PENDING_VERIFICATION',envelopeValidation,receivedAt:new Date().toISOString()}}];"
         },
         "id": "5ca86885-42b2-4725-864e-024915caaa21",
         "name": "DANG Normalize API Envelope",
@@ -550,6 +575,22 @@
                   "type": "boolean",
                   "operation": "true"
                 }
+              },
+              {
+                "leftValue": "={{ $json.gatewayVerification.verified }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true"
+                }
+              },
+              {
+                "leftValue": "={{ $json.gatewayStatus }}",
+                "rightValue": "VERIFIED_GATEWAY",
+                "operator": {
+                  "type": "string",
+                  "operation": "equals"
+                }
               }
             ]
           }
@@ -567,16 +608,31 @@
         "parameters": {
           "mode": "runOnceForAllItems",
           "language": "javaScript",
-          "jsCode": "return [{json:{status:'BLOCKED',code:'GATEWAY_NOT_VERIFIED',message:'Request rejected: trusted gateway authentication and identity proof are required.',requestId:$input.first()?.json?.requestId??null,traceId:$input.first()?.json?.traceId??null,securityContext:{verified:false,tenantId:null,userId:null,roles:[],departmentId:null},businessOperationExecuted:false}}];"
+          "jsCode": "const d=$input.first()?.json??{};\nconst base=$('DANG Normalize API Envelope').first()?.json??{};\nconst code=d.gatewayVerification?.code??d.code??d.error?.code??(!((d.envelopeValidation??base.envelopeValidation)?.valid)?'INVALID_ENVELOPE':'GATEWAY_VERIFICATION_UNAVAILABLE');\nconst message=code==='INVALID_ENVELOPE'?'Request rejected: envelope validation failed.':code==='PAYLOAD_TOO_LARGE'?'Request rejected: verification payload exceeds the Gateway limit.':'Request rejected: cryptographic Gateway verification did not succeed.';\nreturn [{json:{status:'BLOCKED',code,message,requestId:d.requestId??base.requestId??null,traceId:d.traceId??base.traceId??null,envelopeValidation:d.envelopeValidation??base.envelopeValidation??null,securityContext:{verified:false,tenantId:null,userId:null,roles:[],departmentId:null},businessOperationExecuted:false}}];"
         }
       },
       {
-        "id": "d7a7a668-c5e9-43ab-a799-e7eb2e1b79b6",
-        "name": "DANG Verify HMAC and Replay",
-        "type": "n8n-nodes-base.httpRequest",
-        "typeVersion": 4.5,
+        "id": "a57f4f2a-28a1-46ff-8b65-f49d7ac568c6",
+        "name": "DANG Verify Authenticated Gateway Envelope",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
         "position": [
-          520,
+          760,
+          180
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "const raw=$input.first()?.json??{};\nconst base=$('DANG Normalize API Envelope').first()?.json??{};\nconst proof=base.gatewayProof??{};\nconst candidate=base.gatewayCandidate?.securityContext??{};\nconst response=raw.body&&typeof raw.body==='object'?raw.body:raw;\nconst status=Number(raw.statusCode??200);\nconst identity=response.identity&&typeof response.identity==='object'?response.identity:{};\nconst roleCandidate=Array.isArray(candidate.roles)&&candidate.roles.length===1?candidate.roles[0]:null;\nconst identityMatches=identity.tenantId===proof.tenantId&&identity.userId===proof.userId&&identity.role===proof.role&&identity.departmentId===(proof.departmentId??null)&&identity.tenantId===candidate.tenantId&&identity.userId===candidate.userId&&identity.role===roleCandidate&&identity.departmentId===(candidate.departmentId??null);\nconst verified=status>=200&&status<300&&response.verified===true&&identityMatches&&response.jti===proof.jti&&Number.isInteger(response.expiresAt);\nconst code=verified?'VERIFIED':(typeof response.code==='string'?response.code:(status>=400?'GATEWAY_HTTP_'+status:'VERIFICATION_RESPONSE_INVALID'));\nreturn [{json:{...base,securityContext:verified?{verified:true,tenantId:identity.tenantId,userId:identity.userId,roles:[identity.role],departmentId:identity.departmentId??null}:{verified:false,tenantId:null,userId:null,roles:[],departmentId:null},gatewayStatus:verified?'VERIFIED_GATEWAY':'VERIFICATION_REJECTED',gatewayVerification:{verified,code,trustSource:verified?'cloudflare-hmac':'none',jti:verified?response.jti:null,expiresAt:verified?response.expiresAt:null,reason:verified?null:'Cloudflare did not return a valid proof bound to this request and identity.'}}}];"
+        }
+      },
+      {
+        "id": "b94adda8-c55c-456e-b167-0e55d2d97f69",
+        "name": "DANG Cloudflare Proof Verification",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          640,
           180
         ],
         "parameters": {
@@ -587,16 +643,22 @@
           "sendBody": true,
           "contentType": "json",
           "specifyBody": "json",
-          "jsonBody": "={{ { proof: $json.gatewayProof, securityContext: $json.gatewayCandidate.securityContext, gatewayStatus: $json.gatewayCandidate.gatewayStatus, requestId: $json.requestId, request: $json.request, operation: $json.operation, requestedWorkflowIds: $json.requestedWorkflowIds, requiresKnowledge: $json.requiresKnowledge, requestedTools: $json.requestedTools, payload: $json.payload } }}",
+          "jsonBody": "={{ { ...$('DANG Normalize API Envelope').first().json, securityContext: $('DANG Normalize API Envelope').first().json.gatewayCandidate.securityContext, gatewayStatus: $('DANG Normalize API Envelope').first().json.gatewayCandidate.gatewayStatus } }}",
           "options": {
+            "timeout": 10000,
             "response": {
               "response": {
+                "fullResponse": true,
                 "neverError": true,
                 "responseFormat": "json"
               }
             }
           }
         },
+        "onError": "continueErrorOutput",
+        "retryOnFail": true,
+        "maxTries": 2,
+        "waitBetweenTries": 500,
         "credentials": {
           "httpHeaderAuth": {
             "id": "C5EYoCkLZMfhqbqD",
@@ -605,18 +667,34 @@
         }
       },
       {
-        "id": "a57f4f2a-28a1-46ff-8b65-f49d7ac568c6",
-        "name": "DANG Apply Verified Identity",
-        "type": "n8n-nodes-base.code",
-        "typeVersion": 2,
+        "id": "8d4bbffb-6dbb-4065-a2eb-dfce27ee5d2d",
+        "name": "DANG Envelope Valid?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
         "position": [
-          760,
+          520,
           180
         ],
         "parameters": {
-          "mode": "runOnceForAllItems",
-          "language": "javaScript",
-          "jsCode": "const base=$('DANG Normalize API Envelope').first()?.json??{};\nconst raw=$input.first()?.json??{};\nlet result=raw.body!==undefined?raw.body:raw;\nif(typeof result==='string'){try{result=JSON.parse(result);}catch{result={verified:false,code:'INVALID_VERIFY_RESPONSE'};}}\nconst proof=base.gatewayProof??{};\nconst identity=result?.identity??{};\nconst verified=result?.verified===true&&result?.code==='VERIFIED'&&\n result.jti===proof.jti&&result.expiresAt===proof.expiresAt&&\n identity.tenantId===proof.tenantId&&identity.userId===proof.userId&&\n identity.role===proof.role&&(identity.departmentId??null)===(proof.departmentId??null);\nreturn [{json:{\n ...base,\n securityContext:{\n  verified,\n  tenantId:verified?identity.tenantId:null,\n  userId:verified?identity.userId:null,\n  roles:verified?[identity.role]:[],\n  departmentId:verified?(identity.departmentId??null):null\n },\n gatewayStatus:verified?'VERIFIED_GATEWAY':'NOT_CONNECTED',\n gatewayVerification:{verified,code:result?.code??'VERIFY_RESPONSE_INVALID'}\n}}];"
+          "conditions": {
+            "combinator": "and",
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict",
+              "version": 2
+            },
+            "conditions": [
+              {
+                "leftValue": "={{ $json.envelopeValidation.valid }}",
+                "rightValue": true,
+                "operator": {
+                  "type": "boolean",
+                  "operation": "true"
+                }
+              }
+            ]
+          }
         }
       }
     ],
