@@ -13,9 +13,9 @@ This module adds audio contracts and Google-only adapters. It does not add phone
 | Text-to-speech | Gemini 3.8 Flash-Lite TTS (`gemini-3.8-flash-lite-tts`) | Agent Platform GenerateContent API | Adapter implemented; GA, optimized for high throughput and low latency |
 | Higher-fidelity TTS | Gemini 3.8 Flash TTS (`gemini-3.8-flash-tts`) | Agent Platform GenerateContent API | Adapter implemented; GA, supports expressive and multi-speaker generation |
 | Legacy TTS | Gemini 2.5 Flash / Pro TTS | Cloud Text-to-Speech API | Adapter implemented; retain only where the Cloud TTS API/model is required |
-| Real-time audio-to-audio | Gemini 3.8 Live / Gemini 3.8 Live Extended Thinking | Agent Platform Gemini Live API over WebSocket | GA models documented; WebSocket session adapter not yet implemented |
+| Real-time audio-to-audio | Gemini 3.8 Live (`gemini-3.8-live`) | Agent Platform Gemini Live API over WebSocket | Bidirectional audio session adapter implemented; requires `google_genai` extra and ADC |
 
-Gemini 3.5 Transcribe supports auto-detection across 85+ languages, mid-session code-mixing, word-level timestamps and speaker diarization for prerecorded audio. Word timestamps and diarization are experimental features in the current model documentation; diarization supports up to eight speakers, with 3+ experimental. The prerecorded endpoint supports audio up to 15 minutes, with a shorter limit when timestamps or diarization are enabled. Gemini 3.5 Transcribe Live supports streaming transcription for up to 10 minutes. These models are GA in the current Agent Platform catalog. The retired `gemini-3.1-flash-tts-preview`, `gemini-3.1-flash-live-preview`, and `gemini-2.5-flash-native-audio-preview-12-2025` models are deliberately excluded.
+Gemini 3.5 Transcribe supports auto-detection across 85+ languages, mid-session code-mixing, word-level timestamps and speaker diarization for prerecorded audio. Word timestamps and diarization are experimental features in the current model documentation; diarization supports up to eight speakers, with 3+ experimental. The prerecorded endpoint supports audio up to 15 minutes, with a shorter limit when timestamps or diarization are enabled. Gemini 3.5 Transcribe Live supports streaming transcription for up to 10 minutes. These models are GA in the current Agent Platform catalog. Gemini 3.8 Live supports bidirectional audio and dynamic language switching across 24 documented languages; its audio input is 16 kHz PCM and audio output is 24 kHz PCM. The retired `gemini-3.1-flash-tts-preview`, `gemini-3.1-flash-live-preview`, and `gemini-2.5-flash-native-audio-preview-12-2025` models are deliberately excluded.
 
 ## Language policy
 
@@ -55,14 +55,16 @@ The Cloud adapters obtain short-lived OAuth access tokens through ADC. No static
 - Audio is passed through memory for the request; this module does not persist raw recordings or transcripts.
 - API routes, tenant-scoped audio storage, retention/deletion, consent capture, quotas, and production credential wiring are not yet enabled.
 - Gemini 3.5 Transcribe Live now has a session adapter that waits for the server's `setup_complete` handshake before accepting audio, sends bounded 16 kHz PCM chunks, and exposes interim/final transcript and turn events. The adapter is tested with a mocked SDK session; a live Google credential/API integration test remains outstanding.
-- Gemini 3.8 Live audio-to-audio still requires a separate stateful WebSocket adapter, session lifecycle controls, and an authenticated server-side token strategy. It is not implemented here and does not imply phone/SIP integration.
+- Gemini 3.8 Live now has a stateful WebSocket session adapter with setup handshake, 16 kHz PCM input, 24 kHz PCM output, interim/final input transcripts, output transcripts, interruption events, and turn-complete events. The adapter is tested with a mocked SDK session; a live Google credential/API integration test remains outstanding.
+- The Gemini Live session adapter does not expose function calling or session resumption yet. Live sessions default to a 10-minute maximum and must be orchestrated by an authenticated server-side API before production use.
 - Gemini 3.5 Transcribe and Gemini 3.5 Transcribe Live use Agent Platform GenerateContent and Live APIs, not the Gemini Developer Interactions API. The file adapter uses GenerateContent with ADC; the live adapter uses the Google Gen AI SDK with ADC.
 - Gemini 3.8 TTS is available through the Agent Platform GenerateContent API, not the Cloud Text-to-Speech `text:synthesize` endpoint. EU and US multi-region requests must use the `.rep.googleapis.com` hostnames.
 
 ## Official Google references
 
 - [Gemini 3.5 Transcribe: file and live transcription](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-5-transcribe)
-- [Gemini Live API](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/models/live-api)
+- [Gemini Live API overview, supported languages and formats](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/live-api)
+- [Gemini Live API reference](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/models/live-api)
 - [Cloud Speech-to-Text Chirp 3](https://docs.cloud.google.com/speech-to-text/docs/models/chirp-3)
 - [Gemini 3.8 Flash TTS](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-8-flash-tts)
 - [Gemini 3.8 Flash-Lite TTS](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-8-flash-lite-tts)
