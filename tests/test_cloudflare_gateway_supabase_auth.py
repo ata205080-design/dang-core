@@ -86,6 +86,9 @@ def test_n8n_receiver_keeps_identity_untrusted_until_worker_verification():
     assert verifier["parameters"]["url"].endswith("/v1/gateway/verify")
     assert verifier["parameters"]["authentication"] == "genericCredentialType"
     assert verifier["credentials"]["httpHeaderAuth"]["id"] == "C5EYoCkLZMfhqbqD"
+    body_expression = verifier["parameters"]["jsonBody"]
+    for field in ("request", "operation", "requestedWorkflowIds", "requiresKnowledge", "requestedTools", "payload"):
+        assert field in body_expression
 
     apply_identity = next(item for item in central["nodes"] if item["name"] == "DANG Apply Verified Identity")
     apply_code = apply_identity["parameters"]["jsCode"]
@@ -138,6 +141,9 @@ def test_worker_cryptographically_verifies_gateway_hmac():
     assert 'request.headers.get("x-dang-gateway-key")!==env.DANG_N8N_WEBHOOK_KEY' in source
     assert 'crypto.subtle.verify("HMAC"' in source
     assert 'proof.idempotencyKey===requestId' in source
+    assert "proof.requestHash===requestHash" in source
+    assert "hashRequestPayload(requestEnvelope)" in source
+    assert "async function hashRequestPayload(value)" in source
     assert 'proof.tenantId===security.tenantId' in source
     assert 'proof.userId===security.userId' in source
     assert "roles.length===1&&roles[0]===proof.role" in source
