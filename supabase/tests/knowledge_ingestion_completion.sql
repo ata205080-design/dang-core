@@ -42,6 +42,29 @@ begin
         raise exception 'One or more knowledge ingestion RPCs are missing';
     end if;
 
+    if (
+        select pg_get_constraintdef(oid)
+          from pg_constraint
+         where conrelid = 'public.organizations'::regclass
+           and conname = 'organizations_default_locale_check'
+    ) like '%ARRAY%' then
+        raise exception 'Organization locale must not be restricted to a fixed language list';
+    end if;
+
+    if (
+        select pg_get_constraintdef(oid)
+          from pg_constraint
+         where conrelid = 'public.agents'::regclass
+           and conname = 'agents_model_provider_check'
+    ) not like '%managed%' or (
+        select pg_get_constraintdef(oid)
+          from pg_constraint
+         where conrelid = 'public.agents'::regclass
+           and conname = 'agents_model_provider_check'
+    ) like '%openai-compatible%' then
+        raise exception 'Agent model provider constraint must enforce Google-only runtime providers';
+    end if;
+
     if has_table_privilege(
         'authenticated', 'public.knowledge_ingestion_jobs', 'select'
     ) then
