@@ -99,12 +99,86 @@ async function runWithIdentity(env,claims,tenantId,traceId,work){
   });
  }finally{await sql.end({timeout:2}).catch(()=>{});}
 }
+
+export class GatewayReplayGuard {
+ constructor(ctx,env){
+  this.ctx=ctx;
+  this.env=env;
+  this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS replay_proofs (jti TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)");
+ }
+ async fetch(request){
+  if(request.method!=="POST")return json({accepted:false,code:"METHOD_NOT_ALLOWED"},405);
+  let body;try{body=await request.json();}catch{return json({accepted:false,code:"INVALID_JSON"},400);}
+  const jti=body?.jti,expiresAt=body?.expiresAt,now=Math.floor(Date.now()/1000);
+  if(typeof jti!=="string"||!uuid(jti)||!Number.isInteger(expiresAt)||expiresAt<=now||expiresAt>now+180)return json({accepted:false,code:"INVALID_PROOF_WINDOW"},400);
+  await this.ctx.storage.setAlarm(expiresAt*1000+60000);
+  const inserted=this.ctx.storage.transactionSync(()=>{
+   this.ctx.storage.sql.exec("DELETE FROM replay_proofs WHERE expires_at <= ?",now);
+   this.ctx.storage.sql.exec("INSERT OR IGNORE INTO replay_proofs (jti,expires_at) VALUES (?,?)",jti,expiresAt);
+   return this.ctx.storage.sql.exec("SELECT changes() AS changed").one().changed===1;
+  });
+  return json({accepted:inserted,code:inserted?"ACCEPTED":"REPLAY_DETECTED"},inserted?200:409);
+ }
+ async alarm(){
+  this.ctx.storage.sql.exec("DELETE FROM replay_proofs");
+ }
+}
+
+async function verifyGatewayProof(env,body){
+ const proof=body?.proof,security=body?.securityContext,requestId=body?.requestId;
+ if(!proof||typeof proof!=="object"||!security||typeof security!=="object")return {verified:false,code:"PROOF_MISSING"};
+ if(!env.DANG_GATEWAY_HMAC_KEY||!/^[0-9a-f]{64}$/i.test(env.DANG_GATEWAY_HMAC_KEY))return {verified:false,code:"SIGNING_KEY_UNAVAILABLE",status:503};
+ if(!env.DANG_REPLAY)return {verified:false,code:"REPLAY_GUARD_UNAVAILABLE",status:503};
+ const base=String(env.DANG_SUPABASE_URL||"").replace(/\\/+$/,"");
+ if(!base)return {verified:false,code:"SUPABASE_ISSUER_UNAVAILABLE",status:503};
+ const now=Math.floor(Date.now()/1000);
+ const issuer=base+"/auth/v1";
+ const roles=Array.isArray(security.roles)?security.roles:[];
+ const validShape=
+  proof.version===1&&proof.keyId==="dang-gateway-test-key-20261128"&&proof.issuer===issuer&&
+  uuid(proof.userId)&&uuid(proof.tenantId)&&uuid(security.userId)&&uuid(security.tenantId)&&
+  proof.userId===security.userId&&proof.tenantId===security.tenantId&&
+  proof.role===security.role&&roles.length===1&&roles[0]===proof.role&&
+  (proof.departmentId??null)===(security.departmentId??null)&&
+  proof.idempotencyKey===requestId&&typeof requestId==="string"&&/^[A-Za-z0-9:_-]{16,128}$/.test(requestId)&&
+  Number.isInteger(proof.issuedAt)&&Number.isInteger(proof.expiresAt)&&
+  proof.issuedAt<=now+30&&proof.expiresAt>now&&proof.expiresAt-proof.issuedAt===120&&
+  uuid(proof.jti)&&/^[a-f0-9]{64}$/i.test(proof.signature||"")&&
+  ["owner","admin","manager","operator","viewer"].includes(proof.role)&&
+  (proof.departmentId===null||proof.departmentId===undefined||uuid(proof.departmentId));
+ if(!validShape)return {verified:false,code:"PROOF_CLAIMS_INVALID"};
+ const payload=["v1",proof.keyId,proof.issuer,proof.userId,proof.tenantId,proof.role,proof.departmentId??"",proof.idempotencyKey,String(proof.issuedAt),String(proof.expiresAt),proof.jti].join("|");
+ const rawKey=Uint8Array.from(env.DANG_GATEWAY_HMAC_KEY.match(/.{2}/g),x=>parseInt(x,16));
+ const key=await crypto.subtle.importKey("raw",rawKey,{name:"HMAC",hash:"SHA-256"},false,["verify"]);
+ const signature=Uint8Array.from(proof.signature.match(/.{2}/g),x=>parseInt(x,16));
+ const validSignature=await crypto.subtle.verify("HMAC",key,signature,new TextEncoder().encode(payload));
+ if(!validSignature)return {verified:false,code:"SIGNATURE_INVALID"};
+ const id=env.DANG_REPLAY.idFromName(proof.jti);
+ const stub=env.DANG_REPLAY.get(id);
+ const replayResponse=await stub.fetch("https://replay.internal/consume",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jti:proof.jti,expiresAt:proof.expiresAt})});
+ if(!replayResponse.ok)return {verified:false,code:"REPLAY_DETECTED"};
+ const replay=await replayResponse.json();
+ if(replay.accepted!==true)return {verified:false,code:"REPLAY_DETECTED"};
+ return {verified:true,code:"VERIFIED",identity:{tenantId:proof.tenantId,userId:proof.userId,role:proof.role,departmentId:proof.departmentId??null,issuer:proof.issuer},jti:proof.jti,expiresAt:proof.expiresAt};
+}
+
 export default {async fetch(request,env){
  const url=new URL(request.url), traceId=request.headers.get("x-request-id")||crypto.randomUUID();
  if(request.method==="GET"&&url.pathname==="/health")return json({ok:true,service:"dang-gateway-test",status:"healthy"});
  if(request.method==="GET"&&url.pathname==="/ready"){
   if(!env.DANG_TEST_DB?.connectionString)return json({ok:false,status:"database_binding_missing"},503);
   let db;try{db=postgres(env.DANG_TEST_DB.connectionString,{max:1,fetch_types:false,prepare:false});const r=await db.unsafe("select 1::int as ok");return json({ok:r[0]?.ok===1,status:"database_connected"});}catch{return json({ok:false,status:"database_unavailable"},503);}finally{if(db)await db.end({timeout:1}).catch(()=>{});}
+ }
+
+
+ if(url.pathname==="/v1/gateway/verify"){
+  if(request.method!=="POST")return json({verified:false,code:"METHOD_NOT_ALLOWED",trace_id:traceId},405);
+  if(!env.DANG_N8N_WEBHOOK_KEY||request.headers.get("x-dang-gateway-key")!==env.DANG_N8N_WEBHOOK_KEY)return json({verified:false,code:"UNAUTHORIZED",trace_id:traceId},401);
+  let body;try{body=await readJsonLimited(request,12000);}catch(error){return json({verified:false,code:error?.message==="payload_too_large"?"PAYLOAD_TOO_LARGE":"INVALID_JSON",trace_id:traceId},error?.status??400);}
+  try{
+   const result=await verifyGatewayProof(env,body);
+   return json({...result,trace_id:traceId},result.status??200);
+  }catch{return json({verified:false,code:"VERIFICATION_UNAVAILABLE",trace_id:traceId},503);}
  }
 
  if(url.pathname==="/v1/agent/execute"){
