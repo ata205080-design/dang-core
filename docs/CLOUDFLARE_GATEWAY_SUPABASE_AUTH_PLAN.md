@@ -149,6 +149,7 @@ The PR branch now contains an independent verification path, while the deployed 
 
 - `POST /v1/gateway/verify` is protected by the existing n8n-to-gateway Header Auth secret (`X-DANG-Gateway-Key`).
 - The verifier validates the canonical issuer, key ID, user, tenant, role, department, request ID, expiry and JTI; reconstructs the exact signed payload; and uses Web Crypto `crypto.subtle.verify('HMAC')` with the gateway HMAC key.
+- The HMAC also binds a SHA-256 digest of a stable-key-ordered JSON representation of the normalized request, operation, requested workflow IDs, tool list, knowledge flag and payload. The verifier recomputes that digest before accepting identity, preventing the signed identity proof from being detached from or reused with a modified task payload.
 - A valid proof is passed to a SQLite-backed Cloudflare Durable Object selected by JTI. `INSERT OR IGNORE` inside `transactionSync` provides one-time consumption; duplicate JTI values are rejected. An alarm removes expired proof state.
 - The inactive n8n draft now calls this verifier using its existing Header Auth credential reference. Its identity-application node accepts identity only when the verifier returns `verified=true` and the returned claims match the signed proof. The IF gate still routes failures to BLOCKED and successes to WF-040.
 - The Worker source and Wrangler Durable Object migration are versioned on the PR branch. The n8n export and manifests are synchronized.
