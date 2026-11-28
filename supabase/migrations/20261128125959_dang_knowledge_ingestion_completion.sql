@@ -11,7 +11,10 @@ alter table public.organizations
     add constraint organizations_default_locale_check
     check (
         length(default_locale) <= 63
-        and default_locale ~ '^(auto|und|[A-Za-z0-9]{1,8}(-[A-Za-z0-9]{1,8})*)create table if not exists public.knowledge_ingestion_jobs (
+        and default_locale ~ '^(auto|und|[A-Za-z0-9]{1,8}(-[A-Za-z0-9]{1,8})*)$'
+    );
+
+create table if not exists public.knowledge_ingestion_jobs (
     id uuid primary key default gen_random_uuid(),
     organization_id uuid not null references public.organizations(id) on delete cascade,
     document_id uuid not null,
