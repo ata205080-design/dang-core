@@ -137,6 +137,21 @@ def test_n8n_receiver_routes_unverified_gateway_to_blocked_response():
     assert "businessOperationExecuted:false" in code
 
 
+def test_worker_and_n8n_share_the_gateway_verifier_header_contract():
+    source = WORKER.read_text(encoding="utf-8")
+    assert '"X-DANG-Gateway-Key":env.DANG_N8N_WEBHOOK_KEY' in source
+    assert 'constantTimeStringEqual(request.headers.get("x-dang-gateway-key"),env.DANG_N8N_WEBHOOK_KEY)' in source
+
+    workflows = json.loads(N8N_BATCH.read_text(encoding="utf-8"))
+    central = next(item for item in workflows if item["id"] == "M7cQ53bNKkUCEHto")
+    verifier = next(item for item in central["nodes"] if item["name"] == "DANG Verify HMAC and Replay")
+    assert verifier["parameters"]["authentication"] == "genericCredentialType"
+    assert verifier["parameters"]["genericAuthType"] == "httpHeaderAuth"
+    assert verifier["credentials"]["httpHeaderAuth"]["id"] == "C5EYoCkLZMfhqbqD"
+    # The credential's header name/value are intentionally not exported; README
+    # requires x-dang-gateway-key and the matching test-only shared secret.
+
+
 def test_worker_cryptographically_verifies_gateway_hmac():
     source = WORKER.read_text(encoding="utf-8")
     assert 'if(url.pathname==="/v1/gateway/verify")' in source
