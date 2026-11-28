@@ -1,21 +1,29 @@
-# Cloudflare Worker snapshot — DANG test gateway
+# DANG test gateway source snapshot
 
-Captured: 2026-11-28
-Worker: dang-gateway-test
-Environment: TEST ONLY
-Observed compatibility date: 2026-11-25
-Compatibility flags: nodejs_compat
-Bindings:
-- Hyperdrive DANG_TEST_DB (test database target)
-- DANG_GATEWAY_HMAC_KEY (secret binding; value omitted)
-- DANG_N8N_WEBHOOK_KEY (secret binding; value omitted)
+Captured from Cloudflare Workers script content API on 2026-11-28.
 
-Important findings:
-- JWT issuer and JWKS are hardcoded to a Neon Auth endpoint, not the canonical Supabase Auth project.
-- The worker signs a gateway context for a test DB namespace and calls the n8n webhook-test endpoint, not a production webhook.
-- The generated securityContext currently passes roles: [] and departmentId: null.
-- Worker is a prototype/test gateway, not production-ready.
-- Worker source uses a bundled postgres.js adapter split across src modules. The captured worker.js entrypoint alone is not a complete deployable bundle; dependencies must be preserved from the multipart export or rebuilt reproducibly from pinned source dependencies.
-- This snapshot is for audit and comparison only. Do not deploy to production.
+## Authoritative source export
 
-Secrets are deliberately excluded. Do not put secret values in Git.
+- `bundle-2026-11-28.json` contains the complete multipart response: 16 files, including `worker.js` and 15 bundled modules.
+- `worker.js` is also mirrored at this directory root for convenient inspection.
+- `wrangler.toml` is a test-only configuration snapshot.
+- `bundle-2026-11-28.json` is the authoritative full source snapshot; do not use the entrypoint mirror alone as a complete source bundle.
+
+Restore the multipart files to a local working directory:
+
+```bash
+python scripts/restore_cloudflare_bundle.py --output /tmp/dang-gateway-test-source
+```
+
+Then inspect imports, dependencies, license notices, compatibility settings, and bindings before any build or deployment.
+
+## Known blockers
+
+- Worker is test-only and currently trusts a Neon Auth issuer/JWKS endpoint, not the canonical Supabase Auth authority.
+- Hyperdrive binding points to the test database.
+- Requests target an n8n `webhook-test` endpoint.
+- The security context currently includes an empty roles array and null department ID; tenant membership/RBAC must be implemented and verified.
+- The multipart export does not include package.json, lockfile, source maps, build configuration, or third-party license metadata. The bundled `src/*.js` files include dependency implementation code; identify exact package/version and retain its license before redistributing or rebuilding.
+- Secrets are not included in the export or Wrangler configuration.
+
+This snapshot is for audit/recovery only. It is not production-ready and must not be deployed until all blockers are resolved and end-to-end tenant isolation tests pass.
