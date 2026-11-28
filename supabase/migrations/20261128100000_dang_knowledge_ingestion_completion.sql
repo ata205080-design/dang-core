@@ -323,8 +323,8 @@ begin
              (q.status = 'processing' and q.lease_expires_at <= now() and q.attempts < 5)
          )
          order by coalesce(q.lease_expires_at, q.available_at), q.created_at
-         for update skip locked
          limit p_limit
+         for update skip locked
     ), claimed as (
         update public.knowledge_ingestion_jobs q
            set status = 'processing',
