@@ -100,6 +100,18 @@ def main() -> None:
         fail(f"Supabase catalog snapshot missing arrays: {', '.join(missing)}")
     if snapshot.get("metadata", {}).get("kind") != "read-only-live-catalog-snapshot":
         fail("Supabase snapshot is not labelled as a read-only catalog capture")
+    for sequence in snapshot.get("sequences", []):
+        if not isinstance(sequence.get("max_value"), str):
+            fail("sequence max_value must be stored as a string to preserve bigint precision")
+    candidate_path = ROOT / "supabase" / "baseline" / "generated-candidate-2026-11-28.sql"
+    try:
+        candidate_sql = candidate_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        fail(f"missing generated Supabase baseline candidate: {exc}")
+    if "9223372036854776000" in candidate_sql:
+        fail("generated baseline contains a rounded bigint sequence bound")
+    if "GRANT " in candidate_sql and " ON TABLE " in candidate_sql:
+        fail("generated baseline must not replay unreviewed live table grants")
 
     cloudflare_bundle_path = (
         ROOT / "deploy" / "cloudflare" / "test-gateway" / "bundle-2026-11-28.json"
