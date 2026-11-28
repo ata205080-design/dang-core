@@ -153,7 +153,7 @@ create or replace function public.get_knowledge_document_status(
 )
 language sql
 stable
-security invoker
+security definer
 set search_path = pg_catalog, public, private
 as $$
     select d.id, d.status, j.status, coalesce(j.attempts,0),
@@ -237,7 +237,7 @@ create or replace function public.enqueue_knowledge_ingestion(
     p_document_id uuid
 ) returns uuid
 language plpgsql
-security invoker
+security definer
 set search_path = pg_catalog, public, private
 as $$
 declare
