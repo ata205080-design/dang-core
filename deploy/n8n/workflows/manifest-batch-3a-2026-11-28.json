@@ -1,0 +1,79 @@
+{
+  "capturedAt": "2026-11-28",
+  "batch": "3A",
+  "count": 10,
+  "allObservedInactive": true,
+  "secretsOmitted": true,
+  "workflowList": [
+    {
+      "id": "VrNao9EnLgN1PYPw",
+      "name": "DANG RAG Ingestion — Safe Test",
+      "active": false,
+      "versionId": "21349b2d-aabc-491c-9e81-170ff41df891",
+      "nodes": 3
+    },
+    {
+      "id": "ob4qfnJKXoevcCsc",
+      "name": "DANG RAG — Dynamic Language Test",
+      "active": false,
+      "versionId": "04cdc530-3827-4db4-9146-9b2e36731f17",
+      "nodes": 3
+    },
+    {
+      "id": "uR0OFPTWuOIVNmZ0",
+      "name": "DANG — Audio Understanding Adapter",
+      "active": false,
+      "versionId": "113f6916-a10b-4001-9cb9-b63349619132",
+      "nodes": 6
+    },
+    {
+      "id": "M7cQ53bNKkUCEHto",
+      "name": "DANG — Central Execution Agent",
+      "active": false,
+      "versionId": "98acad35-019a-4adb-9a43-bedd7a6e12ad",
+      "nodes": 4
+    },
+    {
+      "id": "U6gALPeA5tzHXDPX",
+      "name": "DANG — Google Cross-Language Retrieval Test",
+      "active": false,
+      "versionId": "7bf8433e-a52d-4c2f-b29e-e03a2c6a4704",
+      "nodes": 4
+    },
+    {
+      "id": "0EBjBlttWlP8Ebcq",
+      "name": "DANG — Google Embedding Smoke Test",
+      "active": false,
+      "versionId": "4b343896-1a2f-4e97-b80f-c5fc87dbac82",
+      "nodes": 4
+    },
+    {
+      "id": "yhyWcSMvL8aI6QwK",
+      "name": "DANG — Google Language Detection Test",
+      "active": false,
+      "versionId": "b13a5d1e-96d7-42fc-a0fe-d1d39596ad27",
+      "nodes": 4
+    },
+    {
+      "id": "SUxBljcx4pwAGfkK",
+      "name": "DANG — Google Language Detection Test v2",
+      "active": false,
+      "versionId": "b4d27da5-c184-45ff-8d7f-85374ac073ea",
+      "nodes": 5
+    },
+    {
+      "id": "jjfvdNLU0we3HbFI",
+      "name": "DANG — Google Multilingual Embedding Test",
+      "active": false,
+      "versionId": "45a538d7-f5d4-4f15-8e21-9f2efde8f9fc",
+      "nodes": 4
+    },
+    {
+      "id": "9thE7wu88TaFOgST",
+      "name": "DANG — MASTER ARCHITECTURE OVERVIEW",
+      "active": false,
+      "versionId": "f7d08310-20d9-4848-ae0b-36805886ee79",
+      "nodes": 93
+    }
+  ]
+}
