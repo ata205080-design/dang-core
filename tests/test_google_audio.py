@@ -1,5 +1,6 @@
 import base64
 import json
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -7,6 +8,7 @@ import pytest
 from dang.audio.contracts import AudioInput, SpeechSynthesisRequest
 from dang.audio.google import (
     GoogleChirp3SpeechToText,
+    GoogleGemini35LiveTranscribe,
     GoogleGemini35Transcribe,
     GoogleGeminiAudioUnderstanding,
     GoogleGeminiEnterpriseTTS,
@@ -570,3 +572,107 @@ async def test_legacy_cloud_tts_enforces_its_own_text_size_limit():
             )
         )
     await client.aclose()
+
+
+
+class FakeLiveSession:
+    def __init__(self):
+        self.sent = []
+        self._messages = [
+            SimpleNamespace(setup_complete=SimpleNamespace()),
+            SimpleNamespace(
+                server_content=SimpleNamespace(
+                    interim_input_transcription=SimpleNamespace(text="Hallo"),
+                    input_transcription=None,
+                    interrupted=False,
+                    turn_complete=False,
+                )
+            ),
+            SimpleNamespace(
+                server_content=SimpleNamespace(
+                    interim_input_transcription=None,
+                    input_transcription=SimpleNamespace(text="Hallo zusammen."),
+                    interrupted=False,
+                    turn_complete=True,
+                )
+            ),
+        ]
+
+    async def receive(self):
+        for message in self._messages:
+            yield message
+
+    async def send_realtime_input(self, **kwargs):
+        self.sent.append(kwargs)
+
+
+class FakeLiveContext:
+    def __init__(self, session):
+        self.session = session
+        self.exited = False
+
+    async def __aenter__(self):
+        return self.session
+
+    async def __aexit__(self, exc_type, exc, traceback):
+        self.exited = True
+
+
+class FakeLiveClient:
+    def __init__(self, session):
+        self.session = session
+        self.context = FakeLiveContext(session)
+        self.calls = []
+        self.aio = SimpleNamespace(
+            live=SimpleNamespace(connect=self.connect)
+        )
+
+    def connect(self, **kwargs):
+        self.calls.append(kwargs)
+        return self.context
+
+
+@pytest.mark.asyncio
+async def test_gemini_35_live_transcribe_waits_for_setup_and_streams_events():
+    session = FakeLiveSession()
+    client = FakeLiveClient(session)
+    provider = GoogleGemini35LiveTranscribe(
+        project_id="dang-test-123",
+        region="eu",
+        client=client,
+    )
+
+    async with provider.connect() as live:
+        assert client.calls[0]["model"] == "gemini-3.5-transcribe-live"
+        assert client.calls[0]["config"]["response_modalities"] == ["TEXT"]
+        assert "language_codes" not in client.calls[0]["config"]["input_audio_transcription"]
+        await live.send_audio_chunk(b"pcm-frame")
+        await live.end_audio_turn()
+        events = [event async for event in live.receive_events()]
+
+    assert session.sent[0]["audio"]["data"] == b"pcm-frame"
+    assert session.sent[0]["audio"]["mime_type"] == "audio/pcm;rate=16000"
+    assert session.sent[1] == {"audio_stream_end": True}
+    assert [(event.event_type, event.text) for event in events] == [
+        ("interim", "Hallo"),
+        ("final", "Hallo zusammen."),
+        ("turn_complete", ""),
+    ]
+    assert client.context.exited is True
+
+
+def test_gemini_live_transcribe_accepts_open_language_hints_and_rejects_bad_modes():
+    provider = GoogleGemini35LiveTranscribe(
+        project_id="dang-test-123",
+        region="global",
+        client=FakeLiveClient(FakeLiveSession()),
+    )
+    live = provider.connect(language_codes=("zh-Hant-TW", "pt-BR"), mode="SMART")
+    assert live._config["input_audio_transcription"] == {
+        "mode": "SMART",
+        "language_codes": ["zh-Hant-TW", "pt-BR"],
+    }
+    with pytest.raises(ValueError, match="VERBATIM or SMART"):
+        provider.connect(mode="UNKNOWN")
+    with pytest.raises(ValueError, match="language hints"):
+        provider.connect(language_codes=("",))
