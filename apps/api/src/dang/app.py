@@ -50,7 +50,7 @@ class AgentRunBody(BaseModel):
 
     organization_id: UUID
     message: str = Field(min_length=1, max_length=8000)
-    language: str = Field(default="en", min_length=2, max_length=20)
+    language: str = Field(default="auto", min_length=2, max_length=35)
     conversation_id: UUID | None = None
     request_id: UUID | None = None
 
