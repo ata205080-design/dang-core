@@ -129,7 +129,7 @@ def _provider_http_error(exc: Exception) -> HTTPException:
 @router.post("/transcriptions")
 async def transcribe_audio(
     request: Request,
-    organization_id: UUID = Query(),
+    organization_id: UUID = Query(),  # noqa: B008
     language: str = Query(default="auto", min_length=2, max_length=63),
     word_timestamps: bool = Query(default=False),
     diarization: bool = Query(default=False),
