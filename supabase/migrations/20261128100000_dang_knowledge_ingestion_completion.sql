@@ -551,30 +551,3 @@ grant execute on function public.fail_knowledge_ingestion_job(uuid,uuid,text,boo
 grant execute on function public.replace_knowledge_document_chunks_from_worker(uuid,uuid,jsonb) to service_role;
 grant execute on function public.search_knowledge_chunks_v2(uuid,extensions.vector,integer,uuid) to authenticated;
 grant execute on function public.search_knowledge_chunks_lexical(uuid,text,integer,uuid) to authenticated;
-
-       or p_metadata is null or jsonb_typeof(p_metadata) <> 'object' then
-        raise invalid_parameter_value using message = 'Invalid knowledge document input';
-    end if;
-
-    insert into public.knowledge_documents(
-        id, organization_id, title, source_type, source_uri, content_hash,
-        status, metadata, created_by
-    )
-    values (
-        p_document_id, p_organization_id, btrim(p_title), 'file', p_source_uri,
-        p_content_hash, 'pending', p_metadata, v_user_id
-    )
-    on conflict (id) do nothing;
-
-    select * into v_existing
-    from public.knowledge_documents
-    where id = p_document_id and organization_id = p_organization_id;
-
-    if not found
-       or v_existing.title <> btrim(p_title)
-       or coalesce(v_existing.content_hash,'') <> coalesce(p_content_hash,'') then
-        raise unique_violation using message = 'Knowledge document ID conflicts with existing data';
-    end if;
-    return p_document_id;
-end;
-$$;
