@@ -7,8 +7,8 @@ import pytest
 from dang.audio.contracts import AudioInput, SpeechSynthesisRequest
 from dang.audio.google import (
     GoogleChirp3SpeechToText,
-    GoogleGeminiAudioUnderstanding,
     GoogleGemini35Transcribe,
+    GoogleGeminiAudioUnderstanding,
     GoogleGeminiEnterpriseTTS,
     GoogleGeminiTextToSpeech,
 )
