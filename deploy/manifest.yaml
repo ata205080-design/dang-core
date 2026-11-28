@@ -60,7 +60,9 @@ components:
     complete_deployable_bundle: false
     agent_execute_supabase_auth: partial
     conversation_routes_legacy_neon_auth: true
-    hmac_receiver_verification: pending
+    hmac_receiver_envelope_consistency_check: implemented
+    hmac_cryptographic_verification: pending
+    replay_nonce_persistence: pending
     live_supabase_token_e2e: false
     source_bundle: deploy/cloudflare/test-gateway/bundle-2026-11-28.json
     source_file_count: 16
