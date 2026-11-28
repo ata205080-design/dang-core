@@ -171,8 +171,8 @@ def test_gateway_hmac_signer_and_verifier_use_matching_canonical_claim_order():
     source = WORKER.read_text(encoding="utf-8")
     signer = source.split("async function signGatewayProof", 1)[1].split("export class GatewayReplayGuard", 1)[0]
     verifier = source.split("async function verifyGatewayProof", 1)[1].split("export default", 1)[0]
-    signer_fields = ["keyId", "identity.issuer", "identity.userId", "tenantId", "identity.role", "identity.departmentId", "idempotencyKey", "issuedAt", "expiresAt", "jti"]
-    verifier_fields = ["proof.keyId", "proof.issuer", "proof.userId", "proof.tenantId", "proof.role", "proof.departmentId", "proof.idempotencyKey", "proof.issuedAt", "proof.expiresAt", "proof.jti"]
+    signer_fields = ["keyId", "identity.issuer", "identity.userId", "tenantId", "identity.role", "identity.departmentId", "idempotencyKey", "requestHash", "issuedAt", "expiresAt", "jti"]
+    verifier_fields = ["proof.keyId", "proof.issuer", "proof.userId", "proof.tenantId", "proof.role", "proof.departmentId", "proof.idempotencyKey", "proof.requestHash", "proof.issuedAt", "proof.expiresAt", "proof.jti"]
     for field in signer_fields:
         assert field in signer
     for field in verifier_fields:
