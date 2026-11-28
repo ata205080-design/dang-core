@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - feature/tool-execution-core
+      - feature/google-rag-ingestion-completion
       - main
   push:
     branches:
