@@ -41,7 +41,7 @@ DANG_AUDIO_TTS_MODEL=gemini-3.8-flash-lite-tts
 DANG_AUDIO_MAX_UPLOAD_BYTES=14680064
 ```
 
-All HTTP audio endpoints require a Supabase Bearer access token and an active membership in the supplied organization:
+All HTTP audio endpoints require a Supabase Bearer access token and an active membership in the supplied organization. Owner, admin, manager, and operator roles may use the endpoints; viewer role is denied by default:
 
 - `POST /v1/audio/transcriptions?organization_id=...` — send raw audio bytes with the matching `Content-Type`; optional query parameters are `language`, `word_timestamps`, and `diarization`.
 - `POST /v1/audio/understanding?organization_id=...&prompt=...` — send raw audio bytes for Gemini audio analysis. Requires `GEMINI_API_KEY`.
