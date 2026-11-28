@@ -168,9 +168,10 @@ def test_worker_replay_guard_uses_sqlite_durable_object_and_one_time_jti():
     assert "[exports.GatewayReplayGuard]" in config
     assert 'type = "durable-object"' in config
     assert 'storage = "sqlite"' in config
-    assert '[[migrations]]' in config
-    assert 'tag = "v1"' in config
-    assert 'new_sqlite_classes = ["GatewayReplayGuard"]' in config
+    assert '[exports.GatewayReplayGuard]' in config
+    assert 'type = "durable-object"' in config
+    assert 'storage = "sqlite"' in config
+    assert "[[migrations]]" not in config
 
 
 def test_worker_signature_verification_fails_closed_when_replay_guard_missing():
