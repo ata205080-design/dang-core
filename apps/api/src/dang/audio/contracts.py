@@ -75,7 +75,7 @@ class SpeechSynthesisRequest:
     voice_name: str
     style_prompt: str = ""
     model_id: str = "gemini-2.5-flash-tts"
-    audio_encoding: str = "MP3"
+    audio_encoding: str = "LINEAR16"
     sample_rate_hz: int | None = None
 
     def __post_init__(self) -> None:
