@@ -274,3 +274,42 @@ async def test_stale_lease_owner_cannot_report_terminal_success(durable_setup):
     assert result.result is None
     assert executor.calls == 1
     assert len(persistence.completions) == 1
+
+
+@pytest.mark.asyncio
+async def test_durable_replay_is_checked_against_output_schema(durable_setup):
+    context, registry, idempotency, approvals, request, executor = durable_setup
+    tool = await registry.get(context.organization_id, request.tool_id)
+    tool = tool.model_copy(
+        update={
+            "output_schema": {
+                "type": "object",
+                "properties": {"count": {"type": "integer"}},
+                "additionalProperties": False,
+            }
+        }
+    )
+    registry = InMemoryToolRegistry([tool])
+    replay = {
+        "request_id": str(context.request_id),
+        "status": "succeeded",
+        "result": {"count": "not-an-integer"},
+    }
+    persistence = DurablePersistenceFake(
+        outcome=ReservationOutcome.REPLAYED,
+        replay=replay,
+    )
+    dispatcher = ToolDispatcher(
+        registry=registry,
+        idempotency=idempotency,
+        approvals=approvals,
+        executor=executor,
+        execution_persistence=persistence,
+    )
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.FAILED
+    assert result.error_code == "IDEMPOTENCY_REPLAY_INVALID"
+    assert result.result is None
+    assert executor.calls == 0

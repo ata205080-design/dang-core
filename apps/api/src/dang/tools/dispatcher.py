@@ -31,6 +31,28 @@ class ToolExecutor(Protocol):
     async def execute(self, payload: dict[str, Any]) -> Any: ...
 
 
+def _restore_validated_replay(
+    response: dict,
+    *,
+    request_id,
+    output_schema: dict,
+) -> ToolExecutionResult:
+    try:
+        replay = ToolExecutionResult.model_validate(response)
+        if replay.status == ExecutionStatus.SUCCEEDED:
+            if replay.result is None:
+                raise ValueError("Successful replay is missing its result payload")
+            if output_schema:
+                validate(instance=replay.result, schema=output_schema)
+        return replay
+    except (ValidationError, JsonSchemaValidationError, ValueError, TypeError):
+        return ToolExecutionResult(
+            request_id=request_id,
+            status=ExecutionStatus.FAILED,
+            error_code="IDEMPOTENCY_REPLAY_INVALID",
+        )
+
+
 class ToolDispatcher:
     def __init__(
         self,
@@ -108,7 +130,11 @@ class ToolDispatcher:
                         error_code="IDEMPOTENCY_CONFLICT",
                     )
                 if existing.response:
-                    return ToolExecutionResult.model_validate(existing.response)
+                    return _restore_validated_replay(
+                        existing.response,
+                        request_id=context.request_id,
+                        output_schema=tool.output_schema,
+                    )
                 return ToolExecutionResult(
                     request_id=context.request_id,
                     status=ExecutionStatus.ACCEPTED,
@@ -202,7 +228,11 @@ class ToolDispatcher:
                         status=ExecutionStatus.FAILED,
                         error_code="IDEMPOTENCY_REPLAY_INVALID",
                     )
-                return ToolExecutionResult.model_validate(reservation.response)
+                return _restore_validated_replay(
+                    reservation.response,
+                    request_id=context.request_id,
+                    output_schema=tool.output_schema,
+                )
             if reservation.outcome == ReservationOutcome.ACQUIRED:
                 lease_token = reservation.lease_token
                 if lease_token is None:

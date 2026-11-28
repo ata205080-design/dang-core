@@ -220,3 +220,51 @@ async def test_dispatch_rejects_executor_result_outside_output_schema(setup):
     assert result.status == ExecutionStatus.FAILED
     assert result.error_code == "EXECUTOR_FAILURE"
     assert result.result is None
+
+
+@pytest.mark.asyncio
+async def test_in_memory_replay_is_checked_against_output_schema(setup):
+    import hashlib
+    import json
+
+    from dang.tools.idempotency import IdempotencyRecord
+
+    context, dispatcher, request, executor = setup
+    tool = await dispatcher._registry.get(context.organization_id, request.tool_id)
+    tool = tool.model_copy(
+        update={
+            "output_schema": {
+                "type": "object",
+                "properties": {"count": {"type": "integer"}},
+                "additionalProperties": False,
+            }
+        }
+    )
+    dispatcher._registry = InMemoryToolRegistry([tool])
+    canonical = json.dumps(
+        {
+            "tool_id": tool.tool_id,
+            "version": tool.version,
+            "organization_id": str(context.organization_id),
+            "arguments": request.arguments,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
+    dispatcher._idempotency._records[request.idempotency_key] = IdempotencyRecord(
+        fingerprint=fingerprint,
+        status="completed",
+        response={
+            "request_id": str(context.request_id),
+            "status": "succeeded",
+            "result": {"count": "not-an-integer"},
+        },
+    )
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.FAILED
+    assert result.error_code == "IDEMPOTENCY_REPLAY_INVALID"
+    assert result.result is None
+    assert executor.calls == 0
