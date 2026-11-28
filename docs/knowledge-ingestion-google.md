@@ -1,7 +1,8 @@
 # Google multilingual knowledge ingestion
 
-DANG's active RAG runtime uses Google Gemini services only:
+DANG's active RAG, planning, and response paths use Google Gemini only; OpenAI-compatible and Ollama adapters are not registered by the production runtime factory.
 
+- Agent planning and final responses: `DANG_LLM_GEMINI_MODEL` (defaults to `gemini-3.1-flash-lite`)
 - Language metadata: `gemini-3.1-flash-lite`
 - Text embeddings: `gemini-embedding-2`
 - Query embeddings use Google's documented `task: search result | query: ...` instruction.
@@ -11,7 +12,9 @@ The current Supabase column is `vector(1024)`. Gemini Embedding 2 accepts output
 
 ## Language handling
 
-Language detection is open-vocabulary. The model returns BCP-47 tags and writing-system metadata without a hard-coded list of supported languages. Low-confidence results are stored as `und` with an `uncertain` status. Mixed-language documents may carry multiple tags.
+Agent requests default to `language=auto`; the planner and responder infer the language from the current user request. The model router uses an open-vocabulary language capability rather than a configured language allowlist.
+
+Document language detection is open-vocabulary. The model returns BCP-47 tags and writing-system metadata without a hard-coded list of supported languages. Low-confidence results are stored as `und` with an `uncertain` status. Mixed-language documents may carry multiple tags.
 
 Detection is metadata-only. It does not translate, summarize, transliterate, or rewrite the source. Long documents are sampled at the beginning, middle, and end for document-level language metadata; the `language_sampled` flag records this limitation. Chunk boundaries use tokenizer offsets and preserve combining marks, variation selectors, emoji modifiers, joiner sequences, and common Unicode sentence/paragraph boundaries.
 
