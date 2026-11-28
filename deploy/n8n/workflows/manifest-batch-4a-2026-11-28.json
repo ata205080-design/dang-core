@@ -1,0 +1,79 @@
+{
+  "capturedAt": "2026-11-28",
+  "batch": "4A",
+  "count": 10,
+  "allObservedInactive": true,
+  "secretsOmitted": true,
+  "workflowList": [
+    {
+      "id": "1FwOsvs0fmaBBTLR",
+      "name": "WF-005 Department Management",
+      "active": false,
+      "versionId": "8ccad11e-c70a-4235-ad61-57396fbe20f3",
+      "nodes": 3
+    },
+    {
+      "id": "K3kiwkxPDk4bz5HG",
+      "name": "WF-006 Role Management",
+      "active": false,
+      "versionId": "f325ef04-b44b-4cea-bdc8-432deb7661d2",
+      "nodes": 3
+    },
+    {
+      "id": "8X2P9Mqmf5AqMfVD",
+      "name": "WF-007 Access Control",
+      "active": false,
+      "versionId": "62e3b029-6fc6-4356-b1a4-4771cc55a109",
+      "nodes": 3
+    },
+    {
+      "id": "bQ3UNLYYpp7d4vqe",
+      "name": "WF-008 User Lifecycle",
+      "active": false,
+      "versionId": "9281be8f-96d4-4dce-beb4-f2001bf54a75",
+      "nodes": 3
+    },
+    {
+      "id": "5GrnuxSNwB30fJ6J",
+      "name": "WF-011 Context Builder",
+      "active": false,
+      "versionId": "4f3a93a5-acd1-478d-bea2-9d62b1d13bc4",
+      "nodes": 3
+    },
+    {
+      "id": "lllF1t3SYDToFT02",
+      "name": "WF-012 Gemini Executor",
+      "active": false,
+      "versionId": "4b114d5b-3b4d-4a97-a01b-bb43da7db806",
+      "nodes": 3
+    },
+    {
+      "id": "sqhTvq4iZ4Jsmd90",
+      "name": "WF-014 Model Fallback",
+      "active": false,
+      "versionId": "e3bac1b2-9dbf-4aea-a04e-b68368ba081c",
+      "nodes": 3
+    },
+    {
+      "id": "uxRjeFhuWCWovoEf",
+      "name": "WF-015 Model Health Monitor",
+      "active": false,
+      "versionId": "dad40c4c-0d97-4963-aa2f-e433395a768d",
+      "nodes": 7
+    },
+    {
+      "id": "CYbfnvbJDt0FPmFl",
+      "name": "WF-016 Token & Usage Tracker",
+      "active": false,
+      "versionId": "03d4b84d-203b-4de7-8976-60e2ed4c58e2",
+      "nodes": 3
+    },
+    {
+      "id": "PLKTvp8P0NNnlFC9",
+      "name": "WF-017 Semantic Cache",
+      "active": false,
+      "versionId": "8b316c04-3448-431e-8c5f-8e9d839c39cc",
+      "nodes": 5
+    }
+  ]
+}
