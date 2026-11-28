@@ -189,9 +189,9 @@ def test_tts_contract_rejects_non_google_models_and_oversized_text():
             voice_name="Kore",
             model_id="openai-tts",
         )
-    with pytest.raises(ValueError, match="4000 bytes"):
+    with pytest.raises(ValueError, match="32,000-byte"):
         SpeechSynthesisRequest(
-            text="x" * 4001,
+            text="x" * 32001,
             language="en-US",
             voice_name="Kore",
         )
@@ -543,6 +543,30 @@ async def test_gemini_38_tts_rejects_mp3_without_silent_format_mismatch():
                 voice_name="Kore",
                 model_id="gemini-3.8-flash-lite-tts",
                 audio_encoding="MP3",
+            )
+        )
+    await client.aclose()
+
+
+
+@pytest.mark.asyncio
+async def test_legacy_cloud_tts_enforces_its_own_text_size_limit():
+    client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json={"audioContent": "YXVkaW8="})
+    ))
+    provider = GoogleGeminiTextToSpeech(
+        project_id="dang-test-123",
+        region="global",
+        token_source=TokenSource(),
+        client=client,
+    )
+    with pytest.raises(ValueError, match="text exceeds 4000 bytes"):
+        await provider.synthesize(
+            SpeechSynthesisRequest(
+                text="x" * 4001,
+                language="en-US",
+                voice_name="Kore",
+                model_id="gemini-2.5-flash-tts",
             )
         )
     await client.aclose()
