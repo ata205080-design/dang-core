@@ -36,8 +36,8 @@ class GoogleGeminiEmbeddingProvider:
     ) -> None:
         if not api_key or any(char.isspace() for char in api_key):
             raise ValueError("A Google Gemini API key is required")
-        if model not in {"gemini-embedding-2", "gemini-embedding-001"}:
-            raise ValueError("Embedding model must be an approved Google Gemini model")
+        if model != "gemini-embedding-2":
+            raise ValueError("Embedding model must be the current Google Gemini Embedding 2 model")
         if not 128 <= dimensions <= 3072:
             raise ValueError("Gemini embedding dimensions must be between 128 and 3072")
         if not 1 <= timeout_seconds <= 120:
