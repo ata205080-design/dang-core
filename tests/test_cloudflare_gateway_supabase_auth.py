@@ -170,6 +170,26 @@ def test_agent_gateway_uses_guarded_configurable_n8n_webhook_target():
     assert "DANG_N8N_WEBHOOK_URL=https://ata66.app.n8n.cloud/webhook-test/dang-agent-core" in example
 
 
+def test_cloudflare_worker_local_runtime_imports_are_present():
+    import re
+
+    gateway = ROOT / "deploy" / "cloudflare" / "test-gateway"
+    source_files = [gateway / "worker.js", *sorted((gateway / "src").glob("*.js"))]
+    assert (gateway / "src" / "cf.js").is_file()
+    assert (gateway / "src" / "index.js").is_file()
+    assert len(source_files) >= 16
+    missing = []
+    for source_path in source_files:
+        source = source_path.read_text(encoding="utf-8")
+        for relative in re.findall(r'''(?:from\\s*|import\\s*)["'](\\./[^"']+)["']''', source):
+            target = (source_path.parent / relative).resolve()
+            if target.suffix == "":
+                target = target.with_suffix(".js")
+            if not target.is_file():
+                missing.append(f"{source_path.relative_to(ROOT)} -> {relative}")
+    assert not missing, "Missing Cloudflare runtime imports: " + ", ".join(missing)
+
+
 def test_worker_cryptographically_verifies_gateway_hmac():
     source = WORKER.read_text(encoding="utf-8")
     assert 'if(url.pathname==="/v1/gateway/verify")' in source
