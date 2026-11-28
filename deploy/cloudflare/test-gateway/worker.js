@@ -129,7 +129,7 @@ async function verifyGatewayProof(env,body){
  if(!proof||typeof proof!=="object"||!security||typeof security!=="object")return {verified:false,code:"PROOF_MISSING"};
  if(!env.DANG_GATEWAY_HMAC_KEY||!/^[0-9a-f]{64}$/i.test(env.DANG_GATEWAY_HMAC_KEY))return {verified:false,code:"SIGNING_KEY_UNAVAILABLE",status:503};
  if(!env.DANG_REPLAY)return {verified:false,code:"REPLAY_GUARD_UNAVAILABLE",status:503};
- const base=String(env.DANG_SUPABASE_URL||"").replace(/\\/+$/,"");
+ const base=String(env.DANG_SUPABASE_URL||"").replace(/\/+$/,"");
  if(!base)return {verified:false,code:"SUPABASE_ISSUER_UNAVAILABLE",status:503};
  const now=Math.floor(Date.now()/1000);
  const issuer=base+"/auth/v1";
