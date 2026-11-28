@@ -7,6 +7,7 @@ const noStore={"Cache-Control":"no-store","Content-Type":"application/json; char
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:noStore});
 const b64u=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/").padEnd(Math.ceil(s.length/4)*4,"=")),c=>c.charCodeAt(0));
 const hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,"0")).join("");
+function constantTimeStringEqual(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;}
 async function getJwks(){
  if(jwksCache&&Date.now()-jwksFetchedAt<300000)return jwksCache;
  const r=await fetch(JWKS_URL,{headers:{"Accept":"application/json"},cf:{cacheTtl:300,cacheEverything:true}});
@@ -51,7 +52,7 @@ async function verifySupabaseMembership(env,accessToken,tenantId){
  if(typeof env.DANG_SUPABASE_URL!=="string"||typeof env.DANG_SUPABASE_PUBLISHABLE_KEY!=="string")throw new Error("supabase_auth_not_configured");
  const base=env.DANG_SUPABASE_URL.replace(/\/+$/,"");
  const parsed=new URL(base);
- if(parsed.protocol!=="https:"||parsed.username||parsed.password||parsed.search||parsed.hash)throw new Error("supabase_url_invalid");
+ if(parsed.protocol!=="https:"||parsed.pathname!=="/"||parsed.username||parsed.password||parsed.search||parsed.hash)throw new Error("supabase_url_invalid");
  const headers={apikey:env.DANG_SUPABASE_PUBLISHABLE_KEY,Authorization:"Bearer "+accessToken,Accept:"application/json"};
  let authResponse;
  try{authResponse=await fetch(base+"/auth/v1/user",{headers});}catch{throw Object.assign(new Error("supabase_auth_unavailable"),{status:503});}
@@ -173,7 +174,7 @@ export default {async fetch(request,env){
 
  if(url.pathname==="/v1/gateway/verify"){
   if(request.method!=="POST")return json({verified:false,code:"METHOD_NOT_ALLOWED",trace_id:traceId},405);
-  if(!env.DANG_N8N_WEBHOOK_KEY||request.headers.get("x-dang-gateway-key")!==env.DANG_N8N_WEBHOOK_KEY)return json({verified:false,code:"UNAUTHORIZED",trace_id:traceId},401);
+  if(!env.DANG_N8N_WEBHOOK_KEY||!constantTimeStringEqual(request.headers.get("x-dang-gateway-key"),env.DANG_N8N_WEBHOOK_KEY))return json({verified:false,code:"UNAUTHORIZED",trace_id:traceId},401);
   let body;try{body=await readJsonLimited(request,12000);}catch(error){return json({verified:false,code:error?.message==="payload_too_large"?"PAYLOAD_TOO_LARGE":"INVALID_JSON",trace_id:traceId},error?.status??400);}
   try{
    const result=await verifyGatewayProof(env,body);
