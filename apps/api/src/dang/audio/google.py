@@ -23,6 +23,7 @@ from dang.providers.contracts import (
     ProviderResponseInvalidError,
     ProviderUnavailableError,
 )
+from dang.providers.http_base import validate_provider_base_url
 
 _PROJECT_ID = re.compile(r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")
 _REGION = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
@@ -147,7 +148,9 @@ class GoogleGeminiAudioUnderstanding:
             raise ValueError("Only Google Gemini audio models are accepted")
         self.model = model
         self.api_key = api_key
-        self.url = base_url.rstrip("/") + "/interactions"
+        self.url = validate_provider_base_url(
+            base_url, allow_loopback_http=False
+        ) + "/interactions"
         self._client = client or httpx.AsyncClient(timeout=timeout_seconds)
         self._owns_client = client is None
 
@@ -242,6 +245,9 @@ class GoogleChirp3SpeechToText(_GoogleCloudREST):
         )
 
     async def transcribe(self, audio: AudioInput) -> AudioTranscription:
+        """Transcribe short-form audio; long recordings require the batch API."""
+        if len(audio.data) > 10 * 1024 * 1024:
+            raise ValueError("Chirp 3 synchronous audio input exceeds the 10 MiB limit")
         features: dict[str, Any] = {"enableAutomaticPunctuation": True}
         if audio.enable_word_timestamps:
             features["enableWordTimeOffsets"] = True
