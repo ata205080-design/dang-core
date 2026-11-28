@@ -144,6 +144,21 @@ def test_n8n_receiver_routes_unverified_gateway_to_blocked_response():
     assert "GATEWAY_VERIFICATION_UNAVAILABLE" in code
 
 
+def test_worker_and_live_n8n_share_the_gateway_header_credential():
+    source = WORKER.read_text(encoding="utf-8")
+    assert '"X-DANG-Gateway-Key":env.DANG_N8N_WEBHOOK_KEY' in source
+    assert 'request.headers.get("x-dang-gateway-key")' in source
+
+    workflows = json.loads(N8N_BATCH.read_text(encoding="utf-8"))
+    central = next(item for item in workflows if item["id"] == "M7cQ53bNKkUCEHto")
+    trigger = next(item for item in central["nodes"] if item["name"] == "DANG Agent API Trigger")
+    verifier = next(item for item in central["nodes"] if item["name"] == "DANG Cloudflare Proof Verification")
+    assert trigger["credentials"]["httpHeaderAuth"]["id"] == "C5EYoCkLZMfhqbqD"
+    assert verifier["credentials"]["httpHeaderAuth"]["id"] == "C5EYoCkLZMfhqbqD"
+    assert verifier["parameters"]["genericAuthType"] == "httpHeaderAuth"
+    # Header Auth credential name/value are intentionally not stored in the workflow export.
+
+
 def test_worker_cryptographically_verifies_gateway_hmac():
     source = WORKER.read_text(encoding="utf-8")
     assert 'if(url.pathname==="/v1/gateway/verify")' in source
