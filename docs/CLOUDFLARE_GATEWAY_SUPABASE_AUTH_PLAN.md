@@ -1,6 +1,6 @@
 # DANG Cloudflare Gateway: Supabase Auth Migration Plan
 
-Status: design/review artifact only. No Worker source or Cloudflare settings were changed by this document.
+Status: implementation in PR branch; not deployed. This document records design and release gates. No live Cloudflare settings were changed.
 
 ## Current test Worker state
 
@@ -140,3 +140,16 @@ A security review found that the previous normalization node cleared untrusted i
 - The draft remains inactive and unpublished. The export snapshot, manifest and pytest contract test were synchronized.
 
 This closes the earlier n8n routing bypass for unverified envelopes. It does **not** make the envelope's HMAC cryptographically verified. The gateway-to-n8n Header Auth credential remains the current sender-authentication boundary; replay protection still needs a durable idempotency/replay store at the gateway.
+
+
+## Independent HMAC verification and replay protection — 2026-11-28
+
+The PR branch now contains an independent verification path, while the deployed test Worker remains unchanged:
+
+- `POST /v1/gateway/verify` is protected by the existing n8n-to-gateway Header Auth secret (`X-DANG-Gateway-Key`).
+- The verifier validates the canonical issuer, key ID, user, tenant, role, department, request ID, expiry and JTI; reconstructs the exact signed payload; and uses Web Crypto `crypto.subtle.verify('HMAC')` with the gateway HMAC key.
+- A valid proof is passed to a SQLite-backed Cloudflare Durable Object selected by JTI. `INSERT OR IGNORE` inside `transactionSync` provides one-time consumption; duplicate JTI values are rejected. An alarm removes expired proof state.
+- The inactive n8n draft now calls this verifier using its existing Header Auth credential reference. Its identity-application node accepts identity only when the verifier returns `verified=true` and the returned claims match the signed proof. The IF gate still routes failures to BLOCKED and successes to WF-040.
+- The Worker source and Wrangler Durable Object migration are versioned on the PR branch. The n8n export and manifests are synchronized.
+
+This is source-level implementation, not a live end-to-end pass. The test Worker has not been redeployed, the Durable Object namespace has not been provisioned, the Supabase bindings remain absent, and the inactive workflow has not been published. A follow-up test must prove the configured Header Auth credential sends the exact `X-DANG-Gateway-Key` header, then exercise valid, invalid-signature, expired and repeated-JTI requests in the test environment.
