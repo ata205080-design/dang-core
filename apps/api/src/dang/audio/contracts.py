@@ -37,7 +37,7 @@ class AudioInput:
             raise ValueError("Audio input cannot be empty")
         if self.mime_type not in SUPPORTED_AUDIO_MIME_TYPES:
             raise ValueError("Unsupported Google audio MIME type")
-        if len(self.data) > 15 * 1024 * 1024:
+        if len(self.data) > 14 * 1024 * 1024:
             raise ValueError("Inline audio input exceeds the 15 MiB safety limit")
         if not self.language.strip() or len(self.language) > 63:
             raise ValueError("Audio language must be auto or a valid language tag")
@@ -95,6 +95,8 @@ class SpeechSynthesisRequest:
             raise ValueError("Google Cloud Gemini-TTS text input exceeds 4000 bytes")
         if len(self.style_prompt.encode("utf-8")) > 4000:
             raise ValueError("Google Cloud Gemini-TTS style prompt exceeds 4000 bytes")
+        if len(self.text.encode("utf-8")) + len(self.style_prompt.encode("utf-8")) > 8000:
+            raise ValueError("Google Cloud Gemini-TTS combined input exceeds 8000 bytes")
 
 
 @dataclass(frozen=True)
