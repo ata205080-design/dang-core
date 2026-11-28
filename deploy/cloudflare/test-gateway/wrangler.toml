@@ -16,3 +16,12 @@ id = "480e90afa6b047a289448f1a97e983bb"
 # Required secret bindings (set out-of-band):
 # DANG_GATEWAY_HMAC_KEY
 # DANG_N8N_WEBHOOK_KEY
+
+# Durable replay guard: one SQLite-backed object per signed proof JTI.
+[[durable_objects.bindings]]
+name = "DANG_REPLAY"
+class_name = "GatewayReplayGuard"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GatewayReplayGuard"]
