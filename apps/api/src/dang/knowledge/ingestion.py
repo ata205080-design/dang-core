@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import re
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from math import isfinite
@@ -74,11 +76,101 @@ class TokenAwareChunker:
         self._chunk_tokens = chunk_tokens
         self._overlap_tokens = overlap_tokens
 
+    @staticmethod
+    def _is_grapheme_extend(char: str) -> bool:
+        codepoint = ord(char)
+        return (
+            unicodedata.combining(char) != 0
+            or 0xFE00 <= codepoint <= 0xFE0F
+            or 0xE0100 <= codepoint <= 0xE01EF
+            or 0x1F3FB <= codepoint <= 0x1F3FF
+        )
+
+    @classmethod
+    def _safe_start(cls, text: str, offset: int) -> int:
+        while offset > 0 and offset < len(text):
+            current = text[offset]
+            previous = text[offset - 1]
+            if (
+                cls._is_grapheme_extend(current)
+                or current == "\u200d"
+                or previous == "\u200d"
+            ):
+                offset -= 1
+                continue
+            if (
+                0x1F1E6 <= ord(previous) <= 0x1F1FF
+                and 0x1F1E6 <= ord(current) <= 0x1F1FF
+            ):
+                offset -= 1
+            break
+        return offset
+
+    @classmethod
+    def _safe_end(cls, text: str, offset: int) -> int:
+        if offset < 0 or offset > len(text):
+            raise ValueError("Tokenizer returned an invalid character offset")
+        if offset > 0 and offset < len(text) and text[offset - 1] == "\u200d":
+            offset += 1
+        if offset < len(text) and text[offset] == "\u200d":
+            offset = min(len(text), offset + 2)
+        while offset < len(text) and cls._is_grapheme_extend(text[offset]):
+            offset += 1
+        if (
+            0 < offset < len(text)
+            and 0x1F1E6 <= ord(text[offset - 1]) <= 0x1F1FF
+            and 0x1F1E6 <= ord(text[offset]) <= 0x1F1FF
+        ):
+            offset += 1
+        while offset < len(text) and cls._is_grapheme_extend(text[offset]):
+            offset += 1
+        return offset
+
     def split(self, text: str) -> list[ChunkDraft]:
+        offset_encoder = getattr(self._tokenizer, "encode_with_offsets", None)
+        if callable(offset_encoder):
+            tokens, offsets = offset_encoder(text)
+            tokens = list(tokens)
+            offsets = list(offsets)
+            if not tokens:
+                raise ValueError("Cannot chunk empty token sequence")
+            if len(offsets) != len(tokens):
+                raise ValueError("Tokenizer returned inconsistent token offsets")
+            chunks: list[ChunkDraft] = []
+            start = 0
+            natural_boundary = re.compile(r"[\\s。！？.!?؟؛،।]")
+            while start < len(tokens):
+                end = min(start + self._chunk_tokens, len(tokens))
+                if end < len(tokens):
+                    lower = start + max(1, int((end - start) * 0.65))
+                    for candidate in range(end, lower, -1):
+                        char_end = offsets[candidate - 1][1]
+                        if (
+                            0 < char_end <= len(text)
+                            and natural_boundary.search(text[char_end - 1:char_end])
+                        ):
+                            end = candidate
+                            break
+                char_start = self._safe_start(text, offsets[start][0])
+                char_end = self._safe_end(text, offsets[end - 1][1])
+                piece = text[char_start:char_end].strip()
+                if piece:
+                    chunks.append(ChunkDraft(len(chunks), piece, end - start))
+                if end == len(tokens):
+                    break
+                next_start = end - self._overlap_tokens
+                if next_start <= start:
+                    raise RuntimeError("Chunker failed to make forward progress")
+                start = next_start
+            if not chunks:
+                raise ValueError("Document produced no non-empty chunks")
+            return chunks
+
+        # Compatibility path for existing test codecs and tokenizers without offsets.
         tokens = list(self._tokenizer.encode(text))
         if not tokens:
             raise ValueError("Cannot chunk empty token sequence")
-        chunks: list[ChunkDraft] = []
+        chunks = []
         start = 0
         while start < len(tokens):
             end = min(start + self._chunk_tokens, len(tokens))
