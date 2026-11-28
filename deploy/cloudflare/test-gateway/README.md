@@ -21,7 +21,7 @@ Required bindings:
 
 The Worker does not need a Supabase service-role key. The agent execution route calls Supabase Auth `/auth/v1/user`, then queries `organization_members` using the same user token. RLS restricts the row to the authenticated user; the Worker additionally filters by requested organization and authenticated user ID, requires exactly one active membership, and derives role/department from that row.
 
-The PR branch also contains `POST /v1/gateway/verify`, which checks the canonical HMAC proof with Web Crypto and consumes its JTI through the SQLite-backed `GatewayReplayGuard` Durable Object. The inactive n8n Central Agent draft calls this verifier using its existing Header Auth credential reference and applies identity only from the verified response.
+The PR branch also contains `POST /v1/gateway/verify`, which checks the canonical HMAC proof with Web Crypto and consumes its JTI through the SQLite-backed `GatewayReplayGuard` Durable Object. The inactive n8n Central Agent draft calls this verifier using its existing Header Auth credential reference and applies identity only from the verified response. That credential must send the exact header `x-dang-gateway-key`, with a value equal to the test Worker's `DANG_N8N_WEBHOOK_KEY`; the credential value is intentionally not readable from workflow exports. Verify the header name and test secret match out-of-band before any test deployment. The Worker-to-n8n request uses the same header name and secret.
 
 ## Migration status
 
