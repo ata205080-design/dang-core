@@ -13,7 +13,7 @@ This module adds audio contracts and Google-only adapters. It does not add phone
 | Newer preview TTS | Gemini 3.1 Flash TTS Preview (`gemini-3.1-flash-tts-preview`) | Cloud Text-to-Speech API | Accepted as a model ID; preview, not production default |
 | Real-time audio-to-audio | Gemini 3.8 Live / Gemini 3.1 Flash Live Preview | Gemini Live API over WebSocket | Catalogued for the next implementation stage; no adapter/session runtime in this branch |
 
-The Gemini audio understanding guide documents audio transcription, translation, diarization, emotion analysis, timestamps, and non-speech sound understanding. Chirp 3 supports automatic language detection and speaker diarization for supported recognition methods. Gemini Live API supports real-time audio/video and 70 languages. The exact locale and feature availability remains model/region-specific. The retired `gemini-3.1-flash-tts-preview` model (shutdown November 17, 2026) is deliberately excluded.
+The Gemini audio understanding guide documents audio transcription, translation, diarization, emotion analysis, timestamps, and non-speech sound understanding. Chirp 3 supports automatic language detection and speaker diarization for supported recognition methods. Gemini Live API supports real-time audio/video and 70 languages. The exact locale and feature availability remains model/region-specific. The retired `gemini-3.1-flash-tts-preview`, `gemini-3.1-flash-live-preview`, and `gemini-2.5-flash-native-audio-preview-12-2025` models (shutdown November 17, 2026) are deliberately excluded. Gemini 3.5 Transcribe and Transcribe Live are active GA model families; the latter's streaming API remains a separate WebSocket implementation.
 
 ## Language policy
 
