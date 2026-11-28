@@ -106,3 +106,17 @@ Live schema and RLS were rechecked:
 
 - Agent execution request bodies are read with a bounded stream reader (24 KB maximum), including chunked requests without a Content-Length header.
 - HMAC signing uses an explicit delimiter-separated canonical field sequence to make independent receiver verification deterministic.
+
+
+## n8n receiver contract checkpoint — 2026-11-28
+
+The inactive `DANG — Central Execution Agent` draft now rejects an envelope unless:
+- gateway status and security context are present;
+- user and tenant IDs are UUIDs and match the HMAC envelope;
+- exactly one supported role is present and matches the envelope;
+- department and idempotency key match;
+- the proof key ID, issuer format, nonce, signature shape and 120-second expiry window are valid.
+
+The webhook's existing Header Auth credential is the actual gateway-sender authentication boundary. The Code node checks HMAC envelope shape and cross-field consistency only; it does **not** cryptographically verify the HMAC signature and does not persist replay nonces. Those remain explicit release blockers.
+
+A manual negative-path execution (execution 103) supplied a forged `VERIFIED_GATEWAY` flag without a proof. It completed successfully with the request status `BLOCKED`, tenant/user context cleared, and no business operation executed. The central workflow remains inactive and unpublished.
