@@ -79,7 +79,7 @@ class UnderstandingFake:
         return AudioAnalysis(
             text="The speaker asks for a stock count.",
             provider_id="gemini",
-            model_id="gemini-3.6-flash",
+            model_id="gemini-3.8-flash",
         )
 
 
