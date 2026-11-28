@@ -30,7 +30,7 @@ class SpeechSynthesisBody(BaseModel):
 
     organization_id: UUID
     text: str = Field(min_length=1, max_length=32_000)
-    language: str = Field(min_length=2, max_length=63)
+    language: str = Field(default="auto", min_length=2, max_length=63)
     voice_name: str = Field(default="Kore", min_length=1, max_length=128)
     style_prompt: str = Field(default="", max_length=16_000)
     model_id: str | None = Field(default=None, max_length=100)
