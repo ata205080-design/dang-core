@@ -82,11 +82,25 @@ begin
         raise exception 'Knowledge document input validation must reject invalid parameters';
     end if;
 
-    if to_regprocedure('private.has_active_knowledge_ingestion_job(uuid,uuid)') is null
-       or position(
-           'has_active_knowledge_ingestion_job' in
-           pg_get_functiondef('public.begin_knowledge_document_ingestion(uuid)'::regprocedure)
-       ) = 0 then
+    if not exists (
+        select 1
+          from pg_proc p
+          join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'private'
+           and p.proname = 'has_active_knowledge_ingestion_job'
+           and pg_get_function_identity_arguments(p.oid) = 'p_organization_id uuid, p_document_id uuid'
+    ) then
+        raise exception 'Private active-job guard function is missing';
+    end if;
+
+    if not exists (
+        select 1
+          from pg_proc p
+          join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'public'
+           and p.proname = 'begin_knowledge_document_ingestion'
+           and p.prosrc like '%has_active_knowledge_ingestion_job%'
+    ) then
         raise exception 'Legacy ingestion must use the private active-job guard';
     end if;
 
