@@ -16,7 +16,7 @@ DB_SNAPSHOT = ROOT / "supabase" / "baseline" / "catalog-snapshot-2026-11-28.json
 
 SECRET_PATTERNS = (
     re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
-    re.compile(r"Bearer\\s+[A-Za-z0-9._-]{20,}", re.IGNORECASE),
+    re.compile(r"Bearer\s+[A-Za-z0-9._-]{20,}", re.IGNORECASE),
     re.compile(r"sk-[A-Za-z0-9]{20,}"),
     re.compile(r"-----BEGIN (?:RSA |EC )?PRIVATE KEY-----"),
 )
