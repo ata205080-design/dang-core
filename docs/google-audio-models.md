@@ -6,7 +6,7 @@ This module adds audio contracts and Google-only adapters. It does not add phone
 
 | Capability | Google service/model | API | State in this branch |
 |---|---|---|---|
-| Audio understanding and transcript-style analysis | Gemini 3.6 Flash (`gemini-3.6-flash`) | Gemini Interactions API | Adapter implemented; requires `GEMINI_API_KEY` |
+| Audio understanding and transcript-style analysis | Gemini 3.8 Flash (`gemini-3.8-flash`) | Gemini Interactions API | Adapter implemented; requires `GEMINI_API_KEY` |
 | Speech-to-text | Gemini 3.5 Transcribe (`gemini-3.5-transcribe`) | Agent Platform GenerateContent API | Adapter implemented for prerecorded audio; auto language detection, optional word timestamps and diarization; requires Google Cloud ADC |
 | Speech-to-text fallback | Chirp 3 (`chirp_3`) | Cloud Speech-to-Text V2 | Adapter implemented for synchronous short audio; requires Google Cloud ADC |
 | Real-time speech-to-text | Gemini 3.5 Transcribe Live (`gemini-3.5-transcribe-live`) | Agent Platform Gemini Live API | WebSocket session adapter implemented using Google Gen AI SDK; requires `google_genai` extra and ADC |
@@ -16,6 +16,8 @@ This module adds audio contracts and Google-only adapters. It does not add phone
 | Real-time audio-to-audio | Gemini 3.8 Live (`gemini-3.8-live`) | Agent Platform Gemini Live API over WebSocket | Bidirectional audio session adapter implemented; requires `google_genai` extra and ADC |
 
 Gemini 3.5 Transcribe supports auto-detection across 85+ languages, mid-session code-mixing, word-level timestamps and speaker diarization for prerecorded audio. Word timestamps and diarization are experimental features in the current model documentation; diarization supports up to eight speakers, with 3+ experimental. The prerecorded endpoint supports audio up to 15 minutes, with a shorter limit when timestamps or diarization are enabled. Gemini 3.5 Transcribe Live supports streaming transcription for up to 10 minutes. These models are GA in the current Agent Platform catalog. Gemini 3.8 Live supports bidirectional audio and dynamic language switching across 24 documented languages; its audio input is 16 kHz PCM and audio output is 24 kHz PCM. The retired `gemini-3.1-flash-tts-preview`, `gemini-3.1-flash-live-preview`, and `gemini-2.5-flash-native-audio-preview-12-2025` models are deliberately excluded.
+
+Gemini 3.6 Flash is not the default: Google blocks new and inactive projects from using it as of November 19, 2026, and lists permanent shutdown on January 28, 2027. Existing eligible projects may retain temporary access, but DANG defaults to the current Gemini 3.8 Flash model.
 
 ## Language policy
 
