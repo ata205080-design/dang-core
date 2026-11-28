@@ -181,7 +181,7 @@ def test_cloudflare_worker_local_runtime_imports_are_present():
     missing = []
     for source_path in source_files:
         source = source_path.read_text(encoding="utf-8")
-        for relative in re.findall(r'''(?:from\\s*|import\\s*)["'](\\./[^"']+)["']''', source):
+        for relative in re.findall(r'''(?:from\s*|import\s*)["'](\./[^"']+)["']''', source):
             target = (source_path.parent / relative).resolve()
             if target.suffix == "":
                 target = target.with_suffix(".js")
