@@ -1,3 +1,4 @@
+import json
 import shutil
 import subprocess
 from pathlib import Path
@@ -7,6 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKER = ROOT / "deploy" / "cloudflare" / "test-gateway" / "worker.js"
+N8N_BATCH = ROOT / "deploy" / "n8n" / "workflows" / "core-workflows-batch-3a-2026-11-28.json"
 
 
 def test_agent_gateway_uses_supabase_auth_user_endpoint():
@@ -67,3 +69,17 @@ def test_worker_javascript_module_syntax():
         check=False,
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_n8n_receiver_snapshot_fails_closed_without_consistent_gateway_proof():
+    workflows = json.loads(N8N_BATCH.read_text(encoding="utf-8"))
+    central = next(item for item in workflows if item["id"] == "M7cQ53bNKkUCEHto")
+    assert central["active"] is False
+    node = next(item for item in central["nodes"] if item["name"] == "DANG Normalize API Envelope")
+    code = node["parameters"]["jsCode"]
+    assert "proofEnvelopeConsistent" in code
+    assert "proof.expiresAt>now" in code
+    assert "proof.userId===security.userId" in code
+    assert "proof.tenantId===security.tenantId" in code
+    assert "gatewayProofEnvelopeConsistent:proofEnvelopeConsistent" in code
+    assert "cryptographic HMAC verification and replay storage remain separate release gates" in code
