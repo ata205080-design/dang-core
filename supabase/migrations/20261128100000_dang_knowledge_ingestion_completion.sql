@@ -291,12 +291,38 @@ begin
        or p_lease_seconds not between 30 and 1800 then
         raise invalid_parameter_value using message = 'Invalid ingestion worker claim parameters';
     end if;
+
+    -- Expired leases are reclaimable; exhausted leases become terminal failures.
+    update public.knowledge_ingestion_jobs q
+       set status = 'failed',
+           last_error_code = 'lease_expired_max_attempts',
+           worker_id = null, lease_token = null, lease_expires_at = null,
+           updated_at = now()
+     where q.status = 'processing'
+       and q.lease_expires_at <= now()
+       and q.attempts >= 5;
+
+    update public.knowledge_documents d
+       set status = 'failed', updated_at = now()
+     where d.status = 'processing'
+       and exists (
+           select 1 from public.knowledge_ingestion_jobs q
+            where q.document_id = d.id
+              and q.organization_id = d.organization_id
+              and q.status = 'failed'
+              and q.last_error_code = 'lease_expired_max_attempts'
+       );
+
     return query
     with candidates as (
         select q.id
           from public.knowledge_ingestion_jobs q
-         where q.status = 'queued' and q.available_at <= now()
-         order by q.available_at, q.created_at
+         where (
+             (q.status = 'queued' and q.available_at <= now() and q.attempts < 5)
+             or
+             (q.status = 'processing' and q.lease_expires_at <= now() and q.attempts < 5)
+         )
+         order by coalesce(q.lease_expires_at, q.available_at), q.created_at
          for update skip locked
          limit p_limit
     ), claimed as (
@@ -316,6 +342,7 @@ begin
       from claimed c
       join public.knowledge_documents d
         on d.id = c.document_id and d.organization_id = c.organization_id;
+
     update public.knowledge_documents d
        set status = 'processing', updated_at = now()
      where exists (
