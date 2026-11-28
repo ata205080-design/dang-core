@@ -87,6 +87,40 @@ def main() -> None:
     if manifest.get("unmatchedInventoryIds") or manifest.get("exportIdsMissingFromInventory"):
         fail("live n8n inventory and exported workflow IDs do not match")
 
+    credential_dir = ROOT / "deploy" / "n8n" / "credentials"
+    credential_batches = sorted(credential_dir.glob("reference-batch-*.json"))
+    credential_workflows = []
+    credential_reference_count = 0
+    for path in credential_batches:
+        try:
+            credential_batch = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            fail(f"invalid n8n credential reference batch {path.name}: {exc}")
+        batch_workflows = credential_batch.get("workflows")
+        if not isinstance(batch_workflows, list):
+            fail(f"{path.name} must contain a workflows array")
+        credential_workflows.extend(batch_workflows)
+        credential_reference_count += sum(len(item.get("credentials", [])) for item in batch_workflows)
+    credential_manifest_path = credential_dir / "manifest-all-2026-11-28.json"
+    try:
+        credential_manifest = json.loads(credential_manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        fail(f"invalid n8n credential manifest: {exc}")
+    credential_ids = [item.get("workflowId") for item in credential_workflows]
+    if len(credential_ids) != len(workflows) or len(set(credential_ids)) != len(workflows):
+        fail("credential reference inventory must cover all unique workflows")
+    if credential_manifest.get("uniqueCredentialReferenceWorkflowIds") != len(workflows):
+        fail("credential manifest workflow count does not match live inventory")
+    if credential_manifest.get("credentialReferenceCount") != credential_reference_count:
+        fail("credential manifest reference count does not match batch files")
+    if credential_manifest.get("credentialValuesIncluded") is not False:
+        fail("credential values must never be included in repository exports")
+    if credential_manifest.get("credentialDefinitionsIncluded") is not False:
+        fail("n8n credential definitions must remain outside repository exports")
+    credential_text = json.dumps(credential_workflows, ensure_ascii=False)
+    for pattern in SECRET_PATTERNS:
+        if pattern.search(credential_text):
+            fail(f"secret-like value detected in n8n credential reference inventory: {pattern.pattern}")
     serialized = json.dumps(workflows, ensure_ascii=False)
     for pattern in SECRET_PATTERNS:
         if pattern.search(serialized):
