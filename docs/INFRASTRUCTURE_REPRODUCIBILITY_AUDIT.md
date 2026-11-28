@@ -85,7 +85,7 @@ A recursive re-inventory and a second detail retrieval pass completed the export
 - All 102 were observed inactive.
 - The consolidated manifest was regenerated and committed.
 - A repository-side validator checks JSON parsing, ID uniqueness, inactive state, manifest counts, Supabase snapshot structure, and secret-like patterns.
-- The initial n8n snapshot validator passed in GitHub Actions run 336 for commit `931dcfcfc19d265c4498a2ddd1974fe95bed1447`; the expanded validator and restore checks are being re-run against the latest commit.
+- GitHub Actions PR run 440 for commit `946ea98060a2c221679abd0e1f8034bafdf9394a` completed successfully: lint, isolated baseline restore, both additive knowledge migrations and their contract test, deployment snapshot/secret validation, Cloudflare bundle reconstruction, and the full pytest suite all passed.
 
 This is not a complete n8n instance backup; see `deploy/n8n/README.md`.
 
