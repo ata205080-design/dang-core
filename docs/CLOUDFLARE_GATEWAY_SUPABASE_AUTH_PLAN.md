@@ -155,3 +155,8 @@ The PR branch now contains an independent verification path, while the deployed 
 - The Worker source and Wrangler SQLite Durable Object export are versioned on the PR branch. The n8n export and manifests are synchronized.
 
 This is source-level implementation, not a live end-to-end pass. The test Worker has not been redeployed, the Durable Object namespace has not been provisioned, the Supabase bindings remain absent, and the inactive workflow has not been published. A follow-up test must prove the configured Header Auth credential sends the exact `X-DANG-Gateway-Key` header, then exercise valid, invalid-signature, expired and repeated-JTI requests in the test environment.
+
+
+## Runtime test coverage — 2026-11-28
+
+A Node runtime harness now executes the Worker signing and verification functions directly. It verifies request-digest tampering, invalid HMAC signatures, expired claims, successful one-time proof acceptance and duplicate-JTI rejection. It also executes the `GatewayReplayGuard` class against a transactional SQLite-storage mock to verify insert-once behavior and alarm scheduling. This validates the code paths in isolation; it does not replace a real Cloudflare deployment test of Durable Objects, bindings, credential header matching or the Supabase token path.
