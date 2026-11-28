@@ -146,3 +146,34 @@ def test_google_adapters_reject_missing_api_key_and_unapproved_models():
         GoogleGeminiEmbeddingProvider(api_key="test", model="third-party-model")
     with pytest.raises(ValueError, match="API key"):
         GoogleGeminiLanguageDetector(api_key="")
+
+
+
+@pytest.mark.asyncio
+async def test_google_language_detector_rejects_malformed_language_tags():
+    async def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [{
+                    "content": {
+                        "parts": [{
+                            "text": json.dumps({
+                                "primary_language": "en_US",
+                                "language_tags": ["en_US"],
+                                "script_names": ["Latin"],
+                                "is_mixed": False,
+                                "confidence": 0.9,
+                            })
+                        }]
+                    }
+                }]
+            },
+        )
+
+    detector = GoogleGeminiLanguageDetector(
+        api_key="test-google-key",
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(ValueError, match="invalid language metadata"):
+        await detector.detect("Example text")
