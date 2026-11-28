@@ -8,6 +8,7 @@ from dang.audio.contracts import AudioInput, SpeechSynthesisRequest
 from dang.audio.google import (
     GoogleChirp3SpeechToText,
     GoogleGeminiAudioUnderstanding,
+    GoogleGemini35Transcribe,
     GoogleGeminiEnterpriseTTS,
     GoogleGeminiTextToSpeech,
 )
@@ -293,4 +294,178 @@ async def test_cloud_tts_adapter_rejects_shutdown_gemini_31_preview_model():
     )
     with pytest.raises(ValueError, match="Cloud Text-to-Speech"):
         await provider.synthesize(request)
+    await client.aclose()
+
+
+
+@pytest.mark.asyncio
+async def test_gemini_35_transcribe_uses_eu_agent_platform_and_auto_language_detection():
+    seen = {}
+
+    async def handler(request):
+        seen["url"] = str(request.url)
+        seen["headers"] = request.headers
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [{
+                    "content": {
+                        "parts": [
+                            {"text": "Guten Morgen zusammen."},
+                            {
+                                "audioTranscription": {
+                                    "text": "Guten Morgen zusammen.",
+                                    "languageCode": "de-DE",
+                                    "words": [
+                                        {
+                                            "word": "Guten",
+                                            "startOffset": "0.1s",
+                                            "endOffset": "0.3s",
+                                            "speakerLabel": "speaker_1",
+                                        },
+                                        {
+                                            "word": "Morgen",
+                                            "startOffset": "0.3s",
+                                            "endOffset": "0.6s",
+                                            "speakerLabel": "speaker_1",
+                                        },
+                                        {
+                                            "word": "zusammen.",
+                                            "startOffset": "0.7s",
+                                            "endOffset": "1.1s",
+                                            "speakerLabel": "speaker_2",
+                                        },
+                                    ],
+                                }
+                            },
+                        ],
+                    },
+                    "finishReason": "STOP",
+                }]
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = GoogleGemini35Transcribe(
+        project_id="dang-test-123",
+        region="eu",
+        token_source=TokenSource(),
+        client=client,
+    )
+    result = await provider.transcribe(
+        AudioInput(
+            data=b"recorded-audio",
+            mime_type="audio/wav",
+            language="auto",
+            enable_word_timestamps=True,
+            enable_speaker_diarization=True,
+        )
+    )
+
+    assert seen["url"] == (
+        "https://aiplatform.eu.rep.googleapis.com/v1/projects/dang-test-123/"
+        "locations/eu/publishers/google/models/gemini-3.5-transcribe:generateContent"
+    )
+    assert seen["headers"]["Authorization"] == "Bearer google-cloud-test-token"
+    config = seen["body"]["generationConfig"]["audioTranscriptionConfig"]
+    assert config["mode"] == "VERBATIM"
+    assert config["wordTimestamp"] is True
+    assert config["diarization"] is True
+    assert "languageCodes" not in config
+    assert result.text == "Guten Morgen zusammen."
+    assert result.language == "de-DE"
+    assert len(result.segments) == 2
+    assert result.segments[0].speaker_id == "speaker_1"
+    assert result.segments[0].start_seconds == 0.1
+    assert result.segments[0].end_seconds == 0.6
+    assert result.segments[1].speaker_id == "speaker_2"
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_gemini_35_transcribe_passes_explicit_locale_without_language_allowlist():
+    seen = {}
+
+    async def handler(request):
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "你好"}]}}]},
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = GoogleGemini35Transcribe(
+        project_id="dang-test-123",
+        region="global",
+        token_source=TokenSource(),
+        client=client,
+    )
+    result = await provider.transcribe(
+        AudioInput(data=b"audio", mime_type="audio/mp3", language="zh-Hant-TW")
+    )
+
+    assert seen["body"]["generationConfig"]["audioTranscriptionConfig"]["languageCodes"] == [
+        "zh-Hant-TW"
+    ]
+    assert result.language == "zh-Hant-TW"
+    assert result.text == "你好"
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_gemini_35_transcribe_rejects_empty_response():
+    client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda request: httpx.Response(200, json={"candidates": []})
+    ))
+    provider = GoogleGemini35Transcribe(
+        project_id="dang-test-123",
+        region="us",
+        token_source=TokenSource(),
+        client=client,
+    )
+    with pytest.raises(Exception, match="no candidates"):
+        await provider.transcribe(AudioInput(data=b"audio", mime_type="audio/wav"))
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_gemini_38_tts_uses_europe_multi_region_endpoint():
+    seen = {}
+
+    async def handler(request):
+        seen["url"] = str(request.url)
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [{
+                    "finishReason": "STOP",
+                    "content": {
+                        "parts": [{
+                            "inlineData": {
+                                "mimeType": "audio/wav",
+                                "data": base64.b64encode(b"RIFF-wav").decode(),
+                            }
+                        }]
+                    },
+                }]
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = GoogleGeminiEnterpriseTTS(
+        project_id="dang-test-123",
+        region="eu",
+        token_source=TokenSource(),
+        client=client,
+    )
+    await provider.synthesize(
+        SpeechSynthesisRequest(
+            text="Guten Morgen",
+            language="de-DE",
+            voice_name="Kore",
+            model_id="gemini-3.8-flash-lite-tts",
+        )
+    )
+    assert seen["url"].startswith("https://aiplatform.eu.rep.googleapis.com/")
     await client.aclose()
