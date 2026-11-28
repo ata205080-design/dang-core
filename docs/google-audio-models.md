@@ -25,7 +25,8 @@ Gemini 3.6 Flash is not the default: Google blocks new and inactive projects fro
 - There is no hard-coded language allowlist in DANG's audio contracts.
 - Gemini 3.5 Transcribe omits language hints when `language=auto`, allowing automatic detection and code-mixing. Explicit BCP-47 locale tags are passed through without a DANG language allowlist.
 - Chirp 3 receives `languageCodes: ["auto"]` unless a BCP-47 locale is explicitly supplied.
-- TTS accepts a BCP-47 locale and lets the selected Google TTS model validate availability. GA and Preview locales remain distinct in Google's current model documentation.
+- Gemini 3.8 TTS defaults to automatic language detection and can switch between supported languages in one text request. DANG omits `languageCode` when `language=auto`; set a BCP-47 tag only when intentionally constraining speech to one locale.
+- The legacy Gemini 2.5 Cloud TTS adapter requires an explicit BCP-47 locale.
 - A language being supported by Gemini text or Embedding 2 does not automatically mean that the same language is GA for every STT/TTS model.
 
 ## DANG API integration
@@ -45,7 +46,7 @@ All HTTP audio endpoints require a Supabase Bearer access token and an active me
 
 - `POST /v1/audio/transcriptions?organization_id=...` — send raw audio bytes with the matching `Content-Type`; optional query parameters are `language`, `word_timestamps`, and `diarization`.
 - `POST /v1/audio/understanding?organization_id=...&prompt=...` — send raw audio bytes for Gemini audio analysis. Requires `GEMINI_API_KEY`.
-- `POST /v1/audio/speech` — JSON request containing `organization_id`, `text`, `language`, optional `voice_name`, `style_prompt`, `model_id`, and `audio_encoding`; returns audio bytes.
+- `POST /v1/audio/speech` — JSON request containing `organization_id` and `text`; `language` defaults to `auto`, with optional `voice_name`, `style_prompt`, `model_id`, and `audio_encoding`; returns audio bytes.
 
 The API streams the incoming request into a bounded in-memory buffer, does not persist raw audio or transcripts, and returns `Cache-Control: no-store` for generated speech. No Google API key or service-account credential is sent to the client.
 
@@ -76,7 +77,8 @@ The Cloud adapters obtain short-lived OAuth access tokens through ADC. No static
 - Speaker diarization is requested only when explicitly enabled.
 - The Gemini 3.8 TTS models accept up to 8,192 input tokens. DANG applies a conservative 32,000-byte request safety ceiling; exact token validation remains model-side. The legacy Cloud Text-to-Speech adapter separately enforces its 4,000-byte text/prompt and 8,000-byte combined limits.
 - Gemini 3.8 TTS unary responses are complete WAV (24 kHz, mono) by default. The adapter can explicitly request WAV, raw L16 PCM (24 kHz), A-law, or μ-law (8 kHz). MP3 and OGG_OPUS are not native Gemini 3.8 output formats and are rejected rather than silently mislabeled.
-- Gemini 3.8 TTS does not accept a sample-rate override; output rates are fixed by the requested encoding.
+- Gemini 3.8 TTS does not accept a sample-rate override; output rates are fixed by the requested encoding. DANG rejects explicit sample-rate overrides rather than silently ignoring them.
+- Automatic language detection is the default for Gemini 3.8 TTS. Explicitly setting a language code constrains the model; leave it as `auto` for mixed-language text.
 - Audio is passed through memory for the request; this module does not persist raw recordings or transcripts.
 - Audio is transient and not stored. Tenant-authenticated HTTP endpoints are implemented, but tenant-scoped audio storage, retention/deletion, consent capture, per-tenant quotas, rate limiting, and production credential wiring are not complete. The API is disabled by default.
 - Gemini 3.5 Transcribe Live now has a session adapter that waits for the server's `setup_complete` handshake before accepting audio, sends bounded 16 kHz PCM chunks, and exposes interim/final transcript and turn events. The adapter is tested with a mocked SDK session; a live Google credential/API integration test remains outstanding.
