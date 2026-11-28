@@ -68,6 +68,8 @@ components:
     required_supabase_bindings_configured: false
     worker_observability_enabled: false
     source_bundle: deploy/cloudflare/test-gateway/bundle-2026-11-28.json
+    source_assembly_script: scripts/assemble_cloudflare_test_worker.py
+    source_assembly_test: tests/test_cloudflare_assembly.py
     source_file_count: 16
     secrets_included: false
     production_ready: false
