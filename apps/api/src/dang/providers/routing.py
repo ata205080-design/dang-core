@@ -60,6 +60,7 @@ class ModelRouter:
                 continue
             if (
                 capabilities.supported_languages
+                and "*" not in capabilities.supported_languages
                 and language not in capabilities.supported_languages
             ):
                 continue
