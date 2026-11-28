@@ -56,7 +56,10 @@ jobs:
           apps/api/src/dang/knowledge/runtime_factory.py
           apps/api/src/dang/audio/contracts.py
           apps/api/src/dang/audio/google.py
+          apps/api/src/dang/audio/runtime.py
+          apps/api/src/dang/audio/api.py
           tests/test_google_audio.py
+          tests/test_audio_api.py
           tests/test_knowledge_api.py
           tests/test_knowledge_google.py
           tests/test_knowledge_ingestion.py
