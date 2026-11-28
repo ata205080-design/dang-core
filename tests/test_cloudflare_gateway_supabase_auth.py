@@ -139,6 +139,7 @@ def test_n8n_receiver_routes_unverified_gateway_to_blocked_response():
 def test_worker_cryptographically_verifies_gateway_hmac():
     source = WORKER.read_text(encoding="utf-8")
     assert 'if(url.pathname==="/v1/gateway/verify")' in source
+    assert "readJsonLimited(request,32000)" in source
     assert 'constantTimeStringEqual(request.headers.get("x-dang-gateway-key"),env.DANG_N8N_WEBHOOK_KEY)' in source
     assert 'crypto.subtle.verify("HMAC"' in source
     assert 'proof.idempotencyKey===requestId' in source
