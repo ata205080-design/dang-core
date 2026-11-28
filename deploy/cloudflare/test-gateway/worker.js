@@ -184,7 +184,7 @@ export default {async fetch(request,env){
  if(url.pathname==="/v1/gateway/verify"){
   if(request.method!=="POST")return json({verified:false,code:"METHOD_NOT_ALLOWED",trace_id:traceId},405);
   if(!env.DANG_N8N_WEBHOOK_KEY||!constantTimeStringEqual(request.headers.get("x-dang-gateway-key"),env.DANG_N8N_WEBHOOK_KEY))return json({verified:false,code:"UNAUTHORIZED",trace_id:traceId},401);
-  let body;try{body=await readJsonLimited(request,12000);}catch(error){return json({verified:false,code:error?.message==="payload_too_large"?"PAYLOAD_TOO_LARGE":"INVALID_JSON",trace_id:traceId},error?.status??400);}
+  let body;try{body=await readJsonLimited(request,32000);}catch(error){return json({verified:false,code:error?.message==="payload_too_large"?"PAYLOAD_TOO_LARGE":"INVALID_JSON",trace_id:traceId},error?.status??400);}
   try{
    const result=await verifyGatewayProof(env,body);
    return json({...result,trace_id:traceId},result.status??200);
