@@ -31,3 +31,12 @@ These are workflow-definition snapshots, not a full n8n instance backup. They do
 - external service state or database contents.
 
 The snapshot preserves workflow JSON structure, node parameters, connections, workflow settings, tags, IDs, and observed version metadata. It does not guarantee that workflows can be run immediately after import. Rebuild external references and validate in a disposable project first.
+
+## Credential references
+
+A sanitized credential-reference inventory is stored under `credentials/`:
+- `credentials/manifest-all-2026-11-28.json`
+- 12 per-batch reference files
+- Two consolidated index parts
+
+It covers all 102 workflows and records 18 node-to-credential references across the observed credential types. Only credential type, instance-specific ID and display name are included. No credential definitions or secret values are present. Recreate credentials out of band and remap node references when importing into another n8n instance.
