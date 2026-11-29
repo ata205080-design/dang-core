@@ -54,3 +54,7 @@ No PR was merged or closed during this audit. The integration branch remains sep
 
 ## Evidence limits
 The audit used GitHub PR metadata, changed-file inventories and patch excerpts. It did not execute tests, inspect every runtime call path, or prove production behavior. No tests are claimed as passing.
+
+
+### PR #1 additional wiring observation
+The PR #1 `apps/api/src/dang/app.py` patch imports `audio_router`, includes it with `application.include_router(audio_router)`, and stores `audio_runtime` on application state. The `DANG_AUDIO_ENABLED` flag controls whether a runtime is constructed, but the router inclusion itself is unconditional in the patch. Therefore, treating the audio runtime as "disabled by default" does not remove the audio API surface from the FastAPI application. This strengthens the scope conflict: any future text-only integration must keep the audio router out of the active application route table, while preserving the legacy implementation files until separately reviewed. No change was made to PR #1 or the integration branch runtime code.
