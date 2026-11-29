@@ -146,3 +146,26 @@ def test_ocrmypdf_rejects_unreasonable_resource_limits():
         OCRmyPDFProcessor(timeout_seconds=0)
     with pytest.raises(ValueError, match="page limit"):
         OCRmyPDFProcessor(max_pages=0)
+
+
+
+@pytest.mark.asyncio
+async def test_ocrmypdf_kills_process_when_ingestion_task_is_cancelled(monkeypatch):
+    class HangingProcess(FakeProcess):
+        async def communicate(self):
+            await asyncio.Event().wait()
+
+    process = HangingProcess()
+
+    async def fake_create(*args, **kwargs):
+        return process
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_create)
+    task = asyncio.create_task(OCRmyPDFProcessor().process(make_pdf()))
+    await asyncio.sleep(0)
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert process.killed is True
