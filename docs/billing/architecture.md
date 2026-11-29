@@ -21,7 +21,7 @@ Billing is an isolated bounded context. It does not replace Agent Core, RAG, Pla
 
 A server-side Google Play subscriptionsv2 verifier is implemented. It checks the configured Android package, requested product line item, subscription state, and expiry time. It uses a short-lived OAuth access token supplied by an injected provider and returns a digest-based event identifier; it does not persist or log purchase tokens. An optional `google_play` dependency provides service-account OAuth token refresh.
 
-Purchase activation is not yet exposed as an API endpoint. Before enabling purchases, DANG still needs a package name, Play Console product-to-plan mapping, service-account credentials, a verified account-binding value (for example the obfuscated external account ID), an idempotent subscription/event persistence RPC, and Real-time Developer Notifications (RTDN) with authenticated Pub/Sub delivery. Client-reported purchase success never grants entitlements.
+The authenticated purchase activation endpoint is implemented at `POST /v1/billing/google-play/purchases`. It is restricted to organization owners and admins, verifies the purchase server-side, checks the obfuscated organization account binding, and persists the verified subscription idempotently. The account-binding endpoint is `GET /v1/billing/google-play/account-binding/{organization_id}`. RTDN has a separate authenticated receiver and ordered event processor that re-fetches authoritative Google Play state before applying changes. A client callback alone never grants entitlements. Production enablement still requires deployment-specific package/product mapping, service-account and Pub/Sub OIDC configuration, canonical schema reconciliation, and sandbox end-to-end verification.
 
 ## Financial invariants
 
@@ -38,8 +38,8 @@ Purchase activation is not yet exposed as an API endpoint. Before enabling purch
 
 - Apply the migrations only to a disposable database first; do not apply them to canonical Supabase until baseline migration reconciliation, full-chain validation, backup/PITR, and explicit production approval.
 - The usage-recording endpoint is mounted in the API. Configure and provision billing rates/subscriptions before accepting production usage events.
-- Add purchase activation, organization/account binding, RTDN authentication and processing, subscription reconciliation, and provider-event persistence before enabling Google Play purchase UI.
+- Verify purchase activation, organization/account binding, RTDN authentication and ordered processing, subscription reconciliation, and provider-event persistence in a disposable database and Google Play sandbox before enabling production purchase UI.
 - Add plan administration, subscription management, invoices, tax/VAT, refunds/reconciliation, dunning, and budget/usage enforcement before commercial launch.
 - Configure supplier auto-pay independently and require per-provider spending caps and alerts.
 
-The billing API currently records metered usage and server-calculated charges. The Google Play adapter verifies purchases but does not yet activate subscriptions. No production migration, real payment, provider webhook, or deployment has been executed.
+The billing API exposes server-priced usage recording, subscription and ledger reads, Google Play account binding, and owner/admin purchase activation. The RTDN receiver and ordered processor are implemented. Their production configuration and real provider end-to-end behavior remain unverified. No production migration, real-money payment, or deployment has been executed.
