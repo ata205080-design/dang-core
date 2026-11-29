@@ -1,3 +1,4 @@
+import asyncio
 import io
 import json
 import threading
@@ -401,7 +402,7 @@ async def test_ingestion_bounds_concurrent_document_extraction_threads():
         max_concurrent_extractions=2,
     )
 
-    await __import__("asyncio").gather(
+    await asyncio.gather(
         *(
             pipeline.ingest(
                 organization_id=uuid4(),
