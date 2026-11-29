@@ -36,4 +36,4 @@ Updated `apps/api/src/dang/core/runtime_factory.py`:
 ## Validation status
 
 - Runtime and tests were read back from the target branch.
-- Tests and Ruff have not been successfully executed; GitHub Actions job logs/steps remain unavailable. No test-pass claim is made.
+- The latest relevant GitHub Actions run, `46312940983`, completed as failed; job `141503254215` returned `steps: null` and no job log URL. Its root cause is unknown. Tests and Ruff are therefore unverified; no test-pass claim is made.
