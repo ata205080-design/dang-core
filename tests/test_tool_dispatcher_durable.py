@@ -32,6 +32,7 @@ class DurablePersistenceFake:
         self.approval = approval
         self.reservations = []
         self.completions = []
+        self.accepted = []
         self.lease_token = uuid4()
         self.completion_result = True
 
@@ -66,6 +67,10 @@ class DurablePersistenceFake:
     async def complete_idempotency(self, **kwargs):
         self.completions.append(kwargs)
         return self.completion_result
+
+    async def mark_idempotency_accepted(self, **kwargs):
+        self.accepted.append(kwargs)
+        return True
 
 
 class ApprovalRepo:
@@ -295,6 +300,77 @@ async def test_stale_lease_owner_cannot_report_terminal_success(durable_setup):
     assert result.result is None
     assert executor.calls == 1
     assert len(persistence.completions) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("executor_result", "expected_error"),
+    [
+        (
+            {"status": "succeeded", "result": {"count": "invalid"}},
+            "EXECUTOR_OUTPUT_SCHEMA_MISMATCH",
+        ),
+        (
+            {"status": "succeeded", "result": None},
+            "EXECUTOR_OUTPUT_MISSING",
+        ),
+    ],
+)
+async def test_durable_success_with_invalid_output_is_quarantined(
+    durable_setup, executor_result, expected_error
+):
+    context, registry, idempotency, approvals, request, executor = durable_setup
+    tool = await registry.get(context.organization_id, request.tool_id)
+    tool = tool.model_copy(
+        update={
+            "output_schema": {
+                "type": "object",
+                "properties": {"count": {"type": "integer"}},
+                "required": ["count"],
+                "additionalProperties": False,
+            }
+        }
+    )
+    registry = InMemoryToolRegistry([tool])
+
+    class InvalidOutputExecutor:
+        def __init__(self):
+            self.calls = 0
+
+        async def execute(self, payload):
+            self.calls += 1
+            return type(
+                "ExecutorResult",
+                (),
+                {
+                    **executor_result,
+                    "error_code": None,
+                    "message": None,
+                    "execution_id": "exec-side-effect-123",
+                },
+            )()
+
+    invalid_executor = InvalidOutputExecutor()
+    persistence = DurablePersistenceFake()
+    dispatcher = ToolDispatcher(
+        registry=registry,
+        idempotency=idempotency,
+        approvals=approvals,
+        executor=invalid_executor,
+        execution_persistence=persistence,
+    )
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.ACCEPTED
+    assert result.error_code == expected_error
+    assert result.workflow_execution_id is None
+    assert len(persistence.accepted) == 1
+    assert persistence.accepted[0]["response"]["status"] == "accepted"
+    assert persistence.accepted[0]["response"]["error_code"] == expected_error
+    assert persistence.completions == []
+    assert invalid_executor.calls == 1
 
 
 @pytest.mark.asyncio
