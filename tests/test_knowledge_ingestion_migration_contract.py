@@ -98,3 +98,33 @@ def test_isolated_ci_replays_the_queue_chain_and_runs_its_sql_contract_test():
     assert positions == sorted(positions)
     assert "create table auth.users" in bootstrap.lower()
     assert "create function auth.role()" in bootstrap.lower()
+
+
+
+def test_vector_dimension_contract_is_aligned_across_runtime_provider_and_rpc():
+    root = ROOT
+    provider = (root / "apps/api/src/dang/knowledge/google.py").read_text(encoding="utf-8")
+    runtime = (root / "apps/api/src/dang/knowledge/runtime_factory.py").read_text(encoding="utf-8")
+    retrieval = (root / "apps/api/src/dang/knowledge/retrieval.py").read_text(encoding="utf-8")
+    persistence = (root / "supabase/migrations/20261126260000_dang_knowledge_persistence_and_retrieval.sql").read_text(encoding="utf-8")
+    rpc_contract = (root / "supabase/migrations/20261126265000_dang_knowledge_rpc_contracts.sql").read_text(encoding="utf-8")
+    bootstrap = (root / "supabase/tests/knowledge_ingestion_bootstrap.sql").read_text(encoding="utf-8")
+
+    assert "dimensions: int = 1024" in provider
+    assert '"output_dimensionality": self._dimensions' in provider
+    assert "KNOWLEDGE_EMBEDDING_DIMENSIONS = 1024" in runtime
+    assert "requires exactly 1024 embedding dimensions" in runtime
+    assert "embedding_dimensions: int = 1024" in retrieval
+    assert "p_query_embedding extensions.vector(1024)" in persistence
+    assert "chunk.embedding <=> p_query_embedding" in rpc_contract
+    assert "vector_dims(chunk.embedding) = extensions.vector_dims(p_query_embedding)" in rpc_contract
+    assert "embedding extensions.vector(1024)" in bootstrap
+
+
+def test_hnsw_definition_is_only_treated_as_disposable_fixture_evidence():
+    fixture = (ROOT / "tests/sql/bootstrap_knowledge_schema.sql").read_text(encoding="utf-8")
+    candidate = (ROOT / "supabase/baseline/generated-candidate-2026-11-28.sql").read_text(encoding="utf-8")
+    assert "using hnsw (embedding extensions.vector_cosine_ops)" in fixture.lower()
+    assert "vector(4)" in fixture.lower()
+    assert "using hnsw (embedding vector_cosine_ops)" in candidate.lower()
+    assert "embedding\\" vector(1024)" in candidate.lower()
