@@ -54,3 +54,12 @@ A read-only full-detail inspection of draft workflow `WdeE1qxaue8yoHeR` confirme
 - The workflow validator expects `input` and `execution.idempotency_key`; the current ToolDispatcher payload sends both fields. The current payload also sends `actor`, `tool`, and `registry_resolution` fields checked by the validator.
 
 This closes the previous header-name alignment uncertainty and confirms structural field-name alignment between the inspected current dispatcher payload and the draft validator. It does not prove a successful webhook execution, credential value validity, child workflow correctness, tenant runtime authorization, or production readiness. No workflow was executed or modified.
+
+
+## Controlled retry — latest CI attempt
+On 2026-11-29, retried only the failed jobs for the existing Python Quality run `46253133208` and RTDN Ordering SQL run `46253133136` (no new workflow run and no source changes). Both retry attempts again completed as failures before exposing executable steps:
+- Python Quality retry job `141316079499`: completed/failure; GitHub job summary returned no step list.
+- RTDN SQL retry job `141316084808`: completed/failure; GitHub job summary returned no step list.
+- Attempted to retrieve the Python retry job logs; GitHub returned 404 `BlobNotFound`, so no runner diagnostic log was available. The RTDN log retrieval was not used to infer a cause.
+
+This confirms that a controlled retry did not restore observable test execution. It still does not identify the root cause or establish any application test failure. Do not edit application code or loosen CI gates based on this evidence. Next action requires repository Actions/runner availability to be restored or an isolated alternate runner supplied; then run the existing workflow commands unchanged.
