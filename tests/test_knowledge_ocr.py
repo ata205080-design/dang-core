@@ -1,4 +1,5 @@
 import io
+import subprocess
 from types import SimpleNamespace
 
 import pytest
