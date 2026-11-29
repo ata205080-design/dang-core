@@ -44,7 +44,7 @@ begin
        or has_table_privilege('authenticated', 'public.agent_outbox', 'select')
        or has_table_privilege('service_role', 'public.agent_operations', 'select')
        or has_table_privilege('service_role', 'public.agent_outbox', 'select') then
-        raise exception 'client roles must not read operation ledger or outbox payloads';
+        raise exception 'untrusted roles must not read operation ledger or outbox payloads';
     end if;
     if has_function_privilege(
         'authenticated',
@@ -86,6 +86,20 @@ begin
         raise exception 'operation row survived failed outbox insert; atomicity broken';
     end if;
 
+
+    -- Null JSON payloads must fail closed instead of bypassing PL/pgSQL IF checks.
+    begin
+        perform public.accept_agent_operation(
+            v_org, v_actor, 'inventory.adjust', 'null-payload-test-0001',
+            1, repeat('d', 64), 'request-null-payload', null, 5
+        );
+        raise exception 'null operation payload was unexpectedly accepted';
+    exception when others then
+        if sqlerrm <> 'Invalid operation acceptance request' then
+            raise;
+        end if;
+    end;
+
     -- First acceptance creates one operation and one outbox event.
     v_result := public.accept_agent_operation(
         v_org, v_actor, 'inventory.adjust', 'inventory-adjust-0000001',
@@ -99,7 +113,7 @@ begin
 
     -- Same actor/scope/fingerprint replays; changed fingerprint conflicts.
     v_result := public.accept_agent_operation(
-        v_org, v_actor, 'inventory.adjust', 'inventory-adjust-0000001',
+        v_org, v_actor, ' inventory.adjust ', ' inventory-adjust-0000001 ',
         1, repeat('b', 64), 'request-1-retry',
         '{"warehouse_id":"WH-1","delta":3}'::jsonb, 5
     );
