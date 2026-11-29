@@ -122,3 +122,5 @@ The provider-neutral registry accepts the `execution_provider` and `execution_ta
 
 - Phase 133: `docs/architecture/PHASE_133_PROVIDER_NEUTRAL_REGISTRY_COMPATIBILITY_2026-11-30.md`
 - Phase 134: `docs/architecture/PHASE_134_VERSIONED_PROVIDER_TARGET_REFERENCES_2026-11-30.md`
+
+- Phase 135 adds a tenant-scoped API executor and runtime routing while preserving the n8n adapter: `docs/architecture/PHASE_135_ALLOWLISTED_TENANT_SCOPED_API_EXECUTOR_2026-11-30.md`. Production egress policy and live idempotency/reconciliation validation remain required.
