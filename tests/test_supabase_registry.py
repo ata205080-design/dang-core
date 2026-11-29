@@ -127,6 +127,89 @@ async def test_registry_loads_tool_and_organization_workflow():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("provider", ["local", "api", "mcp"])
+async def test_registry_loads_non_n8n_provider_without_workflow_lookup(provider):
+    organization_id = uuid4()
+    requested_paths = []
+
+    def handler(request):
+        requested_paths.append(request.url.path)
+        assert request.url.path.endswith("/tool_registry")
+        assert request.url.params["organization_id"] == f"eq.{organization_id}"
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "organization_id": str(organization_id),
+                    "tool_key": "inventory.read",
+                    "description": "Read inventory",
+                    "is_enabled": True,
+                    "risk_level": "low",
+                    "required_roles": ["operator", "manager"],
+                    "config": {
+                        "execution_provider": provider,
+                        "version": "1.0.0",
+                        "input_schema": {
+                            "type": "object",
+                            "properties": {"warehouse_id": {"type": "string"}},
+                            "required": ["warehouse_id"],
+                            "additionalProperties": False,
+                        },
+                    },
+                }
+            ],
+        )
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    tool = await SupabaseToolRegistry(client).get(organization_id, "inventory.read")
+
+    assert tool is not None
+    assert tool.execution_provider == provider
+    assert tool.workflow_id is None
+    assert tool.allowed_roles == {"operator", "manager"}
+    assert requested_paths == ["/rest/v1/tool_registry"]
+
+
+@pytest.mark.asyncio
+async def test_registry_rejects_unknown_execution_provider():
+    organization_id = uuid4()
+
+    def handler(request):
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "organization_id": str(organization_id),
+                    "tool_key": "inventory.read",
+                    "description": "Read inventory",
+                    "is_enabled": True,
+                    "risk_level": "low",
+                    "required_roles": ["operator"],
+                    "config": {
+                        "execution_provider": "shell",
+                        "input_schema": {
+                            "type": "object",
+                            "additionalProperties": False,
+                        },
+                    },
+                }
+            ],
+        )
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(ValueError, match="unsupported execution_provider"):
+        await SupabaseToolRegistry(client).get(organization_id, "inventory.read")
+
+
+@pytest.mark.asyncio
 async def test_registry_returns_none_when_workflow_is_disabled():
     organization_id = uuid4()
 
