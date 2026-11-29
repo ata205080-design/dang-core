@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from typing import Any, Protocol
 from uuid import UUID
@@ -50,15 +51,19 @@ class OperationOutboxWorker:
         handler: OperationHandler,
         worker_id: str,
         retry_delay_seconds: int = 30,
+        lease_seconds: int = 60,
     ) -> None:
         if not worker_id.strip() or len(worker_id.strip()) > 128:
             raise ValueError("Worker ID must contain between 1 and 128 characters")
         if not 1 <= retry_delay_seconds <= 86400:
             raise ValueError("Retry delay must be between 1 and 86400 seconds")
+        if not 15 <= lease_seconds <= 300:
+            raise ValueError("Operation lease must be between 15 and 300 seconds")
         self._ledger = ledger
         self._handler = handler
         self._worker_id = worker_id.strip()
         self._retry_delay_seconds = retry_delay_seconds
+        self._lease_seconds = lease_seconds
 
     async def run_once(self, *, limit: int = 25) -> OutboxBatchReport:
         if not 1 <= limit <= 100:
@@ -99,6 +104,7 @@ class OperationOutboxWorker:
             organization_id=event.organization_id,
             operation_id=operation_id,
             worker_id=self._worker_id,
+            lease_seconds=self._lease_seconds,
         )
         if operation.outcome in {
             OperationClaimOutcome.NOT_FOUND,
@@ -120,6 +126,7 @@ class OperationOutboxWorker:
         if operation.outcome != OperationClaimOutcome.ACQUIRED:
             return await self._retry_event(event, "OPERATION_CLAIM_UNEXPECTED_OUTCOME")
 
+        heartbeat = asyncio.create_task(self._renew_operation_lease(operation))
         try:
             execution = await self._handler.execute(operation)
         except Exception:  # noqa: BLE001
@@ -134,6 +141,14 @@ class OperationOutboxWorker:
             if saved:
                 return await self._ack_event(event, "quarantined")
             return await self._retry_event(event, "OPERATION_LEASE_LOST_AFTER_HANDLER_ERROR")
+        finally:
+            heartbeat.cancel()
+            try:
+                await heartbeat
+            except asyncio.CancelledError:
+                pass
+            except Exception:  # noqa: BLE001
+                pass
 
         if not 1 <= execution.retry_delay_seconds <= 86400:
             execution = OperationExecutionResult(
@@ -168,6 +183,29 @@ class OperationOutboxWorker:
         if execution.status == "unknown_outcome":
             return await self._ack_event(event, "quarantined")
         return await self._ack_event(event, "succeeded")
+
+
+    async def _renew_operation_lease(self, operation: OperationLease) -> None:
+        if (
+            operation.operation_id is None
+            or operation.organization_id is None
+            or operation.lease_token is None
+            or operation.lease_generation is None
+        ):
+            return
+        interval = max(5, self._lease_seconds // 3)
+        while True:
+            await asyncio.sleep(interval)
+            renewed = await self._ledger.renew_operation_lease(
+                organization_id=operation.organization_id,
+                operation_id=operation.operation_id,
+                worker_id=self._worker_id,
+                lease_token=operation.lease_token,
+                lease_generation=operation.lease_generation,
+                lease_seconds=self._lease_seconds,
+            )
+            if renewed is None:
+                return
 
     async def _ack_event(self, event: OutboxLease, result: str) -> str:
         completed = await self._ledger.complete_outbox(
