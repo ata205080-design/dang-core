@@ -112,3 +112,19 @@ def test_observer_requires_https_api_url():
             base_url="http://n8n.example.test",
             api_key="test-api-key",
         )
+
+
+
+@pytest.mark.asyncio
+async def test_observer_rejects_execution_id_mismatch():
+    def handle(request):
+        return httpx.Response(
+            200,
+            json={"id": "exec-999", "workflowId": "wf-1", "status": "success"},
+        )
+
+    with pytest.raises(ValueError, match="different execution"):
+        await observer(handle).get_execution_state(
+            workflow_id="wf-1",
+            execution_id="exec-42",
+        )
