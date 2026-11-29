@@ -532,25 +532,18 @@ class ToolDispatcher:
                 message=result.message,
                 workflow_execution_id=result.execution_id,
             )
-        except (
-            httpx.HTTPError,
-            JsonSchemaValidationError,
-            ValidationError,
-            ValueError,
-            AttributeError,
-            KeyError,
-            TypeError,
-        ):
-            final = ToolExecutionResult(
-                request_id=context.request_id,
-                status=ExecutionStatus.FAILED,
-                error_code="EXECUTOR_FAILURE",
-            )
         except Exception:  # noqa: BLE001
+            # The executor call may have reached a side-effecting provider even
+            # when the response is lost, malformed, or locally rejected. Do not
+            # publish a terminal failure or permit an automatic replay here.
             final = ToolExecutionResult(
                 request_id=context.request_id,
-                status=ExecutionStatus.FAILED,
-                error_code="EXECUTOR_UNEXPECTED_FAILURE",
+                status=ExecutionStatus.ACCEPTED,
+                error_code="EXECUTOR_OUTCOME_UNKNOWN",
+                message=(
+                    "The provider outcome could not be verified. "
+                    "Do not retry this operation until it is reconciled."
+                ),
             )
 
         response = final.model_dump(mode="json")
