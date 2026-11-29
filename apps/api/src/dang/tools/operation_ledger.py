@@ -246,8 +246,12 @@ class SupabaseOperationLedger:
         lease = OperationLease(
             outcome=outcome,
             operation_id=UUID(response["operation_id"]) if response.get("operation_id") else None,
-            organization_id=(UUID(response["organization_id"]) if response.get("organization_id") else None),
-            actor_user_id=(UUID(response["actor_user_id"]) if response.get("actor_user_id") else None),
+            organization_id=(
+                UUID(response["organization_id"]) if response.get("organization_id") else None
+            ),
+            actor_user_id=(
+                UUID(response["actor_user_id"]) if response.get("actor_user_id") else None
+            ),
             operation_type=response.get("operation_type"),
             idempotency_key=response.get("idempotency_key"),
             status=response.get("status"),
