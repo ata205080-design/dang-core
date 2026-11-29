@@ -494,3 +494,108 @@ async def test_durable_dispatch_reuses_persisted_accepted_execution(setup):
     assert result.workflow_execution_id == "n8n-execution-existing-42"
     assert result.request_id == context.request_id
     assert executor.calls == 0
+
+
+
+@pytest.mark.asyncio
+async def test_ambiguous_external_post_is_persisted_as_accepted_not_failed(setup):
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from dang.tools.contracts import ExternalExecutionUncertain
+    from dang.tools.supabase_execution_persistence import ReservationOutcome
+
+    context, dispatcher, request, _ = setup
+    lease_token = uuid4()
+
+    class DurablePersistence:
+        def __init__(self):
+            self.accepted = []
+            self.completed = []
+
+        async def reserve_idempotency(self, **kwargs):
+            return SimpleNamespace(
+                outcome=ReservationOutcome.ACQUIRED,
+                lease_token=lease_token,
+                response=None,
+            )
+
+        async def mark_idempotency_accepted(self, **kwargs):
+            self.accepted.append(kwargs)
+            return True
+
+        async def complete_idempotency(self, **kwargs):
+            self.completed.append(kwargs)
+            return True
+
+    class AmbiguousExecutor:
+        async def execute(self, payload):
+            raise ExternalExecutionUncertain()
+
+    persistence = DurablePersistence()
+    dispatcher._execution_persistence = persistence
+    dispatcher._executor = AmbiguousExecutor()
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.ACCEPTED
+    assert result.error_code == "EXTERNAL_EXECUTION_UNCERTAIN"
+    assert result.workflow_execution_id is None
+    assert len(persistence.accepted) == 1
+    assert persistence.accepted[0]["response"]["status"] == "accepted"
+    assert persistence.accepted[0]["response"]["error_code"] == "EXTERNAL_EXECUTION_UNCERTAIN"
+    assert persistence.accepted[0]["lease_token"] == lease_token
+    assert persistence.completed == []
+
+
+@pytest.mark.asyncio
+async def test_accepted_external_execution_without_id_is_quarantined(setup):
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from dang.tools.supabase_execution_persistence import ReservationOutcome
+
+    context, dispatcher, request, _ = setup
+    lease_token = uuid4()
+
+    class DurablePersistence:
+        def __init__(self):
+            self.accepted = []
+            self.completed = []
+
+        async def reserve_idempotency(self, **kwargs):
+            return SimpleNamespace(
+                outcome=ReservationOutcome.ACQUIRED,
+                lease_token=lease_token,
+                response=None,
+            )
+
+        async def mark_idempotency_accepted(self, **kwargs):
+            self.accepted.append(kwargs)
+            return True
+
+        async def complete_idempotency(self, **kwargs):
+            self.completed.append(kwargs)
+            return True
+
+    class MissingReferenceExecutor:
+        async def execute(self, payload):
+            return SimpleNamespace(
+                status="accepted",
+                result=None,
+                execution_id=None,
+                error_code=None,
+                message="accepted but reference omitted",
+            )
+
+    persistence = DurablePersistence()
+    dispatcher._execution_persistence = persistence
+    dispatcher._executor = MissingReferenceExecutor()
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.ACCEPTED
+    assert result.error_code == "EXTERNAL_EXECUTION_REFERENCE_MISSING"
+    assert result.workflow_execution_id is None
+    assert len(persistence.accepted) == 1
+    assert persistence.completed == []
