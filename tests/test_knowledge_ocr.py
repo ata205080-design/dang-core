@@ -3,9 +3,11 @@ import sys
 from types import SimpleNamespace
 
 import pytest
+from PIL import Image
 from pypdf import PdfWriter
 
 from dang.knowledge.ocr import (
+    ImageOCRDocumentTextExtractor,
     OCRDocumentTextExtractor,
     OCRProviderUnavailableError,
     TesseractPdfOCRProvider,
@@ -181,3 +183,95 @@ def test_tesseract_provider_rejects_oversized_page_before_allocating_pixmap(monk
 
     with pytest.raises(ValueError, match="before rendering"):
         provider.extract_pdf_page(b"pdf bytes", 0, languages="eng")
+
+
+
+def make_image_bytes(image_format="PNG", size=(32, 24)):
+    image = Image.new("RGB", size, "white")
+    output = io.BytesIO()
+    image.save(output, format=image_format)
+    return output.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("filename", "content_type", "image_format"),
+    [
+        ("sign.png", "image/png", "PNG"),
+        ("scan.jpg", "image/jpeg", "JPEG"),
+        ("scan.jpeg", "image/jpeg", "JPEG"),
+    ],
+)
+def test_image_ocr_extracts_jpeg_and_png_with_tesseract(
+    monkeypatch, filename, content_type, image_format
+):
+    observed = {}
+    monkeypatch.setattr("dang.knowledge.ocr.shutil.which", lambda _: "/usr/bin/tesseract")
+
+    def fake_run(args, **kwargs):
+        observed["args"] = args
+        observed["input"] = kwargs["input"]
+        observed["timeout"] = kwargs["timeout"]
+        return SimpleNamespace(returncode=0, stdout="متن تصویر".encode(), stderr=b"")
+
+    monkeypatch.setattr("dang.knowledge.ocr.subprocess.run", fake_run)
+    provider = TesseractPdfOCRProvider(timeout_seconds=20, max_pixels=10_000)
+    extractor = ImageOCRDocumentTextExtractor(
+        ocr_provider=provider,
+        ocr_languages="eng+fas+ara",
+        max_ocr_pages=2,
+    )
+
+    result = extractor.extract(
+        content=make_image_bytes(image_format),
+        filename=filename,
+        content_type=content_type,
+    )
+
+    assert result == "متن تصویر"
+    assert observed["args"][0] == "/usr/bin/tesseract"
+    assert observed["args"][5] == "eng+fas+ara"
+    assert observed["timeout"] == 20
+    with Image.open(io.BytesIO(observed["input"])) as normalized:
+        assert normalized.format == "PNG"
+        assert normalized.mode == "RGB"
+
+
+def test_image_ocr_rejects_mime_suffix_mismatch_before_scanning(monkeypatch):
+    provider = TesseractPdfOCRProvider()
+    extractor = ImageOCRDocumentTextExtractor(ocr_provider=provider)
+
+    with pytest.raises(ValueError, match="mismatched"):
+        extractor.extract(
+            content=make_image_bytes(),
+            filename="scan.png",
+            content_type="image/jpeg",
+        )
+
+
+def test_image_ocr_rejects_oversized_dimensions_before_image_load(monkeypatch):
+    class OversizedImage:
+        format = "PNG"
+        size = (10_000, 10_000)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return None
+
+        def load(self):
+            pytest.fail("Oversized image must be rejected before pixel allocation")
+
+    monkeypatch.setattr("dang.knowledge.ocr.Image.open", lambda _: OversizedImage())
+    provider = TesseractPdfOCRProvider(max_pixels=1_000_000)
+
+    with pytest.raises(ValueError, match="pixel limit"):
+        provider.extract_image(b"image bytes", languages="eng")
+
+
+def test_image_ocr_fails_closed_when_tesseract_is_unavailable(monkeypatch):
+    monkeypatch.setattr("dang.knowledge.ocr.shutil.which", lambda _: None)
+    provider = TesseractPdfOCRProvider()
+
+    with pytest.raises(OCRProviderUnavailableError, match="unavailable"):
+        provider.extract_image(make_image_bytes(), languages="eng")
