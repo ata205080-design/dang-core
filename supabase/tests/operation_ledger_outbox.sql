@@ -1,6 +1,19 @@
 begin;
 
-do $$
+create function public.test_fail_operation_outbox_insert()
+returns trigger language plpgsql as $trigger$
+begin
+    if current_setting('test.fail_outbox_insert', true) = 'on' then
+        raise exception 'intentional outbox failure';
+    end if;
+    return new;
+end;
+$trigger$;
+create trigger test_fail_operation_outbox_insert
+    before insert on public.agent_outbox
+    for each row execute function public.test_fail_operation_outbox_insert();
+
+do $
 declare
     v_org uuid := gen_random_uuid();
     v_actor uuid := gen_random_uuid();
@@ -23,17 +36,8 @@ begin
         (v_org, v_other_actor, 'operator', 'active');
 
     -- A failure while inserting the outbox event must roll back the operation row.
-    create function public.test_fail_operation_outbox_insert()
-    returns trigger language plpgsql as $trigger$
     begin
-        raise exception 'intentional outbox failure';
-    end;
-    $trigger$;
-    create trigger test_fail_operation_outbox_insert
-        before insert on public.agent_outbox
-        for each row execute function public.test_fail_operation_outbox_insert();
-
-    begin
+        perform set_config('test.fail_outbox_insert', 'on', true);
         perform public.accept_agent_operation(
             v_org, v_actor, 'inventory.adjust', 'atomic-outbox-test-0001',
             1, repeat('a', 64), 'request-atomic-1',
@@ -45,9 +49,6 @@ begin
             raise;
         end if;
     end;
-
-    drop trigger test_fail_operation_outbox_insert on public.agent_outbox;
-    drop function public.test_fail_operation_outbox_insert();
 
     if exists (
         select 1 from public.agent_operations
@@ -170,6 +171,9 @@ begin
         raise exception 'expired operation was not persisted as unknown_outcome';
     end if;
 end;
-$$;
+$;
+
+drop trigger test_fail_operation_outbox_insert on public.agent_outbox;
+drop function public.test_fail_operation_outbox_insert();
 
 rollback;
