@@ -14,13 +14,13 @@ def test_accepted_execution_is_persisted_and_never_reclaimed_as_a_new_dispatch()
     assert "lease_expires_at <= now()" in migration
 
     match = re.search(
-        r"create\\s+or\\s+replace\\s+function\\s+public\\.mark_execution_idempotency_accepted"
-        r".*?\\bas\\s+\\$\\$(.*?)\\$\\$;",
+        r"create\s+or\s+replace\s+function\s+public\.mark_execution_idempotency_accepted"
+        r".*?\bas\s+\$\$(.*?)\$\$;",
         migration,
         flags=re.IGNORECASE | re.DOTALL,
     )
     assert match is not None
-    body = re.sub(r"\\s+", " ", match.group(1).lower())
+    body = re.sub(r"\s+", " ", match.group(1).lower())
     for predicate in (
         "p_response->>'status' <> 'accepted'",
         "lease_token = p_lease_token",
