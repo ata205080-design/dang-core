@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 from dang.app import create_app
 from dang.integrations.supabase_identity import (
     AuthenticatedOrganizationUser,
-    IdentityAuthenticationError,
     IdentityAuthorizationError,
 )
 from dang.tools.contracts import ExecutionStatus
