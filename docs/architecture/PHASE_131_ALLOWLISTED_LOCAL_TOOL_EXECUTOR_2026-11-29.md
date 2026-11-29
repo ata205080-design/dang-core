@@ -27,10 +27,11 @@ Provide a safe local execution adapter without dynamic imports, shell execution,
 - Bounded timeout behavior.
 - Non-JSON output handling as an ambiguous outcome.
 - Constructor rejection of synchronous or empty registrations.
+- Handler exceptions remain ambiguous and do not expose internal exception details.
 
 ## Boundaries and status
 
-- This adapter is not yet wired into `runtime_factory.py`; no local business tool has been registered or enabled.
+- This adapter is not yet wired into the default runtime. The existing `build_agent_core_runtime` supports explicit custom registry/executor injection, so a reviewed caller can inject a `ProviderRoutingExecutor` containing this adapter; no default local catalog or business tool has been registered or enabled.
 - It does not alter the registry or require schema changes.
 - No API or MCP adapter was added.
 - No migrations, Supabase data, secrets, n8n workflows, workers, schedulers, production settings, merge, or deployment were changed.
