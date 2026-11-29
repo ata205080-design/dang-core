@@ -38,7 +38,7 @@ begin
        or p_output_snapshot is null or jsonb_typeof(p_output_snapshot) <> 'object'
        or pg_column_size(p_input_snapshot) > 65536
        or pg_column_size(p_output_snapshot) > 65536
-       or (p_workflow_id is not null and length(p_workflow_id) > 128)
+       or (p_workflow_id is not null and length(p_workflow_id) not between 1 and 128)
        or (p_external_execution_id is not null and length(p_external_execution_id) > 256)
        or (p_idempotency_key is not null and length(p_idempotency_key) > 200) then
         raise exception 'Invalid run step payload';
