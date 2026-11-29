@@ -7,8 +7,8 @@ import subprocess
 import time
 from typing import Protocol
 
-from pypdf import PdfReader
 from PIL import Image, ImageOps
+from pypdf import PdfReader
 
 from dang.knowledge.extractors import DocumentTextExtractor
 
@@ -38,8 +38,14 @@ class PdfOCRProvider(Protocol):
 class TesseractImageOCRProvider:
     """Offline, bounded raster-image OCR using Pillow and the Tesseract CLI."""
 
-    def __init__(self, *, binary: str = "tesseract", timeout_seconds: float = 30.0,
-                 max_pixels: int = 20_000_000, max_output_bytes: int = 2_000_000) -> None:
+    def __init__(
+        self,
+        *,
+        binary: str = "tesseract",
+        timeout_seconds: float = 30.0,
+        max_pixels: int = 20_000_000,
+        max_output_bytes: int = 2_000_000,
+    ) -> None:
         if not binary.strip():
             raise ValueError("Tesseract binary path is required")
         if not 1 <= timeout_seconds <= 180:
@@ -68,7 +74,11 @@ class TesseractImageOCRProvider:
                     raise ValueError("Image content does not match its filename extension")
                 if getattr(source, "is_animated", False):
                     raise ValueError("Animated images are not supported")
-                if source.width < 1 or source.height < 1 or source.width * source.height > self._max_pixels:
+                if (
+                    source.width < 1
+                    or source.height < 1
+                    or source.width * source.height > self._max_pixels
+                ):
                     raise ValueError("Image dimensions exceed the configured OCR pixel limit")
                 source.load()
                 normalized = ImageOps.exif_transpose(source).convert("RGB")
@@ -82,8 +92,13 @@ class TesseractImageOCRProvider:
         except Exception as exc:
             raise ValueError("Image is malformed or exceeds safe decoding limits") from exc
         try:
-            result = subprocess.run([executable, "stdin", "stdout", "-l", languages, "--psm", "3"],
-                                    input=image_bytes, capture_output=True, timeout=self._timeout, check=False)
+            result = subprocess.run(
+                [executable, "stdin", "stdout", "-l", languages, "--psm", "3"],
+                input=image_bytes,
+                capture_output=True,
+                timeout=self._timeout,
+                check=False,
+            )
         except subprocess.TimeoutExpired as exc:
             raise OCRProviderUnavailableError("Tesseract OCR timed out") from exc
         except OSError as exc:
@@ -96,6 +111,7 @@ class TesseractImageOCRProvider:
             return result.stdout.decode("utf-8", errors="strict").strip()
         except UnicodeDecodeError as exc:
             raise OCRProviderUnavailableError("Tesseract OCR returned invalid UTF-8") from exc
+
 
 class TesseractPdfOCRProvider:
     """Offline PDF page OCR using PyMuPDF rendering and the Tesseract CLI."""
@@ -226,6 +242,7 @@ class OCRDocumentTextExtractor(DocumentTextExtractor):
         if not result.strip():
             raise ValueError("Image contains no extractable text")
         return result
+
     def _extract_pdf(self, content: bytes) -> str:
         if not content.startswith(b"%PDF-"):
             raise ValueError("Unsupported or invalid PDF document")
