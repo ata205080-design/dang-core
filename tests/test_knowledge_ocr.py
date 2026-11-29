@@ -229,7 +229,7 @@ def test_image_ocr_extracts_jpeg_and_png_with_tesseract(
 
     assert result == "متن تصویر"
     assert observed["args"][0] == "/usr/bin/tesseract"
-    assert observed["args"][5] == "eng+fas+ara"
+    assert observed["args"][4] == "eng+fas+ara"
     assert observed["timeout"] == 20
     with Image.open(io.BytesIO(observed["input"])) as normalized:
         assert normalized.format == "PNG"
