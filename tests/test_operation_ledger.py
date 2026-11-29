@@ -224,3 +224,14 @@ async def test_operation_lease_renewal_is_bound_to_worker_and_generation():
     )
     assert renewed is not None
     assert renewed.isoformat() == datetime.fromisoformat(expires).isoformat()
+
+@pytest.mark.asyncio
+async def test_reconcile_expired_operations_returns_count():
+    def handler(request):
+        assert request.url.path.endswith("/rpc/reconcile_expired_agent_operations")
+        return httpx.Response(200, json=3)
+
+    count = await SupabaseOperationLedger(make_client(handler)).reconcile_expired_operations(
+        limit=25
+    )
+    assert count == 3
