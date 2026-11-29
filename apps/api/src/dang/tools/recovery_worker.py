@@ -131,6 +131,15 @@ class RecoveryWorker:
                 raise LeaseOwnershipLost(
                     "Database rejected renewal of the current run lease"
                 )
+            if (
+                renewed.run_id != run_id
+                or renewed.worker_id != self._worker_id
+                or renewed.lease_token != lease.lease_token
+            ):
+                operation.cancel()
+                raise LeaseRenewalUnconfirmed(
+                    "Renewal response did not confirm the exact run, worker, and fencing token"
+                )
 
     async def _run_with_heartbeat(
         self, *, organization_id: UUID, run_id: UUID, lease: RunLease
