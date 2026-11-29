@@ -546,7 +546,10 @@ class ToolDispatcher:
                 request_id=context.request_id,
                 status=ExecutionStatus.ACCEPTED,
                 error_code=exc.code,
-                message="The external request may have been accepted; automatic retry is disabled until its outcome is reconciled",
+                message=(
+                    f"{exc}. Automatic retry is disabled until the external outcome "
+                    "is reconciled."
+                ),
             )
         except _IdempotencyLeaseError as exc:
             uncertain = ToolExecutionResult(
