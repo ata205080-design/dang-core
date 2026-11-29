@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -281,3 +282,36 @@ async def test_worker_stops_handler_and_quarantines_when_lease_renewal_is_lost()
     assert ledger.completed_operations[0]["status"] == "unknown_outcome"
     assert ledger.completed_operations[0]["error_code"] == "OPERATION_LEASE_LOST_DURING_EXECUTION"
     assert len(ledger.completed_outbox) == 1
+
+
+@pytest.mark.asyncio
+async def test_worker_uses_relational_operation_id_not_payload_identifier():
+    ledger = FakeLedger()
+    ledger.events[0] = replace(
+        ledger.events[0],
+        payload={"operation_id": str(uuid4())},
+    )
+    handler = FakeHandler()
+
+    report = await OperationOutboxWorker(
+        ledger=ledger, handler=handler, worker_id="worker-1"
+    ).run_once()
+
+    assert report.retry_scheduled == 1
+    assert handler.calls == 0
+    assert ledger.failed_outbox[0]["error_code"] == "OUTBOX_OPERATION_ID_MISMATCH"
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_unsupported_outbox_event_type():
+    ledger = FakeLedger()
+    ledger.events[0] = replace(ledger.events[0], event_type="agent.operation.deleted")
+    handler = FakeHandler()
+
+    report = await OperationOutboxWorker(
+        ledger=ledger, handler=handler, worker_id="worker-1"
+    ).run_once()
+
+    assert report.retry_scheduled == 1
+    assert handler.calls == 0
+    assert ledger.failed_outbox[0]["error_code"] == "OUTBOX_EVENT_TYPE_UNSUPPORTED"
