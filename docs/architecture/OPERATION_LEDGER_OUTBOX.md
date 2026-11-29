@@ -12,7 +12,7 @@ The uniqueness scope is:
 
 The request fingerprint is versioned and stored as a SHA-256 hex digest. The API must canonicalize the operation type and payload before hashing. Reusing the same scope with a different fingerprint version or digest returns `conflict`; an exact retry returns the existing operation state/result.
 
-The operation payload is stored server-side and is not readable by `anon` or `authenticated`. Both new tables have RLS enabled, client privileges revoked, and service-role-only RPC access.
+Acceptance additionally requires an active membership row for the supplied actor in the supplied organization. The operation payload is stored server-side and is not readable by `anon` or `authenticated`. Both new tables have RLS enabled, client privileges revoked, and service-role-only RPC access.
 
 ## Atomic acceptance
 
@@ -22,11 +22,11 @@ The operation payload is stored server-side and is not readable by `anon` or `au
 
 - `claim_agent_outbox` claims due pending events and expired processing leases using `FOR UPDATE SKIP LOCKED`.
 - `complete_agent_outbox` acknowledges only the current, unexpired lease token.
-- `fail_agent_outbox` returns the event to pending with a delay, or dead-letters it after the configured attempt limit.
+- `fail_agent_outbox` returns the event to pending with a delay, or dead-letters it after the configured attempt limit. Repeated worker crashes are also bounded by `max_attempts` during the next claim sweep.
 - `claim_agent_operation` acquires an operation lease before execution and increments a monotonic `lease_generation`.
 - `renew_agent_operation_lease` extends only the current worker/token/generation lease.
 - `complete_agent_operation` accepts a result only from the current unexpired token and generation.
-- A worker whose operation lease expires is **not automatically retried**. The claim RPC changes that operation to `unknown_outcome`, because an external side effect may already have happened before the worker crashed.
+- `reconcile_expired_agent_operations` quarantines expired running operations as `unknown_outcome`; they are **not automatically retried**, because an external side effect may already have happened before the worker crashed.
 
 Outbox delivery is at-least-once. A consumer must deduplicate by `operation_id` and must not equate event delivery with business-operation completion. External APIs should receive the same stable operation identifier as their idempotency key whenever supported. If an external provider cannot confirm whether a side effect occurred, the correct state is `unknown_outcome`, not blind retry or a false exactly-once claim.
 
