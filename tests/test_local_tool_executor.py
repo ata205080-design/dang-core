@@ -1,0 +1,104 @@
+import asyncio
+from uuid import uuid4
+
+import pytest
+
+from dang.tools.adapters.local import LocalExecutionContext, LocalFunctionExecutor
+
+
+def make_payload(*, tool_id="inventory.read", provider="local"):
+    return {
+        "contract_version": "1.0",
+        "request_id": str(uuid4()),
+        "trace_id": str(uuid4()),
+        "organization_id": str(uuid4()),
+        "actor": {"user_id": str(uuid4()), "role": "operator"},
+        "tool": {
+            "tool_id": tool_id,
+            "version": "1.0.0",
+            "execution_provider": provider,
+            "workflow_id": None,
+        },
+        "input": {"warehouse_id": "WH-1"},
+        "execution": {"idempotency_key": "local-executor-test-0001", "approval_id": None},
+    }
+
+
+@pytest.mark.asyncio
+async def test_local_executor_calls_only_explicitly_registered_tool():
+    observed = {}
+
+    async def read_inventory(arguments, context):
+        observed["arguments"] = arguments
+        observed["context"] = context
+        return {"available": 7}
+
+    executor = LocalFunctionExecutor({"inventory.read": read_inventory})
+    result = await executor.execute(make_payload())
+
+    assert result.status == "succeeded"
+    assert result.result == {"available": 7}
+    assert observed["arguments"] == {"warehouse_id": "WH-1"}
+    assert isinstance(observed["context"], LocalExecutionContext)
+    assert observed["context"].role == "operator"
+
+
+@pytest.mark.asyncio
+async def test_local_executor_rejects_unregistered_tool_without_dynamic_resolution():
+    executor = LocalFunctionExecutor({"inventory.read": lambda *_: None})
+
+    result = await executor.execute(make_payload(tool_id="system.execute"))
+
+    assert result.status == "failed"
+    assert result.error_code == "LOCAL_TOOL_NOT_REGISTERED"
+
+
+@pytest.mark.asyncio
+async def test_local_executor_rejects_non_local_or_malformed_payload():
+    async def handler(arguments, context):
+        return {"ok": True}
+
+    executor = LocalFunctionExecutor({"inventory.read": handler})
+
+    wrong_provider = await executor.execute(make_payload(provider="api"))
+    malformed = make_payload()
+    malformed["actor"]["role"] = ""
+
+    assert wrong_provider.error_code == "LOCAL_PAYLOAD_INVALID"
+    assert malformed and (await executor.execute(malformed)).error_code == "LOCAL_PAYLOAD_INVALID"
+
+
+@pytest.mark.asyncio
+async def test_local_executor_bounds_execution_time():
+    async def slow_tool(arguments, context):
+        await asyncio.sleep(0.05)
+        return {"ok": True}
+
+    executor = LocalFunctionExecutor({"inventory.read": slow_tool}, timeout_seconds=1)
+    executor._timeout_seconds = 0.001
+
+    result = await executor.execute(make_payload())
+
+    assert result.status == "failed"
+    assert result.error_code == "LOCAL_EXECUTION_TIMEOUT"
+
+
+@pytest.mark.asyncio
+async def test_local_executor_rejects_non_json_output():
+    async def invalid_tool(arguments, context):
+        return {"quantity": float("nan")}
+
+    executor = LocalFunctionExecutor({"inventory.read": invalid_tool})
+
+    result = await executor.execute(make_payload())
+
+    assert result.status == "failed"
+    assert result.error_code == "LOCAL_OUTPUT_INVALID"
+
+
+def test_local_executor_requires_explicit_async_allowlist():
+    with pytest.raises(ValueError, match="explicitly registered async"):
+        LocalFunctionExecutor({"inventory.read": lambda *_: {"available": 1}})
+
+    with pytest.raises(ValueError, match="explicitly registered"):
+        LocalFunctionExecutor({})
