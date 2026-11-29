@@ -15,6 +15,7 @@ Date: 2026-11-29
    - Added a per-worker-instance batch lock around claim + processing.
    - Overlapping webhook requests on the same runtime instance cannot multiply active claimed batches.
    - Batch claim size remains bounded by configured worker concurrency.
+   - The worker constructor independently enforces the same one-to-four cap, so alternate runtime construction cannot bypass the factory setting.
    - Existing lease heartbeat, lease-loss cancellation, download cap, and fencing behavior are unchanged.
 
 2. `apps/api/src/dang/knowledge/runtime_factory.py`
@@ -28,13 +29,19 @@ Date: 2026-11-29
    - Crucially, the semaphore is acquired and released inside the worker thread. If the async caller is cancelled, the thread retains its slot until extraction actually exits. Repeated lease-loss cancellation therefore cannot create an unbounded number of concurrent abandoned OCR/extraction threads in the same pipeline instance.
    - Existing ClamAV-before-extraction ordering and persistence-after-embedding ordering remain unchanged.
 
-4. Regression tests
+4. `apps/api/src/dang/integrations/ocrmypdf.py`
+   - Added explicit cancellation handling for the OCRmyPDF subprocess.
+   - On POSIX, the subprocess starts in its own session and cancellation kills its process group, including child OCR processes; the parent process is then awaited/reaped.
+   - Timeout and operating-system error cleanup continue to use the same process-tree termination path.
+
+5. Regression tests
    - `tests/test_knowledge_worker.py`: overlapping batch calls are serialized before another claim begins.
    - `tests/test_knowledge_ingestion.py`: six simultaneous ingestion requests never exceed two active extraction threads; invalid extraction concurrency is rejected.
    - `tests/test_knowledge_runtime_factory.py`: worker concurrency above the safe configured cap is rejected.
+   - `tests/test_ocrmypdf.py`: caller cancellation kills the POSIX process group and awaits process reaping.
 
 5. `.github/workflows/ci.yml`
-   - Existing targeted Ruff and test path lists already include all changed source and test files; no workflow modification was needed.
+   - Existing targeted Ruff and test path lists already include all changed source and test files, including OCRmyPDF; no workflow modification was needed.
 
 ## Preserved infrastructure
 
