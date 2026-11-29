@@ -355,6 +355,37 @@ def test_agent_runtime_factory_adds_tenant_scoped_mcp_targets(monkeypatch):
     assert "inventory-mcp-secret-value-123" not in repr(target)
 
 
+def test_agent_runtime_factory_runs_api_without_n8n(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.delenv("DANG_N8N_WEBHOOK_URL", raising=False)
+    monkeypatch.delenv("DANG_N8N_SHARED_SECRET", raising=False)
+    monkeypatch.setenv("DANG_API_SECRET_INVENTORY", "inventory-secret-value-123")
+    monkeypatch.setenv(
+        "DANG_API_TARGETS_JSON",
+        json.dumps(
+            [
+                {
+                    "organization_id": "00000000-0000-4000-8000-000000000001",
+                    "target_ref": "inventory-api-v1",
+                    "url": "https://inventory.example.com/v1/tools/execute",
+                    "allowed_hostname": "inventory.example.com",
+                    "auth_header_name": "X-API-Key",
+                    "secret_env": "DANG_API_SECRET_INVENTORY",
+                }
+            ]
+        ),
+    )
+
+    runtime = build_agent_core_runtime(
+        supabase_client=object(),
+        knowledge_runtime=KnowledgeRuntimeFake(),
+    )
+
+    adapters = runtime._dispatcher._executor._adapters
+    assert "n8n" not in adapters
+    assert isinstance(adapters["api"], ApiFunctionExecutor)
+
+
 def test_agent_runtime_factory_runs_mcp_without_n8n(monkeypatch):
     configure_gemini(monkeypatch)
     monkeypatch.delenv("DANG_N8N_WEBHOOK_URL", raising=False)
