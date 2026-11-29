@@ -16,6 +16,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Phase 122: knowledge/RAG production readiness audit.
 - Phase 123: billing and account privacy safety audit.
 - Phase 124: Agent Core, memory, and product-mode audit.
+- Phase 126: provider-neutral registry/executor injection seam; default Supabase+n8n path preserved.
 - PPTX support: added bounded PowerPoint slide text/table extraction, declared python-pptx dependency, and added two focused tests. Source files were fetched back from GitHub to verify the changes.
 
 ## Launch blockers
@@ -23,7 +24,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 | Area | Current evidence | Release gate |
 |---|---|---|
 | Database source chain | Seven canonical historical baseline SQL files are missing; migration reconciliation records 33 feature migrations | Recover exact seven source files; replay full chain on disposable DB; validate RLS/RPCs |
-| Tool execution | Agent runtime, tool registry, dispatcher and recovery remain coupled to n8n | Make n8n an optional adapter without weakening approval, idempotency, policy or audit |
+| Tool execution | Phase 126 adds a custom registry/executor injection seam; default Supabase registry still requires `workflow_registry.n8n_workflow_id` | Recover canonical migrations, then add a versioned provider-target registry and tenant-scoped local/API/MCP routing tests without weakening approvals, idempotency, policy or audit |
 | Durable automation | Durable acceptance is used only for a single independent tool step | Add checkpointed multi-step continuation, approval and retry recovery |
 | Personal assistant | Public Agent API requires organization_id and active membership | Add separately authorized personal scope without requiring organization membership |
 | Assistant modes | Personal assistant, customer responder and combined mode are not explicit server-owned modes in reviewed API | Add server-owned assistant profile/mode policy |
