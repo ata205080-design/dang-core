@@ -148,7 +148,8 @@ class OperationOutboxWorker:
             )
             if saved:
                 return await self._ack_event(event, "quarantined")
-            return await self._retry_event(event, "OPERATION_LEASE_LOST_AFTER_HANDLER_ERROR")
+            # A lost fencing lease must never trigger another execution attempt.
+            return await self._ack_event(event, "ignored")
         finally:
             heartbeat.cancel()
             try:
@@ -181,7 +182,9 @@ class OperationOutboxWorker:
             retry_delay_seconds=execution.retry_delay_seconds,
         )
         if not saved:
-            return await self._retry_event(event, "OPERATION_LEASE_LOST_BEFORE_COMPLETION")
+            # The handler may already have caused an external side effect. The
+            # current lease owner/reconciler is authoritative; never redeliver blindly.
+            return await self._ack_event(event, "ignored")
         if execution.status == "retryable_failure":
             return await self._retry_event(
                 event,
@@ -191,7 +194,6 @@ class OperationOutboxWorker:
         if execution.status == "unknown_outcome":
             return await self._ack_event(event, "quarantined")
         return await self._ack_event(event, "succeeded")
-
 
     async def _renew_operation_lease(self, operation: OperationLease) -> None:
         if (
