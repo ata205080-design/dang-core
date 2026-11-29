@@ -232,7 +232,10 @@ class ApiFunctionExecutor:
                             if int(content_length) > target.max_response_bytes:
                                 return ExecutorResult(
                                     status="accepted",
-                                    message="API response exceeded the configured limit; reconcile before retry",
+                                    message=(
+                                        "API response exceeded the configured limit; "
+                                        "reconcile before retry"
+                                    ),
                                 )
                         except ValueError:
                             return ExecutorResult(
@@ -246,7 +249,10 @@ class ApiFunctionExecutor:
                         if total > target.max_response_bytes:
                             return ExecutorResult(
                                 status="accepted",
-                                message="API response exceeded the configured limit; reconcile before retry",
+                                message=(
+                                        "API response exceeded the configured limit; "
+                                        "reconcile before retry"
+                                    ),
                             )
                         chunks.append(chunk)
             try:
