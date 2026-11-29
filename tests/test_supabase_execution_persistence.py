@@ -207,3 +207,47 @@ async def test_renew_idempotency_lease_rejects_unbounded_duration_before_rpc():
             lease_token=uuid4(),
             lease_seconds=301,
         )
+
+
+@pytest.mark.asyncio
+async def test_mark_idempotency_accepted_persists_only_accepted_response():
+    import json
+
+    organization_id, lease_token = uuid4(), uuid4()
+
+    def handler(request):
+        assert request.url.path.endswith("/rpc/mark_execution_idempotency_accepted")
+        body = json.loads(request.read())
+        assert body["p_organization_id"] == str(organization_id)
+        assert body["p_lease_token"] == str(lease_token)
+        assert body["p_response"]["status"] == "accepted"
+        return httpx.Response(200, json=True)
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    saved = await SupabaseExecutionPersistence(client).mark_idempotency_accepted(
+        organization_id=organization_id,
+        idempotency_key="accepted-operation-0001",
+        payload_fingerprint="a" * 64,
+        lease_token=lease_token,
+        response={"status": "accepted", "workflow_execution_id": "n8n-42"},
+    )
+    assert saved is True
+
+
+@pytest.mark.asyncio
+async def test_mark_idempotency_accepted_rejects_non_accepted_response_before_rpc():
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co", secret_key="test-secret"
+    )
+    with pytest.raises(ValueError, match="accepted"):
+        await SupabaseExecutionPersistence(client).mark_idempotency_accepted(
+            organization_id=uuid4(),
+            idempotency_key="accepted-operation-0002",
+            payload_fingerprint="b" * 64,
+            lease_token=uuid4(),
+            response={"status": "succeeded"},
+        )
