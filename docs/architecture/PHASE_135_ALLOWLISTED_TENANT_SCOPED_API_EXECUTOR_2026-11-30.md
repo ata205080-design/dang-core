@@ -81,4 +81,4 @@ The secret itself must be supplied separately through the server environment var
 
 - Source files and tests were read back from the target branch.
 - Tests, Ruff, and live API integration have **not** been run successfully.
-- GitHub Actions run `46310057694` ended in failure with job `141494185395`, `steps: null`, and no retrievable log (`BlobNotFound`). This provides no evidence of either a source failure or a passing test run.
+- The latest code-triggered GitHub Actions run observed for this phase, `46310585527` (commit `1f09c5e`), ended in failure with job `141495839768`, `steps: null`, and no retrievable log (`BlobNotFound`). This provides no evidence of either a source failure or a passing test run.
