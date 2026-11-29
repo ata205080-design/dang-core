@@ -109,7 +109,9 @@ def build_knowledge_runtime(
     if not tokenizer_path:
         raise RuntimeError("DANG_TOKENIZER_JSON must point to a local tokenizer.json file")
     if not clamav_host:
-        raise RuntimeError("DANG_CLAMAV_HOST must be configured when knowledge ingestion is enabled")
+        raise RuntimeError(
+            "DANG_CLAMAV_HOST must be configured when knowledge ingestion is enabled"
+        )
 
     dimensions = _integer_setting(
         "DANG_EMBEDDING_DIMENSIONS",
