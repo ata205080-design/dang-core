@@ -311,3 +311,78 @@ async def test_unknown_outcome_resolution_rejects_nonterminal_resolution():
             resolution="retryable_failure",
             reason="Not verified",
         )
+
+
+@pytest.mark.asyncio
+async def test_get_operation_status_uses_user_token_and_returns_only_safe_status_fields():
+    organization_id, operation_id = uuid4(), uuid4()
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        import json
+        body = json.loads(request.read())
+        assert request.url.path.endswith("/rpc/get_agent_operation_status")
+        assert body == {
+            "p_organization_id": str(organization_id),
+            "p_operation_id": str(operation_id),
+        }
+        return httpx.Response(200, json={
+            "operation_id": str(operation_id),
+            "request_id": "request-123",
+            "status": "succeeded",
+            "result": {"updated": 2},
+            "error_code": None,
+            "created_at": "2026-11-29T10:00:00+00:00",
+            "updated_at": "2026-11-29T10:00:03+00:00",
+            "completed_at": "2026-11-29T10:00:03+00:00",
+        })
+
+    result = await SupabaseOperationLedger(make_client(handler)).get_status(
+        organization_id=organization_id,
+        operation_id=operation_id,
+        access_token="user-access-token",
+    )
+
+    assert result["status"] == "succeeded"
+    assert result["result"] == {"updated": 2}
+    assert "payload" not in result
+    assert "lease_token" not in result
+    assert seen[0].headers["Authorization"] == "Bearer user-access-token"
+
+
+@pytest.mark.asyncio
+async def test_get_operation_status_returns_none_when_not_visible():
+    ledger = SupabaseOperationLedger(make_client(
+        lambda request: httpx.Response(200, json=None)
+    ))
+    result = await ledger.get_status(
+        organization_id=uuid4(),
+        operation_id=uuid4(),
+        access_token="user-access-token",
+    )
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_get_operation_status_rejects_unexpected_internal_fields():
+    operation_id = uuid4()
+    ledger = SupabaseOperationLedger(make_client(
+        lambda request: httpx.Response(200, json={
+            "operation_id": str(operation_id),
+            "request_id": "request-123",
+            "status": "succeeded",
+            "result": {},
+            "error_code": None,
+            "created_at": "2026-11-29T10:00:00+00:00",
+            "updated_at": "2026-11-29T10:00:03+00:00",
+            "completed_at": "2026-11-29T10:00:03+00:00",
+            "lease_token": "must-not-be-returned",
+        })
+    ))
+    with pytest.raises(ValueError, match="unexpected field set"):
+        await ledger.get_status(
+            organization_id=uuid4(),
+            operation_id=operation_id,
+            access_token="user-access-token",
+        )
