@@ -101,6 +101,20 @@ async def test_duplicate_request_does_not_execute_twice(setup):
 
 
 @pytest.mark.asyncio
+async def test_idempotency_key_is_bound_to_authenticated_actor(setup):
+    context, dispatcher, request, executor = setup
+    first = await dispatcher.dispatch(request, context)
+    other_actor = context.model_copy(update={"user_id": uuid4()})
+
+    replay = await dispatcher.dispatch(request, other_actor)
+
+    assert first.status == ExecutionStatus.SUCCEEDED
+    assert replay.status == ExecutionStatus.REJECTED
+    assert replay.error_code == "IDEMPOTENCY_CONFLICT"
+    assert executor.calls == 1
+
+
+@pytest.mark.asyncio
 async def test_missing_permission_is_rejected(setup):
     context, dispatcher, request, _ = setup
     context = context.model_copy(update={"permissions": set()})
@@ -246,6 +260,7 @@ async def test_in_memory_replay_is_checked_against_output_schema(setup):
             "tool_id": tool.tool_id,
             "version": tool.version,
             "organization_id": str(context.organization_id),
+            "actor_user_id": str(context.user_id),
             "arguments": request.arguments,
         },
         sort_keys=True,
