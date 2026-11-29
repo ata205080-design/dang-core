@@ -43,7 +43,9 @@ class FakeLedger:
     async def claim_outbox(self, *, worker_id, limit):
         return self.events
 
-    async def claim_operation(self, *, organization_id, operation_id, worker_id):
+    async def claim_operation(
+        self, *, organization_id, operation_id, worker_id, lease_seconds=60
+    ):
         return OperationLease(
             outcome=self.claim_outcome,
             operation_id=self.operation_id,
