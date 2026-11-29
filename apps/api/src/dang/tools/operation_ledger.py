@@ -259,6 +259,15 @@ class SupabaseOperationLedger:
             raise ValueError("Operation lease generation changed during renewal")
         return self._datetime(response.get("lease_expires_at"), "lease_expires_at")
 
+    async def reconcile_expired_operations(self, *, limit: int = 100) -> int:
+        result = await self._client.rpc(
+            "reconcile_expired_agent_operations",
+            {"p_limit": limit},
+        )
+        if not isinstance(result, int) or isinstance(result, bool):
+            raise TypeError("Expired operation reconciliation RPC returned a non-integer result")
+        return result
+
     async def complete_operation(
         self,
         *,
