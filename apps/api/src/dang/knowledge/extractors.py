@@ -5,7 +5,7 @@ import io
 import stat
 import zipfile
 from html.parser import HTMLParser
-from typing import ClassVar
+from typing import ClassVar, Protocol
 
 from docx import Document
 from openpyxl import load_workbook
@@ -13,6 +13,9 @@ from pypdf import PdfReader
 from pptx import Presentation
 
 
+
+class ImageTextOCRProvider(Protocol):
+    def extract_image(self, content: bytes, *, suffix: str, languages: str) -> str: ...
 class _VisibleTextParser(HTMLParser):
     _BLOCK_TAGS: ClassVar[set[str]] = {
         "address", "article", "aside", "blockquote", "br", "dd", "div", "dl",
@@ -72,12 +75,18 @@ class DocumentTextExtractor:
         max_bytes: int = 20 * 1024 * 1024,
         max_expanded_bytes: int = 100 * 1024 * 1024,
         max_output_chars: int = 20 * 1024 * 1024,
+        image_ocr_provider: ImageTextOCRProvider | None = None,
+        ocr_languages: str = "eng+fas+ara",
     ) -> None:
         if min(max_bytes, max_expanded_bytes, max_output_chars) < 1:
             raise ValueError("Document extraction limits must be positive")
         self._max_bytes = max_bytes
         self._max_expanded_bytes = max_expanded_bytes
         self._max_output_chars = max_output_chars
+        if not ocr_languages.strip():
+            raise ValueError("OCR language configuration is required")
+        self._image_ocr_provider = image_ocr_provider
+        self._ocr_languages = ocr_languages
 
     def extract(
         self,
@@ -298,7 +307,14 @@ class DocumentTextExtractor:
                 workbook.close()
 
     def _extract_image(self, content: bytes, *, suffix: str) -> str:
-        raise ValueError("Image OCR is not configured")
+        if self._image_ocr_provider is None:
+            raise ValueError("Image OCR is not configured")
+        result = self._image_ocr_provider.extract_image(
+            content, suffix=suffix, languages=self._ocr_languages
+        )
+        if not result.strip():
+            raise ValueError("Image contains no extractable text")
+        return result
     def _extract_pptx(self, content: bytes) -> str:
         self._validate_archive(content, required_member="ppt/presentation.xml")
         try:
