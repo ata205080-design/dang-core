@@ -7,7 +7,7 @@ def test_run_step_recovery_rpc_signature_matches_adapter_workflow_id_parameter()
     migration = (root / "supabase/migrations/20261126230000_dang_run_step_recovery.sql").read_text()
     adapter = (root / "apps/api/src/dang/tools/supabase_execution_persistence.py").read_text()
     function = re.search(
-        r"create\\s+or\\s+replace\\s+function\\s+public\\.record_agent_run_step\\s*\\((.*?)\\)\\s*returns",
+        r"create\s+or\s+replace\s+function\s+public\.record_agent_run_step\s*\((.*?)\)\s*returns",
         migration, flags=re.IGNORECASE | re.DOTALL,
     )
     assert function is not None
