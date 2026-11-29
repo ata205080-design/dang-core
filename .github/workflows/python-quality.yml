@@ -57,6 +57,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_knowledge_schema.sql
       - name: Apply tool execution persistence migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126180000_dang_tool_execution_persistence.sql
+      - name: Apply transactional operation ledger and outbox migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129100000_dang_operation_ledger_transactional_outbox.sql
+      - name: Test operation acceptance atomicity, actor scope, outbox delivery, and lease fencing
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/operation_ledger_outbox.sql
       - name: Apply durable run-step recovery migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126230000_dang_run_step_recovery.sql
       - name: Apply atomic run lease migration
