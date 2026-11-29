@@ -5,8 +5,8 @@ from dang.core.runtime_factory import (
     build_model_router_from_environment,
 )
 from dang.tools.adapters.n8n import N8nAdapter
-from dang.tools.supabase_execution_persistence import SupabaseExecutionPersistence
 from dang.tools.registry import InMemoryToolRegistry
+from dang.tools.supabase_execution_persistence import SupabaseExecutionPersistence
 from dang.tools.supabase_registry import SupabaseToolRegistry
 
 
@@ -83,8 +83,6 @@ def test_agent_runtime_factory_injects_durable_n8n_execution_path(monkeypatch) -
     assert runtime._dispatcher._executor._url.endswith("/webhook/dang-tool-execute")
 
 
-
-
 class CustomToolExecutor:
     async def execute(self, payload):
         return None
@@ -116,6 +114,8 @@ def test_agent_runtime_factory_requires_registry_and_executor_together(monkeypat
             knowledge_runtime=KnowledgeRuntimeFake(),
             tool_registry=InMemoryToolRegistry([]),
         )
+
+
 def test_operation_worker_runtime_is_disabled_by_default(monkeypatch) -> None:
     configure_gemini(monkeypatch)
     monkeypatch.setenv(
