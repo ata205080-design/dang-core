@@ -59,6 +59,7 @@ create table public.agent_outbox (
     status text not null default 'pending'
         check (status in ('pending', 'processing', 'delivered', 'dead_letter')),
     attempt_count integer not null default 0 check (attempt_count >= 0),
+    max_attempts integer not null default 12 check (max_attempts between 1 and 100),
     available_at timestamptz not null default now(),
     lease_token uuid,
     lease_worker_id text,
@@ -204,6 +205,18 @@ begin
         raise exception 'Invalid outbox claim request';
     end if;
 
+    update public.agent_outbox
+       set status = 'dead_letter',
+           lease_token = null,
+           lease_worker_id = null,
+           lease_expires_at = null,
+           last_error_code = 'MAX_DELIVERY_ATTEMPTS_EXHAUSTED',
+           updated_at = now()
+     where status in ('pending', 'processing')
+       and attempt_count >= max_attempts
+       and available_at <= now()
+       and (status = 'pending' or lease_expires_at <= now());
+
     return query
     with candidates as (
         select o.id
@@ -213,6 +226,7 @@ begin
              or (o.status = 'processing' and o.lease_expires_at <= now())
          )
            and o.available_at <= now()
+           and o.attempt_count < o.max_attempts
          order by o.available_at, o.created_at
          for update skip locked
          limit p_limit
@@ -419,6 +433,45 @@ begin
 end;
 $$;
 
+create or replace function public.reconcile_expired_agent_operations(
+    p_limit integer default 100
+) returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+    v_count integer;
+begin
+    if p_limit not between 1 and 1000 then
+        raise exception 'Invalid expired-operation reconciliation limit';
+    end if;
+
+    with expired as (
+        select id
+          from public.agent_operations
+         where status = 'running'
+           and lease_expires_at <= now()
+         order by lease_expires_at, created_at
+         for update skip locked
+         limit p_limit
+    )
+    update public.agent_operations o
+       set status = 'unknown_outcome',
+           error_code = 'WORKER_LEASE_EXPIRED_OUTCOME_UNKNOWN',
+           lease_token = null,
+           lease_worker_id = null,
+           lease_expires_at = null,
+           completed_at = now(),
+           updated_at = now()
+      from expired e
+     where o.id = e.id;
+
+    get diagnostics v_count = row_count;
+    return v_count;
+end;
+$;
+
 create or replace function public.complete_agent_operation(
     p_organization_id uuid,
     p_operation_id uuid,
@@ -478,6 +531,8 @@ revoke all on function public.claim_agent_operation(uuid, uuid, text, integer)
     from public, anon, authenticated;
 revoke all on function public.renew_agent_operation_lease(uuid, uuid, text, uuid, bigint, integer)
     from public, anon, authenticated;
+revoke all on function public.reconcile_expired_agent_operations(integer)
+    from public, anon, authenticated;
 revoke all on function public.complete_agent_operation(uuid, uuid, uuid, bigint, text, jsonb, text, integer)
     from public, anon, authenticated;
 
@@ -492,6 +547,8 @@ grant execute on function public.fail_agent_outbox(uuid, uuid, text, integer, in
 grant execute on function public.claim_agent_operation(uuid, uuid, text, integer)
     to service_role;
 grant execute on function public.renew_agent_operation_lease(uuid, uuid, text, uuid, bigint, integer)
+    to service_role;
+grant execute on function public.reconcile_expired_agent_operations(integer)
     to service_role;
 grant execute on function public.complete_agent_operation(uuid, uuid, uuid, bigint, text, jsonb, text, integer)
     to service_role;
