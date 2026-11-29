@@ -37,7 +37,7 @@ Updated `apps/api/src/dang/core/runtime_factory.py`:
 
 ### Regression coverage added
 
-- `tests/test_mcp_tool_executor.py`: JSON-RPC initialize/list/call sequence, exact tool binding, tenant isolation, private DNS rejection, remote schema validation, bounded pagination, redirect and timeout ambiguity, SSE fail-closed behavior, immutable bindings, secret/idempotency headers.
+- `tests/test_mcp_tool_executor.py`: JSON-RPC initialize/list/call sequence, exact tool binding, tenant isolation, private DNS rejection, remote schema validation, bounded pagination, redirect and timeout ambiguity, SSE response parsing, immutable bindings, secret/idempotency headers.
 - `tests/test_agent_runtime_factory.py`: optional MCP runtime registration, organization-scoped target keys, secret reference namespace validation, and preservation of n8n.
 - `tests/test_provider_routing_executor.py`: MCP dispatches only to MCP adapter without API/n8n fallback.
 
@@ -69,7 +69,7 @@ The value of `DANG_MCP_SECRET_INVENTORY` must be supplied separately by the serv
 
 ## Protocol and production limitations
 
-- This first adapter supports Streamable HTTP requests with `application/json` responses. SSE responses are rejected closed; it is not yet a full SSE-capable MCP transport.
+- The adapter supports JSON and SSE responses to Streamable HTTP POST requests. Its bounded SSE parser returns the matching JSON-RPC response and ignores unrelated progress/notification events. It does not open a separate GET event stream for server-initiated notifications or expose progress events to the caller.
 - Authentication is currently a server-managed static secret/header per organization target. OAuth authorization-code lifecycle, refresh, revocation, per-user delegated tokens, and consent UI are not implemented.
 - The application authenticates the user, checks active organization membership, roles, approvals, and tool policy before dispatch. The external MCP server currently receives the configured connector credential, not an individual user's delegated identity. Per-user downstream authorization requires the OAuth phase.
 - DNS is checked before each request, but DNS can change between validation and connection. Production must enforce outbound egress allowlists/network policy at the container, host, or network layer. This adapter alone is not a complete network sandbox.
