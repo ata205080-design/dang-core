@@ -162,6 +162,10 @@ class ApiFunctionExecutor:
             }
             or tool.get("execution_provider") != "api"
             or tool.get("workflow_id") is not None
+            or not isinstance(tool.get("tool_id"), str)
+            or not tool["tool_id"]
+            or not isinstance(tool.get("version"), str)
+            or not tool["version"]
             or not isinstance(tool.get("execution_target_ref"), str)
             or not tool["execution_target_ref"]
             or len(tool["execution_target_ref"]) > 128
