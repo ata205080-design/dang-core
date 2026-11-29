@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 from datetime import UTC, datetime, timedelta
@@ -53,6 +54,12 @@ def _restore_validated_replay(
         )
 
 
+class _IdempotencyLeaseError(RuntimeError):
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
 class ToolDispatcher:
     def __init__(
         self,
@@ -68,6 +75,70 @@ class ToolDispatcher:
         self._approvals = approvals
         self._executor = executor
         self._execution_persistence = execution_persistence
+
+    async def _execute_with_idempotency_heartbeat(
+        self, *, payload: dict[str, Any], timeout_seconds: int,
+        organization_id, idempotency_key: str, payload_fingerprint: str,
+        lease_token,
+    ):
+        if self._execution_persistence is None:
+            execute_with_timeout = getattr(self._executor, "execute_with_timeout", None)
+            if callable(execute_with_timeout):
+                return await execute_with_timeout(payload, timeout_seconds=timeout_seconds)
+            return await self._executor.execute(payload)
+
+        async def execute():
+            execute_with_timeout = getattr(self._executor, "execute_with_timeout", None)
+            if callable(execute_with_timeout):
+                return await execute_with_timeout(payload, timeout_seconds=timeout_seconds)
+            return await self._executor.execute(payload)
+
+        operation = asyncio.create_task(execute())
+
+        async def heartbeat() -> None:
+            while True:
+                await asyncio.sleep(30)
+                if operation.done():
+                    return
+                try:
+                    renewed = await self._execution_persistence.renew_idempotency_lease(
+                        organization_id=organization_id,
+                        idempotency_key=idempotency_key,
+                        payload_fingerprint=payload_fingerprint,
+                        lease_token=lease_token,
+                        lease_seconds=120,
+                    )
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    operation.cancel()
+                    raise _IdempotencyLeaseError(
+                        "IDEMPOTENCY_LEASE_UNCONFIRMED",
+                        "The idempotency lease renewal could not be confirmed",
+                    ) from exc
+                if not renewed:
+                    operation.cancel()
+                    raise _IdempotencyLeaseError(
+                        "IDEMPOTENCY_LEASE_LOST",
+                        "The idempotency lease was reclaimed by another worker",
+                    )
+
+        renewal = asyncio.create_task(heartbeat())
+        try:
+            done, _ = await asyncio.wait(
+                {operation, renewal},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if renewal in done:
+                error = renewal.exception()
+                if error is not None:
+                    raise error
+            return await operation
+        finally:
+            for task in (operation, renewal):
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(operation, renewal, return_exceptions=True)
 
     async def dispatch(
         self,
@@ -292,14 +363,14 @@ class ToolDispatcher:
         }
 
         try:
-            execute_with_timeout = getattr(self._executor, "execute_with_timeout", None)
-            if callable(execute_with_timeout):
-                result = await execute_with_timeout(
-                    payload,
-                    timeout_seconds=tool.timeout_seconds,
-                )
-            else:
-                result = await self._executor.execute(payload)
+            result = await self._execute_with_idempotency_heartbeat(
+                payload=payload,
+                timeout_seconds=tool.timeout_seconds,
+                organization_id=context.organization_id,
+                idempotency_key=request.idempotency_key,
+                payload_fingerprint=fingerprint,
+                lease_token=lease_token,
+            )
             if result.status not in {"succeeded", "failed", "accepted"}:
                 raise ValueError("Unsupported executor status")
             if result.status == "succeeded" and result.result is None:
@@ -314,6 +385,25 @@ class ToolDispatcher:
                 message=result.message,
                 workflow_execution_id=result.execution_id,
             )
+        except _IdempotencyLeaseError as exc:
+            uncertain = ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.ACCEPTED,
+                error_code=exc.code,
+                message="Execution was stopped because lease ownership is uncertain; inspect the external outcome before retrying",
+            )
+            if self._execution_persistence is not None and lease_token is not None:
+                try:
+                    await self._execution_persistence.mark_idempotency_accepted(
+                        organization_id=context.organization_id,
+                        idempotency_key=request.idempotency_key,
+                        payload_fingerprint=fingerprint,
+                        lease_token=lease_token,
+                        response=uncertain.model_dump(mode="json"),
+                    )
+                except Exception:
+                    pass
+            return uncertain
         except (
             httpx.HTTPError,
             JsonSchemaValidationError,
@@ -337,7 +427,23 @@ class ToolDispatcher:
 
         response = final.model_dump(mode="json")
         if self._execution_persistence is not None:
-            if final.status in {ExecutionStatus.SUCCEEDED, ExecutionStatus.FAILED}:
+            if final.status == ExecutionStatus.ACCEPTED:
+                persisted = await self._execution_persistence.mark_idempotency_accepted(
+                    organization_id=context.organization_id,
+                    idempotency_key=request.idempotency_key,
+                    payload_fingerprint=fingerprint,
+                    lease_token=lease_token,
+                    response=response,
+                )
+                if not persisted:
+                    return ToolExecutionResult(
+                        request_id=context.request_id,
+                        status=ExecutionStatus.ACCEPTED,
+                        error_code="IDEMPOTENCY_LEASE_LOST",
+                        message="External execution may be active, but its acceptance could not be durably recorded; do not retry automatically",
+                        workflow_execution_id=final.workflow_execution_id,
+                    )
+            elif final.status in {ExecutionStatus.SUCCEEDED, ExecutionStatus.FAILED}:
                 persisted = await self._execution_persistence.complete_idempotency(
                     organization_id=context.organization_id,
                     idempotency_key=request.idempotency_key,
