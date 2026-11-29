@@ -1,0 +1,19 @@
+from pathlib import Path
+import re
+
+
+def test_run_step_recovery_rpc_signature_matches_adapter_workflow_id_parameter():
+    root = Path(__file__).resolve().parents[1]
+    migration = (root / "supabase/migrations/20261126230000_dang_run_step_recovery.sql").read_text()
+    adapter = (root / "apps/api/src/dang/tools/supabase_execution_persistence.py").read_text()
+    function = re.search(
+        r"create\\s+or\\s+replace\\s+function\\s+public\\.record_agent_run_step\\s*\\((.*?)\\)\\s*returns",
+        migration, flags=re.IGNORECASE | re.DOTALL,
+    )
+    assert function is not None
+    signature = function.group(1).lower()
+    assert "p_workflow_id text" in signature
+    assert "p_workflow_id" in adapter
+    assert "workflow_id = coalesce(excluded.workflow_id, agent_run_steps.workflow_id)" in migration
+    assert "'workflow_id', s.workflow_id" in migration
+    assert "record_agent_run_step(uuid, uuid, integer, text, text, text, text, jsonb, jsonb, text, text, uuid, text)" in migration
