@@ -105,6 +105,7 @@ class SupabaseToolRegistry(ToolRegistry):
                     tool_risk in {RiskLevel.HIGH, RiskLevel.CRITICAL},
                 )
             ),
+            execution_provider="n8n",
             workflow_id=workflow["n8n_workflow_id"],
             input_schema=input_schema,
             output_schema=config.get("output_schema") or {},
