@@ -78,10 +78,13 @@ The expected contract, routing, propagation, identity isolation, and regression 
 
 ## Test and CI status
 
-- Regression tests were added but not executed in this environment.
-- GitHub combined commit statuses returned an empty list.
-- No workflow runs were returned by the commit-associated PR workflow-run query.
-- Therefore this phase is **implemented but not test-passed**. Do not describe it as CI-green.
+- Regression tests were added; no local test runner was available in this work session.
+- The branch push triggered GitHub Actions. DANG Python CI run `46289289184` was rerun (attempt 2); both the `test` job and `Canonical baseline source gate` failed.
+- Python Quality run `46289289187` also reported failure in its `test` and `Canonical baseline source gate` jobs.
+- The separate Google Play RTDN Ordering SQL run `46289289194` failed as well; this workflow is outside the Phase 115 changes.
+- GitHub job-log downloads returned `BlobNotFound`, and the job-step endpoint returned no step details, so the exact test failure cannot be responsibly attributed to the Phase 115 edits or to the pre-existing baseline gate from available evidence.
+- The canonical migration baseline is already known to be incomplete; its gate failure is consistent with that previously documented blocker, but the test-job failure remains undiagnosed.
+- Therefore this phase is **implemented but CI-failing / not test-passed**. Do not describe it as CI-green. The next step is to recover accessible CI diagnostics and isolate the failing tests before adding more runtime work.
 
 ## Deliberate limitations
 
