@@ -20,8 +20,6 @@ class ProviderRoutingExecutor:
     _SUPPORTED_PROVIDERS = frozenset({"local", "api", "mcp", "n8n"})
 
     def __init__(self, adapters: Mapping[str, ProviderExecutor]) -> None:
-        if not adapters:
-            raise ValueError("At least one provider executor must be configured")
         unknown = set(adapters) - self._SUPPORTED_PROVIDERS
         if unknown:
             raise ValueError("Unsupported execution provider: " + ", ".join(sorted(unknown)))
@@ -36,5 +34,9 @@ class ProviderRoutingExecutor:
             raise ValueError("Executor payload has no valid execution provider")
         adapter = self._adapters.get(provider)
         if adapter is None:
-            raise ValueError("No executor is configured for provider: " + provider)
+            return ExecutorResult(
+                status="failed",
+                error_code="PROVIDER_NOT_CONFIGURED",
+                message=f"Execution provider '{provider}' is not configured",
+            )
         return await adapter.execute(payload)
