@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Literal, Protocol
+from uuid import UUID
 
 MessageRole = Literal["system", "user", "assistant"]
 
@@ -26,6 +28,7 @@ class GenerationRequest:
     temperature: float = 0.2
     max_output_tokens: int = 2048
     response_schema: Mapping[str, object] | None = None
+    usage_context: ProviderUsageContext | None = None
 
     def __post_init__(self) -> None:
         if not self.messages:
@@ -60,6 +63,16 @@ class ProviderCapabilities:
         if self.max_output_tokens < 1:
             raise ValueError("Provider output token capacity must be positive")
 
+
+@dataclass(frozen=True)
+class ProviderUsageContext:
+    """Trusted request identity for one provider call; never serialized to the model."""
+
+    organization_id: UUID
+    user_id: UUID
+    request_id: UUID
+    call_id: UUID
+    call_purpose: Literal["planning", "final_response"]
 
 @dataclass(frozen=True)
 class ProviderUsageReceipt:
@@ -108,6 +121,18 @@ class ProviderUsageReceipt:
 
 
 @dataclass(frozen=True)
+class ProviderUsageEvent:
+    """In-memory, non-billing usage event bound to authenticated request identity."""
+
+    context: ProviderUsageContext
+    provider_id: str
+    model_id: str
+    provider_model_version: str | None
+    provider_response_id: str | None
+    receipt: ProviderUsageReceipt
+    observed_at: datetime
+
+@dataclass(frozen=True)
 class GenerationResponse:
     content: str
     provider_id: str
@@ -116,6 +141,7 @@ class GenerationResponse:
     output_tokens: int | None = None
     finish_reason: str | None = None
     usage_receipt: ProviderUsageReceipt | None = None
+    usage_event: ProviderUsageEvent | None = None
 
 
 class LLMProvider(Protocol):
