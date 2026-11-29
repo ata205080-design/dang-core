@@ -19,8 +19,8 @@ Added `apps/api/src/dang/tools/adapters/mcp.py`:
 - Restricts authentication headers to `Authorization` or `X-...`; credentials are hidden from object representations and reject CR/LF and unreasonable lengths.
 - Resolves DNS before connection and rejects non-global addresses. Redirects and ambient proxy settings are disabled.
 - Uses MCP Streamable HTTP JSON-RPC initialization, sends `notifications/initialized`, lists tools, follows bounded `tools/list` pagination, and calls only the remote tool bound to the DANG tool ID.
-- Validates the remote tool input schema and arguments before making `tools/call`.
-- Carries the existing operation `Idempotency-Key` on the MCP tool-call request.
+- Validates the remote tool input schema and arguments before making `tools/call`; schema size, nesting depth, and node count are bounded, and external schema references are rejected.
+- Carries the existing operation `Idempotency-Key` on the MCP tool-call request and validates server-provided session identifiers before reuse.
 - Applies request/response caps (maximum 4 MiB), bounded timeouts, JSON finite-number validation, session-ID length/character checks, and strict response shape validation.
 - A lost or ambiguous tool-call response, redirect, non-definitive HTTP response, or MCP tool error is returned as non-terminal `accepted` for reconciliation rather than an automatic retry.
 - Does not dynamically discover arbitrary servers or tools from model/user input.
@@ -88,4 +88,4 @@ The value of `DANG_MCP_SECRET_INVENTORY` must be supplied separately by the serv
 
 - Source files and tests were read back from the target branch.
 - Tests, Ruff, protocol interoperability, and live MCP integration have not been run successfully.
-- GitHub Actions has previously returned failed jobs with `steps: null` and unavailable log artifacts. No test-pass claim is made for this phase.
+- GitHub Actions run `46311931856` for the integrated source/test branch completed as failed; job `141500045641` returned an empty steps list and no job log URL. The failure reason is therefore unknown. No test-pass claim is made for this phase.
