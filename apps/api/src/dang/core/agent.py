@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 from uuid import UUID
 
+from jsonschema import ValidationError as JsonSchemaValidationError, validate
+
 from dang.core.responder import FinalResponseGenerator
 from dang.guardrails.engine import GuardrailDecision, GuardrailDenied, GuardrailEngine
 from dang.knowledge.contracts import KnowledgeSearchResult
@@ -286,6 +288,28 @@ class AgentCore:
                     knowledge_sources=knowledge_sources,
                     error_code="APPROVAL_REFERENCE_MISSING",
                 )
+            if result.status == ExecutionStatus.SUCCEEDED:
+                output_error: str | None = None
+                if result.result is None:
+                    output_error = "EXECUTOR_OUTPUT_MISSING"
+                elif step.tool.output_schema:
+                    try:
+                        validate(instance=result.result, schema=step.tool.output_schema)
+                    except JsonSchemaValidationError:
+                        output_error = "EXECUTOR_OUTPUT_SCHEMA_MISMATCH"
+                if output_error is not None:
+                    result = result.model_copy(
+                        update={
+                            "status": ExecutionStatus.ACCEPTED,
+                            "result": None,
+                            "error_code": output_error,
+                            "message": (
+                                "External execution reported success, but its result "
+                                "cannot be trusted. Automatic retry is disabled pending reconciliation."
+                            ),
+                        }
+                    )
+
             results.append((step.step_id, result))
 
             if result.status == ExecutionStatus.SUCCEEDED:
