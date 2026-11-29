@@ -65,3 +65,18 @@ Canonical project `xxcofgrqofonjqrckkze` was inspected without applying SQL or c
 - Live policies exist for tenant-scoped select and manager-role write operations on documents/chunks.
 
 This means the existing RAG document/chunk foundation is live, while the repository's subsequent durable-ingestion queue and worker lifecycle migrations remain source-only and unapplied. The compatibility findings above describe the intended repository migration chain (apply the existing queue migration, then the newer completion migration); they must not be misread as evidence that the queue table currently exists in canonical Supabase. The correct production state is not to apply either set of pending migrations until the full chain is reconciled, tested on a disposable database, and explicitly approved. No canonical database mutation was performed.
+
+
+## Additional PR #1 release-surface conflict — Cloudflare replay guard regression
+A byte-level source comparison of PR #1's `deploy/cloudflare/test-gateway/worker.js` with the current integration branch found a security-significant regression if PR #1's Worker file is merged wholesale:
+
+- PR #1's Durable Object stores only `jti` as the primary key; the integration branch stores a unique `idempotency_key` and unique `jti`.
+- PR #1 accepts replay consumption without validating or storing an idempotency key. The integration branch requires a bounded idempotency key and binds it to the JTI.
+- PR #1 names the Durable Object by JTI alone. The integration branch scopes replay storage by tenant and user, so a replay key cannot be detached from the authenticated identity scope.
+- PR #1's `alarm()` deletes every replay row, including unexpired proofs. The integration branch deletes only expired rows and schedules the next cleanup alarm.
+- PR #1's worker posts to a hard-coded test webhook URL. The integration branch uses a configured URL with strict HTTPS, host and path allowlisting plus a bounded timeout.
+
+The Worker file is therefore not safe to take from PR #1 as a replacement. Preserve the integration branch's newer replay guard and webhook target validation. PR #1's Worker should be treated as stale and excluded from any selective integration unless an explicit three-way reconciliation and test is completed.
+
+## Additional configuration compatibility note
+PR #1's `.env.example` removes the local embedding-server and TEI reranker configuration, changes OCR languages from `eng+fas+ara` to `eng`, and presents Google-only cloud embedding configuration. This changes supported deployment modes and language coverage. It is not safe to replace the current environment template until the approved Google-only/cloud-vs-local decision, required OCR language packs, and reranker replacement are confirmed. Existing deployments should not be asked to silently switch to English-only OCR.
