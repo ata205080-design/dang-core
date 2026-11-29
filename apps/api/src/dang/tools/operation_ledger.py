@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -8,6 +10,35 @@ from uuid import UUID
 
 from dang.integrations.supabase_rest import SupabaseRestClient
 
+
+def canonical_operation_fingerprint(
+    *,
+    organization_id: UUID,
+    actor_user_id: UUID,
+    operation_type: str,
+    payload: dict[str, Any],
+    version: int = 1,
+) -> str:
+    if not 1 <= version <= 10:
+        raise ValueError("Fingerprint version must be between 1 and 10")
+    if not operation_type or len(operation_type.strip()) > 128:
+        raise ValueError("Operation type must contain between 1 and 128 characters")
+    if not isinstance(payload, dict):
+        raise TypeError("Operation payload must be an object")
+    canonical = json.dumps(
+        {
+            "fingerprint_version": version,
+            "organization_id": str(organization_id),
+            "actor_user_id": str(actor_user_id),
+            "operation_type": operation_type.strip(),
+            "payload": payload,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    )
+    return hashlib.sha256(canonical.encode('utf-8')).hexdigest()
 
 class OperationOutcome(StrEnum):
     ACCEPTED = "accepted"
