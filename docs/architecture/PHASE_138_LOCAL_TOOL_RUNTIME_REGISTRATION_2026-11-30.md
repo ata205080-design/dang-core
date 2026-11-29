@@ -22,6 +22,7 @@ Updated `apps/api/src/dang/core/runtime_factory.py`:
 ## Regression coverage
 
 - Runtime registers explicitly supplied local functions with no n8n configuration.
+- API-only and MCP-only runtime startup without n8n are covered separately in the runtime factory regression suite.
 - Runtime does not register unprovided providers.
 - Local functions cannot be combined with a custom registry/executor pair.
 - Existing LocalFunctionExecutor tests cover target-ref allowlisting, durable contract `1.2`, timeout ambiguity, invalid output, and async-only registration.
@@ -36,4 +37,4 @@ Updated `apps/api/src/dang/core/runtime_factory.py`:
 ## Validation status
 
 - Runtime and tests were read back from the target branch.
-- The latest relevant GitHub Actions run, `46312940983`, completed as failed; job `141503254215` returned `steps: null` and no job log URL. Its root cause is unknown. Tests and Ruff are therefore unverified; no test-pass claim is made.
+- The latest relevant GitHub Actions run, `46313072860`, completed as failed; job `141503668240` returned `steps: null` and no job log URL. Its root cause is unknown. Tests and Ruff are therefore unverified; no test-pass claim is made.
