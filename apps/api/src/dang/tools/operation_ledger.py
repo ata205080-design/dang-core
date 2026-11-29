@@ -74,6 +74,7 @@ class OperationLease:
     operation_type: str | None = None
     idempotency_key: str | None = None
     status: str | None = None
+    next_attempt_at: datetime | None = None
     lease_token: UUID | None = None
     lease_generation: int | None = None
     lease_worker_id: str | None = None
@@ -258,6 +259,10 @@ class SupabaseOperationLedger:
             operation_type=response.get("operation_type"),
             idempotency_key=response.get("idempotency_key"),
             status=response.get("status"),
+            next_attempt_at=(
+                self._datetime(response["next_attempt_at"], "next_attempt_at")
+                if response.get("next_attempt_at") else None
+            ),
             lease_token=UUID(response["lease_token"]) if response.get("lease_token") else None,
             lease_generation=response.get("lease_generation"),
             lease_worker_id=response.get("lease_worker_id"),
