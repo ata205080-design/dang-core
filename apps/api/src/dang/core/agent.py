@@ -250,6 +250,7 @@ class AgentCore:
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
+                    usage_events=tuple(usage_events),
                     error_code="TOOL_DEFINITION_MISSING",
                 )
 
@@ -275,6 +276,7 @@ class AgentCore:
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
+                    usage_events=tuple(usage_events),
                     error_code="ARGUMENT_BINDING_FAILED",
                 )
 
@@ -306,6 +308,7 @@ class AgentCore:
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
+                    usage_events=tuple(usage_events),
                     error_code="TOOL_RESULT_REQUEST_ID_MISMATCH",
                 )
             if (
@@ -318,6 +321,7 @@ class AgentCore:
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
+                    usage_events=tuple(usage_events),
                     error_code="APPROVAL_REFERENCE_MISSING",
                 )
             if result.status == ExecutionStatus.SUCCEEDED:
@@ -355,6 +359,7 @@ class AgentCore:
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
+                    usage_events=tuple(usage_events),
                     approval_id=result.approval_id,
                 )
             if result.status == ExecutionStatus.ACCEPTED:
@@ -364,6 +369,7 @@ class AgentCore:
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
+                    usage_events=tuple(usage_events),
                 )
             return AgentRunResult(
                 status=(
@@ -375,6 +381,7 @@ class AgentCore:
                 guardrails=guardrail_decision,
                 step_results=tuple(results),
                 knowledge_sources=knowledge_sources,
+                    usage_events=tuple(usage_events),
                 error_code=result.error_code,
             )
 
@@ -412,6 +419,7 @@ class AgentCore:
             guardrails=guardrail_decision,
             step_results=tuple(results),
             knowledge_sources=knowledge_sources,
+                    usage_events=tuple(usage_events),
             response=response,
             usage_events=tuple(usage_events),
         )
