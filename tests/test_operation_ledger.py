@@ -127,6 +127,8 @@ async def test_claim_operation_requires_complete_lease_on_acquired():
             "outcome": "acquired",
             "operation_id": str(operation_id),
             "lease_token": str(token),
+            "lease_generation": 4,
+            "lease_worker_id": "operation-worker-1",
             "lease_expires_at": expires,
             "attempt_count": 1,
             "payload": {"action": "adjust"},
@@ -139,6 +141,8 @@ async def test_claim_operation_requires_complete_lease_on_acquired():
     )
     assert result.outcome == OperationClaimOutcome.ACQUIRED
     assert result.lease_token == token
+    assert result.lease_generation == 4
+    assert result.lease_worker_id == "operation-worker-1"
     assert result.payload == {"action": "adjust"}
 
 
@@ -164,6 +168,7 @@ async def test_operation_completion_uses_lease_token_and_returns_fencing_result(
         import json
         body = json.loads(request.read())
         assert body["p_lease_token"] == str(token)
+        assert body["p_lease_generation"] == 4
         assert body["p_status"] == "succeeded"
         return httpx.Response(200, json=True)
 
@@ -171,6 +176,7 @@ async def test_operation_completion_uses_lease_token_and_returns_fencing_result(
         organization_id=organization_id,
         operation_id=operation_id,
         lease_token=token,
+        lease_generation=4,
         status="succeeded",
         result={"updated": 3},
     )
