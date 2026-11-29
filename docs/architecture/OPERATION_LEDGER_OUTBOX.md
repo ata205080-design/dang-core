@@ -23,8 +23,9 @@ The operation payload is stored server-side and is not readable by `anon` or `au
 - `claim_agent_outbox` claims due pending events and expired processing leases using `FOR UPDATE SKIP LOCKED`.
 - `complete_agent_outbox` acknowledges only the current, unexpired lease token.
 - `fail_agent_outbox` returns the event to pending with a delay, or dead-letters it after the configured attempt limit.
-- `claim_agent_operation` acquires an operation lease before execution.
-- `complete_agent_operation` accepts a result only from the current unexpired lease.
+- `claim_agent_operation` acquires an operation lease before execution and increments a monotonic `lease_generation`.
+- `renew_agent_operation_lease` extends only the current worker/token/generation lease.
+- `complete_agent_operation` accepts a result only from the current unexpired token and generation.
 - A worker whose operation lease expires is **not automatically retried**. The claim RPC changes that operation to `unknown_outcome`, because an external side effect may already have happened before the worker crashed.
 
 Outbox delivery is at-least-once. A consumer must deduplicate by `operation_id` and must not equate event delivery with business-operation completion. External APIs should receive the same stable operation identifier as their idempotency key whenever supported. If an external provider cannot confirm whether a side effect occurred, the correct state is `unknown_outcome`, not blind retry or a false exactly-once claim.
@@ -32,7 +33,7 @@ Outbox delivery is at-least-once. A consumer must deduplicate by `operation_id` 
 ## State model
 
 - `accepted`: durably accepted and awaiting execution.
-- `running`: claimed by one worker under a lease.
+- `running`: claimed by one worker under a lease with a monotonically increasing generation.
 - `succeeded`: terminal success.
 - `retryable_failure`: known-safe retry after `next_attempt_at`.
 - `final_failure`: terminal failure.
