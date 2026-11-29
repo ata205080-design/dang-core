@@ -1,3 +1,4 @@
+from dataclasses import replace
 from uuid import uuid4
 
 import pytest
@@ -50,12 +51,12 @@ class DispatcherFake:
         return self.result
 
 
-def make_tool(*, allowed_roles=None):
+def make_tool(*, organization_id=None, allowed_roles=None):
     return ToolDefinition(
         tool_id="inventory.adjust",
         version="2.1.0",
         description="Adjust inventory",
-        organization_id=uuid4(),
+        organization_id=organization_id or uuid4(),
         enabled=True,
         allowed_roles=allowed_roles or {"operator", "manager"},
         risk_level=RiskLevel.LOW,
@@ -109,7 +110,7 @@ async def test_handler_rebuilds_trusted_context_from_ledger_and_live_membership(
         role="operator",
     )
     identity_provider = IdentityFake(identity=identity)
-    registry = RegistryFake(make_tool())
+    registry = RegistryFake(make_tool(organization_id=operation.organization_id))
     dispatcher = DispatcherFake(ToolExecutionResult(
         request_id=request_id,
         status=ExecutionStatus.SUCCEEDED,
@@ -143,23 +144,21 @@ async def test_handler_rejects_payload_idempotency_key_mismatch_with_ledger():
     operation, _, _ = make_operation(
         idempotency_key="ledger-idempotency-key-001"
     )
-    operation = operation.__class__(
-        **{
-            **operation.__dict__,
-            "payload": {
-                **operation.payload,
-                "execution": {
-                    "idempotency_key": "different-idempotency-key-001",
-                    "approval_id": None,
-                },
+    operation = replace(
+        operation,
+        payload={
+            **operation.payload,
+            "execution": {
+                "idempotency_key": "different-idempotency-key-001",
+                "approval_id": None,
             },
-        }
+        },
     )
     identity_provider = IdentityFake()
     dispatcher = DispatcherFake(None)
     handler = SupabaseToolOperationHandler(
         identity_provider=identity_provider,
-        registry=RegistryFake(make_tool()),
+        registry=RegistryFake(make_tool(organization_id=operation.organization_id)),
         dispatcher=dispatcher,
     )
 
@@ -174,8 +173,8 @@ async def test_handler_rejects_payload_idempotency_key_mismatch_with_ledger():
 @pytest.mark.asyncio
 async def test_handler_never_trusts_role_claims_from_operation_payload():
     operation, _, _ = make_operation()
-    operation = operation.__class__(
-        **{**operation.__dict__, "payload": {**operation.payload, "role": "owner"}}
+    operation = replace(
+        operation, payload={**operation.payload, "role": "owner"}
     )
     dispatcher = DispatcherFake(None)
     handler = SupabaseToolOperationHandler(
