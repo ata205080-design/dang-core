@@ -16,6 +16,7 @@ from dang.planner.bindings import ArgumentBindingError, get_json_pointer, set_js
 from dang.planner.planner import ExecutionPlan, Planner
 from dang.tools.contracts import (
     ExecutionStatus,
+    RiskLevel,
     ToolExecutionRequest,
     ToolExecutionResult,
     TrustedExecutionContext,
@@ -194,6 +195,17 @@ class AgentCore:
                 or guarded_step.tool_id != expected_tool_id
             ):
                 raise GuardrailDenied("Guardrail decision does not match the current plan")
+            tool_requires_approval = (
+                planned_step.tool is not None
+                and (
+                    planned_step.tool.approval_required
+                    or planned_step.tool.risk_level in {RiskLevel.HIGH, RiskLevel.CRITICAL}
+                )
+            )
+            if tool_requires_approval and not guarded_step.approval_required:
+                raise GuardrailDenied(
+                    "Guardrail decision cannot downgrade a tool's mandatory approval requirement"
+                )
         has_approval_step = any(
             guarded_step.approval_required for guarded_step in guardrail_decision.steps
         )
