@@ -33,7 +33,8 @@ create table public.agent_operations (
     constraint agent_operations_idempotency_scope
         unique (organization_id, actor_user_id, operation_type, idempotency_key),
     constraint agent_operations_lease_consistency
-        check ((lease_token is null) = (lease_expires_at is null)),
+        check ((lease_token is null) = (lease_expires_at is null)
+            and (lease_token is null) = (lease_worker_id is null)),
     constraint agent_operations_terminal_consistency
         check (
             (status in ('succeeded', 'final_failure', 'cancelled', 'unknown_outcome')
@@ -363,6 +364,50 @@ begin
 end;
 $$;
 
+create or replace function public.renew_agent_operation_lease(
+    p_organization_id uuid,
+    p_operation_id uuid,
+    p_worker_id text,
+    p_lease_token uuid,
+    p_lease_generation bigint,
+    p_lease_seconds integer default 60
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+    v_expires_at timestamptz;
+begin
+    if length(btrim(coalesce(p_worker_id, ''))) not between 1 and 128
+       or p_lease_seconds not between 15 and 300 then
+        raise exception 'Invalid operation lease renewal request';
+    end if;
+
+    update public.agent_operations
+       set lease_expires_at = now() + make_interval(secs => p_lease_seconds),
+           updated_at = now()
+     where organization_id = p_organization_id
+       and id = p_operation_id
+       and status = 'running'
+       and lease_worker_id = btrim(p_worker_id)
+       and lease_token = p_lease_token
+       and lease_generation = p_lease_generation
+       and lease_expires_at > now()
+    returning lease_expires_at into v_expires_at;
+
+    if not found then
+        return jsonb_build_object('outcome', 'lost');
+    end if;
+
+    return jsonb_build_object(
+        'outcome', 'acquired',
+        'lease_generation', p_lease_generation,
+        'lease_expires_at', v_expires_at
+    );
+end;
+$;
+
 create or replace function public.complete_agent_operation(
     p_organization_id uuid,
     p_operation_id uuid,
@@ -420,6 +465,8 @@ revoke all on function public.fail_agent_outbox(uuid, uuid, text, integer, integ
     from public, anon, authenticated;
 revoke all on function public.claim_agent_operation(uuid, uuid, text, integer)
     from public, anon, authenticated;
+revoke all on function public.renew_agent_operation_lease(uuid, uuid, text, uuid, bigint, integer)
+    from public, anon, authenticated;
 revoke all on function public.complete_agent_operation(uuid, uuid, uuid, bigint, text, jsonb, text, integer)
     from public, anon, authenticated;
 
@@ -432,6 +479,8 @@ grant execute on function public.complete_agent_outbox(uuid, uuid)
 grant execute on function public.fail_agent_outbox(uuid, uuid, text, integer, integer)
     to service_role;
 grant execute on function public.claim_agent_operation(uuid, uuid, text, integer)
+    to service_role;
+grant execute on function public.renew_agent_operation_lease(uuid, uuid, text, uuid, bigint, integer)
     to service_role;
 grant execute on function public.complete_agent_operation(uuid, uuid, uuid, bigint, text, jsonb, text, integer)
     to service_role;
