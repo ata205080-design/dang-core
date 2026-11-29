@@ -40,7 +40,7 @@ Date: 2026-11-29
    - `tests/test_knowledge_runtime_factory.py`: worker concurrency above the safe configured cap is rejected.
    - `tests/test_ocrmypdf.py`: caller cancellation kills the POSIX process group and awaits process reaping.
 
-5. `.github/workflows/ci.yml`
+6. `.github/workflows/ci.yml`
    - Existing targeted Ruff and test path lists already include all changed source and test files, including OCRmyPDF; no workflow modification was needed.
 
 ## Preserved infrastructure
