@@ -249,6 +249,42 @@ async def test_guardrails_reject_duplicate_argument_binding_targets():
 
 
 @pytest.mark.asyncio
+async def test_guardrails_reject_malformed_binding_source_pointer():
+    organization_id = uuid4()
+    definition = tool(organization_id=organization_id)
+    execution_context = context().model_copy(update={"organization_id": organization_id})
+    first_step = plan(definition).steps[0]
+    second_step = PlannedStep(
+        step_id="step_2",
+        kind="tool",
+        purpose="Use prior employee result",
+        arguments={"employee_id": "placeholder"},
+        depends_on=("step_1",),
+        tool=definition,
+        risk_level=RiskLevel.LOW,
+        approval_required=False,
+        bindings=(
+            ArgumentBinding(
+                target_pointer="/employee_id",
+                source_step_id="step_1",
+                source_pointer="/employee~2id",
+            ),
+        ),
+    )
+    invalid_plan = ExecutionPlan(
+        plan_id=uuid4(),
+        goal="Malformed binding pointer",
+        steps=(first_step, second_step),
+        final_response_instructions="Summarize",
+    )
+
+    with pytest.raises(GuardrailDenied, match="pointer is invalid"):
+        await GuardrailEngine(
+            tool_registry=RegistryFake(definition)
+        ).evaluate_plan(plan=invalid_plan, context=execution_context)
+
+
+@pytest.mark.asyncio
 async def test_guardrails_validate_plan_dependency_order_and_response_only_steps():
     response_step = PlannedStep(
         step_id="step_1",
