@@ -125,6 +125,35 @@ async def test_worker_rejects_storage_path_not_bound_to_claimed_document():
     assert queue.failures[0]["error_code"] == "value_error"
 
 
+async def test_worker_rejects_storage_basename_not_matching_document_metadata():
+    queue = FakeQueue()
+    queue.jobs = [replace(_job(), source_uri=f"{ORG}/{DOC}/different.pdf")]
+    storage = FakeStorageClient()
+    ingestion = FakeIngestion()
+
+    result = await _worker(queue, ingestion, storage).run_batch(limit=1)
+
+    assert result.failed == 1
+    assert storage.calls == []
+    assert ingestion.calls == []
+    assert queue.failures[0]["error_code"] == "value_error"
+
+
+async def test_worker_rejects_unsafe_filename_metadata_before_storage_download():
+    queue = FakeQueue()
+    job = replace(_job(), metadata={"filename": "../secret.pdf", "content_type": "application/pdf"})
+    queue.jobs = [job]
+    storage = FakeStorageClient()
+    ingestion = FakeIngestion()
+
+    result = await _worker(queue, ingestion, storage).run_batch(limit=1)
+
+    assert result.failed == 1
+    assert storage.calls == []
+    assert ingestion.calls == []
+    assert queue.failures[0]["error_code"] == "value_error"
+
+
 async def test_worker_records_terminal_document_errors_without_retry():
     queue = FakeQueue()
     ingestion = FakeIngestion(error=ValueError("unsupported file"))
