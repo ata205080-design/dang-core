@@ -28,7 +28,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 | Area | Current evidence | Release gate |
 |---|---|---|
 | Database source chain | Seven canonical historical baseline SQL files are missing; migration reconciliation records 33 feature migrations | Recover exact seven source files; replay full chain on disposable DB; validate RLS/RPCs |
-| Tool execution | Phases 133–137 make the registry provider-aware, preserve n8n when configured but remove it as a startup dependency, and add tenant-scoped API/MCP adapters. MCP uses server-owned target refs and DANG-tool-to-remote-tool bindings, bounded JSON-RPC initialize/list/call over JSON or SSE POST responses, remote input-schema validation with structural limits, cumulative bounded pagination, session validation, and ambiguous-outcome quarantine. API and Local now accept durable contract `1.2`. | Enforce production egress network policy against DNS rebinding; add GET-based server event streams/progress delivery and OAuth/per-user delegated authorization; validate live API/MCP idempotency and reconciliation; add database-backed connector lifecycle, local runtime catalog, and end-to-end tenant isolation/approval/metering tests |
+| Tool execution | Phases 133–137 make the registry provider-aware, preserve n8n when configured but remove it as a startup dependency, and add tenant-scoped API/MCP adapters. MCP uses server-owned target refs and DANG-tool-to-remote-tool bindings, bounded JSON-RPC initialize/list/call over JSON or SSE POST responses, remote input-schema validation with structural limits, cumulative bounded pagination, session validation, and ambiguous-outcome quarantine. API and Local now accept durable contract `1.2`. | Enforce production egress network policy against DNS rebinding; add GET-based server event streams/progress delivery and OAuth/per-user delegated authorization; validate live API/MCP idempotency and reconciliation; add database-backed connector lifecycle and OAuth, GET-based MCP event delivery, and end-to-end tenant isolation/approval/metering tests |
 | Durable automation | Durable acceptance is used only for a single independent tool step | Add checkpointed multi-step continuation, approval and retry recovery |
 | Personal assistant | Public Agent API requires organization_id and active membership | Add separately authorized personal scope without requiring organization membership |
 | Assistant modes | Personal assistant, customer responder and combined mode are not explicit server-owned modes in reviewed API | Add server-owned assistant profile/mode policy |
@@ -145,3 +145,12 @@ This repository is the DANG backend/core repository. The repository tree contain
 - The durable operation handler finalizes that specific non-execution condition instead of quarantining it as an ambiguous side effect.
 - Added regression tests for no-provider startup, MCP-only startup, partial n8n config, no-fallback routing, and durable operation outcome classification. Tests/Ruff remain unverified; latest relevant Actions run `46312682563` failed with `steps: null` and no job log URL.
 - Report: `docs/architecture/PHASE_137_N8N_OPTIONAL_PROVIDER_RUNTIME_2026-11-30.md`.
+
+
+## Phase 138 — Explicit local tool runtime registration
+
+- Added optional `local_tools` injection to the default Supabase runtime. Only server-code-provided async callables are accepted by the existing LocalFunctionExecutor allowlist.
+- Local tools can now be registered without n8n/API/MCP; no dynamic imports or database/model-selected Python function names are used.
+- Local tool injection is rejected alongside custom registry/executor injection to avoid silently mixing trust boundaries.
+- Added runtime tests for local-only registration and incompatible injection combinations. Tests/Ruff remain unverified.
+- Report: `docs/architecture/PHASE_138_LOCAL_TOOL_RUNTIME_REGISTRATION_2026-11-30.md`.
