@@ -74,6 +74,7 @@ jobs:
           apps/api/src/dang/tools/approvals.py
           apps/api/src/dang/tools/supabase_execution_persistence.py
           apps/api/src/dang/tools/recovery_worker.py
+          apps/api/src/dang/tools/recovery_actions.py
           apps/api/src/dang/knowledge/api.py
           apps/api/src/dang/knowledge/google.py
           apps/api/src/dang/knowledge/ingestion.py
@@ -96,6 +97,7 @@ jobs:
           tests/test_approval_continuation.py
           tests/test_immutable_approval_execution_snapshot_migration.py
           tests/test_recovery_worker.py
+          tests/test_recovery_actions.py
           tests/test_recovery_worker_heartbeat.py
           tests/test_run_lease_clock_and_row_fencing_migration.py
           tests/test_idempotency_wall_clock_fencing_migration.py
