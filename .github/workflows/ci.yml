@@ -63,6 +63,7 @@ jobs:
       - name: Lint changed knowledge and API modules
         run: >-
           ruff check
+          apps/api/src/dang/core/agent.py
           apps/api/src/dang/core/runtime_factory.py
           apps/api/src/dang/core/responder.py
           apps/api/src/dang/planner/planner.py
@@ -91,6 +92,7 @@ jobs:
           tests/test_knowledge_ingestion.py
           tests/test_knowledge_runtime_factory.py
           tests/test_agent_api.py
+          tests/test_agent_core.py
           tests/test_tool_dispatcher.py
           tests/test_n8n_adapter.py
           tests/test_n8n_execution_observer.py
