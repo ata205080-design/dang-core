@@ -50,7 +50,7 @@ This report records source-level findings only. It does not change runtime behav
 
 ## Critical schema/source blocker
 
-Seven canonical historical migrations are still absent from the audited branch and from the checked sibling branches:
+Seven canonical historical migrations are still absent from the audited branch. Sibling-branch checks were also performed; the first and multitenant-core migration were specifically confirmed absent from every checked sibling branch:
 - `20261116100312_dang_initial_private_schema.sql`
 - `20261116100324_dang_security_and_fk_index_hardening.sql`
 - `20261116185828_dang_auto_create_profile_on_signup.sql`
