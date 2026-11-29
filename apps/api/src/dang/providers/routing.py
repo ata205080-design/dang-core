@@ -98,6 +98,8 @@ class ModelRouter:
         for index, provider_id in enumerate(candidates):
             try:
                 response = await self._providers[provider_id].generate(request)
+                # Provider adapters cannot supply or override trusted tenant identity.
+                response = replace(response, usage_event=None)
                 if request.usage_context is None or response.usage_receipt is None:
                     return response
                 event = ProviderUsageEvent(
