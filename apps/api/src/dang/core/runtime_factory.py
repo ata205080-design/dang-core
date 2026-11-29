@@ -63,7 +63,9 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
     gemini_model = os.getenv("DANG_LLM_GEMINI_MODEL", "").strip()
     if gemini_key or gemini_model:
         if not gemini_key or not gemini_model:
-            raise RuntimeError("Both DANG_LLM_GEMINI_API_KEY and DANG_LLM_GEMINI_MODEL are required")
+            raise RuntimeError(
+                "Both DANG_LLM_GEMINI_API_KEY and DANG_LLM_GEMINI_MODEL are required"
+            )
         capabilities = ProviderCapabilities(
             provider_id="gemini",
             model_id=gemini_model,
