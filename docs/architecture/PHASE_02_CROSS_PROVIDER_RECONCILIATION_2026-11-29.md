@@ -77,3 +77,10 @@ The repository manifest and live Supabase migration ledger conclusively align on
 ## Updated gate
 
 The false Supabase project-ID blocker is cleared. Remaining blockers are Neon role/topology classification, original baseline SQL source provenance, Cloudflare positive-auth route proof, n8n draft publication/positive integration validation, and CI runner availability. No live service was changed.
+
+
+## Supabase function and RLS verification — 2026-11-29
+
+A read-only catalog query on `xxcofgrqofonjqrckkze` confirms 14 public tables, all 14 with RLS enabled, and 48 public policies. The only public SECURITY DEFINER function is `create_organization(text,text)`; its definition fixes `search_path` to `pg_catalog, public`, rejects null `auth.uid()`, creates an organization with the caller as creator, and creates an active owner membership. Catalog privileges confirm authenticated EXECUTE=true and anon EXECUTE=false. This appears consistent with self-service organization creation; retain it pending application-level authorization/rate-limit review rather than revoking it solely to silence the advisor.
+
+Auth leaked-password protection remains disabled (Security Advisor warning). Enabling it is a project Auth setting change and is not performed in this read-only phase. The 21 unused-index notices are informational and no indexes were dropped.
