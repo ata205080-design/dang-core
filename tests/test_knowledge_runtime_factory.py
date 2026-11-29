@@ -1,7 +1,11 @@
 import pytest
 
 from dang.knowledge.ocr import ImageOCRDocumentTextExtractor
-from dang.knowledge.runtime_factory import build_knowledge_runtime, build_pdf_ocr_components
+from dang.knowledge.runtime_factory import (
+    _integer_setting,
+    build_knowledge_runtime,
+    build_pdf_ocr_components,
+)
 
 
 def test_runtime_rejects_embedding_dimensions_incompatible_with_supabase_schema(monkeypatch):
@@ -51,3 +55,16 @@ def test_pdf_ocr_runtime_also_enables_bounded_jpeg_png_ocr(engine):
 
     assert isinstance(extractor, ImageOCRDocumentTextExtractor)
     assert (processor is not None) is (engine == "ocrmypdf")
+
+
+
+def test_runtime_rejects_worker_concurrency_above_safe_per_process_cap(monkeypatch):
+    monkeypatch.setenv("DANG_KNOWLEDGE_WORKER_CONCURRENCY", "5")
+
+    with pytest.raises(RuntimeError, match="between 1 and 4"):
+        _integer_setting(
+            "DANG_KNOWLEDGE_WORKER_CONCURRENCY",
+            4,
+            minimum=1,
+            maximum=4,
+        )
