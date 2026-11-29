@@ -140,6 +140,95 @@ class ToolDispatcher:
                     task.cancel()
             await asyncio.gather(operation, renewal, return_exceptions=True)
 
+    async def resume_approved(
+        self, *, approval_id, context: TrustedExecutionContext
+    ) -> ToolExecutionResult:
+        """Resume only the immutable execution snapshot approved for this requester."""
+        if self._execution_persistence is None:
+            return ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.REJECTED,
+                error_code="APPROVAL_CONTINUATION_UNAVAILABLE",
+            )
+
+        approval = await self._execution_persistence.get_approval(
+            organization_id=context.organization_id,
+            approval_id=approval_id,
+        )
+        if approval is None or not validate_approval(
+            approval,
+            organization_id=context.organization_id,
+            request_id=approval.request_id if approval is not None else context.request_id,
+            requester_id=context.user_id,
+            payload_fingerprint=approval.payload_fingerprint if approval is not None else "",
+            tool_id=approval.tool_id if approval is not None else "",
+            tool_version=approval.tool_version if approval is not None else "",
+        ):
+            return ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.REJECTED,
+                error_code="APPROVAL_NOT_VALID_FOR_REQUESTER",
+            )
+
+        tool = await self._registry.get(context.organization_id, approval.tool_id)
+        if tool is None or tool.version != approval.tool_version:
+            return ToolExecutionResult(
+                request_id=approval.request_id,
+                status=ExecutionStatus.REJECTED,
+                error_code="APPROVED_TOOL_NO_LONGER_AVAILABLE",
+            )
+
+        snapshot = await self._execution_persistence.get_approval_execution_snapshot(
+            organization_id=context.organization_id,
+            approval_id=approval.approval_id,
+            requester_id=context.user_id,
+            tool_id=approval.tool_id,
+            tool_version=approval.tool_version,
+            payload_fingerprint=approval.payload_fingerprint,
+        )
+        if not isinstance(snapshot, dict) or set(snapshot) != {
+            "tool_id", "tool_version", "arguments", "idempotency_key"
+        }:
+            return ToolExecutionResult(
+                request_id=approval.request_id,
+                status=ExecutionStatus.REJECTED,
+                error_code="APPROVED_EXECUTION_SNAPSHOT_INVALID",
+            )
+        if (
+            snapshot.get("tool_id") != approval.tool_id
+            or snapshot.get("tool_version") != approval.tool_version
+            or not isinstance(snapshot.get("arguments"), dict)
+            or not isinstance(snapshot.get("idempotency_key"), str)
+        ):
+            return ToolExecutionResult(
+                request_id=approval.request_id,
+                status=ExecutionStatus.REJECTED,
+                error_code="APPROVED_EXECUTION_SNAPSHOT_INVALID",
+            )
+
+        try:
+            request = ToolExecutionRequest(
+                tool_id=snapshot["tool_id"],
+                tool_version=snapshot["tool_version"],
+                arguments=snapshot["arguments"],
+                idempotency_key=snapshot["idempotency_key"],
+                approval_id=approval.approval_id,
+            )
+        except (TypeError, ValueError):
+            return ToolExecutionResult(
+                request_id=approval.request_id,
+                status=ExecutionStatus.REJECTED,
+                error_code="APPROVED_EXECUTION_SNAPSHOT_INVALID",
+            )
+
+        permissions = set(context.permissions)
+        if context.role in tool.allowed_roles:
+            permissions.add(f"tool:{tool.tool_id}:execute")
+        execution_context = context.model_copy(
+            update={"request_id": approval.request_id, "permissions": permissions}
+        )
+        return await self.dispatch(request, execution_context)
+
     async def dispatch(
         self,
         request: ToolExecutionRequest,
