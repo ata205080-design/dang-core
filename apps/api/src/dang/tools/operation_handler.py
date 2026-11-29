@@ -117,6 +117,11 @@ class SupabaseToolOperationHandler:
                 status="final_failure",
                 error_code="OPERATION_PAYLOAD_INVALID",
             )
+        if idempotency_key != operation.idempotency_key:
+            return OperationExecutionResult(
+                status="final_failure",
+                error_code="OPERATION_IDEMPOTENCY_KEY_MISMATCH",
+            )
 
         try:
             identity = await self._identity_provider.resolve_active_membership(
