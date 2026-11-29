@@ -107,7 +107,7 @@ declare
 begin
     if p_organization_id is null or p_actor_user_id is null
        or length(btrim(coalesce(p_operation_type, ''))) not between 1 and 128
-       or length(coalesce(p_idempotency_key, '')) not between 16 and 200
+       or length(btrim(coalesce(p_idempotency_key, ''))) not between 16 and 200
        or p_request_fingerprint_version not between 1 and 10
        or p_request_fingerprint !~ '^[a-f0-9]{64}$'
        or length(btrim(coalesce(p_request_id, ''))) = 0
@@ -135,7 +135,7 @@ begin
         request_fingerprint_version, request_fingerprint, request_id,
         payload, max_attempts
     ) values (
-        p_organization_id, p_actor_user_id, p_operation_type, p_idempotency_key,
+        p_organization_id, p_actor_user_id, btrim(p_operation_type), btrim(p_idempotency_key),
         p_request_fingerprint_version, p_request_fingerprint, p_request_id,
         p_payload, p_max_attempts
     )
@@ -170,7 +170,7 @@ begin
      where organization_id = p_organization_id
        and actor_user_id = p_actor_user_id
        and operation_type = p_operation_type
-       and idempotency_key = p_idempotency_key
+       and idempotency_key = btrim(p_idempotency_key)
      for update;
 
     if v_operation.request_fingerprint_version <> p_request_fingerprint_version
