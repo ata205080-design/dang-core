@@ -433,7 +433,7 @@ grant execute on function public.fail_agent_outbox(uuid, uuid, text, integer, in
     to service_role;
 grant execute on function public.claim_agent_operation(uuid, uuid, text, integer)
     to service_role;
-grant execute on function public.complete_agent_operation(uuid, uuid, uuid, text, jsonb, text, integer)
+grant execute on function public.complete_agent_operation(uuid, uuid, uuid, bigint, text, jsonb, text, integer)
     to service_role;
 
 commit;
