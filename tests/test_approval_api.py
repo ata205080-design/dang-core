@@ -144,3 +144,31 @@ def test_approval_continuation_rejects_nonmember_before_core_execution():
     )
     assert response.status_code == 403
     assert core.calls == []
+
+
+def test_approval_continuation_rejects_identity_provider_organization_mismatch():
+    requested_organization_id, returned_organization_id = uuid4(), uuid4()
+    identity = ApprovalIdentityFake(
+        AuthenticatedOrganizationUser(
+            user_id=uuid4(),
+            organization_id=returned_organization_id,
+            role="manager",
+        )
+    )
+    core = ApprovalContinuationCoreFake()
+    response = TestClient(
+        create_app(
+            build_client(),
+            identity_provider=identity,
+            agent_core=core,
+        )
+    ).post(
+        f"/v1/approvals/{uuid4()}/continue",
+        headers={"Authorization": "Bearer verified-token"},
+        json={"organization_id": str(requested_organization_id)},
+    )
+
+    assert response.status_code == 403
+    assert identity.calls == [("verified-token", requested_organization_id)]
+    assert core.calls == []
+\n
