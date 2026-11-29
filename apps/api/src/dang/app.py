@@ -55,6 +55,12 @@ class AgentRunBody(BaseModel):
     request_id: UUID | None = None
 
 
+class ApprovalContinueBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    organization_id: UUID
+
+
 def _configured_recovery_runner(
     supabase_client: SupabaseRestClient,
 ) -> tuple[RecoveryBatchRunner, str]:
@@ -346,6 +352,7 @@ def create_app(
             "response": result.response,
             "error_code": result.error_code,
             "approval_required": result.guardrails.status == "approval_required",
+            "approval_id": str(result.approval_id) if result.approval_id else None,
             "knowledge_sources": [
                 {
                     "document_id": str(source.document_id),
@@ -354,6 +361,71 @@ def create_app(
                 }
                 for source in getattr(result, "knowledge_sources", ())
             ],
+        }
+
+    @application.post(
+        "/v1/approvals/{approval_id}/continue",
+        tags=["approvals"],
+    )
+    async def continue_approved_execution(
+        approval_id: UUID,
+        body: ApprovalContinueBody,
+        credentials: HTTPAuthorizationCredentials | None = Depends(agent_bearer),  # noqa: B008
+    ) -> dict:
+        if agent_core is None:
+            raise HTTPException(status_code=503, detail="Agent Core is not configured")
+        if credentials is None or not credentials.credentials:
+            raise HTTPException(status_code=401, detail="Bearer access token is required")
+        try:
+            identity: AuthenticatedOrganizationUser = await identity_provider.authenticate(
+                access_token=credentials.credentials,
+                organization_id=body.organization_id,
+            )
+        except IdentityAuthenticationError as exc:
+            raise HTTPException(status_code=401, detail="Invalid or expired access token") from exc
+        except IdentityAuthorizationError as exc:
+            raise HTTPException(
+                status_code=403,
+                detail="Active organization membership is required",
+            ) from exc
+        except IdentityProviderUnavailableError as exc:
+            logger.exception("Supabase identity verification failed during approval continuation")
+            raise HTTPException(
+                status_code=502,
+                detail="Identity verification service is unavailable",
+            ) from exc
+
+        context = TrustedExecutionContext(
+            request_id=uuid4(),
+            trace_id=uuid4(),
+            organization_id=identity.organization_id,
+            user_id=identity.user_id,
+            role=identity.role,
+            permissions=set(),
+        )
+        try:
+            result = await agent_core.resume_approved(
+                approval_id=approval_id,
+                context=context,
+            )
+        except httpx.HTTPError as exc:
+            logger.exception("Approved execution persistence failed")
+            raise HTTPException(status_code=502, detail="Approval service is unavailable") from exc
+        except Exception as exc:
+            logger.exception("Approved execution continuation failed")
+            raise HTTPException(status_code=502, detail="Approval continuation failed") from exc
+
+        if result.status.value == "rejected":
+            raise HTTPException(
+                status_code=409,
+                detail=result.error_code or "Approved execution cannot be continued",
+            )
+        return {
+            "status": result.status.value,
+            "request_id": str(result.request_id),
+            "workflow_execution_id": result.workflow_execution_id,
+            "error_code": result.error_code,
+            "message": result.message,
         }
 
     @application.post(
