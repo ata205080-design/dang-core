@@ -55,39 +55,48 @@ class SupabaseToolRegistry(ToolRegistry):
         config = row.get("config") or {}
         if not isinstance(config, dict):
             raise TypeError("Tool registry config must be a JSON object")
-        workflow_key = config.get("workflow_key")
-        if not isinstance(workflow_key, str) or not workflow_key:
-            raise ValueError("Tool config must define workflow_key")
-
-        workflow = await self._client.select_one(
-            "workflow_registry",
-            {
-                "select": "workflow_key,n8n_workflow_id,is_enabled,risk_level,required_roles",
-                "organization_id": f"eq.{organization_id}",
-                "workflow_key": f"eq.{workflow_key}",
-                "is_enabled": "eq.true",
-                "limit": "1",
-            },
-        )
-        if workflow is None or not workflow.get("n8n_workflow_id"):
-            return None
+        provider = config.get("execution_provider", "n8n")
+        if provider not in {"local", "api", "mcp", "n8n"}:
+            raise ValueError("Tool config has an unsupported execution_provider")
 
         tool_risk = RiskLevel(row["risk_level"])
-        workflow_risk = RiskLevel(workflow["risk_level"])
-        if _risk_rank(workflow_risk) < _risk_rank(tool_risk):
-            raise ValueError("Workflow risk level is lower than the registered tool risk")
-
         input_schema = config.get("input_schema")
         if not isinstance(input_schema, dict):
             raise TypeError("Tool config must define input_schema")
 
         tool_roles = row.get("required_roles") or []
-        workflow_roles = workflow.get("required_roles") or []
         if not isinstance(tool_roles, list) or not tool_roles:
             raise ValueError("Tool registry required_roles must be a non-empty array")
-        if not isinstance(workflow_roles, list) or not workflow_roles:
-            raise ValueError("Workflow registry required_roles must be a non-empty array")
-        effective_roles = set(tool_roles).intersection(workflow_roles)
+
+        workflow_id = None
+        effective_roles = set(tool_roles)
+        if provider == "n8n":
+            # Backward-compatible legacy path: existing rows without an explicit
+            # provider continue to resolve their workflow exactly as before.
+            workflow_key = config.get("workflow_key")
+            if not isinstance(workflow_key, str) or not workflow_key:
+                raise ValueError("n8n tool config must define workflow_key")
+            workflow = await self._client.select_one(
+                "workflow_registry",
+                {
+                    "select": "workflow_key,n8n_workflow_id,is_enabled,risk_level,required_roles",
+                    "organization_id": f"eq.{organization_id}",
+                    "workflow_key": f"eq.{workflow_key}",
+                    "is_enabled": "eq.true",
+                    "limit": "1",
+                },
+            )
+            if workflow is None or not workflow.get("n8n_workflow_id"):
+                return None
+            workflow_risk = RiskLevel(workflow["risk_level"])
+            if _risk_rank(workflow_risk) < _risk_rank(tool_risk):
+                raise ValueError("Workflow risk level is lower than the registered tool risk")
+            workflow_roles = workflow.get("required_roles") or []
+            if not isinstance(workflow_roles, list) or not workflow_roles:
+                raise ValueError("Workflow registry required_roles must be a non-empty array")
+            effective_roles.intersection_update(workflow_roles)
+            workflow_id = workflow["n8n_workflow_id"]
+
         if not effective_roles:
             return None
 
@@ -105,8 +114,8 @@ class SupabaseToolRegistry(ToolRegistry):
                     tool_risk in {RiskLevel.HIGH, RiskLevel.CRITICAL},
                 )
             ),
-            execution_provider="n8n",
-            workflow_id=workflow["n8n_workflow_id"],
+            execution_provider=provider,
+            workflow_id=workflow_id,
             input_schema=input_schema,
             output_schema=config.get("output_schema") or {},
             timeout_seconds=int(config.get("timeout_seconds", 30)),
