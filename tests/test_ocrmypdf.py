@@ -1,5 +1,6 @@
 import asyncio
 import os
+import signal
 from pathlib import Path
 
 import fitz
@@ -176,7 +177,11 @@ async def test_ocrmypdf_kills_process_when_ingestion_task_is_cancelled(monkeypat
 @pytest.mark.asyncio
 @pytest.mark.skipif(os.name != "posix", reason="POSIX process-group termination")
 async def test_ocrmypdf_cancellation_kills_process_group_and_reaps_child(monkeypatch):
-    process = FakeProcess(pid=43210, communicate_error=asyncio.CancelledError())
+    class HangingProcess(FakeProcess):
+        async def communicate(self):
+            await asyncio.Event().wait()
+
+    process = HangingProcess(pid=43210)
     killed_groups = []
     waited = []
 
@@ -195,8 +200,11 @@ async def test_ocrmypdf_cancellation_kills_process_group_and_reaps_child(monkeyp
     monkeypatch.setattr(asyncio, "create_subprocess_exec", fake_create)
     monkeypatch.setattr("dang.integrations.ocrmypdf.os.killpg", fake_killpg)
 
+    task = asyncio.create_task(OCRmyPDFProcessor().process(make_pdf()))
+    await asyncio.sleep(0)
+    task.cancel()
     with pytest.raises(asyncio.CancelledError):
-        await OCRmyPDFProcessor().process(make_pdf())
+        await task
 
-    assert killed_groups == [(43210, __import__("signal").SIGKILL)]
+    assert killed_groups == [(43210, signal.SIGKILL)]
     assert waited == [True]
