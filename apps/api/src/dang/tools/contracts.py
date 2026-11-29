@@ -124,7 +124,11 @@ class ToolExecutionRequest(StrictModel):
     tool_id: str
     tool_version: str
     arguments: dict[str, Any] = Field(default_factory=dict)
-    idempotency_key: str = Field(min_length=16, max_length=200)
+    idempotency_key: str = Field(
+        min_length=16,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9:_-]{16,128}$",
+    )
     approval_id: UUID | None = None
 
     @field_validator("arguments")
