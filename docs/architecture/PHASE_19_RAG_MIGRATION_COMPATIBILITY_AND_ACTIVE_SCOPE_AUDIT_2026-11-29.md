@@ -1,0 +1,48 @@
+# Phase 19 — RAG Migration Compatibility and Active Scope Audit
+Date: 2026-11-29
+Branch: integration/dang-backend-safe-consolidation-2026-11-29
+
+## Scope and method
+Read-only source comparison of the integration branch's existing RAG migrations and runtime wiring against the newer knowledge-ingestion completion migration and related PR #1 changes. No tests were run, no SQL was applied, and no production or runtime code was modified.
+
+## Finding 1 — The active FastAPI application currently registers the audio router
+The integration branch's current `apps/api/src/dang/app.py` imports `audio_router` and unconditionally calls `application.include_router(audio_router)`. `DANG_AUDIO_ENABLED` only gates construction of the audio runtime; it does not gate router registration. The application also stores `audio_runtime` in state and closes it in lifespan.
+
+This is an active source-level scope mismatch with the approved text-only DANG product. The router may return unavailable responses when no runtime is configured, but its API routes remain registered. Do not remove the legacy audio implementation files or legacy n8n workflows blindly. A separately reviewed, minimal correction should exclude only the router from the active application route table and remove runtime wiring only after caller/dependency review. No such code change was made here.
+
+## Finding 2 — The newer knowledge-ingestion migration conflicts with the existing RAG schema/RPC contracts
+The integration branch contains `20261128125959_dang_knowledge_ingestion_completion.sql`. It must not be applied to canonical Supabase or treated as a safe additive migration without repair.
+
+### 2.1 Incompatible RPC return type
+Existing migration `20261126260000_dang_knowledge_persistence_and_retrieval.sql` defines:
+`public.replace_knowledge_document_chunks(uuid, uuid, jsonb) RETURNS integer`.
+The later migration uses `CREATE OR REPLACE FUNCTION` for the same argument signature but declares `RETURNS boolean`. PostgreSQL does not permit `CREATE OR REPLACE FUNCTION` to change a function's return type. This is a deterministic migration incompatibility unless a separately reviewed DROP/recreate or new versioned RPC is used, with callers/grants updated safely.
+
+### 2.2 Queue table shape is not additive-compatible
+Existing migration `20261126266000_dang_knowledge_ingestion_queue.sql` creates `knowledge_ingestion_jobs` with a global unique constraint on `document_id`, `max_attempts`, `claimed_by`, and lease/status constraints.
+The later migration uses `CREATE TABLE IF NOT EXISTS` with a different shape: it declares `worker_id`, omits `max_attempts`, and adds a partial unique index. Because the table already exists, `CREATE TABLE IF NOT EXISTS` will not add/rename/reconcile those columns or constraints. Later functions in the newer migration reference `worker_id`, which is absent from the existing table. The worker claim/failure paths therefore are not compatible with the existing table as written.
+
+The new enqueue function also targets the partial unique index for active jobs while the existing table has a global unique constraint on document_id. Terminal rows can still conflict with the global constraint, so the new conflict target does not safely preserve the existing retry/reset behavior for completed/failed jobs. Preserve the existing queue schema and adapt functions to its actual contract, or design a separately versioned migration after a disposable-database compatibility test.
+
+### 2.3 Existing document creation invariants are weakened
+The earlier RPC contract validates that `p_source_uri` exactly identifies the organization's and document's private-storage object path, and bounds metadata size. The newer replacement checks only that the URI is non-empty and below a length ceiling; it does not retain the exact tenant/document storage-path validation or the prior metadata byte-size limit. This weakens a storage/tenant integrity boundary and must not be accepted as a harmless refactor.
+
+### 2.4 Existing queue worker lifecycle is already implemented
+The integration branch already has queue, claim, heartbeat, worker completion, lease fencing, retry and status migrations/tests. The newer migration duplicates/replaces parts of that system rather than clearly extending the existing contract. The correct path is reconcile against the current schema and worker code; do not introduce a second queue or replace the existing one.
+
+## Finding 3 — RAG runtime configuration and reranker contract drift
+Existing runtime documentation describes a TEI-compatible embedding endpoint via `DANG_EMBEDDING_BASE_URL` and optional TEI reranker via `DANG_RERANKER_BASE_URL`. PR #1's runtime factory replaces the embedding provider with Google Gemini Embedding 2 and unconditionally passes `reranker=None`, removing the existing configured TEI reranker from runtime use. This may be a valid future Google-first decision, but it is not a drop-in compatible change and no provider migration, tokenizer compatibility benchmark, index re-embedding, or retrieval quality comparison is evidenced here. Confirm the canonical provider strategy and retain the existing reranker behavior unless an approved replacement is verified.
+
+## Finding 4 — LLM provider policy change needs an explicit compatibility decision
+PR #1's runtime factory removes OpenAI-compatible and Ollama provider construction and enforces Google Gemini cloud-only operation. This conflicts with older provider configuration paths and any local-only deployment expectations. Google-first may be the desired product direction, but the removal of provider alternatives and local-only mode must be an explicit architecture decision, not an incidental side effect of a RAG update. No change was made.
+
+## Required safe sequence
+1. Keep the existing canonical Supabase project untouched; do not apply `20261128125959` as written.
+2. Reconcile the new queue functions against the existing table, worker and RPC signatures in a disposable PostgreSQL environment.
+3. Preserve exact tenant storage-path validation and metadata bounds.
+4. Decide and document the canonical embedding provider and reranker strategy; verify tokenizer/model compatibility and retrieval quality before switching.
+5. Keep DANG's active API text-only through a separately reviewed route-surface correction; preserve legacy audio files pending dependency inventory.
+6. Restore CI runner availability and run existing Python/Ruff/disposable PostgreSQL gates before any code or schema acceptance.
+
+## Evidence limits
+Findings are source-level comparisons of repository migration files and application wiring. No PostgreSQL migration execution, runtime endpoint test, CI test, or production mutation was performed. No test is claimed as passing.
