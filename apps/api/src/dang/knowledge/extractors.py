@@ -10,6 +10,7 @@ from typing import ClassVar
 from docx import Document
 from openpyxl import load_workbook
 from pypdf import PdfReader
+from pptx import Presentation
 
 
 class _VisibleTextParser(HTMLParser):
@@ -48,6 +49,7 @@ class DocumentTextExtractor:
 
     _DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     _XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    _PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
     SUPPORTED_TYPES: ClassVar[dict[str, tuple[str, ...]]] = {
         ".txt": ("text/plain",),
         ".log": ("text/plain",),
@@ -58,6 +60,7 @@ class DocumentTextExtractor:
         ".pdf": ("application/pdf",),
         ".docx": (_DOCX_MIME,),
         ".xlsx": (_XLSX_MIME,),
+        ".pptx": (_PPTX_MIME,),
     }
 
     def __init__(
@@ -109,6 +112,8 @@ class DocumentTextExtractor:
             text = self._extract_docx(content)
         elif suffix == ".xlsx":
             text = self._extract_xlsx(content)
+        elif suffix == ".pptx":
+            text = self._extract_pptx(content)
         else:
             raise ValueError(f"Unsupported document format: {suffix}")
 
@@ -286,6 +291,42 @@ class DocumentTextExtractor:
         finally:
             if workbook is not None:
                 workbook.close()
+
+    def _extract_pptx(self, content: bytes) -> str:
+        self._validate_archive(content, required_member="ppt/presentation.xml")
+        try:
+            presentation = Presentation(io.BytesIO(content))
+            if len(presentation.slides) > 500:
+                raise ValueError("PPTX exceeds the maximum slide count")
+            parts: list[str] = []
+            output_chars = 0
+            shape_count = 0
+            for slide_index, slide in enumerate(presentation.slides, start=1):
+                slide_parts: list[str] = []
+                for shape in slide.shapes:
+                    shape_count += 1
+                    if shape_count > 20_000:
+                        raise ValueError("PPTX exceeds the maximum shape count")
+                    if getattr(shape, "has_table", False):
+                        for row in shape.table.rows:
+                            cells = [self._clean_cell(cell.text) for cell in row.cells]
+                            if any(cells):
+                                slide_parts.append(" | ".join(cells))
+                    elif getattr(shape, "has_text_frame", False):
+                        value = shape.text.strip()
+                        if value:
+                            slide_parts.append(value)
+                if slide_parts:
+                    block = f"Slide {slide_index}\n" + "\n".join(slide_parts)
+                    output_chars += len(block)
+                    if output_chars > self._max_output_chars:
+                        raise ValueError("PPTX text exceeds the configured output limit")
+                    parts.append(block)
+            return "\n".join(parts)
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError("PPTX document is malformed or unreadable") from exc
 
     @staticmethod
     def _decode_utf8(content: bytes) -> str:
