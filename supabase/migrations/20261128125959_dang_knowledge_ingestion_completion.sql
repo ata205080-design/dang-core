@@ -24,21 +24,27 @@ alter table public.agents
 
 create table if not exists public.knowledge_ingestion_jobs (
     id uuid primary key default gen_random_uuid(),
-    organization_id uuid not null references public.organizations(id) on delete cascade,
+    organization_id uuid not null,
     document_id uuid not null,
     status text not null default 'queued'
         check (status in ('queued', 'processing', 'completed', 'failed')),
     attempts integer not null default 0 check (attempts >= 0),
-    available_at timestamptz not null default now(),
-    worker_id text,
+    max_attempts integer not null default 5 check (max_attempts between 1 and 10),
+    available_at timestamptz not null default clock_timestamp(),
     lease_token uuid,
     lease_expires_at timestamptz,
+    claimed_by text,
     last_error_code text,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now(),
-    constraint knowledge_ingestion_jobs_org_document_fk
-        foreign key (organization_id, document_id)
-        references public.knowledge_documents(organization_id, id) on delete cascade
+    created_at timestamptz not null default clock_timestamp(),
+    updated_at timestamptz not null default clock_timestamp(),
+    unique (document_id),
+    foreign key (organization_id, document_id)
+        references public.knowledge_documents(organization_id, id) on delete cascade,
+    check (
+        (status = 'processing' and lease_token is not null and lease_expires_at is not null)
+        or
+        (status <> 'processing' and lease_token is null and lease_expires_at is null)
+    )
 );
 
 create unique index if not exists knowledge_documents_org_content_hash_unique
@@ -324,7 +330,8 @@ create or replace function public.claim_knowledge_ingestion_jobs(
     p_worker_id text,
     p_limit integer default 10,
     p_lease_seconds integer default 600
-) returns table(
+)
+returns table (
     job_id uuid,
     organization_id uuid,
     document_id uuid,
@@ -335,202 +342,390 @@ create or replace function public.claim_knowledge_ingestion_jobs(
     attempts integer
 )
 language plpgsql
-security invoker
-set search_path = pg_catalog, public
-as $$
+security definer
+set search_path = ''
+as $function$
 begin
-    if p_worker_id is null or length(btrim(p_worker_id)) not between 1 and 128
+    if p_worker_id is null
+       or char_length(btrim(p_worker_id)) not between 1 and 128
+       or p_limit is null
        or p_limit not between 1 and 50
+       or p_lease_seconds is null
        or p_lease_seconds not between 30 and 1800 then
-        raise invalid_parameter_value using message = 'Invalid ingestion worker claim parameters';
+        raise invalid_parameter_value using message = 'Knowledge worker claim parameters are invalid';
     end if;
 
-    -- Expired leases are reclaimable; exhausted leases become terminal failures.
-    update public.knowledge_ingestion_jobs q
-       set status = 'failed',
-           last_error_code = 'lease_expired_max_attempts',
-           worker_id = null, lease_token = null, lease_expires_at = null,
-           updated_at = now()
-     where q.status = 'processing'
-       and q.lease_expires_at <= now()
-       and q.attempts >= 5;
+    update public.knowledge_ingestion_jobs job
+       set status = 'completed',
+           lease_token = null,
+           lease_expires_at = null,
+           claimed_by = null,
+           updated_at = pg_catalog.clock_timestamp()
+      from public.knowledge_documents document
+     where document.id = job.document_id
+       and document.organization_id = job.organization_id
+       and job.status = 'processing'
+       and job.lease_expires_at <= pg_catalog.clock_timestamp()
+       and document.status = 'ready';
 
-    update public.knowledge_documents d
-       set status = 'failed', updated_at = now()
-     where d.status = 'processing'
-       and exists (
-           select 1 from public.knowledge_ingestion_jobs q
-            where q.document_id = d.id
-              and q.organization_id = d.organization_id
-              and q.status = 'failed'
-              and q.last_error_code = 'lease_expired_max_attempts'
-       );
+    update public.knowledge_ingestion_jobs job
+       set status = 'failed',
+           lease_token = null,
+           lease_expires_at = null,
+           claimed_by = null,
+           last_error_code = 'lease_expired',
+           updated_at = pg_catalog.clock_timestamp()
+      from public.knowledge_documents document
+     where document.id = job.document_id
+       and document.organization_id = job.organization_id
+       and job.status = 'processing'
+       and job.lease_expires_at <= pg_catalog.clock_timestamp()
+       and job.attempts >= job.max_attempts
+       and document.status <> 'ready';
+
+    update public.knowledge_documents document
+       set status = 'failed',
+           updated_at = pg_catalog.clock_timestamp()
+      from public.knowledge_ingestion_jobs job
+     where job.document_id = document.id
+       and job.organization_id = document.organization_id
+       and job.status = 'failed'
+       and job.last_error_code = 'lease_expired'
+       and document.status = 'processing';
+
+    update public.knowledge_ingestion_jobs job
+       set status = 'failed',
+           lease_token = null,
+           lease_expires_at = null,
+           claimed_by = null,
+           last_error_code = 'document_archived',
+           updated_at = pg_catalog.clock_timestamp()
+      from public.knowledge_documents document
+     where document.id = job.document_id
+       and document.organization_id = job.organization_id
+       and document.status = 'archived'
+       and job.status in ('queued', 'processing');
 
     return query
     with candidates as (
-        select q.id
-          from public.knowledge_ingestion_jobs q
-         where (
-             (q.status = 'queued' and q.available_at <= now() and q.attempts < 5)
-             or
-             (q.status = 'processing' and q.lease_expires_at <= now() and q.attempts < 5)
-         )
-         order by coalesce(q.lease_expires_at, q.available_at), q.created_at
+        select job.id
+          from public.knowledge_ingestion_jobs job
+          join public.knowledge_documents document
+            on document.id = job.document_id
+           and document.organization_id = job.organization_id
+         where document.status <> 'archived'
+           and (
+                (job.status = 'queued' and job.available_at <= pg_catalog.clock_timestamp())
+                or
+                (
+                    job.status = 'processing'
+                    and job.lease_expires_at <= pg_catalog.clock_timestamp()
+                    and job.attempts < job.max_attempts
+                    and document.status <> 'ready'
+                )
+           )
+         order by job.available_at, job.created_at
+         for update of job skip locked
          limit p_limit
-         for update skip locked
-    ), claimed as (
-        update public.knowledge_ingestion_jobs q
+    ),
+    claimed as (
+        update public.knowledge_ingestion_jobs job
            set status = 'processing',
-               attempts = q.attempts + 1,
-               worker_id = p_worker_id,
-               lease_token = gen_random_uuid(),
-               lease_expires_at = now() + make_interval(secs => p_lease_seconds),
-               updated_at = now()
-          from candidates c
-         where q.id = c.id
-        returning q.id, q.organization_id, q.document_id, q.lease_token, q.attempts
+               attempts = job.attempts + 1,
+               lease_token = pg_catalog.gen_random_uuid(),
+               lease_expires_at = pg_catalog.clock_timestamp()
+                    + pg_catalog.make_interval(secs => p_lease_seconds),
+               claimed_by = p_worker_id,
+               updated_at = pg_catalog.clock_timestamp()
+          from candidates
+         where job.id = candidates.id
+        returning
+            job.id,
+            job.organization_id,
+            job.document_id,
+            job.lease_token,
+            job.attempts
+    ),
+    documents_processing as (
+        update public.knowledge_documents document
+           set status = 'processing',
+               updated_at = pg_catalog.clock_timestamp()
+          from claimed
+         where document.id = claimed.document_id
+           and document.organization_id = claimed.organization_id
+        returning document.id
     )
-    select c.id, c.organization_id, c.document_id, d.source_uri, d.title,
-           d.metadata, c.lease_token, c.attempts
-      from claimed c
-      join public.knowledge_documents d
-        on d.id = c.document_id and d.organization_id = c.organization_id;
-
-    update public.knowledge_documents d
-       set status = 'processing', updated_at = now()
-     where exists (
-         select 1 from public.knowledge_ingestion_jobs q
-          where q.document_id = d.id and q.status = 'processing'
-            and q.worker_id = p_worker_id
-     );
+    select
+        claimed.id,
+        claimed.organization_id,
+        claimed.document_id,
+        document.source_uri,
+        document.title,
+        document.metadata,
+        claimed.lease_token,
+        claimed.attempts
+      from claimed
+      join public.knowledge_documents document
+        on document.id = claimed.document_id
+       and document.organization_id = claimed.organization_id;
 end;
-$$;
+$function$;
 
 create or replace function public.heartbeat_knowledge_ingestion_job(
     p_job_id uuid,
     p_lease_token uuid,
     p_lease_seconds integer default 600
-) returns boolean
+)
+returns boolean
 language plpgsql
 security invoker
-set search_path = pg_catalog, public
-as $$
+set search_path = pg_catalog, public, auth
+as $function$
 declare
-    v_rows integer;
+    v_updated integer;
 begin
-    if p_lease_seconds not between 30 and 1800 then
-        raise invalid_parameter_value using message = 'Invalid lease duration';
+    if auth.role() <> 'service_role' then
+        raise insufficient_privilege using message = 'Knowledge worker role is required';
     end if;
-    update public.knowledge_ingestion_jobs
-       set lease_expires_at = now() + make_interval(secs => p_lease_seconds),
-           updated_at = now()
-     where id = p_job_id and lease_token = p_lease_token
-       and status = 'processing' and lease_expires_at > now();
-    get diagnostics v_rows = row_count;
-    return v_rows = 1;
+
+    if p_job_id is null
+       or p_lease_token is null
+       or p_lease_seconds is null
+       or p_lease_seconds not between 30 and 1800 then
+        raise invalid_parameter_value using message = 'Knowledge lease heartbeat parameters are invalid';
+    end if;
+
+    update public.knowledge_ingestion_jobs job
+       set lease_expires_at = pg_catalog.clock_timestamp()
+            + pg_catalog.make_interval(secs => p_lease_seconds),
+           updated_at = pg_catalog.clock_timestamp()
+     where job.id = p_job_id
+       and job.status = 'processing'
+       and job.lease_token = p_lease_token
+       and job.lease_expires_at > pg_catalog.clock_timestamp();
+
+    get diagnostics v_updated = row_count;
+    return v_updated = 1;
 end;
-$$;
+$function$;
 
 create or replace function public.fail_knowledge_ingestion_job(
     p_job_id uuid,
     p_lease_token uuid,
     p_error_code text,
     p_retryable boolean
-) returns boolean
+)
+returns boolean
 language plpgsql
-security invoker
-set search_path = pg_catalog, public
-as $$
+security definer
+set search_path = ''
+as $function$
 declare
-    v_job public.knowledge_ingestion_jobs%rowtype;
+    v_document_id uuid;
+    v_organization_id uuid;
+    v_new_status text;
+    v_updated integer;
+    v_error_code text;
 begin
-    select * into v_job
-      from public.knowledge_ingestion_jobs
-     where id = p_job_id and lease_token = p_lease_token
-       and status = 'processing' and lease_expires_at > now()
-     for update;
-    if not found then
+    v_error_code := case
+        when p_error_code ~ '^[a-z][a-z0-9_]{0,63}$' then p_error_code
+        else 'ingestion_error'
+    end;
+
+    update public.knowledge_ingestion_jobs job
+       set status = case
+                when coalesce(p_retryable, false) and job.attempts < job.max_attempts
+                    then 'queued'
+                else 'failed'
+           end,
+           available_at = case
+                when coalesce(p_retryable, false) and job.attempts < job.max_attempts
+                    then pg_catalog.clock_timestamp()
+                         + pg_catalog.make_interval(
+                             secs => least(
+                                 900::numeric,
+                                 15 * pg_catalog.power(2::numeric, greatest(job.attempts - 1, 0))
+                             )::double precision
+                         )
+                else job.available_at
+           end,
+           last_error_code = v_error_code,
+           lease_token = null,
+           lease_expires_at = null,
+           claimed_by = null,
+           updated_at = pg_catalog.clock_timestamp()
+     where job.id = p_job_id
+       and job.status = 'processing'
+       and job.lease_token = p_lease_token
+       and job.lease_expires_at > pg_catalog.clock_timestamp()
+    returning job.document_id, job.organization_id, job.status
+         into v_document_id, v_organization_id, v_new_status;
+
+    get diagnostics v_updated = row_count;
+    if v_updated <> 1 then
         return false;
     end if;
 
-    update public.knowledge_ingestion_jobs
-       set status = case when p_retryable and attempts < 5 then 'queued' else 'failed' end,
-           available_at = case when p_retryable and attempts < 5
-               then now() + make_interval(secs => least(900, 15 * (2 ^ greatest(attempts - 1,0))::integer))
-               else available_at end,
-           last_error_code = left(coalesce(p_error_code,'ingestion_error'),64),
-           worker_id = null, lease_token = null, lease_expires_at = null, updated_at = now()
-     where id = p_job_id;
+    update public.knowledge_documents document
+       set status = case when v_new_status = 'queued' then 'pending' else 'failed' end,
+           updated_at = pg_catalog.clock_timestamp()
+     where document.id = v_document_id
+       and document.organization_id = v_organization_id
+       and document.status = 'processing';
 
-    update public.knowledge_documents
-       set status = case when p_retryable and v_job.attempts < 5 then 'pending' else 'failed' end,
-           updated_at = now()
-     where id = v_job.document_id and organization_id = v_job.organization_id
-       and status <> 'ready';
     return true;
 end;
-$$;
+$function$;
 
 create or replace function public.replace_knowledge_document_chunks_from_worker(
     p_job_id uuid,
     p_lease_token uuid,
     p_chunks jsonb
-) returns boolean
+)
+returns boolean
 language plpgsql
 security invoker
-set search_path = pg_catalog, public, extensions
-as $$
+set search_path = pg_catalog, public, extensions, auth
+as $function$
 declare
-    v_job public.knowledge_ingestion_jobs%rowtype;
-    v_count integer;
+    v_organization_id uuid;
+    v_document_id uuid;
+    v_document_status text;
+    v_expected_dimensions integer;
+    v_chunk jsonb;
+    v_ordinal integer;
+    v_content text;
+    v_token_count integer;
+    v_embedding extensions.vector;
+    v_metadata jsonb;
+    v_seen_ordinals integer[] := array[]::integer[];
+    v_updated integer;
 begin
-    select * into v_job
-      from public.knowledge_ingestion_jobs
-     where id = p_job_id and lease_token = p_lease_token
-       and status = 'processing' and lease_expires_at > now()
+    if auth.role() <> 'service_role' then
+        raise insufficient_privilege using message = 'Knowledge worker role is required';
+    end if;
+
+    if p_job_id is null or p_lease_token is null then
+        raise invalid_parameter_value using message = 'Knowledge worker lease is required';
+    end if;
+
+    select job.organization_id, job.document_id
+      into v_organization_id, v_document_id
+      from public.knowledge_ingestion_jobs job
+     where job.id = p_job_id
+       and job.status = 'processing'
+       and job.lease_token = p_lease_token
+       and job.lease_expires_at > pg_catalog.clock_timestamp()
      for update;
-    if not found then
+
+    if v_document_id is null then
         return false;
     end if;
-    if p_chunks is null or jsonb_typeof(p_chunks) <> 'array'
+
+    select document.status
+      into v_document_status
+      from public.knowledge_documents document
+     where document.id = v_document_id
+       and document.organization_id = v_organization_id
+     for update;
+
+    if v_document_status is distinct from 'processing' then
+        return false;
+    end if;
+
+    if p_chunks is null
+       or jsonb_typeof(p_chunks) is distinct from 'array'
        or jsonb_array_length(p_chunks) not between 1 and 5000 then
-        raise invalid_parameter_value using message = 'Invalid knowledge chunk batch';
+        raise invalid_parameter_value using message = 'Knowledge chunk array is invalid';
     end if;
 
-    delete from public.knowledge_chunks
-     where organization_id = v_job.organization_id and document_id = v_job.document_id;
+    select attribute.atttypmod
+      into v_expected_dimensions
+      from pg_catalog.pg_attribute attribute
+     where attribute.attrelid = 'public.knowledge_chunks'::regclass
+       and attribute.attname = 'embedding'
+       and not attribute.attisdropped;
 
-    insert into public.knowledge_chunks(
-        organization_id, document_id, chunk_index, content, embedding, token_count, metadata
-    )
-    select v_job.organization_id, v_job.document_id,
-           (item->>'ordinal')::integer, item->>'content',
-           case when item ? 'embedding' and item->'embedding' <> 'null'::jsonb
-                then (item->'embedding')::text::extensions.vector else null end,
-           nullif(item->>'token_count','')::integer,
-           case when jsonb_typeof(item->'metadata') = 'object'
-                then item->'metadata' else '{}'::jsonb end
-      from jsonb_array_elements(p_chunks) as item
-     order by (item->>'ordinal')::integer;
+    for v_chunk in select value from jsonb_array_elements(p_chunks)
+    loop
+        if jsonb_typeof(v_chunk) is distinct from 'object'
+           or jsonb_typeof(v_chunk->'embedding') is distinct from 'array'
+           or jsonb_typeof(v_chunk->'content') is distinct from 'string'
+           or jsonb_typeof(v_chunk->'ordinal') is distinct from 'number' then
+            raise invalid_parameter_value using message = 'Knowledge chunk payload is invalid';
+        end if;
 
-    get diagnostics v_count = row_count;
-    if v_count <> jsonb_array_length(p_chunks) then
-        raise check_violation using message = 'Knowledge chunk batch was incomplete';
-    end if;
+        v_ordinal := (v_chunk->>'ordinal')::integer;
+        v_content := v_chunk->>'content';
+        v_token_count := coalesce((v_chunk->>'token_count')::integer, 0);
+        v_embedding := (v_chunk->'embedding')::text::extensions.vector;
+        v_metadata := coalesce(v_chunk->'metadata', '{}'::jsonb);
 
-    update public.knowledge_documents d
+        if v_ordinal is null
+           or v_ordinal < 0
+           or v_ordinal = any(v_seen_ordinals)
+           or v_content is null
+           or char_length(btrim(v_content)) = 0
+           or v_token_count < 0
+           or v_embedding is null
+           or jsonb_typeof(v_metadata) is distinct from 'object'
+           or (
+                v_expected_dimensions > 0
+                and extensions.vector_dims(v_embedding) <> v_expected_dimensions
+           ) then
+            raise invalid_parameter_value using message = 'Knowledge chunk fields are invalid';
+        end if;
+
+        v_seen_ordinals := array_append(v_seen_ordinals, v_ordinal);
+    end loop;
+
+    delete from public.knowledge_chunks chunk
+     where chunk.organization_id = v_organization_id
+       and chunk.document_id = v_document_id;
+
+    for v_chunk in select value from jsonb_array_elements(p_chunks)
+    loop
+        insert into public.knowledge_chunks (
+            organization_id,
+            document_id,
+            chunk_index,
+            content,
+            embedding,
+            token_count,
+            metadata
+        )
+        values (
+            v_organization_id,
+            v_document_id,
+            (v_chunk->>'ordinal')::integer,
+            v_chunk->>'content',
+            (v_chunk->'embedding')::text::extensions.vector,
+            coalesce((v_chunk->>'token_count')::integer, 0),
+            coalesce(v_chunk->'metadata', '{}'::jsonb)
+        );
+    end loop;
+
+    update public.knowledge_documents
        set status = 'ready',
-           metadata = d.metadata || coalesce(p_chunks->0->'metadata','{}'::jsonb),
-           updated_at = now()
-     where d.id = v_job.document_id and d.organization_id = v_job.organization_id;
+           updated_at = pg_catalog.clock_timestamp()
+     where id = v_document_id
+       and organization_id = v_organization_id;
 
     update public.knowledge_ingestion_jobs
-       set status = 'completed', worker_id = null, lease_token = null,
-           lease_expires_at = null, last_error_code = null, updated_at = now()
-     where id = p_job_id and lease_token = p_lease_token;
-    return true;
+       set status = 'completed',
+           lease_token = null,
+           lease_expires_at = null,
+           claimed_by = null,
+           last_error_code = null,
+           updated_at = pg_catalog.clock_timestamp()
+     where id = p_job_id
+       and lease_token = p_lease_token
+       and status = 'processing';
+
+    get diagnostics v_updated = row_count;
+    return v_updated = 1;
 end;
-$$;
+$function$;
 
 create or replace function public.search_knowledge_chunks_v2(
     p_organization_id uuid,
