@@ -28,8 +28,8 @@ This repository is the DANG backend/core repository. The repository tree contain
 | Personal assistant | Public Agent API requires organization_id and active membership | Add separately authorized personal scope without requiring organization membership |
 | Assistant modes | Personal assistant, customer responder and combined mode are not explicit server-owned modes in reviewed API | Add server-owned assistant profile/mode policy |
 | Model preferences | Provider policy is environment-driven in reviewed runtime factory | Add trusted user/tenant model policy and local-only controls |
-| Knowledge formats | PDF, DOCX, XLSX, CSV, TXT, Markdown and HTML; PPTX initial extraction added in current branch | Review PPTX extraction in CI; add JPG/PNG OCR with pixel/time bounds |
-| Knowledge scale | 10 MiB default upload; 50-page default OCR; no 100-page benchmark evidence | Run representative 100-page digital/scanned tests and capacity benchmarks |
+| Knowledge formats | PDF, DOCX, XLSX, CSV, TXT, Markdown, HTML and PPTX extraction; bounded JPG/JPEG/PNG OCR source added | Run extractor/OCR tests and verify Tesseract language packs/runtime in CI and staging |
+| Knowledge scale | 10 MiB default upload; 50-page default PDF OCR; image OCR capped at 20M pixels by default and 2 MiB OCR output; no 100-page benchmark evidence | Run representative 100-page digital/scanned tests and image memory/latency benchmarks |
 | Billing | Google Play verification and RTDN source paths exist | Validate exact SQL functions, RLS, Play staging lifecycle, duplicate/replay and refund/cancel cases |
 | Account deletion | Inventory-first executor and ten resource groups exist in code manifest | Reconcile every resource against canonical schema, storage, billing, knowledge and retention duties |
 | Workers | Knowledge worker has a polling entrypoint; operation worker has protected batch endpoint | Deploy/monitor each worker separately; operation worker needs an approved autonomous trigger |
