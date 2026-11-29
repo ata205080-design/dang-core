@@ -266,17 +266,8 @@ def test_internal_knowledge_worker_endpoint_is_unavailable_without_worker_secret
 def test_jpeg_and_png_uploads_preserve_image_metadata_and_enqueue_for_worker():
     import io
 
-    import pytest
     from PIL import Image
 
-    @pytest.mark.parametrize(
-        ("filename", "content_type", "image_format"),
-        [
-            ("inventory.jpg", "image/jpeg", "JPEG"),
-            ("inventory.jpeg", "image/jpeg", "JPEG"),
-            ("inventory.png", "image/png", "PNG"),
-        ],
-    )
     def run_upload(filename, content_type, image_format):
         image_buffer = io.BytesIO()
         Image.new("RGB", (8, 8), "white").save(image_buffer, format=image_format)
