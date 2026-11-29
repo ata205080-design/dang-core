@@ -99,7 +99,9 @@ class ProviderUsageReceipt:
             self.tool_use_prompt_token_count,
         )
         if any(value is not None and (type(value) is not int or value < 0) for value in counts):
-            raise ValueError("Provider usage token counts must be non-negative integers")
+            raise ValueError(
+                "Provider usage token counts must be non-negative integers"
+            )
         if self.status == "verified":
             if any(
                 value is None
@@ -109,7 +111,9 @@ class ProviderUsageReceipt:
                     self.total_token_count,
                 )
             ):
-                raise ValueError("Verified provider usage requires prompt, candidate and total counts")
+                raise ValueError(
+                "Verified provider usage requires prompt, candidate and total counts"
+            )
             known_components = (
                 self.prompt_token_count
                 + self.candidates_token_count
@@ -117,7 +121,9 @@ class ProviderUsageReceipt:
                 + (self.thoughts_token_count or 0)
             )
             if self.total_token_count < known_components:
-                raise ValueError("Provider total token count is smaller than its reported components")
+                raise ValueError(
+                    "Provider total token count is smaller than its reported components"
+                )
 
 
 @dataclass(frozen=True)
@@ -131,6 +137,7 @@ class ProviderUsageEvent:
     provider_response_id: str | None
     receipt: ProviderUsageReceipt
     observed_at: datetime
+
 
 @dataclass(frozen=True)
 class GenerationResponse:
