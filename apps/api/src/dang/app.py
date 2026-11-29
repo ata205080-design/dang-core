@@ -157,6 +157,13 @@ def create_app(
     application.state.recovery_batch_runner = recovery_batch_runner
     application.state.knowledge_runtime = knowledge_runtime
     application.state.agent_core = agent_core
+    operation_worker = getattr(agent_core, "_operation_worker", None)
+    operation_worker_key = (
+        os.getenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "")
+        if operation_worker is not None
+        else ""
+    )
+    application.state.operation_worker = operation_worker
     application.state.conversation_store = conversation_store
     application.state.conversation_memory_service = conversation_memory_service
     application.include_router(approval_router)
@@ -340,6 +347,18 @@ def create_app(
             "request_id": str(request_id),
             "response": result.response,
             "error_code": result.error_code,
+            "operations": [
+                {
+                    "step_id": step_id,
+                    "operation_id": (
+                        str(tool_result.operation_id)
+                        if tool_result.operation_id is not None
+                        else None
+                    ),
+                    "status": tool_result.status.value,
+                }
+                for step_id, tool_result in result.step_results
+            ],
             "approval_required": result.guardrails.status == "approval_required",
             "knowledge_sources": [
                 {
@@ -365,6 +384,31 @@ def create_app(
             raise HTTPException(status_code=401, detail="Unauthorized")
         result = await recovery_batch_runner.run_batch()
         return asdict(result)
+
+    @application.post(
+        "/internal/operations/run-batch",
+        tags=["internal"],
+        include_in_schema=False,
+    )
+    async def run_operation_batch(
+        x_dang_operation_worker_key: str | None = Header(
+            default=None,
+            alias="X-DANG-Operation-Worker-Key",
+        ),
+        limit: int = 25,
+    ) -> dict:
+        if operation_worker is None or len(operation_worker_key) < 32:
+            raise HTTPException(status_code=503, detail="Operation worker is not configured")
+        if (
+            not x_dang_operation_worker_key
+            or not compare_digest(x_dang_operation_worker_key, operation_worker_key)
+        ):
+            raise HTTPException(status_code=401, detail="Unauthorized")
+        try:
+            report = await operation_worker.run_once(limit=limit)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="Invalid operation batch limit") from exc
+        return asdict(report)
 
     @application.get("/health", tags=["system"])
     async def health() -> dict[str, str]:
