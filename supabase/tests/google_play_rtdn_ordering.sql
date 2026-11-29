@@ -64,12 +64,21 @@ begin
         raise exception 'Stale active event re-granted expired subscription';
     end if;
 
+    select * into v_result from public.apply_google_play_rtdn(
+        'dingdang.rtdn.ordering.test', 'play-subscription:rtdn-ordering-test',
+        'rtdn:new-canceled', 'canceled', '2026-12-31T00:00:00Z', true,
+        'digest-new-canceled', '2026-12-30T10:00:00Z'
+    );
+    if v_result.was_replayed or v_result.subscription_status <> 'canceled' then
+        raise exception 'Expected the canonical canceled status to be accepted';
+    end if;
+
     select * into v_subscription
       from public.organization_subscriptions
      where provider = 'google_play'
        and provider_subscription_id = 'play-subscription:rtdn-ordering-test';
-    if v_subscription.status <> 'expired'
-       or v_subscription.provider_state_event_at <> '2026-12-29T10:00:00Z'::timestamptz then
+    if v_subscription.status <> 'canceled'
+       or v_subscription.provider_state_event_at <> '2026-12-30T10:00:00Z'::timestamptz then
         raise exception 'Subscription state clock did not preserve the newest event';
     end if;
 end;
