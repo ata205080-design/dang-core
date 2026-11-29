@@ -31,6 +31,14 @@ def test_step_transition_locks_the_exact_tenant_run_lease_before_accepting_token
     assert "if not found then" in trigger_body
 
 
+def test_recovery_candidate_discovery_uses_the_same_wall_clock_expiry():
+    sql = MIGRATION.read_text(encoding="utf-8").lower()
+
+    assert "create or replace function public.list_recoverable_agent_runs" in sql
+    assert "l.expires_at <= clock_timestamp()" in sql
+    assert "list_recoverable_agent_runs(integer)" in sql
+
+
 def test_run_lease_rpc_signatures_and_service_role_boundary_are_preserved():
     sql = MIGRATION.read_text(encoding="utf-8").lower()
 
