@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import math
 import re
 import shutil
 import subprocess
@@ -81,6 +82,19 @@ class TesseractPdfOCRProvider:
                     raise ValueError("OCR page index is outside the PDF")
                 page = document.load_page(page_index)
                 scale = self._dpi / 72
+                page_width = float(page.rect.width)
+                page_height = float(page.rect.height)
+                if (
+                    not math.isfinite(page_width)
+                    or not math.isfinite(page_height)
+                    or page_width <= 0
+                    or page_height <= 0
+                ):
+                    raise ValueError("PDF page dimensions are invalid for OCR")
+                expected_width = math.ceil(page_width * scale)
+                expected_height = math.ceil(page_height * scale)
+                if expected_width * expected_height > self._max_pixels:
+                    raise ValueError("PDF page exceeds the OCR pixel limit before rendering")
                 pixmap = page.get_pixmap(
                     matrix=fitz.Matrix(scale, scale),
                     alpha=False,
