@@ -526,6 +526,65 @@ begin
 end;
 $$;
 
+create or replace function public.resolve_unknown_agent_operation(
+    p_organization_id uuid,
+    p_operation_id uuid,
+    p_resolver_user_id uuid,
+    p_resolution text,
+    p_result jsonb default null,
+    p_reason text default null
+) returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+    v_operation_id uuid;
+begin
+    if p_resolution not in ('succeeded', 'final_failure', 'cancelled')
+       or length(btrim(coalesce(p_reason, ''))) not between 1 and 1000 then
+        raise exception 'Invalid unknown-outcome resolution';
+    end if;
+
+    if not exists (
+        select 1
+          from public.organization_members m
+         where m.organization_id = p_organization_id
+           and m.user_id = p_resolver_user_id
+           and m.status = 'active'
+           and m.role in ('owner', 'admin', 'manager')
+    ) then
+        raise exception 'Resolver must be an active organization manager'
+            using errcode = '42501';
+    end if;
+
+    update public.agent_operations
+       set status = p_resolution,
+           result = p_result,
+           error_code = case when p_resolution = 'succeeded' then null
+                             else left(coalesce(p_reason, 'MANUALLY_RESOLVED'), 128) end,
+           updated_at = now(),
+           completed_at = now()
+     where organization_id = p_organization_id
+       and id = p_operation_id
+       and status = 'unknown_outcome'
+    returning id into v_operation_id;
+
+    if not found then
+        return false;
+    end if;
+
+    insert into public.audit_events (
+        organization_id, actor_user_id, event_type, target_type, target_id, outcome, details
+    ) values (
+        p_organization_id, p_resolver_user_id, 'agent.operation.outcome_resolved',
+        'agent_operation', v_operation_id::text, 'success',
+        jsonb_build_object('resolution', p_resolution, 'reason', p_reason)
+    );
+    return true;
+end;
+$;
+
 revoke all on function public.accept_agent_operation(uuid, uuid, text, text, smallint, text, text, jsonb, integer)
     from public, anon, authenticated;
 revoke all on function public.claim_agent_outbox(text, integer, integer)
@@ -541,6 +600,8 @@ revoke all on function public.renew_agent_operation_lease(uuid, uuid, text, uuid
 revoke all on function public.reconcile_expired_agent_operations(integer)
     from public, anon, authenticated;
 revoke all on function public.complete_agent_operation(uuid, uuid, uuid, bigint, text, jsonb, text, integer)
+    from public, anon, authenticated;
+revoke all on function public.resolve_unknown_agent_operation(uuid, uuid, uuid, text, jsonb, text)
     from public, anon, authenticated;
 
 grant execute on function public.accept_agent_operation(uuid, uuid, text, text, smallint, text, text, jsonb, integer)
@@ -558,6 +619,8 @@ grant execute on function public.renew_agent_operation_lease(uuid, uuid, text, u
 grant execute on function public.reconcile_expired_agent_operations(integer)
     to service_role;
 grant execute on function public.complete_agent_operation(uuid, uuid, uuid, bigint, text, jsonb, text, integer)
+    to service_role;
+grant execute on function public.resolve_unknown_agent_operation(uuid, uuid, uuid, text, jsonb, text)
     to service_role;
 
 commit;
