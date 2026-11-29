@@ -373,3 +373,76 @@ async def test_approval_continuation_rechecks_current_role_before_execution():
     assert result.error_code == "POLICY_DENIED"
     assert executor.payloads == []
     assert persistence.reservation_calls == []
+
+
+@pytest.mark.asyncio
+async def test_approval_continuation_rejects_snapshot_arguments_not_bound_to_approval():
+    organization_id, requester_id = uuid4(), uuid4()
+    approval = build_approval(
+        organization_id=organization_id,
+        requester_id=requester_id,
+    )
+    altered_snapshot = build_valid_snapshot(approval)
+    altered_snapshot["arguments"] = {"quantity": 5}
+    persistence = ContinuationPersistence(approval, altered_snapshot)
+    executor = ExecutorSuccess()
+    dispatcher = ToolDispatcher(
+        registry=RegistryAllowed(build_tool(organization_id)),
+        idempotency=InMemoryIdempotencyStore(),
+        approvals=object(),
+        executor=executor,
+        execution_persistence=persistence,
+    )
+
+    result = await dispatcher.resume_approved(
+        approval_id=approval.approval_id,
+        context=build_context(organization_id, requester_id),
+    )
+
+    assert result.status == ExecutionStatus.REJECTED
+    assert result.error_code == "APPROVED_EXECUTION_SNAPSHOT_MISMATCH"
+    assert executor.payloads == []
+    assert persistence.reservation_calls == []
+
+
+@pytest.mark.asyncio
+async def test_approval_continuation_rejects_invalid_idempotency_key():
+    organization_id, requester_id = uuid4(), uuid4()
+    approved_arguments = {"quantity": 4}
+    fingerprint_payload = json.dumps(
+        {
+            "tool_id": "inventory.adjust",
+            "version": "1.2.0",
+            "organization_id": str(organization_id),
+            "actor_user_id": str(requester_id),
+            "arguments": approved_arguments,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    approval = build_approval(
+        organization_id=organization_id,
+        requester_id=requester_id,
+        payload_fingerprint=hashlib.sha256(fingerprint_payload.encode()).hexdigest(),
+    )
+    snapshot = build_valid_snapshot(approval)
+    snapshot["idempotency_key"] = "bad"
+    persistence = ContinuationPersistence(approval, snapshot)
+    executor = ExecutorSuccess()
+    dispatcher = ToolDispatcher(
+        registry=RegistryAllowed(build_tool(organization_id)),
+        idempotency=InMemoryIdempotencyStore(),
+        approvals=object(),
+        executor=executor,
+        execution_persistence=persistence,
+    )
+
+    result = await dispatcher.resume_approved(
+        approval_id=approval.approval_id,
+        context=build_context(organization_id, requester_id),
+    )
+
+    assert result.status == ExecutionStatus.REJECTED
+    assert result.error_code == "APPROVED_EXECUTION_SNAPSHOT_INVALID"
+    assert executor.payloads == []
+    assert persistence.reservation_calls == []
