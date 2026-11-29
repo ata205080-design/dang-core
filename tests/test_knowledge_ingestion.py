@@ -191,8 +191,8 @@ def test_image_ocr_extractor_supports_jpeg_and_png(
     Image.new("RGB", (32, 24), "white").save(buffer, format=image_format)
     content = buffer.getvalue()
     provider = ImageOCRFake()
-    extractor = OCRDocumentTextExtractor(
-        ocr_provider=None, image_ocr_provider=provider, ocr_languages="eng+fas"
+    extractor = DocumentTextExtractor(
+        image_ocr_provider=provider, ocr_languages="eng+fas"
     )
     result = extractor.extract(content=content, filename=filename, content_type=content_type)
     assert result == "Recognized image text"
