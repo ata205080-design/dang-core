@@ -26,6 +26,28 @@ def test_tool_execution_request_accepts_finite_nested_json_values() -> None:
     assert request.arguments["quantity"] == 3.5
 
 
+
+def test_tool_execution_request_matches_n8n_idempotency_contract() -> None:
+    valid = ToolExecutionRequest(
+        tool_id="inventory.read",
+        tool_version="1.0.0",
+        idempotency_key="run:0123456789abcdef",
+    )
+    assert valid.idempotency_key == "run:0123456789abcdef"
+
+    for invalid_key in (
+        "short",
+        "contains spaces 123",
+        "contains/slash-123",
+        "x" * 129,
+    ):
+        with pytest.raises(ValidationError):
+            ToolExecutionRequest(
+                tool_id="inventory.read",
+                tool_version="1.0.0",
+                idempotency_key=invalid_key,
+            )
+
 def _tool_definition(input_schema):
     from dang.tools.contracts import RiskLevel, ToolDefinition
 
