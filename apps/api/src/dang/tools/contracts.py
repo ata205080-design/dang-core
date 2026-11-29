@@ -143,6 +143,34 @@ class ToolExecutionRequest(StrictModel):
         return value
 
 
+class ExecutorResult(StrictModel):
+    """Provider-neutral, validated result returned by every tool executor."""
+
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+    status: Literal["accepted", "succeeded", "failed"]
+    result: dict[str, Any] | None = None
+    execution_id: str | None = Field(default=None, min_length=1, max_length=200)
+    error_code: str | None = Field(default=None, min_length=1, max_length=128)
+    message: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def validate_execution_outcome(self) -> ExecutorResult:
+        if self.status == "succeeded":
+            if self.result is None:
+                raise ValueError("A succeeded executor response must include a result object")
+            if self.error_code is not None:
+                raise ValueError("A succeeded executor response cannot include an error code")
+        elif self.status == "failed":
+            if self.result is not None:
+                raise ValueError("A failed executor response cannot include a success result")
+            if not self.error_code:
+                raise ValueError("A failed executor response must include a stable error code")
+        elif self.result is not None or self.error_code is not None:
+            raise ValueError("An accepted executor response cannot claim a terminal outcome")
+        return self
+
+
 class ToolExecutionResult(StrictModel):
     request_id: UUID
     status: ExecutionStatus
