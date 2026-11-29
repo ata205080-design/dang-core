@@ -125,3 +125,234 @@ async def test_approval_continuation_rejects_expired_approval():
     assert result.status == ExecutionStatus.REJECTED
     assert result.error_code == "APPROVAL_NOT_VALID_FOR_REQUESTER"
     assert persistence.snapshot_calls == 0
+
+
+from types import SimpleNamespace
+
+from dang.tools.contracts import RiskLevel, ToolDefinition
+from dang.tools.supabase_execution_persistence import (
+    ReservationOutcome,
+    ReservationResult,
+)
+
+
+class RegistryAllowed:
+    def __init__(self, tool):
+        self.tool = tool
+
+    async def get(self, organization_id, tool_id):
+        if organization_id == self.tool.organization_id and tool_id == self.tool.tool_id:
+            return self.tool
+        return None
+
+    async def list_available(self, organization_id):
+        return [self.tool] if organization_id == self.tool.organization_id else []
+
+
+class ExecutorSuccess:
+    def __init__(self):
+        self.payloads = []
+
+    async def execute(self, payload):
+        self.payloads.append(payload)
+        return SimpleNamespace(
+            status="succeeded",
+            result={"ok": True},
+            execution_id="external-execution-1",
+            error_code=None,
+            message=None,
+        )
+
+
+class ContinuationPersistence(PersistenceFake):
+    def __init__(self, approval, snapshot):
+        super().__init__(approval)
+        self.snapshot = snapshot
+        self.reservation_calls = []
+        self.completed = []
+
+    async def get_approval_execution_snapshot(self, **kwargs):
+        self.snapshot_calls += 1
+        return self.snapshot
+
+    async def reserve_idempotency(self, **kwargs):
+        self.reservation_calls.append(kwargs)
+        return ReservationResult(
+            outcome=ReservationOutcome.ACQUIRED,
+            lease_token=uuid4(),
+        )
+
+    async def complete_idempotency(self, **kwargs):
+        self.completed.append(kwargs)
+        return True
+
+
+def build_tool(organization_id, *, version="1.2.0", allowed_roles=None):
+    return ToolDefinition(
+        tool_id="inventory.adjust",
+        version=version,
+        description="Adjust inventory quantity",
+        organization_id=organization_id,
+        enabled=True,
+        allowed_roles=set(allowed_roles or {"manager"}),
+        risk_level=RiskLevel.HIGH,
+        approval_required=True,
+        workflow_id="inventory-adjust",
+        input_schema={
+            "type": "object",
+            "properties": {"quantity": {"type": "integer"}},
+            "required": ["quantity"],
+            "additionalProperties": False,
+        },
+        output_schema={
+            "type": "object",
+            "properties": {"ok": {"type": "boolean"}},
+            "required": ["ok"],
+            "additionalProperties": False,
+        },
+    )
+
+
+def build_valid_snapshot(approval):
+    return {
+        "tool_id": approval.tool_id,
+        "tool_version": approval.tool_version,
+        "arguments": {"quantity": 4},
+        "idempotency_key": "approved-execution-key-0001",
+    }
+
+
+def build_context(organization_id, requester_id, *, role="manager"):
+    return TrustedExecutionContext(
+        request_id=uuid4(),
+        trace_id=uuid4(),
+        organization_id=organization_id,
+        user_id=requester_id,
+        role=role,
+        permissions=set(),
+    )
+
+
+@pytest.mark.asyncio
+async def test_approval_continuation_executes_exact_approved_snapshot_once():
+    organization_id, requester_id = uuid4(), uuid4()
+    approval = build_approval(
+        organization_id=organization_id,
+        requester_id=requester_id,
+    )
+    snapshot = build_valid_snapshot(approval)
+    persistence = ContinuationPersistence(approval, snapshot)
+    executor = ExecutorSuccess()
+    tool = build_tool(organization_id)
+    dispatcher = ToolDispatcher(
+        registry=RegistryAllowed(tool),
+        idempotency=InMemoryIdempotencyStore(),
+        approvals=object(),
+        executor=executor,
+        execution_persistence=persistence,
+    )
+
+    result = await dispatcher.resume_approved(
+        approval_id=approval.approval_id,
+        context=build_context(organization_id, requester_id),
+    )
+
+    assert result.status == ExecutionStatus.SUCCEEDED
+    assert result.request_id == approval.request_id
+    assert result.workflow_execution_id == "external-execution-1"
+    assert len(executor.payloads) == 1
+    assert executor.payloads[0]["input"] == {"quantity": 4}
+    assert executor.payloads[0]["execution"]["idempotency_key"] == snapshot["idempotency_key"]
+    assert executor.payloads[0]["execution"]["approval_id"] == str(approval.approval_id)
+    assert persistence.reservation_calls[0]["request_id"] == str(approval.request_id)
+    assert len(persistence.completed) == 1
+
+
+@pytest.mark.asyncio
+async def test_approval_continuation_rejects_malformed_snapshot_without_execution():
+    organization_id, requester_id = uuid4(), uuid4()
+    approval = build_approval(
+        organization_id=organization_id,
+        requester_id=requester_id,
+    )
+    persistence = ContinuationPersistence(approval, {
+        "tool_id": approval.tool_id,
+        "tool_version": approval.tool_version,
+        "arguments": {"quantity": 4},
+        "idempotency_key": "short",
+        "unexpected": "tampered",
+    })
+    executor = ExecutorSuccess()
+    dispatcher = ToolDispatcher(
+        registry=RegistryAllowed(build_tool(organization_id)),
+        idempotency=InMemoryIdempotencyStore(),
+        approvals=object(),
+        executor=executor,
+        execution_persistence=persistence,
+    )
+
+    result = await dispatcher.resume_approved(
+        approval_id=approval.approval_id,
+        context=build_context(organization_id, requester_id),
+    )
+
+    assert result.status == ExecutionStatus.REJECTED
+    assert result.error_code == "APPROVED_EXECUTION_SNAPSHOT_INVALID"
+    assert executor.payloads == []
+    assert persistence.reservation_calls == []
+
+
+@pytest.mark.asyncio
+async def test_approval_continuation_rejects_current_tool_version_mismatch():
+    organization_id, requester_id = uuid4(), uuid4()
+    approval = build_approval(
+        organization_id=organization_id,
+        requester_id=requester_id,
+    )
+    persistence = ContinuationPersistence(approval, build_valid_snapshot(approval))
+    executor = ExecutorSuccess()
+    dispatcher = ToolDispatcher(
+        registry=RegistryAllowed(build_tool(organization_id, version="2.0.0")),
+        idempotency=InMemoryIdempotencyStore(),
+        approvals=object(),
+        executor=executor,
+        execution_persistence=persistence,
+    )
+
+    result = await dispatcher.resume_approved(
+        approval_id=approval.approval_id,
+        context=build_context(organization_id, requester_id),
+    )
+
+    assert result.status == ExecutionStatus.REJECTED
+    assert result.error_code == "APPROVED_TOOL_NO_LONGER_AVAILABLE"
+    assert persistence.snapshot_calls == 0
+    assert executor.payloads == []
+
+
+@pytest.mark.asyncio
+async def test_approval_continuation_rechecks_current_role_before_execution():
+    organization_id, requester_id = uuid4(), uuid4()
+    approval = build_approval(
+        organization_id=organization_id,
+        requester_id=requester_id,
+    )
+    persistence = ContinuationPersistence(approval, build_valid_snapshot(approval))
+    executor = ExecutorSuccess()
+    dispatcher = ToolDispatcher(
+        registry=RegistryAllowed(build_tool(organization_id, allowed_roles={"owner"})),
+        idempotency=InMemoryIdempotencyStore(),
+        approvals=object(),
+        executor=executor,
+        execution_persistence=persistence,
+    )
+
+    result = await dispatcher.resume_approved(
+        approval_id=approval.approval_id,
+        context=build_context(organization_id, requester_id, role="manager"),
+    )
+
+    assert result.status == ExecutionStatus.REJECTED
+    assert result.error_code == "POLICY_DENIED"
+    assert executor.payloads == []
+    assert persistence.reservation_calls == []
