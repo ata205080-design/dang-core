@@ -16,7 +16,8 @@ Extend the provider-neutral injection seam with an explicit, validated execution
 - Dispatcher payloads now include the trusted execution provider and workflow identifier.
 - Added `ProviderRoutingExecutor`, which routes only to an explicitly configured adapter. Missing, malformed, or unconfigured providers fail closed; no cross-provider fallback occurs.
 - Durable operation acceptance fingerprints include the execution provider and workflow target.
-- Durable operation payloads carry the accepted provider target. The operation handler validates the payload and compares the recorded target with the current tenant-scoped registry definition before dispatch. A changed provider or workflow is rejected as `TOOL_EXECUTION_TARGET_CHANGED`.
+- Durable operation payloads use contract version 1.1 and carry the accepted provider target. The operation handler validates the payload and compares the recorded target with the current tenant-scoped registry definition before dispatch. A changed provider or workflow is rejected as `TOOL_EXECUTION_TARGET_CHANGED`.
+- The handler continues to accept legacy version 1.0 operation payloads using the prior `{tool_id, version}` shape, so already-queued legacy operations are not rejected solely because the payload contract was extended.
 - Synchronous idempotency fingerprints and approval fingerprints now bind to the execution target, preventing a retry or approval from silently moving to a different provider/workflow.
 - Existing n8n remains the default production runtime. A custom runtime can inject a tenant-scoped registry and a `ProviderRoutingExecutor` populated with only the adapters that are actually configured.
 
