@@ -31,8 +31,8 @@ Add raster-image text extraction to the existing knowledge ingestion pipeline wi
 
 - Changed source and test files were fetched back from the feature branch and checked for the expected implementation markers.
 - Tests have **not** been run successfully in a local environment.
-- The latest observed GitHub Actions run associated with the image OCR change (run ID 46302058465) completed with failure, but its job returned an empty step list and its logs endpoint returned BlobNotFound. This does not establish a Python test or lint failure; CI execution remains unverified.
-- A rerun of the empty failed job was requested, but no successful test result is claimed.
+- The latest observed GitHub Actions run for the branch update (run ID 46302402523) completed with failure. Its initial job (141470044905) and rerun job (141470104908) both returned empty step lists; the job logs URL was unavailable. This does not establish a Python test or lint failure; CI execution remains unverified.
+- A rerun was requested, but no successful test result is claimed.
 
 ## Remaining gates
 
