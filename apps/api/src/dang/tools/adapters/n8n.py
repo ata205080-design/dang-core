@@ -4,7 +4,9 @@ import json
 from typing import Any, Literal
 
 import httpx
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
+
+from dang.tools.contracts import ExternalExecutionUncertain
 
 
 class N8nResult(BaseModel):
@@ -85,13 +87,19 @@ class N8nAdapter:
             timeout_seconds,
             connect=min(timeout_seconds, 5),
         )
-        async with httpx.AsyncClient(
-            timeout=timeout,
-            follow_redirects=False,
-            transport=self._transport,
-        ) as client:
-            response = await client.post(
-                self._url, content=body, headers=self._headers()
-            )
-            response.raise_for_status()
-        return N8nResult.model_validate(response.json())
+        try:
+            async with httpx.AsyncClient(
+                timeout=timeout,
+                follow_redirects=False,
+                transport=self._transport,
+            ) as client:
+                response = await client.post(
+                    self._url, content=body, headers=self._headers()
+                )
+                response.raise_for_status()
+                payload = response.json()
+            return N8nResult.model_validate(payload)
+        except (httpx.HTTPError, ValueError, TypeError, ValidationError) as exc:
+            # Once the POST has been attempted, a transport/HTTP/response-contract
+            # failure cannot prove that n8n did not start the workflow.
+            raise ExternalExecutionUncertain() from exc
