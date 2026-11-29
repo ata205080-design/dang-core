@@ -15,6 +15,7 @@ Add raster-image text extraction to the existing knowledge ingestion pipeline wi
 - Added a configurable pixel ceiling. Default: 20,000,000 pixels; accepted configuration range: 1,000,000–80,000,000.
 - Image OCR uses the configured OCR languages, a maximum 60-second runtime timeout in the production runtime factory, and a 2 MiB per-image OCR output ceiling.
 - Wired image OCR into both existing PDF OCR engine configurations. The selected PDF engine remains unchanged; Tesseract is used for raster-image OCR.
+- Added optional image OCR to the base document extractor so the existing OCRmyPDF runtime keeps its original `DocumentTextExtractor` type and call contract.
 - Added Pillow as an explicit project dependency.
 - Kept the existing malware scan before extraction, OCR, embeddings, and persistence.
 - Kept the existing 10 MiB default upload limit unchanged.
@@ -24,6 +25,7 @@ Add raster-image text extraction to the existing knowledge ingestion pipeline wi
 - PNG, JPG, and JPEG extraction routing and MIME handling.
 - Filename extension versus actual image format mismatch.
 - Pixel-limit rejection before launching the OCR subprocess.
+- Runtime-factory wiring checks for both OCRmyPDF and Tesseract modes.
 
 ## Verification status
 
