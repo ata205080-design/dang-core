@@ -5,10 +5,21 @@ from uuid import uuid4
 
 import pytest
 
+from types import SimpleNamespace
+
 from dang.tools.approvals import ApprovalRecord
-from dang.tools.contracts import ExecutionStatus, TrustedExecutionContext
+from dang.tools.contracts import (
+    ExecutionStatus,
+    RiskLevel,
+    ToolDefinition,
+    TrustedExecutionContext,
+)
 from dang.tools.dispatcher import ToolDispatcher
 from dang.tools.idempotency import InMemoryIdempotencyStore
+from dang.tools.supabase_execution_persistence import (
+    ReservationOutcome,
+    ReservationResult,
+)
 
 
 class RegistryFake:
@@ -127,15 +138,6 @@ async def test_approval_continuation_rejects_expired_approval():
     assert result.status == ExecutionStatus.REJECTED
     assert result.error_code == "APPROVAL_NOT_VALID_FOR_REQUESTER"
     assert persistence.snapshot_calls == 0
-
-
-from types import SimpleNamespace
-
-from dang.tools.contracts import RiskLevel, ToolDefinition
-from dang.tools.supabase_execution_persistence import (
-    ReservationOutcome,
-    ReservationResult,
-)
 
 
 class RegistryAllowed:
