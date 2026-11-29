@@ -42,8 +42,13 @@ class SupabaseToolOperationHandler:
         self._dispatcher = dispatcher
 
     @staticmethod
-    def _parse_payload(payload: dict[str, Any]) -> tuple[UUID, UUID, str, str, dict, str, UUID | None]:
-        if not isinstance(payload, dict) or set(payload) != SupabaseToolOperationHandler._PAYLOAD_KEYS:
+    def _parse_payload(
+        payload: dict[str, Any],
+    ) -> tuple[UUID, UUID, str, str, dict, str, UUID | None]:
+        if (
+            not isinstance(payload, dict)
+            or set(payload) != SupabaseToolOperationHandler._PAYLOAD_KEYS
+        ):
             raise ValueError("Operation payload does not match the supported contract")
         if payload.get("contract_version") != "1.0":
             raise ValueError("Operation payload contract version is unsupported")
@@ -170,13 +175,19 @@ class SupabaseToolOperationHandler:
             role=identity.role,
             permissions=permissions,
         )
-        request = ToolExecutionRequest(
-            tool_id=tool_id,
-            tool_version=tool_version,
-            arguments=arguments,
-            idempotency_key=idempotency_key,
-            approval_id=approval_id,
-        )
+        try:
+            request = ToolExecutionRequest(
+                tool_id=tool_id,
+                tool_version=tool_version,
+                arguments=arguments,
+                idempotency_key=idempotency_key,
+                approval_id=approval_id,
+            )
+        except (TypeError, ValueError):
+            return OperationExecutionResult(
+                status="final_failure",
+                error_code="OPERATION_EXECUTION_REQUEST_INVALID",
+            )
 
         try:
             result: ToolExecutionResult = await self._dispatcher.dispatch(request, context)
