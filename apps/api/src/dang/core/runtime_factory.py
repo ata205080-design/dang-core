@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from uuid import UUID
 
 from dang.core.agent import AgentCore
 from dang.core.responder import LLMFinalResponseGenerator
@@ -55,7 +56,7 @@ def _bool_setting(name: str, default: bool) -> bool:
     return normalized == "true"
 
 
-def build_api_targets_from_environment() -> dict[str, ApiTarget]:
+def build_api_targets_from_environment() -> dict[tuple[UUID, str], ApiTarget]:
     """Load fixed API destinations; secrets are referenced only by server env name."""
     raw = os.getenv("DANG_API_TARGETS_JSON", "").strip()
     if not raw:
@@ -79,6 +80,7 @@ def build_api_targets_from_environment() -> dict[str, ApiTarget]:
         raise RuntimeError("DANG_API_TARGETS_JSON must contain 1 to 100 target objects")
 
     expected = {
+        "organization_id",
         "target_ref",
         "url",
         "allowed_hostname",
@@ -87,31 +89,42 @@ def build_api_targets_from_environment() -> dict[str, ApiTarget]:
         "timeout_seconds",
         "max_response_bytes",
     }
-    targets: dict[str, ApiTarget] = {}
+    targets: dict[tuple[UUID, str], ApiTarget] = {}
     for item in definitions:
-        if not isinstance(item, dict) or set(item) - expected or not {
+        required = {
+            "organization_id",
             "target_ref",
             "url",
             "allowed_hostname",
             "auth_header_name",
             "secret_env",
-        }.issubset(item):
+        }
+        if not isinstance(item, dict) or set(item) - expected or not required.issubset(item):
             raise RuntimeError("API target definition has missing or unknown fields")
+        try:
+            organization_id = UUID(item["organization_id"])
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError("API target organization_id must be a UUID") from exc
+
         target_ref = item["target_ref"]
         secret_env = item["secret_env"]
         if (
             not isinstance(target_ref, str)
             or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", target_ref)
-            or target_ref in targets
             or not isinstance(secret_env, str)
             or not re.fullmatch(r"DANG_API_SECRET_[A-Z0-9_]{1,48}", secret_env)
         ):
             raise RuntimeError("API target reference or secret environment name is invalid")
+        target_key = (organization_id, target_ref)
+        if target_key in targets:
+            raise RuntimeError("API target reference is duplicated within an organization")
+
         secret = os.getenv(secret_env, "")
         if len(secret) < 16:
             raise RuntimeError(f"API target secret {secret_env} must contain at least 16 characters")
         try:
-            targets[target_ref] = ApiTarget(
+            targets[target_key] = ApiTarget(
+                organization_id=organization_id,
                 url=item["url"],
                 allowed_hostname=item["allowed_hostname"],
                 auth_header_name=item["auth_header_name"],
