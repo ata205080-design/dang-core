@@ -15,7 +15,8 @@ def test_run_step_recovery_rpc_signature_matches_adapter_workflow_id_parameter()
     assert function is not None
     signature = function.group(1).lower()
     assert "p_workflow_id text" in signature
+    assert "length(p_workflow_id) not between 1 and 128" in migration
     assert "p_workflow_id" in adapter
-    assert "workflow_id = coalesce(excluded.workflow_id, agent_run_steps.workflow_id)" in migration
+    assert "workflow_id = coalesce(agent_run_steps.workflow_id, excluded.workflow_id)" in migration
     assert "'workflow_id', s.workflow_id" in migration
     assert "record_agent_run_step(uuid, uuid, integer, text, text, text, text, jsonb, jsonb, text, text, uuid, text)" in migration
