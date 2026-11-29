@@ -208,7 +208,7 @@ returns table (
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 begin
     if p_limit < 1 or p_limit > 100 then
         raise exception 'Invalid recovery candidate limit';
@@ -225,7 +225,7 @@ begin
      order by r.created_at asc, r.id asc
      limit p_limit;
 end;
-$;
+$$;
 
 revoke all on function public.list_recoverable_agent_runs(integer) from public, anon, authenticated;
 grant execute on function public.list_recoverable_agent_runs(integer) to service_role;
