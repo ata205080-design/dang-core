@@ -44,7 +44,7 @@ class SupabaseToolOperationHandler:
     @staticmethod
     def _parse_payload(
         payload: dict[str, Any],
-    ) -> tuple[UUID, UUID, str, str, str, str | None, dict, str, UUID | None]:
+    ) -> tuple[UUID, UUID, str, str, str | None, str | None, dict, str, UUID | None]:
         if (
             not isinstance(payload, dict)
             or set(payload) != SupabaseToolOperationHandler._PAYLOAD_KEYS
