@@ -33,3 +33,7 @@ No Supabase schema/data or migration was changed. No n8n workflow was activated 
 ## Gate
 
 Source correction and regression-test source are recorded. Runtime verification remains pending; this phase is not frozen.
+
+## CI result for this phase
+
+The two push-triggered workflow runs for this phase's commit completed as failures. Their job records report `runner_id=0`, empty runner names, and empty step arrays. The regression tests therefore remain unexecuted; this is not evidence that the code or tests themselves failed.
