@@ -45,3 +45,12 @@ No n8n workflow was activated, published, or executed. No Supabase migration, ro
 
 ## Gate decision
 **NOT PASSED.** Continue with verification and environment repair only. Do not start the MCP/API connector runtime yet; doing so would place a new integration surface on top of an unverified execution boundary.
+
+## Follow-up verification — n8n credential contract
+A read-only full-detail inspection of draft workflow `WdeE1qxaue8yoHeR` confirmed:
+- The webhook node uses Header Auth credential ID `C5EYoCkLZMfhqbqD` (`Header Auth account`).
+- n8n trigger metadata explicitly states the required header name is `X-DANG-Gateway-Key`, matching the FastAPI adapter contract. The credential secret value was not read.
+- The webhook path is `dang-tool-execute`; workflow remains inactive and unpublished, with zero triggers in its publication state.
+- The workflow validator expects `input` and `execution.idempotency_key`; the current ToolDispatcher payload sends both fields. The current payload also sends `actor`, `tool`, and `registry_resolution` fields checked by the validator.
+
+This closes the previous header-name alignment uncertainty and confirms structural field-name alignment between the inspected current dispatcher payload and the draft validator. It does not prove a successful webhook execution, credential value validity, child workflow correctness, tenant runtime authorization, or production readiness. No workflow was executed or modified.
