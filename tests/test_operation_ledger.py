@@ -1,0 +1,191 @@
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import httpx
+import pytest
+
+from dang.integrations.supabase_rest import SupabaseRestClient
+from dang.tools.operation_ledger import (
+    OperationClaimOutcome,
+    OperationOutcome,
+    SupabaseOperationLedger,
+)
+
+
+def make_client(handler):
+    return SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+
+
+@pytest.mark.asyncio
+async def test_accept_operation_sends_actor_scope_and_returns_created_operation():
+    organization_id, actor_id, operation_id = uuid4(), uuid4(), uuid4()
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        assert request.url.path.endswith("/rpc/accept_agent_operation")
+        import json
+        body = json.loads(request.read())
+        assert body["p_organization_id"] == str(organization_id)
+        assert body["p_actor_user_id"] == str(actor_id)
+        assert body["p_operation_type"] == "inventory.adjust"
+        assert body["p_request_fingerprint_version"] == 1
+        return httpx.Response(200, json={
+            "outcome": "accepted",
+            "operation_id": str(operation_id),
+            "status": "accepted",
+            "created": True,
+        })
+
+    result = await SupabaseOperationLedger(make_client(handler)).accept(
+        organization_id=organization_id,
+        actor_user_id=actor_id,
+        operation_type="inventory.adjust",
+        idempotency_key="inventory-adjust-000001",
+        request_fingerprint_version=1,
+        request_fingerprint="a" * 64,
+        request_id="request-001",
+        payload={"warehouse_id": "WH-1", "delta": 3},
+    )
+
+    assert result.outcome == OperationOutcome.ACCEPTED
+    assert result.operation_id == operation_id
+    assert result.created is True
+    assert len(seen) == 1
+
+
+@pytest.mark.asyncio
+async def test_accept_operation_replay_and_conflict_are_distinct():
+    operation_id = uuid4()
+    responses = iter([
+        {"outcome": "replayed", "operation_id": str(operation_id),
+         "status": "succeeded", "result": {"updated": 3}, "created": False},
+        {"outcome": "conflict"},
+    ])
+
+    def handler(request):
+        return httpx.Response(200, json=next(responses))
+
+    ledger = SupabaseOperationLedger(make_client(handler))
+    args = {
+        "organization_id": uuid4(),
+        "actor_user_id": uuid4(),
+        "operation_type": "inventory.adjust",
+        "idempotency_key": "inventory-adjust-000002",
+        "request_fingerprint_version": 1,
+        "request_fingerprint": "b" * 64,
+        "request_id": "request-002",
+        "payload": {"delta": 3},
+    }
+    replay = await ledger.accept(**args)
+    conflict = await ledger.accept(**args)
+
+    assert replay.outcome == OperationOutcome.REPLAYED
+    assert replay.result == {"updated": 3}
+    assert conflict.outcome == OperationOutcome.CONFLICT
+    assert conflict.operation_id is None
+
+
+@pytest.mark.asyncio
+async def test_claim_outbox_parses_fenced_lease():
+    outbox_id, org_id, op_id, token = uuid4(), uuid4(), uuid4(), uuid4()
+    expires = (datetime.now(UTC) + timedelta(seconds=60)).isoformat()
+
+    def handler(request):
+        assert request.url.path.endswith("/rpc/claim_agent_outbox")
+        return httpx.Response(200, json=[{
+            "id": str(outbox_id),
+            "organization_id": str(org_id),
+            "operation_id": str(op_id),
+            "event_type": "agent.operation.accepted",
+            "payload": {"operation_id": str(op_id)},
+            "lease_token": str(token),
+            "attempt_count": 1,
+            "lease_expires_at": expires,
+        }])
+
+    leases = await SupabaseOperationLedger(make_client(handler)).claim_outbox(
+        worker_id="outbox-worker-1"
+    )
+    assert len(leases) == 1
+    assert leases[0].outbox_id == outbox_id
+    assert leases[0].lease_token == token
+
+
+@pytest.mark.asyncio
+async def test_claim_operation_requires_complete_lease_on_acquired():
+    operation_id, token = uuid4(), uuid4()
+    expires = (datetime.now(UTC) + timedelta(seconds=60)).isoformat()
+
+    def handler(request):
+        assert request.url.path.endswith("/rpc/claim_agent_operation")
+        return httpx.Response(200, json={
+            "outcome": "acquired",
+            "operation_id": str(operation_id),
+            "lease_token": str(token),
+            "lease_expires_at": expires,
+            "attempt_count": 1,
+            "payload": {"action": "adjust"},
+        })
+
+    result = await SupabaseOperationLedger(make_client(handler)).claim_operation(
+        organization_id=uuid4(),
+        operation_id=operation_id,
+        worker_id="operation-worker-1",
+    )
+    assert result.outcome == OperationClaimOutcome.ACQUIRED
+    assert result.lease_token == token
+    assert result.payload == {"action": "adjust"}
+
+
+@pytest.mark.asyncio
+async def test_expired_running_operation_is_reported_as_unknown_outcome():
+    def handler(request):
+        return httpx.Response(200, json={"outcome": "unknown_outcome"})
+
+    result = await SupabaseOperationLedger(make_client(handler)).claim_operation(
+        organization_id=uuid4(),
+        operation_id=uuid4(),
+        worker_id="recovery-worker",
+    )
+    assert result.outcome == OperationClaimOutcome.UNKNOWN_OUTCOME
+
+
+@pytest.mark.asyncio
+async def test_operation_completion_uses_lease_token_and_returns_fencing_result():
+    organization_id, operation_id, token = uuid4(), uuid4(), uuid4()
+
+    def handler(request):
+        assert request.url.path.endswith("/rpc/complete_agent_operation")
+        import json
+        body = json.loads(request.read())
+        assert body["p_lease_token"] == str(token)
+        assert body["p_status"] == "succeeded"
+        return httpx.Response(200, json=True)
+
+    saved = await SupabaseOperationLedger(make_client(handler)).complete_operation(
+        organization_id=organization_id,
+        operation_id=operation_id,
+        lease_token=token,
+        status="succeeded",
+        result={"updated": 3},
+    )
+    assert saved is True
+
+
+@pytest.mark.asyncio
+async def test_operation_completion_rejects_unknown_status_before_rpc():
+    ledger = SupabaseOperationLedger(make_client(
+        lambda request: httpx.Response(200, json=True)
+    ))
+    with pytest.raises(ValueError, match="status"):
+        await ledger.complete_operation(
+            organization_id=uuid4(),
+            operation_id=uuid4(),
+            lease_token=uuid4(),
+            status="done",
+        )
