@@ -193,5 +193,34 @@ async def test_operation_completion_rejects_unknown_status_before_rpc():
             organization_id=uuid4(),
             operation_id=uuid4(),
             lease_token=uuid4(),
+            lease_generation=0,
             status="done",
         )
+
+
+@pytest.mark.asyncio
+async def test_operation_lease_renewal_is_bound_to_worker_and_generation():
+    operation_id, token = uuid4(), uuid4()
+    expires = (datetime.now(UTC) + timedelta(seconds=90)).isoformat()
+
+    def handler(request):
+        assert request.url.path.endswith("/rpc/renew_agent_operation_lease")
+        import json
+        body = json.loads(request.read())
+        assert body["p_lease_generation"] == 7
+        assert body["p_worker_id"] == "worker-a"
+        return httpx.Response(200, json={
+            "outcome": "acquired",
+            "lease_generation": 7,
+            "lease_expires_at": expires,
+        })
+
+    renewed = await SupabaseOperationLedger(make_client(handler)).renew_operation_lease(
+        organization_id=uuid4(),
+        operation_id=operation_id,
+        worker_id="worker-a",
+        lease_token=token,
+        lease_generation=7,
+    )
+    assert renewed is not None
+    assert renewed.isoformat() == datetime.fromisoformat(expires).isoformat()
