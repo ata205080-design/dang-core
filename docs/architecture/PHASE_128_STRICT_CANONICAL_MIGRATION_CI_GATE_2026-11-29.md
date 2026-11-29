@@ -21,7 +21,7 @@ CI now stops before the later PostgreSQL migration/replay steps when the exact c
 ## Verification status
 
 - Workflow YAML and the new test file were fetched back from the feature branch.
-- The unit tests and workflow have not been executed successfully; CI currently returns failed jobs without step details or logs.
+- The unit tests and workflow have not been executed successfully. The latest observed GitHub Actions run for the branch head (run ID `46304141444`) ended in failure; job `141475532858` returned `steps: null` and no job log URL. This does not identify whether the strict gate, a test, or infrastructure caused the failure.
 - No claim is made that the new gate has passed.
 
 ## Explicit non-actions
