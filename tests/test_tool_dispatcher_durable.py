@@ -158,6 +158,26 @@ async def test_durable_reservation_is_scoped_and_completed_after_execution(durab
     assert executor.calls == 1
 
 
+
+
+@pytest.mark.asyncio
+async def test_durable_idempotency_fingerprint_is_bound_to_authenticated_actor(durable_setup):
+    persistence = DurablePersistenceFake()
+    context, dispatcher, request, executor = make_dispatcher(durable_setup, persistence)
+
+    first = await dispatcher.dispatch(request, context)
+    assert first.status == ExecutionStatus.SUCCEEDED
+    first_fingerprint = persistence.reservations[0]["payload_fingerprint"]
+
+    persistence.outcome = ReservationOutcome.CONFLICT
+    other_actor = context.model_copy(update={"user_id": uuid4()})
+    second = await dispatcher.dispatch(request, other_actor)
+
+    assert second.status == ExecutionStatus.REJECTED
+    assert second.error_code == "IDEMPOTENCY_CONFLICT"
+    assert persistence.reservations[1]["payload_fingerprint"] != first_fingerprint
+    assert executor.calls == 1
+
 @pytest.mark.asyncio
 async def test_durable_in_progress_reservation_never_calls_executor(durable_setup):
     persistence = DurablePersistenceFake(outcome=ReservationOutcome.IN_PROGRESS)
