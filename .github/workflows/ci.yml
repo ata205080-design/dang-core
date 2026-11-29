@@ -97,6 +97,7 @@ jobs:
           tests/test_knowledge_api.py
           tests/test_knowledge_google.py
           tests/test_knowledge_ingestion.py
+          tests/test_knowledge_ingestion_migration_contract.py
           tests/test_knowledge_ocr.py
           tests/test_knowledge_ocr.py
           tests/test_knowledge_worker.py
