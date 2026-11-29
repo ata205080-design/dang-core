@@ -19,6 +19,8 @@ That meant an alternate, faulty, or substituted dispatcher could allow an invali
 
 ## Verification
 
+- Workflow runs `46271642336`, `46271642303`, and `46271642322` completed before any job step started; job records show `runner_id=0`, empty runner names and empty step arrays. No test or lint command ran.
+
 - `agent.py`, `tests/test_agent_core.py`, and this document were written only on `integration/dang-backend-safe-consolidation-2026-11-29` and fetched back for exact-content verification.
 - No local pytest/Ruff execution is claimed.
 - Recent GitHub Actions jobs have failed before runner allocation (`runner_id=0`, no steps); runtime verification remains pending.
