@@ -53,3 +53,15 @@ PR #1's `supabase/tests/knowledge_ingestion_bootstrap.sql` creates a simplified 
 
 ### 2.6 Existing source-URI validation is not covered by the new SQL test
 The completion SQL test checks presence of RPCs and privileges, but it does not exercise rejection of a storage URI that points to another tenant or another document. The prior RPC's exact organization/document object-path check therefore has no regression test in this new suite.
+
+
+## Live canonical Supabase verification (read-only)
+Canonical project `xxcofgrqofonjqrckkze` was inspected without applying SQL or changing settings.
+
+- The migration ledger currently contains exactly the seven baseline migrations listed in `docs/database/baseline-migrations.json`; none of the later source migrations dated 2026-11-26 through 2026-11-28 appears in the live ledger.
+- Live `public.knowledge_documents` and `public.knowledge_chunks` tables exist. The chunk embedding column is `vector(1024)`.
+- Live `public.knowledge_ingestion_jobs` is absent (no columns returned for that table).
+- The only live public knowledge-related RPC returned by catalog inspection is `public.search_knowledge_chunks(uuid, vector, integer, uuid)`; the later enqueue/claim/heartbeat/worker completion and status RPCs are not live.
+- Live policies exist for tenant-scoped select and manager-role write operations on documents/chunks.
+
+This means the existing RAG document/chunk foundation is live, while the repository's subsequent durable-ingestion queue and worker lifecycle migrations remain source-only and unapplied. The compatibility findings above describe the intended repository migration chain (apply the existing queue migration, then the newer completion migration); they must not be misread as evidence that the queue table currently exists in canonical Supabase. The correct production state is not to apply either set of pending migrations until the full chain is reconciled, tested on a disposable database, and explicitly approved. No canonical database mutation was performed.
