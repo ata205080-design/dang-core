@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from dang.app import create_app
+from dang.integrations.supabase_identity import AuthenticatedOrganizationUser
 from dang.tools.recovery_batch import RecoveryBatchRunner
 
 
@@ -104,8 +105,36 @@ class OperationWorkerFake:
 
 
 class AgentCoreWithWorkerFake:
-    def __init__(self, worker):
+    def __init__(self, worker=None, ledger=None):
         self._operation_worker = worker
+        self._operation_ledger = ledger
+
+
+class IdentityProviderFake:
+    def __init__(self, *, error=None):
+        self.error = error
+        self.calls = []
+
+    async def authenticate(self, *, access_token, organization_id):
+        self.calls.append((access_token, organization_id))
+        if self.error:
+            raise self.error
+        from uuid import uuid4
+        return AuthenticatedOrganizationUser(
+            user_id=uuid4(),
+            organization_id=organization_id,
+            role="operator",
+        )
+
+
+class OperationLedgerStatusFake:
+    def __init__(self, result):
+        self.result = result
+        self.calls = []
+
+    async def get_status(self, *, organization_id, operation_id, access_token):
+        self.calls.append((organization_id, operation_id, access_token))
+        return self.result
 
 
 def test_operation_worker_endpoint_is_unavailable_without_worker(monkeypatch):
@@ -150,3 +179,60 @@ def test_operation_worker_endpoint_runs_only_on_authenticated_manual_request(mon
     assert response.status_code == 200
     assert response.json() == {"discovered": 7, "processed": 6}
     assert worker.calls == [7]
+
+
+
+def test_operation_status_endpoint_requires_auth_and_returns_tenant_scoped_result():
+    from uuid import uuid4
+
+    organization_id, operation_id = uuid4(), uuid4()
+    ledger = OperationLedgerStatusFake({
+        "operation_id": str(operation_id),
+        "request_id": "request-123",
+        "status": "succeeded",
+        "result": {"updated": 2},
+        "error_code": None,
+        "created_at": "2026-11-29T10:00:00+00:00",
+        "updated_at": "2026-11-29T10:00:03+00:00",
+        "completed_at": "2026-11-29T10:00:03+00:00",
+    })
+    identity = IdentityProviderFake()
+    client = TestClient(
+        create_app(
+            supabase_client=object(),
+            agent_core=AgentCoreWithWorkerFake(ledger=ledger),
+            identity_provider=identity,
+        )
+    )
+
+    response = client.get(
+        f"/v1/operations/{operation_id}?organization_id={organization_id}",
+        headers={"Authorization": "Bearer user-access-token"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "succeeded"
+    assert response.json()["result"] == {"updated": 2}
+    assert identity.calls == [("user-access-token", organization_id)]
+    assert ledger.calls == [(organization_id, operation_id, "user-access-token")]
+
+
+def test_operation_status_endpoint_rejects_missing_bearer_token():
+    from uuid import uuid4
+
+    organization_id, operation_id = uuid4(), uuid4()
+    ledger = OperationLedgerStatusFake({})
+    client = TestClient(
+        create_app(
+            supabase_client=object(),
+            agent_core=AgentCoreWithWorkerFake(ledger=ledger),
+            identity_provider=IdentityProviderFake(),
+        )
+    )
+
+    response = client.get(
+        f"/v1/operations/{operation_id}?organization_id={organization_id}"
+    )
+
+    assert response.status_code == 401
+    assert ledger.calls == []
