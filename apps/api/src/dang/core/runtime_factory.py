@@ -75,7 +75,9 @@ def build_api_targets_from_environment() -> dict[tuple[UUID, str], ApiTarget]:
     try:
         definitions = json.loads(raw, object_pairs_hook=reject_duplicate_keys)
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
-        raise RuntimeError("DANG_API_TARGETS_JSON must be valid JSON without duplicate keys") from exc
+        raise RuntimeError(
+            "DANG_API_TARGETS_JSON must be valid JSON without duplicate keys"
+        ) from exc
     if not isinstance(definitions, list) or not 1 <= len(definitions) <= 100:
         raise RuntimeError("DANG_API_TARGETS_JSON must contain 1 to 100 target objects")
 
@@ -121,7 +123,9 @@ def build_api_targets_from_environment() -> dict[tuple[UUID, str], ApiTarget]:
 
         secret = os.getenv(secret_env, "")
         if len(secret) < 16:
-            raise RuntimeError(f"API target secret {secret_env} must contain at least 16 characters")
+            raise RuntimeError(
+                f"API target secret {secret_env} must contain at least 16 characters"
+            )
         try:
             targets[target_key] = ApiTarget(
                 organization_id=organization_id,
