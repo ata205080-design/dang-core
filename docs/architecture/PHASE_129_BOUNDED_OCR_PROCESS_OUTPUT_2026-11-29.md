@@ -23,7 +23,7 @@ Working branch: feature/operation-ledger-outbox
 ## Verification
 
 - Source and regression test changes were fetched back from the working branch.
-- Tests and Ruff have not been run successfully; GitHub Actions currently returns failed jobs without step details or downloadable logs.
+- Tests and Ruff have not been run successfully. The latest observed GitHub Actions run for this branch head (run ID `46305069154`) ended in failure; job `141478427878` returned `steps: null` and no job log URL. The available evidence does not identify a code-level failure.
 - No test-pass claim is made.
 
 ## Explicit non-actions
