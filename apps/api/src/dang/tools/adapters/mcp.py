@@ -384,8 +384,12 @@ class McpFunctionExecutor:
                         raise ValueError(
                             "MCP server did not negotiate the requested protocol version"
                         )
-                    if not isinstance(initialize_result.get("capabilities"), dict):
-                        raise ValueError("MCP initialize response omitted capabilities")
+                    capabilities = initialize_result.get("capabilities")
+                    if (
+                        not isinstance(capabilities, dict)
+                        or not isinstance(capabilities.get("tools"), dict)
+                    ):
+                        raise ValueError("MCP server does not advertise tool capability")
                     if not isinstance(initialize_result.get("serverInfo"), dict):
                         raise ValueError("MCP initialize response omitted server information")
                     initialized_body = json.dumps(
@@ -464,6 +468,22 @@ class McpFunctionExecutor:
                             status="accepted",
                             message="MCP tool reported an error; reconcile before retry",
                         )
+                    if (
+                        ("content" not in call_result and "structuredContent" not in call_result)
+                        or (
+                            "content" in call_result
+                            and not isinstance(call_result["content"], list)
+                        )
+                        or (
+                            "structuredContent" in call_result
+                            and not isinstance(call_result["structuredContent"], dict)
+                        )
+                        or (
+                            "isError" in call_result
+                            and not isinstance(call_result["isError"], bool)
+                        )
+                    ):
+                        raise ValueError("MCP tool result does not match the supported shape")
                     safe_result = {
                         key: value
                         for key, value in call_result.items()
