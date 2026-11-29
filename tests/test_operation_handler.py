@@ -75,7 +75,7 @@ def make_operation(*, payload=None, idempotency_key="operation-idempotency-001")
     operation_id = uuid4()
     request_id, trace_id = uuid4(), uuid4()
     accepted_payload = payload or {
-        "contract_version": "1.0",
+        "contract_version": "1.1",
         "request_id": str(request_id),
         "trace_id": str(trace_id),
         "tool": {
@@ -166,6 +166,44 @@ async def test_handler_rejects_when_execution_target_changed_after_acceptance():
     assert result.status == "final_failure"
     assert result.error_code == "TOOL_EXECUTION_TARGET_CHANGED"
     assert dispatcher.calls == []
+
+
+
+
+@pytest.mark.asyncio
+async def test_handler_keeps_legacy_v1_payloads_executable():
+    operation, request_id, _ = make_operation()
+    legacy_payload = {
+        **operation.payload,
+        "contract_version": "1.0",
+        "tool": {
+            "tool_id": "inventory.adjust",
+            "version": "2.1.0",
+        },
+    }
+    operation = replace(operation, payload=legacy_payload)
+    identity = AuthenticatedOrganizationUser(
+        user_id=operation.actor_user_id,
+        organization_id=operation.organization_id,
+        role="operator",
+    )
+    dispatcher = DispatcherFake(
+        ToolExecutionResult(
+            request_id=request_id,
+            status=ExecutionStatus.SUCCEEDED,
+            result={"updated": 1},
+        )
+    )
+    handler = SupabaseToolOperationHandler(
+        identity_provider=IdentityFake(identity=identity),
+        registry=RegistryFake(make_tool(organization_id=operation.organization_id)),
+        dispatcher=dispatcher,
+    )
+
+    result = await handler.execute(operation)
+
+    assert result.status == "succeeded"
+    assert len(dispatcher.calls) == 1
 
 
 @pytest.mark.asyncio
