@@ -18,6 +18,7 @@ from dang.providers.ollama import OllamaProvider
 from dang.providers.openai_compatible import OpenAICompatibleProvider
 from dang.providers.routing import ModelRouter, ModelRoutingPolicy
 from dang.tools.adapters.api import ApiFunctionExecutor, ApiTarget
+from dang.tools.adapters.mcp import McpFunctionExecutor, McpTarget
 from dang.tools.adapters.n8n import N8nAdapter
 from dang.tools.adapters.routing import ProviderRoutingExecutor
 from dang.tools.approvals import ApprovalStore
@@ -140,6 +141,99 @@ def build_api_targets_from_environment() -> dict[tuple[UUID, str], ApiTarget]:
             )
         except (TypeError, ValueError) as exc:
             raise RuntimeError(f"API target {target_ref} is invalid") from exc
+    return targets
+
+
+
+def build_mcp_targets_from_environment() -> dict[tuple[UUID, str], McpTarget]:
+    """Load fixed MCP endpoints and explicit DANG-tool-to-server-tool bindings."""
+    raw = os.getenv("DANG_MCP_TARGETS_JSON", "").strip()
+    if not raw:
+        return {}
+    if len(raw) > 65536:
+        raise RuntimeError("DANG_MCP_TARGETS_JSON exceeds the 64 KiB limit")
+
+    def reject_duplicate_keys(pairs):
+        values = {}
+        for key, value in pairs:
+            if key in values:
+                raise ValueError("Duplicate MCP target configuration key")
+            values[key] = value
+        return values
+
+    try:
+        definitions = json.loads(raw, object_pairs_hook=reject_duplicate_keys)
+    except (TypeError, ValueError, json.JSONDecodeError) as exc:
+        raise RuntimeError(
+            "DANG_MCP_TARGETS_JSON must be valid JSON without duplicate keys"
+        ) from exc
+    if not isinstance(definitions, list) or not 1 <= len(definitions) <= 100:
+        raise RuntimeError("DANG_MCP_TARGETS_JSON must contain 1 to 100 target objects")
+
+    expected = {
+        "organization_id",
+        "target_ref",
+        "url",
+        "allowed_hostname",
+        "auth_header_name",
+        "secret_env",
+        "tool_bindings",
+        "timeout_seconds",
+        "max_request_bytes",
+        "max_response_bytes",
+    }
+    required = {
+        "organization_id",
+        "target_ref",
+        "url",
+        "allowed_hostname",
+        "auth_header_name",
+        "secret_env",
+        "tool_bindings",
+    }
+    targets: dict[tuple[UUID, str], McpTarget] = {}
+    for item in definitions:
+        if not isinstance(item, dict) or set(item) - expected or not required.issubset(item):
+            raise RuntimeError("MCP target definition has missing or unknown fields")
+        try:
+            organization_id = UUID(item["organization_id"])
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError("MCP target organization_id must be a UUID") from exc
+
+        target_ref = item["target_ref"]
+        secret_env = item["secret_env"]
+        tool_bindings = item["tool_bindings"]
+        if (
+            not isinstance(target_ref, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", target_ref)
+            or not isinstance(secret_env, str)
+            or not re.fullmatch(r"DANG_MCP_SECRET_[A-Z0-9_]{1,48}", secret_env)
+            or not isinstance(tool_bindings, dict)
+        ):
+            raise RuntimeError("MCP target reference, secret reference, or bindings are invalid")
+        target_key = (organization_id, target_ref)
+        if target_key in targets:
+            raise RuntimeError("MCP target reference is duplicated within an organization")
+
+        secret = os.getenv(secret_env, "")
+        if len(secret) < 16:
+            raise RuntimeError(
+                f"MCP target secret {secret_env} must contain at least 16 characters"
+            )
+        try:
+            targets[target_key] = McpTarget(
+                organization_id=organization_id,
+                url=item["url"],
+                allowed_hostname=item["allowed_hostname"],
+                auth_header_name=item["auth_header_name"],
+                auth_secret=secret,
+                tool_bindings=tool_bindings,
+                timeout_seconds=item.get("timeout_seconds", 20),
+                max_request_bytes=item.get("max_request_bytes", 1_048_576),
+                max_response_bytes=item.get("max_response_bytes", 1_048_576),
+            )
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError(f"MCP target {target_ref} is invalid") from exc
     return targets
 
 
@@ -290,6 +384,9 @@ def build_agent_core_runtime(
         api_targets = build_api_targets_from_environment()
         if api_targets:
             provider_adapters["api"] = ApiFunctionExecutor(api_targets)
+        mcp_targets = build_mcp_targets_from_environment()
+        if mcp_targets:
+            provider_adapters["mcp"] = McpFunctionExecutor(mcp_targets)
         executor = ProviderRoutingExecutor(provider_adapters)
     else:
         if tool_executor is None:
