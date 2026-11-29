@@ -128,3 +128,26 @@ async def test_observer_rejects_execution_id_mismatch():
             workflow_id="wf-1",
             execution_id="exec-42",
         )
+
+
+@pytest.mark.parametrize(
+    "base_url",
+    [
+        "http://n8n.example.test",
+        "https://user:pass@n8n.example.test",
+        "https://n8n.example.test?next=https://attacker.example",
+        "https://n8n.example.test#fragment",
+        "https://n8n.example.test:invalid",
+        "https:///missing-host",
+        "https://n8n.example.test/path with spaces",
+    ],
+)
+def test_observer_rejects_unsafe_or_malformed_api_base_urls(base_url):
+    with pytest.raises(ValueError):
+        N8nExecutionObserver(base_url=base_url, api_key="test-api-key")
+
+
+@pytest.mark.parametrize("api_key", ["", "   ", "key\\nforged: value", "key\\rforged: value"])
+def test_observer_rejects_blank_or_multiline_api_keys(api_key):
+    with pytest.raises(ValueError):
+        N8nExecutionObserver(base_url="https://n8n.example.test", api_key=api_key)
