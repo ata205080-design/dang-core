@@ -158,6 +158,42 @@ async def test_worker_releases_lease_if_handler_raises():
     assert len(persistence.released) == 1
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mismatch", ["run", "worker"])
+async def test_worker_rejects_mismatched_acquired_lease_without_inspecting_or_releasing(mismatch):
+    organization_id, run_id = uuid4(), uuid4()
+    token = uuid4()
+    returned_lease = RunLease(
+        outcome=RunLeaseOutcome.ACQUIRED,
+        run_id=uuid4() if mismatch == "run" else run_id,
+        lease_token=token,
+        worker_id="another-worker" if mismatch == "worker" else "recovery-worker-1",
+    )
+
+    class MismatchedClaimPersistence(PersistenceFake):
+        async def claim_run(self, **kwargs):
+            return returned_lease
+
+    persistence = MismatchedClaimPersistence()
+    coordinator = CoordinatorFake(
+        RecoveryPlan(run_id=run_id, action=RecoveryAction.START_PENDING_STEP)
+    )
+    handler = HandlerFake()
+    worker = RecoveryWorker(
+        persistence=persistence,
+        coordinator=coordinator,
+        handler=handler,
+        worker_id="recovery-worker-1",
+    )
+
+    with pytest.raises(ValueError, match="requested run, worker"):
+        await worker.run_once(organization_id=organization_id, run_id=run_id)
+
+    assert coordinator.calls == 0
+    assert handler.calls == []
+    assert persistence.released == []
+
+
 def test_worker_validates_worker_id_and_lease_duration():
     with pytest.raises(ValueError):
         RecoveryWorker(
