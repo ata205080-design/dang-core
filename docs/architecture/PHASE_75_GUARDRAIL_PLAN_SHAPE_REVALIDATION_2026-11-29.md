@@ -13,7 +13,7 @@ Because GuardrailEngine is the last plan-level policy boundary before AgentCore 
 - `apps/api/src/dang/guardrails/engine.py` now rejects more than one response step and any response step that is not final.
 - GuardrailEngine now rejects duplicate binding target pointers within a tool step.
 - GuardrailEngine validates the syntax of every binding source JSON Pointer before execution.
-- `tests/test_guardrails.py` adds regression cases for a response step before a tool step and duplicate binding targets.
+- `tests/test_guardrails.py` adds regression cases for a response step before a tool step, duplicate binding targets, and malformed source JSON Pointers.
 - `.github/workflows/ci.yml` includes the guardrail engine in Ruff checks and `tests/test_guardrails.py` in the changed test lint scope.
 
 ## Verification
@@ -32,4 +32,4 @@ Source-level guardrail hardening and regression-test source are recorded. Runtim
 
 ## CI result
 
-The workflow runs triggered by the Phase 75 commits (`46270848576`, `46270848587`) completed as failures before any job step started. The job records report `runner_id=0`, empty runner names and empty step arrays. This confirms no CI test or lint step ran; it does not identify the underlying GitHub runner-allocation cause.
+The workflow runs triggered by the Phase 75 commits (`46270848576`, `46270848587`) completed as failures before any job step started. A subsequent regression test was added in commit `c49aae268accff14f2423b59c1110206e20036c7`; its execution is also pending. The job records report `runner_id=0`, empty runner names and empty step arrays. This confirms no CI test or lint step ran; it does not identify the underlying GitHub runner-allocation cause.
