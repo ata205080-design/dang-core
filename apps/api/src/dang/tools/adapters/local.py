@@ -71,7 +71,7 @@ class LocalFunctionExecutor:
         if not isinstance(payload, dict) or set(payload) != expected_keys:
             raise ValueError("Local executor payload does not match the supported contract")
         contract_version = payload.get("contract_version")
-        if contract_version not in {"1.0", "1.1"}:
+        if contract_version not in {"1.0", "1.1", "1.2"}:
             raise ValueError("Local executor payload contract version is unsupported")
         actor = payload.get("actor")
         tool = payload.get("tool")
@@ -99,7 +99,7 @@ class LocalFunctionExecutor:
             or tool.get("execution_provider") != "local"
             or tool.get("workflow_id") is not None
             or (
-                contract_version == "1.1"
+                contract_version in {"1.1", "1.2"}
                 and (
                     not isinstance(tool.get("execution_target_ref"), str)
                     or not tool["execution_target_ref"]
@@ -129,7 +129,7 @@ class LocalFunctionExecutor:
             raise ValueError("Local executor identity or input is invalid") from exc
         handler_key = (
             tool["execution_target_ref"]
-            if contract_version == "1.1"
+            if contract_version in {"1.1", "1.2"}
             else tool["tool_id"]
         )
         return handler_key, arguments, context
