@@ -87,6 +87,7 @@ jobs:
           tests/test_agent_api.py
           tests/test_approval_api.py
           tests/test_approval_continuation.py
+          tests/test_immutable_approval_execution_snapshot_migration.py
           tests/test_google_only_runtime.py
 
       - name: Install PostgreSQL client
