@@ -122,6 +122,12 @@ class OCRmyPDFProcessor:
                     process.communicate(),
                     timeout=self._timeout,
                 )
+            except asyncio.CancelledError:
+                # A cancelled worker coroutine must not leave OCRmyPDF (or its
+                # Tesseract children) consuming CPU after the job lease is gone.
+                if process is not None:
+                    await self._kill_process_tree(process)
+                raise
             except TimeoutError as exc:
                 if process is not None:
                     await self._kill_process_tree(process)
