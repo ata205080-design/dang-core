@@ -6,6 +6,7 @@ import json
 import re
 import socket
 from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Any, Callable, Mapping
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -36,6 +37,8 @@ class McpTarget:
     max_response_bytes: int = 1_048_576
 
     def __post_init__(self) -> None:
+        if not isinstance(self.organization_id, UUID):
+            raise ValueError("MCP target organization_id must be a UUID")
         if (
             not isinstance(self.url, str)
             or not isinstance(self.allowed_hostname, str)
@@ -109,6 +112,9 @@ class McpTarget:
             ):
                 raise ValueError("MCP tool bindings contain an invalid or duplicate name")
             remote_names.add(remote_name)
+        object.__setattr__(
+            self, "tool_bindings", MappingProxyType(dict(self.tool_bindings))
+        )
 
 
 class McpFunctionExecutor:
@@ -260,13 +266,21 @@ class McpFunctionExecutor:
         async with client.stream("POST", target.url, content=body, headers=headers) as response:
             if response.status_code in {301, 302, 303, 307, 308}:
                 raise ValueError("MCP endpoint redirects are not allowed")
+            returned_session = response.headers.get("MCP-Session-Id", session_id)
+            if returned_session is not None and (
+                len(returned_session) > 256
+                or any(ord(char) < 33 or ord(char) > 126 for char in returned_session)
+            ):
+                raise ValueError("MCP server returned an invalid session identifier")
             if notification and response.status_code == 202:
-                return None, response.headers.get("MCP-Session-Id", session_id)
+                return None, returned_session
             if response.status_code != 200:
                 raise ValueError("MCP endpoint returned an unexpected HTTP status")
             content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
             if content_type != "application/json":
-                raise ValueError("MCP endpoint must return application/json in this adapter version")
+                raise ValueError(
+                    "MCP endpoint must return application/json in this adapter version"
+                )
             length = response.headers.get("content-length")
             if length is not None and int(length) > target.max_response_bytes:
                 raise ValueError("MCP response exceeds the configured limit")
@@ -281,7 +295,7 @@ class McpFunctionExecutor:
             json.dumps(decoded, allow_nan=False)
             if not isinstance(decoded, dict) or decoded.get("jsonrpc") != "2.0":
                 raise ValueError("MCP response is not a JSON-RPC 2.0 object")
-            return decoded, response.headers.get("MCP-Session-Id", session_id)
+            return decoded, returned_session
 
     @staticmethod
     def _result(response: dict[str, Any] | None, request_id: int) -> dict[str, Any]:
@@ -302,7 +316,11 @@ class McpFunctionExecutor:
         def reject_external_refs(node: Any) -> None:
             if isinstance(node, dict):
                 for key, value in node.items():
-                    if key in {"$ref", "$dynamicRef"} and isinstance(value, str) and not value.startswith("#"):
+                    if (
+                        key in {"$ref", "$dynamicRef"}
+                        and isinstance(value, str)
+                        and not value.startswith("#")
+                    ):
                         raise ValueError("MCP tool schemas cannot use external references")
                     reject_external_refs(value)
             elif isinstance(node, list):
@@ -360,7 +378,9 @@ class McpFunctionExecutor:
                     )
                     initialize_result = self._result(initialize_response, 1)
                     if initialize_result.get("protocolVersion") != _MCP_PROTOCOL_VERSION:
-                        raise ValueError("MCP server did not negotiate the requested protocol version")
+                        raise ValueError(
+                            "MCP server did not negotiate the requested protocol version"
+                        )
                     if not isinstance(initialize_result.get("capabilities"), dict):
                         raise ValueError("MCP initialize response omitted capabilities")
                     if not isinstance(initialize_result.get("serverInfo"), dict):
