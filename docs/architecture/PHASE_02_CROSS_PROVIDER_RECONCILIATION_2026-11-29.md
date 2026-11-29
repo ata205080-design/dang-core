@@ -142,3 +142,21 @@ Read-only inspection of the live `pg_policies` catalog confirms:
 - The Cloudflare Agent route queries membership with both requested organization ID and the Auth-derived user ID, then requires exactly one active membership. This is compatible with the self-row RLS branch and avoids relying on the broader manager-read branch.
 
 This supports the intended least-privilege membership lookup design at the policy-contract level. A real user-token request is still required to prove the live REST/RLS path. No RLS policy was changed.
+
+
+## CI and migration provenance gate hardening — 2026-11-29
+
+A read-only scan of all six relevant repository branches (`main`, `feature/tool-execution-core`, `feature/google-rag-ingestion-completion`, `audit/supabase-gateway-readiness-2026-11-28`, `fix/gateway-idempotency-replay-guard`, and the safe integration branch) found none of the seven original canonical baseline SQL source files. The live DANG Supabase migration ledger remains correct; this is a repository reproducibility/provenance gap. No SQL was synthesized from the live schema and no migration was applied.
+
+The existing checker `scripts/check_migration_baseline.py` supports `--strict`, and `tests/test_migration_baseline_guard.py` explicitly tests that strict mode fails while the seven exact source files are missing. However, the `Python Quality` workflow had invoked the checker without `--strict`, allowing the CI step to pass despite that known release blocker. This has now been corrected in the integration branch: the workflow invokes `python scripts/check_migration_baseline.py --strict`. This is a CI-only guard change; no application runtime, migration, database, or provider resource was changed. The expected gate will remain red until the exact original SQL sources are recovered from their provenance, not reconstructed.
+
+GitHub Actions runs on the integration branch currently terminate in approximately 2–3 seconds with one job and zero steps (no runner log/step output). This is an infrastructure/runner acquisition failure before test execution, not evidence that pytest or SQL tests failed. No rerun or additional Actions run was requested, to avoid unnecessary quota usage.
+
+## Remaining Phase 03 execution gates
+
+1. Recover the seven original migration files from authoritative source history or deployment artifact; if provenance cannot be found, keep release blocked and require a separately reviewed baseline-recovery plan.
+2. Resolve GitHub Actions runner availability without broad repeated retries.
+3. Run the existing Python + disposable PostgreSQL suite after CI can acquire a runner.
+4. Execute the positive Supabase-authenticated Gateway → HMAC/replay → n8n test-webhook flow with a disposable user and organization membership.
+5. Inventory external/mobile callers before changing the legacy Neon conversation route.
+6. Verify Neon runtime ownership before any schema/branch migration.
