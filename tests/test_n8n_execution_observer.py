@@ -28,7 +28,7 @@ async def test_observer_reads_execution_and_returns_evidence_reference():
                 "id": "exec-42",
                 "workflowId": "wf-1",
                 "status": "success",
-                "data": {"resultData": {"runData": {"HTTP Request": [{"data": {}}]}}},
+                "data": {"resultData": {"runData": {"HTTP Request": [{"data": {"main": [[{"json": {"ok": True}}]}}}]}}},
             },
         )
 
@@ -151,3 +151,36 @@ def test_observer_rejects_unsafe_or_malformed_api_base_urls(base_url):
 def test_observer_rejects_blank_or_multiline_api_keys(api_key):
     with pytest.raises(ValueError):
         N8nExecutionObserver(base_url="https://n8n.example.test", api_key=api_key)
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "run_data",
+    [
+        {"HTTP Request": "not-a-run-list"},
+        {"HTTP Request": [{}]},
+        {"HTTP Request": [{"data": {}}]},
+        {},
+    ],
+)
+async def test_observer_rejects_malformed_or_empty_node_run_evidence(run_data):
+    def handle(request):
+        return httpx.Response(
+            200,
+            json={
+                "id": "exec-42",
+                "workflowId": "wf-1",
+                "status": "success",
+                "data": {"resultData": {"runData": run_data}},
+            },
+        )
+
+    state = await observer(handle).get_execution_state(
+        workflow_id="wf-1",
+        execution_id="exec-42",
+    )
+
+    assert state.status == "success"
+    assert state.result_available is False
+    assert state.evidence_reference is None
