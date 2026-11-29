@@ -406,7 +406,7 @@ begin
         'lease_expires_at', v_expires_at
     );
 end;
-$;
+$$;
 
 create or replace function public.complete_agent_operation(
     p_organization_id uuid,
@@ -453,7 +453,7 @@ begin
 
     return found;
 end;
-$;
+$$;
 
 revoke all on function public.accept_agent_operation(uuid, uuid, text, text, smallint, text, text, jsonb, integer)
     from public, anon, authenticated;
