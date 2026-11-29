@@ -1,5 +1,7 @@
 import io
 import json
+import threading
+import time
 import zipfile
 from uuid import uuid4
 
@@ -364,3 +366,66 @@ async def test_image_malware_scan_runs_before_ocr_and_persistence():
 
     assert scanner.calls == [content]
     assert repository.calls == []
+
+
+
+@pytest.mark.asyncio
+async def test_ingestion_bounds_concurrent_document_extraction_threads():
+    class TrackingExtractor:
+        def __init__(self):
+            self.lock = threading.Lock()
+            self.active = 0
+            self.max_active = 0
+
+        def extract(self, *, content, filename, content_type=None):
+            with self.lock:
+                self.active += 1
+                self.max_active = max(self.max_active, self.active)
+            try:
+                time.sleep(0.03)
+                return "bounded extraction test content"
+            finally:
+                with self.lock:
+                    self.active -= 1
+
+    extractor = TrackingExtractor()
+    repository = RepositoryFake()
+    pipeline = KnowledgeIngestionPipeline(
+        extractor=extractor,
+        chunker=TokenAwareChunker(
+            tokenizer=CharacterCodec(), chunk_tokens=128, overlap_tokens=8
+        ),
+        embeddings=EmbeddingsFake(),
+        repository=repository,
+        embedding_dimensions=4,
+        max_concurrent_extractions=2,
+    )
+
+    await __import__("asyncio").gather(
+        *(
+            pipeline.ingest(
+                organization_id=uuid4(),
+                document_id=uuid4(),
+                filename=f"document-{index}.txt",
+                content=b"bounded worker test",
+                content_type="text/plain",
+            )
+            for index in range(6)
+        )
+    )
+
+    assert extractor.max_active == 2
+    assert len(repository.calls) == 6
+
+
+def test_ingestion_rejects_unsafe_extraction_concurrency_limit():
+    with pytest.raises(ValueError, match="between 1 and 4"):
+        KnowledgeIngestionPipeline(
+            extractor=DocumentTextExtractor(),
+            chunker=TokenAwareChunker(
+                tokenizer=CharacterCodec(), chunk_tokens=12, overlap_tokens=2
+            ),
+            embeddings=EmbeddingsFake(),
+            repository=RepositoryFake(),
+            max_concurrent_extractions=5,
+        )
