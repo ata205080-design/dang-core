@@ -84,3 +84,29 @@ The false Supabase project-ID blocker is cleared. Remaining blockers are Neon ro
 A read-only catalog query on `xxcofgrqofonjqrckkze` confirms 14 public tables, all 14 with RLS enabled, and 48 public policies. The only public SECURITY DEFINER function is `create_organization(text,text)`; its definition fixes `search_path` to `pg_catalog, public`, rejects null `auth.uid()`, creates an organization with the caller as creator, and creates an active owner membership. Catalog privileges confirm authenticated EXECUTE=true and anon EXECUTE=false. This appears consistent with self-service organization creation; retain it pending application-level authorization/rate-limit review rather than revoking it solely to silence the advisor.
 
 Auth leaked-password protection remains disabled (Security Advisor warning). Enabling it is a project Auth setting change and is not performed in this read-only phase. The 21 unused-index notices are informational and no indexes were dropped.
+
+
+## Cloudflare Worker route-level identity split — verified from deployed test script
+
+Read-only retrieval of the deployed `dang-gateway-test` script shows two different request paths inside the same Worker:
+
+1. `POST /v1/agent/execute` calls `verifySupabaseMembership`: it validates the access token through the DANG Supabase `/auth/v1/user` endpoint, looks up `public.organization_members` scoped by `organization_id` and `user_id`, requires exactly one active membership and an allowed role, then signs a short-lived gateway proof whose issuer is the Supabase `/auth/v1` URL. The Worker binding `DANG_SUPABASE_URL` matches `https://xxcofgrqofonjqrckkze.supabase.co`.
+2. `POST /v1/conversations[/<uuid>/messages]` instead calls a local `verifyJwt` implementation whose issuer/audience and JWKS are hard-coded to a Neon Auth endpoint, and uses Hyperdrive `DANG_TEST_DB` to call Neon schema function `dang.accept_gateway_context`.
+
+This is a concrete dual-identity/dual-database legacy path, not merely an abstract binding mismatch. The Supabase-backed Agent route and Neon-backed Conversations route coexist in the same deployed test Worker. Do not remove or change the legacy route until repository/mobile references and current callers are inventoried; do not promote this Worker. The safe completion is to make the Supabase-backed route the sole approved DANG runtime path after positive end-to-end verification, then separately retire or explicitly isolate the Neon-backed legacy path with owner approval.
+
+The Worker script's `workers.dev` subdomain is enabled, although script metadata reports no custom routes. Its configured n8n target is the test webhook `https://ata66.app.n8n.cloud/webhook-test/dang-agent-core`; this remains a test destination, not a published production webhook. No Worker code, binding, route, secret, Durable Object, or deployment was changed.
+
+## n8n execution evidence clarification
+
+The n8n Central Execution Agent has 19 recorded executions, all with n8n execution status `success`; these are manual test runs, not production executions. The most recent Execution 129 ends at `DANG Reject Unverified Gateway` with `SIGNATURE_INVALID`, `securityContext.verified=false`, and `businessOperationExecuted=false`. Thus "success" means the negative test workflow completed successfully by blocking the forged request; it does not prove a valid request path.
+
+The central workflow is inactive and not published. WF-040 is also inactive/not published. Its graph calls the task planner, approval manager, tool selector, tool executor, observation, queue, recovery, and task-history subworkflows, then its additional module router explicitly marks dispatch as `SELECTION_ONLY`, `invoked:false`; dynamic module execution remains disabled. No n8n workflow was edited, activated, or published.
+
+## Updated safe next step
+
+Before any code or live Worker change:
+- inspect repository/mobile clients for use of `/v1/conversations` and `/v1/agent/execute`;
+- add or complete a disposable positive-path test using a real Supabase test user and active test organization membership;
+- validate HMAC proof, replay rejection, tenant/user binding, and the n8n test webhook response end-to-end;
+- keep Neon branch and legacy route intact until caller inventory and compatibility evidence permit a safe retirement plan.
