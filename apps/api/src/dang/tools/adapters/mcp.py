@@ -271,7 +271,8 @@ class McpFunctionExecutor:
                 raise ValueError("MCP endpoint redirects are not allowed")
             returned_session = response.headers.get("MCP-Session-Id", session_id)
             if returned_session is not None and (
-                len(returned_session) > 256
+                not returned_session
+                or len(returned_session) > 256
                 or any(ord(char) < 33 or ord(char) > 126 for char in returned_session)
             ):
                 raise ValueError("MCP server returned an invalid session identifier")
@@ -316,7 +317,17 @@ class McpFunctionExecutor:
         if not isinstance(schema, dict) or schema.get("type") != "object":
             raise ValueError("MCP server tool schema must be a JSON object schema")
 
-        def reject_external_refs(node: Any) -> None:
+        encoded_schema = json.dumps(schema, allow_nan=False).encode("utf-8")
+        if len(encoded_schema) > 131_072:
+            raise ValueError("MCP remote tool schema exceeds 128 KiB")
+
+        visited_nodes = 0
+
+        def reject_external_refs(node: Any, depth: int = 0) -> None:
+            nonlocal visited_nodes
+            visited_nodes += 1
+            if depth > 32 or visited_nodes > 10_000:
+                raise ValueError("MCP remote tool schema exceeds structural limits")
             if isinstance(node, dict):
                 for key, value in node.items():
                     if (
@@ -325,10 +336,10 @@ class McpFunctionExecutor:
                         and not value.startswith("#")
                     ):
                         raise ValueError("MCP tool schemas cannot use external references")
-                    reject_external_refs(value)
+                    reject_external_refs(value, depth + 1)
             elif isinstance(node, list):
                 for value in node:
-                    reject_external_refs(value)
+                    reject_external_refs(value, depth + 1)
 
         reject_external_refs(schema)
         try:
@@ -423,6 +434,11 @@ class McpFunctionExecutor:
                         remote_tools.extend(page_tools)
                         if len(remote_tools) > 1000:
                             raise ValueError("MCP server tool catalog exceeds its limit")
+                        catalog_size = len(
+                            json.dumps(remote_tools, allow_nan=False).encode("utf-8")
+                        )
+                        if catalog_size > target.max_response_bytes:
+                            raise ValueError("MCP server tool catalog exceeds its byte limit")
                         next_cursor = listed.get("nextCursor")
                         if next_cursor is None:
                             break
