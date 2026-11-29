@@ -8,6 +8,7 @@ from dang.core.runtime_factory import (
     build_model_router_from_environment,
 )
 from dang.tools.adapters.api import ApiFunctionExecutor
+from dang.tools.adapters.mcp import McpFunctionExecutor
 from dang.tools.adapters.n8n import N8nAdapter
 from dang.tools.adapters.routing import ProviderRoutingExecutor
 from dang.tools.registry import InMemoryToolRegistry
@@ -25,6 +26,7 @@ def configure_gemini(monkeypatch) -> None:
     monkeypatch.setenv("DANG_LLM_GEMINI_MODEL", "gemini-test")
     monkeypatch.setenv("DANG_LLM_LANGUAGES", "fa,en,ar")
     monkeypatch.delenv("DANG_API_TARGETS_JSON", raising=False)
+    monkeypatch.delenv("DANG_MCP_TARGETS_JSON", raising=False)
 
 
 def test_model_router_factory_requires_explicit_language_configuration(monkeypatch) -> None:
@@ -251,3 +253,79 @@ def test_operation_worker_runtime_is_constructed_only_when_explicitly_enabled(mo
     assert isinstance(runtime._operation_ledger, SupabaseOperationLedger)
     assert isinstance(runtime._operation_worker, OperationOutboxWorker)
     assert runtime._operation_worker._worker_id == "test-operation-worker"
+
+
+def test_agent_runtime_factory_adds_tenant_scoped_mcp_targets(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv(
+        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
+    )
+    monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "x" * 40)
+    monkeypatch.setenv("DANG_MCP_SECRET_INVENTORY", "inventory-mcp-secret-value-123")
+    monkeypatch.setenv(
+        "DANG_MCP_TARGETS_JSON",
+        json.dumps(
+            [
+                {
+                    "organization_id": "00000000-0000-4000-8000-000000000001",
+                    "target_ref": "mcp-inventory-v1",
+                    "url": "https://mcp.example.com/mcp",
+                    "allowed_hostname": "mcp.example.com",
+                    "auth_header_name": "Authorization",
+                    "secret_env": "DANG_MCP_SECRET_INVENTORY",
+                    "tool_bindings": {
+                        "inventory.adjust": "adjust_stock",
+                        "inventory.read": "read_stock",
+                    },
+                }
+            ]
+        ),
+    )
+
+    runtime = build_agent_core_runtime(
+        supabase_client=object(),
+        knowledge_runtime=KnowledgeRuntimeFake(),
+    )
+
+    executor = runtime._dispatcher._executor
+    assert isinstance(executor, ProviderRoutingExecutor)
+    assert isinstance(executor._adapters["n8n"], N8nAdapter)
+    assert isinstance(executor._adapters["mcp"], McpFunctionExecutor)
+    target = executor._adapters["mcp"]._targets[
+        (UUID("00000000-0000-4000-8000-000000000001"), "mcp-inventory-v1")
+    ]
+    assert target.tool_bindings == {
+        "inventory.adjust": "adjust_stock",
+        "inventory.read": "read_stock",
+    }
+    assert "inventory-mcp-secret-value-123" not in repr(target)
+
+
+def test_agent_runtime_factory_rejects_mcp_secret_outside_managed_namespace(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv(
+        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
+    )
+    monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "x" * 40)
+    monkeypatch.setenv(
+        "DANG_MCP_TARGETS_JSON",
+        json.dumps(
+            [
+                {
+                    "organization_id": "00000000-0000-4000-8000-000000000001",
+                    "target_ref": "mcp-inventory-v1",
+                    "url": "https://mcp.example.com/mcp",
+                    "allowed_hostname": "mcp.example.com",
+                    "auth_header_name": "Authorization",
+                    "secret_env": "SUPABASE_SERVICE_ROLE_KEY",
+                    "tool_bindings": {"inventory.adjust": "adjust_stock"},
+                }
+            ]
+        ),
+    )
+
+    with pytest.raises(RuntimeError, match="secret reference"):
+        build_agent_core_runtime(
+            supabase_client=object(),
+            knowledge_runtime=KnowledgeRuntimeFake(),
+        )
