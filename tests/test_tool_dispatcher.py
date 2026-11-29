@@ -136,7 +136,6 @@ async def test_dispatch_supports_custom_tool_without_legacy_workflow_id():
     assert executor.payloads[0]["tool"]["workflow_id"] is None
 
 
-
 @pytest.mark.asyncio
 async def test_dispatcher_routes_tool_to_declared_provider():
     organization_id, user_id = uuid4(), uuid4()
