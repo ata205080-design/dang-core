@@ -217,3 +217,30 @@ async def test_worker_does_not_redeliver_successful_handler_after_lost_lease():
     assert handler.calls == 1
     assert ledger.completed_outbox
     assert ledger.failed_outbox == []
+
+@pytest.mark.asyncio
+async def test_worker_quarantines_success_without_result_payload():
+    ledger = FakeLedger()
+    handler = FakeHandler(OperationExecutionResult(status="succeeded", result=None))
+    report = await OperationOutboxWorker(
+        ledger=ledger, handler=handler, worker_id="worker-1"
+    ).run_once()
+
+    assert report.quarantined == 1
+    assert ledger.completed_operations[0]["status"] == "unknown_outcome"
+    assert ledger.completed_operations[0]["error_code"] == "HANDLER_RETURNED_INVALID_SUCCESS_RESULT"
+
+
+@pytest.mark.asyncio
+async def test_worker_quarantines_invalid_retry_delay():
+    ledger = FakeLedger()
+    handler = FakeHandler(OperationExecutionResult(
+        status="retryable_failure", error_code="TEMPORARY", retry_delay_seconds=0
+    ))
+    report = await OperationOutboxWorker(
+        ledger=ledger, handler=handler, worker_id="worker-1"
+    ).run_once()
+
+    assert report.quarantined == 1
+    assert ledger.completed_operations[0]["status"] == "unknown_outcome"
+    assert ledger.completed_operations[0]["error_code"] == "HANDLER_RETURNED_INVALID_RETRY_DELAY"
