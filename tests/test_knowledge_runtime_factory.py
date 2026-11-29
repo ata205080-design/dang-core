@@ -1,6 +1,7 @@
 import pytest
 
-from dang.knowledge.runtime_factory import build_knowledge_runtime
+from dang.knowledge.ocr import ImageOCRDocumentTextExtractor
+from dang.knowledge.runtime_factory import build_knowledge_runtime, build_pdf_ocr_components
 
 
 def test_runtime_rejects_embedding_dimensions_incompatible_with_supabase_schema(monkeypatch):
@@ -33,3 +34,20 @@ def test_runtime_requires_explicit_installed_ocr_language_packs(monkeypatch):
 
     with pytest.raises(RuntimeError, match="DANG_OCR_LANGUAGES must not be empty"):
         build_knowledge_runtime(supabase_client=object())
+
+
+
+@pytest.mark.parametrize("engine", ["ocrmypdf", "tesseract"])
+def test_pdf_ocr_runtime_also_enables_bounded_jpeg_png_ocr(engine):
+    extractor, processor = build_pdf_ocr_components(
+        engine=engine,
+        languages="eng+fas+ara",
+        timeout_seconds=120,
+        max_input_bytes=10 * 1024 * 1024,
+        max_output_bytes=20 * 1024 * 1024,
+        max_pages=50,
+        max_expanded_bytes=50 * 1024 * 1024,
+    )
+
+    assert isinstance(extractor, ImageOCRDocumentTextExtractor)
+    assert (processor is not None) is (engine == "ocrmypdf")
