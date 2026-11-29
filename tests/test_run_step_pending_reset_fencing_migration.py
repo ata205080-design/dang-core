@@ -9,13 +9,13 @@ def test_run_step_trigger_requires_live_lease_for_mutating_non_pending_steps():
         / "supabase/migrations/20261129120000_dang_run_step_pending_reset_fencing.sql"
     ).read_text()
     match = re.search(
-        r"create\\s+or\\s+replace\\s+function\\s+private\\.enforce_agent_run_step_lease"
-        r".*?\\bas\\s+\\$\\$(.*?)\\$\\$;",
+        r"create\s+or\s+replace\s+function\s+private\.enforce_agent_run_step_lease"
+        r".*?\bas\s+\$\$(.*?)\$\$;",
         migration,
         flags=re.IGNORECASE | re.DOTALL,
     )
     assert match is not None
-    body = re.sub(r"\\s+", " ", match.group(1).lower())
+    body = re.sub(r"\s+", " ", match.group(1).lower())
     assert "new.status <> 'pending'" in body
     assert "tg_op = 'update' and old.status <> 'pending'" in body
     assert "new.lease_token is null" in body
