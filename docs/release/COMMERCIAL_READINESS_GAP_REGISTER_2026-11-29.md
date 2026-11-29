@@ -28,7 +28,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 | Area | Current evidence | Release gate |
 |---|---|---|
 | Database source chain | Seven canonical historical baseline SQL files are missing; migration reconciliation records 33 feature migrations | Recover exact seven source files; replay full chain on disposable DB; validate RLS/RPCs |
-| Tool execution | Phases 133–134 make Supabase registry provider-aware, preserve legacy n8n as default, add typed `execution_target_ref`, version durable payloads, and bind non-n8n targets against live tenant registry state. Local adapter now resolves new payloads only through its explicit target-ref allowlist. | Implement server-side API/MCP target catalogs and adapters, wire local/API/MCP into runtime construction, add secret/OAuth controls, and run end-to-end tenant-isolation/approval/metering tests |
+| Tool execution | Phases 133–135 make the registry provider-aware, bind non-n8n targets to tenant-scoped refs, preserve legacy n8n payloads, and add an allowlisted tenant-scoped HTTPS API adapter wired through the runtime router. API destinations are server-configured; DNS public-IP checks, no redirects, response caps and ambiguous-outcome handling are implemented. | Enforce production egress network policy against DNS rebinding; validate against a real idempotent API; add database-backed OAuth/secret lifecycle, MCP adapter, local runtime catalog, and end-to-end tenant isolation/approval/metering tests |
 | Durable automation | Durable acceptance is used only for a single independent tool step | Add checkpointed multi-step continuation, approval and retry recovery |
 | Personal assistant | Public Agent API requires organization_id and active membership | Add separately authorized personal scope without requiring organization membership |
 | Assistant modes | Personal assistant, customer responder and combined mode are not explicit server-owned modes in reviewed API | Add server-owned assistant profile/mode policy |
@@ -108,3 +108,17 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Added registry, dispatcher, operation-handler and local-adapter regression tests. Tests/Ruff/CI remain unexecuted.
 - API and MCP adapters/target catalogs are still not implemented. A configured reference alone does not make these providers executable.
 - Report: `docs/architecture/PHASE_134_VERSIONED_PROVIDER_TARGET_REFERENCES_2026-11-30.md`.
+
+
+## Phase 135 — Allowlisted tenant-scoped API executor
+
+- Added `ApiFunctionExecutor` and immutable `ApiTarget` definitions.
+- API target lookup is bound to `(organization_id, execution_target_ref)`; a target configured for one organization cannot be selected by another.
+- Requires fixed HTTPS host/port, rejects IP-literal destinations, URL userinfo/query/fragment and path traversal, restricts auth header names, and hides secrets from object representations.
+- Resolves DNS before each request and rejects non-public addresses; production egress firewall/network policy remains mandatory to close DNS rebinding between the check and connection.
+- Redirects are disabled, request timeouts are bounded, response size is capped, and ambiguous remote outcomes remain non-terminal pending reconciliation.
+- Added strict server-side `DANG_API_TARGETS_JSON` configuration with per-target organization UUID and secret environment references. No secret values are placed in JSON/database.
+- Runtime now routes through `ProviderRoutingExecutor`; the existing n8n adapter remains in place and API is added only when configured. Missing providers fail closed rather than falling back to n8n.
+- Added API executor and runtime tests for tenant isolation, unknown refs, DNS, redirects, response caps, secret references and n8n compatibility. Tests/Ruff/live API verification remain unexecuted because Actions reports `steps: null` and its log artifact is unavailable.
+- MCP adapter and durable OAuth/secret connection management remain outstanding.
+- Report: `docs/architecture/PHASE_135_ALLOWLISTED_TENANT_SCOPED_API_EXECUTOR_2026-11-30.md`.
