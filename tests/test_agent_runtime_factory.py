@@ -87,7 +87,9 @@ def test_agent_runtime_factory_injects_durable_n8n_execution_path(monkeypatch) -
         runtime._dispatcher._execution_persistence,
         SupabaseExecutionPersistence,
     )
-    assert runtime._dispatcher._executor._adapters["n8n"]._url.endswith("/webhook/dang-tool-execute")
+    assert runtime._dispatcher._executor._adapters["n8n"]._url.endswith(
+        "/webhook/dang-tool-execute"
+    )
 
 
 class CustomToolExecutor:
