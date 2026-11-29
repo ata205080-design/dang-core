@@ -196,7 +196,7 @@ begin
         raise exception 'exhausted outbox event was not dead-lettered';
     end if;
 end;
-$;
+$$;
 
 drop trigger test_fail_operation_outbox_insert on public.agent_outbox;
 drop function public.test_fail_operation_outbox_insert();
