@@ -513,6 +513,61 @@ async def test_core_rejects_approval_result_without_approval_reference():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("payload", "expected_error"),
+    [
+        (None, "EXECUTOR_OUTPUT_MISSING"),
+        ({"employee_id": 123}, "EXECUTOR_OUTPUT_SCHEMA_MISMATCH"),
+    ],
+)
+async def test_core_quarantines_success_with_untrusted_output_before_dependents(
+    payload, expected_error
+):
+    definition = make_tool().model_copy(
+        update={
+            "output_schema": {
+                "type": "object",
+                "properties": {"employee_id": {"type": "string"}},
+                "required": ["employee_id"],
+                "additionalProperties": False,
+            }
+        }
+    )
+    plan = make_plan(definition, step_count=2)
+    context = make_context()
+    dispatcher = DispatcherFake([
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.SUCCEEDED,
+            result=payload,
+        )
+    ])
+    responder = ResponderFake()
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=responder,
+    )
+
+    result = await core.handle(
+        user_request="Look up employee and then continue",
+        context=context,
+        language="en",
+    )
+
+    assert result.status == "in_progress"
+    assert result.error_code is None
+    assert len(result.step_results) == 1
+    assert result.step_results[0][1].status == ExecutionStatus.ACCEPTED
+    assert result.step_results[0][1].error_code == expected_error
+    assert result.step_results[0][1].result is None
+    assert len(dispatcher.calls) == 1
+    assert responder.calls == []
+
+
+@pytest.mark.asyncio
 async def test_core_stops_on_executor_failure_and_never_runs_dependents():
     definition = make_tool()
     plan = make_plan(definition, step_count=2)
