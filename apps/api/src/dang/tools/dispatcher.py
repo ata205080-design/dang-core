@@ -292,7 +292,14 @@ class ToolDispatcher:
         }
 
         try:
-            result = await self._executor.execute(payload)
+            execute_with_timeout = getattr(self._executor, "execute_with_timeout", None)
+            if callable(execute_with_timeout):
+                result = await execute_with_timeout(
+                    payload,
+                    timeout_seconds=tool.timeout_seconds,
+                )
+            else:
+                result = await self._executor.execute(payload)
             if result.status not in {"succeeded", "failed", "accepted"}:
                 raise ValueError("Unsupported executor status")
             if result.status == "succeeded" and result.result is None:
