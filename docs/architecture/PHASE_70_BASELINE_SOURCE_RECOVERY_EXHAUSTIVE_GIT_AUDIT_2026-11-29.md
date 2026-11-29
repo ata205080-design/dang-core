@@ -75,3 +75,9 @@ A live schema dump may help validate recovered source, but it is not a substitut
 ## Gate
 
 **Blocked pending authoritative source recovery.** Do not use `generated-candidate-2026-11-28.sql` or `baseline_bootstrap.sql` as replacements. Do not run `db pull`, migration repair, or `db push` to manufacture historical provenance.
+
+## Deleted-path history check
+
+A second read-only check queried GitHub commit history by the exact `supabase/migrations/<filename>` path for each of the seven baseline files. All seven queries returned zero commits. Thus, the currently accessible GitHub commit history does not expose a deletion commit or historical blob at those exact paths.
+
+This check is scoped to the exact expected paths; it cannot rule out a copy under a different filename or in an external repository, local clone, bundle, or backup.
