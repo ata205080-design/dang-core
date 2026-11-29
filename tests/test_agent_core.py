@@ -633,6 +633,37 @@ async def test_core_stops_on_executor_failure_and_never_runs_dependents():
     assert len(dispatcher.calls) == 1
 
 
+
+
+
+@pytest.mark.asyncio
+async def test_core_rejects_guardrails_that_downgrade_mandatory_tool_approval():
+    definition = make_tool().model_copy(
+        update={"risk_level": RiskLevel.HIGH, "approval_required": False}
+    )
+    plan = make_plan(definition)
+    context = make_context()
+    dispatcher = DispatcherFake([])
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+    )
+
+    from dang.guardrails.engine import GuardrailDenied
+
+    with pytest.raises(GuardrailDenied, match="cannot downgrade"):
+        await core.handle(
+            user_request="Perform a high-risk operation",
+            context=context,
+            language="en",
+        )
+
+    assert dispatcher.calls == []
+
+
 @pytest.mark.asyncio
 async def test_core_rejects_guardrail_decision_for_a_different_plan():
     definition = make_tool()
