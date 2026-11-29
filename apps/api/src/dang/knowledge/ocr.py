@@ -198,7 +198,7 @@ class OCRDocumentTextExtractor(DocumentTextExtractor):
         self,
         *,
         ocr_provider: PdfOCRProvider | None,
-        image_ocr_provider: ImageOCRProvider,
+        image_ocr_provider: ImageOCRProvider | None = None,
         ocr_languages: str = "eng+fas+ara",
         max_ocr_pages: int = 50,
         max_ocr_seconds: float = 180.0,
