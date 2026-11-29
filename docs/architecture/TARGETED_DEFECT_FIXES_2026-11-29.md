@@ -83,3 +83,22 @@ The latest Python Quality and Google Play RTDN Ordering SQL jobs were re-run onc
 9. Inspect the existing mobile client and wire only missing API/UI behavior.
 
 No canonical Supabase migration, n8n activation, Cloudflare Worker deployment, PR merge, production payment, or production deployment was performed.
+
+
+## n8n central workflow negative-path test
+
+The existing inactive `DANG — Central Execution Agent` draft was tested without changing or publishing it.
+
+- Workflow ID: `M7cQ53bNKkUCEHto`
+- Draft version: `107463e7-5f2b-4311-8c32-f18bf1652a92`
+- Test execution: `129`
+- Test mode: manual, with pinned trigger input and pinned verifier response (no real Cloudflare request).
+- Input: spoofed `VERIFIED_GATEWAY` marker and a forged proof.
+- Pinned verifier response: `verified=false`, `SIGNATURE_INVALID`, HTTP 401.
+- Actual workflow result: `BLOCKED / SIGNATURE_INVALID`.
+- Trusted security context was cleared (`verified=false`, tenant/user null, roles empty).
+- `businessOperationExecuted=false`.
+- Last executed node: `DANG Reject Unverified Gateway`.
+- `DANG Execute WF-040 Orchestrator` was not executed.
+
+This proves the tested negative branch rejects a forged proof in the current draft. It does **not** prove a valid signed request, live Cloudflare verifier, replay Durable Object, or business operation path. The workflow remains inactive and unpublished.
