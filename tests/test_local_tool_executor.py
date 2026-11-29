@@ -44,6 +44,42 @@ async def test_local_executor_calls_only_explicitly_registered_tool():
 
 
 @pytest.mark.asyncio
+async def test_local_executor_resolves_new_contract_only_by_allowlisted_target_ref():
+    observed = {}
+
+    async def read_inventory(arguments, context):
+        observed["arguments"] = arguments
+        return {"available": 9}
+
+    payload = make_payload()
+    payload["contract_version"] = "1.1"
+    payload["tool"]["execution_target_ref"] = "local.inventory.read"
+    executor = LocalFunctionExecutor({"local.inventory.read": read_inventory})
+
+    result = await executor.execute(payload)
+
+    assert result.status == "succeeded"
+    assert result.result == {"available": 9}
+    assert observed["arguments"] == {"warehouse_id": "WH-1"}
+
+
+@pytest.mark.asyncio
+async def test_local_executor_does_not_fallback_to_tool_id_for_unregistered_target_ref():
+    async def read_inventory(arguments, context):
+        return {"available": 9}
+
+    payload = make_payload()
+    payload["contract_version"] = "1.1"
+    payload["tool"]["execution_target_ref"] = "local.inventory.v2"
+    executor = LocalFunctionExecutor({"inventory.read": read_inventory})
+
+    result = await executor.execute(payload)
+
+    assert result.status == "failed"
+    assert result.error_code == "LOCAL_TOOL_NOT_REGISTERED"
+
+
+@pytest.mark.asyncio
 async def test_local_executor_rejects_unregistered_tool_without_dynamic_resolution():
     async def read_inventory(arguments, context):
         return {"available": 7}
