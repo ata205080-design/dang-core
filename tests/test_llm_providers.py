@@ -1,5 +1,6 @@
 import httpx
 import pytest
+from uuid import uuid4
 
 from dang.providers.contracts import (
     ChatMessage,
@@ -7,6 +8,7 @@ from dang.providers.contracts import (
     ProviderCapabilities,
     ProviderRejectedError,
     ProviderUnavailableError,
+    ProviderUsageContext,
 )
 from dang.providers.gemini import GeminiProvider
 from dang.providers.ollama import OllamaProvider
@@ -164,6 +166,68 @@ async def test_gemini_usage_receipt_fails_closed_for_missing_or_invalid_metadata
     assert result.content == "Answer"
     assert result.usage_receipt is not None
     assert result.usage_receipt.status == expected_status
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_router_binds_gemini_usage_receipt_to_internal_call_context_only():
+    context = ProviderUsageContext(
+        organization_id=uuid4(),
+        user_id=uuid4(),
+        request_id=uuid4(),
+        call_id=uuid4(),
+        call_purpose="planning",
+    )
+    observed = {}
+
+    async def handler(http_request):
+        body = __import__("json").loads(http_request.content)
+        observed["body"] = body
+        serialized = http_request.content.decode("utf-8")
+        for identity in (
+            str(context.organization_id),
+            str(context.user_id),
+            str(context.request_id),
+            str(context.call_id),
+        ):
+            assert identity not in serialized
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [{
+                    "content": {"parts": [{"text": "{\\"goal\\":\\"ok\\"}"}]},
+                    "finishReason": "STOP",
+                }],
+                "usageMetadata": {
+                    "promptTokenCount": 8,
+                    "candidatesTokenCount": 3,
+                    "totalTokenCount": 11,
+                },
+                "responseId": "bound-response-1",
+                "modelVersion": "gemini-bound-v1",
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = GeminiProvider(
+        model="gemini-test",
+        api_key="gemini-secret",
+        capabilities=capabilities("gemini", "gemini-test"),
+        client=client,
+    )
+    router = ModelRouter({"gemini": provider})
+    result = await router.generate(
+        request(usage_context=context),
+        ModelRoutingPolicy(preferred_provider_ids=("gemini",), allow_fallback=False),
+    )
+
+    assert result.usage_event is not None
+    assert result.usage_event.context == context
+    assert result.usage_event.receipt.status == "verified"
+    assert result.usage_event.provider_response_id == "bound-response-1"
+    assert result.usage_event.provider_model_version == "gemini-bound-v1"
+    assert result.usage_event.observed_at.tzinfo is not None
+    assert "systemInstruction" in observed["body"]
     await client.aclose()
 
 
