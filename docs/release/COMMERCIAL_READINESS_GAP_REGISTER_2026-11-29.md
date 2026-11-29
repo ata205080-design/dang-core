@@ -1,0 +1,59 @@
+# DANG Commercial Readiness Gap Register
+
+Date: 2026-11-29
+Repository: ata205080-design/dang-core
+Current working branch: feature/operation-ledger-outbox
+Current branch HEAD at report creation: 9437c34ad1a14fe0d925ccb0787fae63c45f6e0a
+
+## Current state
+
+This repository is the DANG backend/core repository. The repository tree contains Python API/backend, database migrations, tests, and deployment documentation; it does not contain an Android/iOS/mobile client implementation. Client readiness must therefore be tracked in the separate client repository/project, not inferred from this backend.
+
+## Work recorded in the current branch
+
+- Phase 118: outbox lease-loss safety implementation and report.
+- Phase 121: n8n decoupling audit and implementation gates.
+- Phase 122: knowledge/RAG production readiness audit.
+- Phase 123: billing and account privacy safety audit.
+- Phase 124: Agent Core, memory, and product-mode audit.
+- PPTX support: added bounded PowerPoint slide text/table extraction, declared python-pptx dependency, and added two focused tests. Source files were fetched back from GitHub to verify the changes.
+
+## Launch blockers
+
+| Area | Current evidence | Release gate |
+|---|---|---|
+| Database source chain | Seven canonical historical baseline SQL files are missing; migration reconciliation records 33 feature migrations | Recover exact seven source files; replay full chain on disposable DB; validate RLS/RPCs |
+| Tool execution | Agent runtime, tool registry, dispatcher and recovery remain coupled to n8n | Make n8n an optional adapter without weakening approval, idempotency, policy or audit |
+| Durable automation | Durable acceptance is used only for a single independent tool step | Add checkpointed multi-step continuation, approval and retry recovery |
+| Personal assistant | Public Agent API requires organization_id and active membership | Add separately authorized personal scope without requiring organization membership |
+| Assistant modes | Personal assistant, customer responder and combined mode are not explicit server-owned modes in reviewed API | Add server-owned assistant profile/mode policy |
+| Model preferences | Provider policy is environment-driven in reviewed runtime factory | Add trusted user/tenant model policy and local-only controls |
+| Knowledge formats | PDF, DOCX, XLSX, CSV, TXT, Markdown and HTML; PPTX initial extraction added in current branch | Review PPTX extraction in CI; add JPG/PNG OCR with pixel/time bounds |
+| Knowledge scale | 10 MiB default upload; 50-page default OCR; no 100-page benchmark evidence | Run representative 100-page digital/scanned tests and capacity benchmarks |
+| Billing | Google Play verification and RTDN source paths exist | Validate exact SQL functions, RLS, Play staging lifecycle, duplicate/replay and refund/cancel cases |
+| Account deletion | Inventory-first executor and ten resource groups exist in code manifest | Reconcile every resource against canonical schema, storage, billing, knowledge and retention duties |
+| Workers | Knowledge worker has a polling entrypoint; operation worker has protected batch endpoint | Deploy/monitor each worker separately; operation worker needs an approved autonomous trigger |
+| Mobile client | No mobile UI/client source in this repository | Integrate and release the separate mobile client against versioned API contracts |
+| CI | Latest Actions jobs for the PPTX commits concluded failure with zero reported steps; log download returned BlobNotFound | Restore runner availability and obtain a real test/lint/SQL run before merge |
+
+## Safe next implementation order
+
+1. Recover canonical baseline migrations while continuing schema-independent backend work.
+2. Finish document extraction: PPTX test execution, JPG/PNG OCR, and large-file capacity controls.
+3. Decouple n8n from runtime construction and generic tool contracts using a provider-neutral execution target.
+4. Implement personal scope and server-owned assistant profiles/modes.
+5. Complete durable multi-step execution and the operation worker scheduling/monitoring design.
+6. Validate billing and account deletion SQL against the recovered schema.
+7. Integrate the mobile client and run end-to-end flows.
+8. Execute full CI, security/RLS regression, disposable database replay, and staging acceptance.
+9. Only then create a release candidate and request explicit approval for merge/deployment.
+
+## Explicit non-actions
+
+- main was not changed by this work.
+- No canonical Supabase migration was executed.
+- No production data, storage, or secrets were changed.
+- No n8n workflow or worker was activated.
+- No billing or account deletion action was run.
+- No merge, production deployment, or public release occurred.
+- Tests have not been proven to pass for the PPTX addition.
