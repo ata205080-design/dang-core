@@ -171,4 +171,4 @@ def test_approval_continuation_rejects_identity_provider_organization_mismatch()
     assert response.status_code == 403
     assert identity.calls == [("verified-token", requested_organization_id)]
     assert core.calls == []
-\n
+
