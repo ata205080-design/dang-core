@@ -1,5 +1,6 @@
 import asyncio
 import httpx
+from dataclasses import replace
 from uuid import UUID
 
 import pytest
@@ -50,8 +51,10 @@ class FakeStorageClient:
     def __init__(self, *, delay=0):
         self.delay = delay
         self.cancelled = False
+        self.calls = []
 
     async def download_storage_object(self, **kwargs):
+        self.calls.append(kwargs)
         assert kwargs["object_path"] == _job().source_uri
         try:
             if self.delay:
@@ -106,6 +109,20 @@ async def test_worker_processes_claimed_job_with_fenced_lease_and_heartbeat():
     assert queue.failures == []
     assert ingestion.calls[0]["worker_lease"] == KnowledgeWorkerLease(JOB, LEASE)
     assert ingestion.calls[0]["content"] == b"safe pdf bytes"
+
+
+async def test_worker_rejects_storage_path_not_bound_to_claimed_document():
+    queue = FakeQueue()
+    queue.jobs = [replace(_job(), source_uri=f"{ORG}/99999999-9999-4999-8999-999999999999/secret.pdf")]
+    storage = FakeStorageClient()
+    ingestion = FakeIngestion()
+
+    result = await _worker(queue, ingestion, storage).run_batch(limit=1)
+
+    assert result.failed == 1
+    assert storage.calls == []
+    assert ingestion.calls == []
+    assert queue.failures[0]["error_code"] == "value_error"
 
 
 async def test_worker_records_terminal_document_errors_without_retry():
