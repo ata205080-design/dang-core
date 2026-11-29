@@ -130,6 +130,12 @@ class OperationOutboxWorker:
                 return await self._ack_event(event, "quarantined")
             return await self._retry_event(event, "OPERATION_LEASE_LOST_AFTER_HANDLER_ERROR")
 
+        if not 1 <= execution.retry_delay_seconds <= 86400:
+            execution = OperationExecutionResult(
+                status="unknown_outcome",
+                error_code="HANDLER_RETURNED_INVALID_RETRY_DELAY",
+            )
+
         if execution.status not in self._ALLOWED_RESULTS:
             execution = OperationExecutionResult(
                 status="unknown_outcome",
