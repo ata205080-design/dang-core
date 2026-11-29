@@ -49,3 +49,21 @@ Required:
 5. Only after these are evidenced, test a valid signed user request end-to-end.
 
 No Supabase migration, Neon schema/branch change, Cloudflare deployment, n8n activation, PR merge, or production deployment was performed.
+
+
+## Historical migration provenance search
+
+Read-only GitHub tree inspection was performed across the currently listed repository branches:
+- `feature/tool-execution-core`
+- `feature/google-rag-ingestion-completion`
+- `fix/gateway-idempotency-replay-guard`
+- `feature/operation-ledger-outbox`
+- `audit/supabase-gateway-readiness-2026-11-28`
+
+The seven applied baseline source files listed in `docs/database/baseline-migrations.json` (versions dated 2026-11-16 and 2026-11-26 15:05–15:10) were not present in the migration trees of those inspected branches. Later feature migrations are present, including execution, RAG, billing, Google Play, account deletion, and run-step recovery migrations.
+
+This confirms the seven baseline source files cannot be recovered from the currently inspected branch trees. It does not prove no copy exists in an unlisted repository, external backup, local workspace, or prior artifact. Do not synthesize their contents from a generated schema candidate or apply a reconstructed baseline to canonical Supabase. Next safe route is to locate an authoritative backup/export or the original migration source in another repository/artifact, then compare checksums and applied migration history.
+
+## Supabase project identity correction
+
+The connected Supabase account listing returned project `DANG` with ref `xxcofgrqofonjqrckkze`, while the previously designated canonical project ref remains `iljeopryjyrngdyzifgz`. The connected account cannot read the previously designated ref. Treat this as an account/project ownership mismatch until the owner confirms otherwise; do not replace either ID based only on the listing.
