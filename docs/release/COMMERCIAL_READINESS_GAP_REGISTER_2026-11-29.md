@@ -19,6 +19,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Phase 125: bounded JPG/JPEG/PNG OCR source implementation and regression coverage added; test execution remains unverified.
 - Phase 126: provider-neutral registry/executor injection seam; default Supabase+n8n path preserved.
 - Phase 127: allowlisted provider target, fail-closed router and durable target binding; concrete non-n8n adapters and DB-backed provider configuration remain outstanding.
+- Phase 128: CI baseline-migration check now runs in strict mode and has unit coverage; actual CI execution remains unverified.
 - PPTX support: added bounded PowerPoint slide text/table extraction, declared python-pptx dependency, and added two focused tests. Source files were fetched back from GitHub to verify the changes.
 
 ## Launch blockers
