@@ -19,6 +19,8 @@ The concrete dispatcher currently populates both fields on valid paths, but Agen
 
 ## Verification
 
+- Phase 76 workflow runs `46271145078`, `46271145056`, and `46271145059` completed before any job step started; job records show `runner_id=0`, empty runner names and empty step arrays. No test or lint command ran.
+
 - Source and test files were fetched before update, written only on `integration/dang-backend-safe-consolidation-2026-11-29`, and fetched back; exact content matched.
 - No local pytest/Ruff execution is claimed.
 - GitHub Actions runner allocation remains blocked in recent runs (`runner_id=0`, empty runner name, no steps). Runtime verification remains pending.
