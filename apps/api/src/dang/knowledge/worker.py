@@ -56,8 +56,8 @@ class KnowledgeIngestionWorker:
         self._max_file_bytes = max_file_bytes
         self._lease_seconds = lease_seconds
         self._heartbeat_interval_seconds = heartbeat_interval_seconds
-        if not 1 <= max_concurrency <= 10:
-            raise ValueError("Worker concurrency must be between 1 and 10")
+        if not 1 <= max_concurrency <= 4:
+            raise ValueError("Worker concurrency must be between 1 and 4")
         self._max_concurrency = max_concurrency
         self._batch_lock = asyncio.Lock()
 
