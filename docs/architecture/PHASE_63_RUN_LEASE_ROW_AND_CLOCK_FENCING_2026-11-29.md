@@ -20,7 +20,7 @@ A separate application-level gap existed in `RecoveryWorker.run_once`: it verifi
 2. Added claim-response mismatch tests for both run ID and worker ID.
 3. Added source-only migration `20261129160000_dang_run_lease_clock_and_row_fencing.sql`:
    - Locks the exact tenant/run lease row `FOR UPDATE` while validating a run-step transition.
-   - Uses `clock_timestamp()` for lease expiry and heartbeat calculations in claim, renewal, release, and step fencing.
+   - Uses `clock_timestamp()` for lease expiry and heartbeat calculations in claim, renewal, release, step fencing, and advisory recovery-candidate discovery.
    - Preserves the existing RPC signatures and reasserts service-role-only grants.
    - Fails closed if the expected baseline tables, RPCs, or trigger are absent.
 4. Added three migration contract tests for wall-clock expiry, row locking, and RPC/privilege boundaries.
