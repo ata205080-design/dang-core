@@ -186,6 +186,7 @@ async def test_api_target_reference_is_scoped_to_organization():
     "overrides",
     [
         {"url": "http://inventory.example.com/v1/execute"},
+        {"url": "https://93.184.216.34/v1/execute", "allowed_hostname": "93.184.216.34"},
         {"url": "https://inventory.example.com.evil.test/v1/execute"},
         {"url": "https://user:pass@inventory.example.com/v1/execute"},
         {"url": "https://inventory.example.com/v1/../admin"},
