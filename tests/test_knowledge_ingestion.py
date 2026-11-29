@@ -11,6 +11,7 @@ from openpyxl import Workbook
 from dang.knowledge.embeddings import TextEmbeddingInferenceProvider
 from dang.knowledge.extractors import DocumentTextExtractor
 from dang.knowledge.ingestion import KnowledgeIngestionPipeline, TokenAwareChunker
+from dang.knowledge.ocr import ImageOCRDocumentTextExtractor
 
 
 class CharacterCodec:
@@ -328,3 +329,38 @@ def test_offset_chunker_never_splits_combining_marks_or_emoji_joiner_sequences()
         assert not chunk.content.endswith("\u200d")
         assert not unicodedata.combining(chunk.content[0])
         assert chunk.content
+
+
+
+@pytest.mark.asyncio
+async def test_image_malware_scan_runs_before_ocr_and_persistence():
+    content = b"untrusted image bytes"
+    scanner = ScannerFake(RuntimeError("malware scan unavailable"))
+    repository = RepositoryFake()
+
+    class OCRMustNotRun:
+        def extract_image(self, *args, **kwargs):
+            pytest.fail("Image OCR must not run before malware scanning succeeds")
+
+    pipeline = KnowledgeIngestionPipeline(
+        extractor=ImageOCRDocumentTextExtractor(ocr_provider=OCRMustNotRun()),
+        chunker=TokenAwareChunker(
+            tokenizer=CharacterCodec(), chunk_tokens=12, overlap_tokens=2
+        ),
+        embeddings=EmbeddingsFake(),
+        repository=repository,
+        embedding_dimensions=4,
+        malware_scanner=scanner,
+    )
+
+    with pytest.raises(RuntimeError, match="malware scan unavailable"):
+        await pipeline.ingest(
+            organization_id=uuid4(),
+            document_id=uuid4(),
+            filename="scan.png",
+            content=content,
+            content_type="image/png",
+        )
+
+    assert scanner.calls == [content]
+    assert repository.calls == []
