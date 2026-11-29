@@ -1,0 +1,48 @@
+import json
+import sys
+
+from dang.database.migration_baseline import main
+
+
+def _write_manifest(repo_root, entries):
+    manifest = repo_root / "docs" / "database" / "baseline-migrations.json"
+    manifest.parent.mkdir(parents=True, exist_ok=True)
+    manifest.write_text(
+        json.dumps({"applied_baseline": entries}),
+        encoding="utf-8",
+    )
+    (repo_root / "supabase" / "migrations").mkdir(parents=True, exist_ok=True)
+
+
+def test_strict_baseline_gate_fails_when_applied_source_is_missing(
+    tmp_path, monkeypatch, capsys
+):
+    _write_manifest(
+        tmp_path,
+        [{"version": "20261116100312", "name": "dang_initial_private_schema"}],
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["check_migration_baseline.py", "--strict", "--repo-root", str(tmp_path)],
+    )
+
+    assert main() == 1
+    assert "applied canonical baseline migration sources are missing" in capsys.readouterr().out
+
+
+def test_non_strict_baseline_check_reports_missing_source_without_failing(
+    tmp_path, monkeypatch, capsys
+):
+    _write_manifest(
+        tmp_path,
+        [{"version": "20261116100312", "name": "dang_initial_private_schema"}],
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["check_migration_baseline.py", "--repo-root", str(tmp_path)],
+    )
+
+    assert main() == 0
+    assert "applied canonical baseline migration sources are missing" in capsys.readouterr().out
