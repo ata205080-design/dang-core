@@ -18,6 +18,8 @@ begin
             where n.nspname = 'public'
               and c.relname = 'agent_run_steps'
               and t.tgname = 'agent_run_steps_require_active_lease'
+              and t.tgfoid = to_regprocedure('private.enforce_agent_run_step_lease()')
+              and t.tgenabled <> 'D'
               and not t.tgisinternal
        ) then
         raise exception 'Run-step lease handoff prerequisites are missing; recover and verify the canonical baseline and preceding migrations first';
