@@ -160,3 +160,25 @@ GitHub Actions runs on the integration branch currently terminate in approximate
 4. Execute the positive Supabase-authenticated Gateway → HMAC/replay → n8n test-webhook flow with a disposable user and organization membership.
 5. Inventory external/mobile callers before changing the legacy Neon conversation route.
 6. Verify Neon runtime ownership before any schema/branch migration.
+
+
+## Historical provenance search and CI runner result — 2026-11-29
+
+The seven missing baseline migration paths were also queried against the repository's Git commit history using their exact canonical paths. GitHub returned no historical commits for any of the seven paths. Together with the six-branch recursive tree scan, there is currently no recoverable source copy in the inspected repository history/branches. This does not prove that no external deployment archive or developer workstation copy exists; those are the next authoritative recovery sources. No reconstructed SQL was created.
+
+After adding `--strict`, GitHub automatically attempted the normal integration-branch push workflows. The latest Python Quality run (`46248523980`) ended in failure after approximately two seconds; its job has zero steps and no runner name. The RTDN SQL workflow failed similarly. This confirms that the strict migration check has not yet executed and that no pytest/SQL outcome can be claimed. Repeated reruns were not initiated.
+
+## Gateway test coverage boundary
+
+The repository's `tests/test_cloudflare_gateway_supabase_auth.py` currently contains static source-contract tests for:
+- Supabase Auth `/auth/v1/user`;
+- same-token, tenant-and-user-scoped membership lookup;
+- membership-derived role/department and signed proof propagation;
+- no service-role key use;
+- body size limits and HMAC canonical fields;
+- n8n verification/rejection graph and credential reference consistency;
+- configurable, HTTPS-only n8n test/production webhook target.
+
+These are valuable static contract tests, but they do not call Supabase with a real user token, do not exercise the deployed Worker request over HTTP, and do not prove the n8n webhook test endpoint is listening. The n8n integration test for `N8nAdapter` uses an in-process mock HTTP transport, not the live n8n instance. Therefore a live positive E2E acceptance test remains open. The n8n README explicitly notes that `/webhook-test/` is only reachable while the workflow is actively listening in the editor; keep the central workflow inactive outside an approved test window.
+
+No additional runtime code or provider resources were changed.
