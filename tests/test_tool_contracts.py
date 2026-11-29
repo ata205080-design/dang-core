@@ -40,7 +40,6 @@ def _tool_definition(input_schema):
     )
 
 
-
 def test_tool_definition_can_use_a_non_n8n_executor_without_workflow_id():
     from dang.tools.contracts import RiskLevel, ToolDefinition
 
@@ -54,6 +53,8 @@ def test_tool_definition_can_use_a_non_n8n_executor_without_workflow_id():
     )
 
     assert definition.workflow_id is None
+
+
 def test_tool_definition_rejects_open_nested_object_schemas():
     with pytest.raises(
         ValidationError,
