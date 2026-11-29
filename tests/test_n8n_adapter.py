@@ -191,3 +191,19 @@ async def test_n8n_post_response_errors_are_classified_as_uncertain(response):
 
     with pytest.raises(ExternalExecutionUncertain):
         await adapter.execute({"contract_version": "1.0"})
+
+
+
+@pytest.mark.asyncio
+async def test_n8n_transport_timeout_is_classified_as_uncertain():
+    async def handle(_):
+        raise httpx.ReadTimeout("response timed out")
+
+    adapter = N8nAdapter(
+        webhook_url="https://n8n.example/webhook/dang-tool-execute",
+        shared_secret=SECRET,
+        transport=httpx.MockTransport(handle),
+    )
+
+    with pytest.raises(ExternalExecutionUncertain):
+        await adapter.execute({"contract_version": "1.0"})
