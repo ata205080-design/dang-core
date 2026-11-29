@@ -308,11 +308,11 @@ async def test_mcp_executor_supports_bounded_sse_responses_and_ignores_progress_
         }
         final = {"jsonrpc": "2.0", "id": request_id, "result": result}
         content = (
-            "event: message\\ndata: "
+            "event: message\ndata: "
             + json.dumps(progress)
-            + "\\n\\nevent: message\\ndata: "
+            + "\n\nevent: message\ndata: "
             + json.dumps(final)
-            + "\\n\\n"
+            + "\n\n"
         )
         return httpx.Response(
             200,
