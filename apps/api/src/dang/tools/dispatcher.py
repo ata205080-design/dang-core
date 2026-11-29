@@ -206,6 +206,25 @@ class ToolDispatcher:
                 error_code="APPROVED_EXECUTION_SNAPSHOT_INVALID",
             )
 
+        canonical = json.dumps(
+            {
+                "tool_id": approval.tool_id,
+                "version": approval.tool_version,
+                "organization_id": str(context.organization_id),
+                "actor_user_id": str(context.user_id),
+                "arguments": snapshot["arguments"],
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        snapshot_fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
+        if snapshot_fingerprint != approval.payload_fingerprint:
+            return ToolExecutionResult(
+                request_id=approval.request_id,
+                status=ExecutionStatus.REJECTED,
+                error_code="APPROVED_EXECUTION_SNAPSHOT_MISMATCH",
+            )
+
         try:
             request = ToolExecutionRequest(
                 tool_id=snapshot["tool_id"],
