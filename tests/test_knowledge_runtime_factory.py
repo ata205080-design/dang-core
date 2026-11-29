@@ -68,3 +68,22 @@ def test_runtime_rejects_worker_concurrency_above_safe_per_process_cap(monkeypat
             minimum=1,
             maximum=4,
         )
+
+
+
+def test_runtime_bounds_document_extraction_concurrency(monkeypatch):
+    monkeypatch.delenv("DANG_KNOWLEDGE_MAX_CONCURRENT_EXTRACTIONS", raising=False)
+    assert _integer_setting(
+        "DANG_KNOWLEDGE_MAX_CONCURRENT_EXTRACTIONS", 2, minimum=1, maximum=4
+    ) == 2
+
+    monkeypatch.setenv("DANG_KNOWLEDGE_MAX_CONCURRENT_EXTRACTIONS", "4")
+    assert _integer_setting(
+        "DANG_KNOWLEDGE_MAX_CONCURRENT_EXTRACTIONS", 2, minimum=1, maximum=4
+    ) == 4
+
+    monkeypatch.setenv("DANG_KNOWLEDGE_MAX_CONCURRENT_EXTRACTIONS", "5")
+    with pytest.raises(RuntimeError, match="between 1 and 4"):
+        _integer_setting(
+            "DANG_KNOWLEDGE_MAX_CONCURRENT_EXTRACTIONS", 2, minimum=1, maximum=4
+        )
