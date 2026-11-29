@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from dang.tools.approvals import ApprovalStore, validate_approval
 from dang.tools.contracts import (
     ExecutionStatus,
+    ExternalExecutionUncertain,
     RiskLevel,
     ToolExecutionRequest,
     ToolExecutionResult,
@@ -505,13 +506,38 @@ class ToolDispatcher:
                 raise ValueError("Executor reported success without a result payload")
             if result.status == "succeeded" and tool.output_schema:
                 validate(instance=result.result, schema=tool.output_schema)
+            accepted_without_reference = (
+                result.status == "accepted"
+                and (
+                    not isinstance(result.execution_id, str)
+                    or not result.execution_id.strip()
+                )
+            )
             final = ToolExecutionResult(
                 request_id=context.request_id,
                 status=ExecutionStatus(result.status),
                 result=result.result,
-                error_code=result.error_code,
-                message=result.message,
-                workflow_execution_id=result.execution_id,
+                error_code=(
+                    "EXTERNAL_EXECUTION_REFERENCE_MISSING"
+                    if accepted_without_reference
+                    else result.error_code
+                ),
+                message=(
+                    "External execution may be active, but no execution ID was returned; "
+                    "do not retry automatically and require manual reconciliation"
+                    if accepted_without_reference
+                    else result.message
+                ),
+                workflow_execution_id=(
+                    None if accepted_without_reference else result.execution_id
+                ),
+            )
+        except ExternalExecutionUncertain as exc:
+            final = ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.ACCEPTED,
+                error_code=exc.code,
+                message="The external request may have been accepted; automatic retry is disabled until its outcome is reconciled",
             )
         except _IdempotencyLeaseError as exc:
             uncertain = ToolExecutionResult(
