@@ -31,6 +31,7 @@ The existing ToolDispatcher fingerprint now includes the authenticated actor as 
 - `renew_agent_operation_lease` extends only the current worker/token/generation lease.
 - `complete_agent_operation` accepts a result only from the current unexpired token and generation.
 - `reconcile_expired_agent_operations` quarantines expired running operations as `unknown_outcome`; they are **not automatically retried**, because an external side effect may already have happened before the worker crashed.
+- `resolve_unknown_agent_operation` allows only an active owner/admin/manager to resolve an ambiguous result to a terminal state after checking the external system; it writes an audit event and does not permit blind retry.
 
 Outbox delivery is at-least-once. A consumer must deduplicate by `operation_id` and must not equate event delivery with business-operation completion. External APIs should receive the same stable operation identifier as their idempotency key whenever supported. If an external provider cannot confirm whether a side effect occurred, the correct state is `unknown_outcome`, not blind retry or a false exactly-once claim.
 
