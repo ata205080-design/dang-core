@@ -117,7 +117,7 @@ class SupabaseOperationLedger:
                 "p_organization_id": str(organization_id),
                 "p_actor_user_id": str(actor_user_id),
                 "p_operation_type": operation_type.strip(),
-                "p_idempotency_key": idempotency_key,
+                "p_idempotency_key": idempotency_key.strip(),
                 "p_request_fingerprint_version": request_fingerprint_version,
                 "p_request_fingerprint": request_fingerprint,
                 "p_request_id": request_id,
