@@ -6,7 +6,7 @@ from uuid import UUID
 
 from jsonschema import Draft202012Validator, SchemaError, ValidationError
 
-from dang.planner.bindings import ArgumentBindingError, get_json_pointer
+from dang.planner.bindings import ArgumentBindingError, get_json_pointer, parse_json_pointer
 from dang.planner.planner import ExecutionPlan
 from dang.tools.contracts import RiskLevel, TrustedExecutionContext
 from dang.tools.policy import PolicyDenied, authorize_tool
@@ -51,6 +51,14 @@ class GuardrailEngine:
         if not plan.steps or len(plan.steps) > self._max_plan_steps:
             raise GuardrailDenied("Plan exceeds the permitted number of steps")
 
+        respond_positions = [
+            index for index, step in enumerate(plan.steps) if step.kind == "respond"
+        ]
+        if len(respond_positions) > 1 or (
+            respond_positions and respond_positions[0] != len(plan.steps) - 1
+        ):
+            raise GuardrailDenied("Response-only step must be unique and final")
+
         guarded_steps: list[GuardedStep] = []
         approval_required = False
         seen_step_ids: set[str] = set()
@@ -72,16 +80,21 @@ class GuardrailEngine:
 
             if step.tool is None:
                 raise GuardrailDenied("Tool step is missing its registered tool definition")
+            binding_targets: set[str] = set()
             for binding in step.bindings:
                 if (
                     binding.source_step_id not in step.depends_on
                     or binding.source_step_id not in prior_tool_steps
                 ):
                     raise GuardrailDenied("Argument binding source is not a prior tool dependency")
+                if binding.target_pointer in binding_targets:
+                    raise GuardrailDenied("Argument binding targets must be unique")
                 try:
+                    parse_json_pointer(binding.source_pointer)
                     get_json_pointer(step.arguments, binding.target_pointer)
                 except ArgumentBindingError as exc:
-                    raise GuardrailDenied("Argument binding target is invalid") from exc
+                    raise GuardrailDenied("Argument binding pointer is invalid") from exc
+                binding_targets.add(binding.target_pointer)
 
             try:
                 current_tool = await self._tool_registry.get(
