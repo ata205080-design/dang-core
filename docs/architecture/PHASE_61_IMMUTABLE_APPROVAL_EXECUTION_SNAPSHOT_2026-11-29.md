@@ -40,3 +40,7 @@ Added source-contract tests in `tests/test_immutable_approval_execution_snapshot
 - Replay the migration chain in a disposable PostgreSQL database after the canonical baseline source is recovered.
 - Add a database-level test: same pending request + identical snapshot returns the existing approval; same pending request + different idempotency key fails and leaves the original snapshot untouched.
 - Do not apply to the canonical Supabase project until baseline recovery, disposable replay, and explicit production approval.
+
+## CI execution note
+
+The integration-branch push trigger was exercised. GitHub created the workflow runs, but all jobs terminated immediately with `runner_id = 0` and no execution steps. This indicates no hosted runner was allocated; it is not evidence that pytest or Ruff passed or failed. The repository's previously observed Actions-minute exhaustion may explain the runner unavailability, but the run metadata alone does not prove the billing cause. Static contract checks against the fetched migration, adapter, test, and workflow sources were completed; the actual Python and PostgreSQL tests remain unexecuted.
