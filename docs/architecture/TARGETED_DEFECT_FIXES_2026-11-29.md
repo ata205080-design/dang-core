@@ -102,3 +102,15 @@ The existing inactive `DANG — Central Execution Agent` draft was tested withou
 - `DANG Execute WF-040 Orchestrator` was not executed.
 
 This proves the tested negative branch rejects a forged proof in the current draft. It does **not** prove a valid signed request, live Cloudflare verifier, replay Durable Object, or business operation path. The workflow remains inactive and unpublished.
+
+
+## Additional read-only infrastructure checks
+
+- **GitHub Actions:** After the integration triggers were added, GitHub created both expected runs, but each job still reported zero steps and no runner assignment. Re-running the failed jobs did not produce runner output. No test result can be inferred from these runs.
+- **Neon:** Read-only inventory found project `dang-enterprise` (`square-resonance-04790902`) with a ready `production` branch and a ready `dang-migration-validation-2026-11-25` branch. The validation branch contains the existing `dang` application schema, `dang_private` gateway tables, and `neon_auth` tables. The database-table inventory call returned no non-system tables for the production branch's default database; this observation needs confirmation against the intended database name before any conclusion or change. No Neon schema, branch, compute, credential, or data was changed.
+- **Supabase:** The connected Supabase MCP returned an authorization error before read-only project inspection could complete. No retry or mutation was attempted. The canonical Supabase project was not accessed or changed.
+- **Cloudflare:** Account identity was read only. No Worker, binding, secret, Durable Object namespace, route, or deployment was changed.
+
+## Safe next action
+
+Resolve read-only access to the canonical Supabase project and identify the intended Neon production database name. Then run integration checks against the existing validation environment. Do not copy schemas, change Neon auth ownership, modify Cloudflare bindings, or apply Supabase migrations until the observed topology is reconciled with the repository's canonical architecture.
