@@ -159,14 +159,14 @@ async def test_worker_releases_lease_if_handler_raises():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("mismatch", ["run", "worker"])
+@pytest.mark.parametrize("mismatch", ["run", "worker", "token"])
 async def test_worker_rejects_mismatched_acquired_lease_without_inspecting_or_releasing(mismatch):
     organization_id, run_id = uuid4(), uuid4()
     token = uuid4()
     returned_lease = RunLease(
         outcome=RunLeaseOutcome.ACQUIRED,
         run_id=uuid4() if mismatch == "run" else run_id,
-        lease_token=token,
+        lease_token=None if mismatch == "token" else token,
         worker_id="another-worker" if mismatch == "worker" else "recovery-worker-1",
     )
 
