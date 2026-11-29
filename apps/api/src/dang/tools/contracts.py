@@ -90,7 +90,7 @@ class ToolDefinition(StrictModel):
     allowed_roles: set[str] = Field(min_length=1)
     risk_level: RiskLevel
     approval_required: bool = False
-    workflow_id: str = Field(min_length=1, max_length=128)
+    workflow_id: str | None = Field(default=None, max_length=128)
     input_schema: dict[str, Any]
     output_schema: dict[str, Any] = Field(default_factory=dict)
     timeout_seconds: int = Field(default=30, ge=1, le=300)
