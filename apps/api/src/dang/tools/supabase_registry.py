@@ -42,7 +42,7 @@ class SupabaseToolRegistry(ToolRegistry):
         row = await self._client.select_one(
             "tool_registry",
             {
-                "select": "organization_id,tool_key,description,is_enabled,risk_level,required_roles,config",
+                "select": "id,organization_id,tool_key,description,is_enabled,risk_level,required_roles,config",
                 "organization_id": f"eq.{organization_id}",
                 "tool_key": f"eq.{tool_id}",
                 "is_enabled": "eq.true",
@@ -106,6 +106,7 @@ class SupabaseToolRegistry(ToolRegistry):
                 )
             ),
             workflow_id=workflow["n8n_workflow_id"],
+            registry_record_id=UUID(row["id"]),
             input_schema=input_schema,
             output_schema=config.get("output_schema") or {},
             timeout_seconds=int(config.get("timeout_seconds", 30)),
