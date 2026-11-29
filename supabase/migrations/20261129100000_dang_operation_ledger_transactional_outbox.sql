@@ -59,7 +59,7 @@ create table public.agent_outbox (
     status text not null default 'pending'
         check (status in ('pending', 'processing', 'delivered', 'dead_letter')),
     attempt_count integer not null default 0 check (attempt_count >= 0),
-    max_attempts integer not null default 12 check (max_attempts between 1 and 100),
+    max_attempts integer not null default 24 check (max_attempts between 1 and 100),
     available_at timestamptz not null default now(),
     lease_token uuid,
     lease_worker_id text,
@@ -272,7 +272,7 @@ create or replace function public.fail_agent_outbox(
     p_lease_token uuid,
     p_error_code text,
     p_retry_delay_seconds integer default 30,
-    p_max_attempts integer default 12
+    p_max_attempts integer default 24
 ) returns text
 language plpgsql
 security definer
