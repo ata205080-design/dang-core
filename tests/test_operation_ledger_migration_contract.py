@@ -34,4 +34,4 @@ def test_operation_lease_boundaries_use_wall_clock_time():
     for function_name in lease_functions:
         body = _function_body(sql, function_name)
         assert "clock_timestamp()" in body, function_name
-        assert re.search(r"\\bnow\\s*\\(", body, flags=re.IGNORECASE) is None, function_name
+        assert "now()" not in body.lower(), function_name
