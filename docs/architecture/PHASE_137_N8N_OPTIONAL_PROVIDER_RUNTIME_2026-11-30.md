@@ -65,4 +65,4 @@ API and MCP remain independent optional providers and require their own server-s
 
 - Source and regression tests were read back from the target branch.
 - Tests and Ruff have not been successfully executed.
-- GitHub Actions jobs for this branch have continued to return `steps: null` with unavailable logs; no test-pass claim is made.
+- The latest relevant GitHub Actions run, `46312682563`, completed as failed; job `141502437386` returned `steps: null` and no job log URL. Its root cause is unknown. No test-pass claim is made.
