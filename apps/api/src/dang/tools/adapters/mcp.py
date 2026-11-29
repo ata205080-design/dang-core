@@ -323,7 +323,7 @@ class McpFunctionExecutor:
             nonlocal data_lines, event_name
             result = None
             if data_lines and event_name in {"", "message"}:
-                result = json.loads("\\n".join(data_lines))
+                result = json.loads("\n".join(data_lines))
                 if not isinstance(result, dict):
                     raise ValueError("MCP SSE message is not a JSON object")
                 if result.get("id") != expected_id:
@@ -334,7 +334,7 @@ class McpFunctionExecutor:
 
         def process_line(raw_line: bytes) -> dict[str, Any] | None:
             nonlocal event_name
-            if raw_line.endswith(b"\\r"):
+            if raw_line.endswith(b"\r"):
                 raw_line = raw_line[:-1]
             line = raw_line.decode("utf-8")
             if not line:
@@ -356,7 +356,7 @@ class McpFunctionExecutor:
                 raise ValueError("MCP SSE response exceeds the configured limit")
             buffer.extend(chunk)
             while True:
-                newline = buffer.find(b"\\n")
+                newline = buffer.find(b"\n")
                 if newline < 0:
                     break
                 raw_line = bytes(buffer[:newline])
