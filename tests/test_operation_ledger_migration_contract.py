@@ -11,14 +11,15 @@ MIGRATION = (
 
 
 def _function_body(sql: str, function_name: str) -> str:
-    match = re.search(
-        rf"create or replace function public\\.{re.escape(function_name)}\\b"
-        rf".*?\\bas \\$\\$(.*?)\\$\\$;",
-        sql,
-        flags=re.IGNORECASE | re.DOTALL,
-    )
-    assert match is not None, f"Missing function: {function_name}"
-    return match.group(1)
+    marker = f"create or replace function public.{function_name}("
+    start = sql.lower().find(marker.lower())
+    assert start >= 0, f"Missing function: {function_name}"
+    body_start = sql.find("as $$", start)
+    assert body_start >= 0, f"Missing function body: {function_name}"
+    body_start += len("as $$")
+    body_end = sql.find("$$;", body_start)
+    assert body_end >= 0, f"Unterminated function body: {function_name}"
+    return sql[body_start:body_end]
 
 
 def test_operation_lease_boundaries_use_wall_clock_time():
