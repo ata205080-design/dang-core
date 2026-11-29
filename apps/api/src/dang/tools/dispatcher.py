@@ -125,7 +125,7 @@ class ToolDispatcher:
             )
 
         payload = {
-            "contract_version": "1.0",
+            "contract_version": "1.1",
             "request_id": str(context.request_id),
             "trace_id": str(context.trace_id),
             "tool": {
