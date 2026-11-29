@@ -15,8 +15,15 @@ Optional settings:
 - DANG_CHUNK_OVERLAP_TOKENS (default 120)
 - DANG_KNOWLEDGE_MAX_UPLOAD_BYTES (default 10 MiB)
 - DANG_KNOWLEDGE_MAX_EXPANDED_BYTES (default 50 MiB)
+- DANG_OCR_ENGINE (default `ocrmypdf`; alternatively `tesseract`)
+- DANG_OCR_LANGUAGES (default `eng+fas+ara`; language packs must be installed)
+- DANG_OCR_TIMEOUT_SECONDS (default 180 seconds)
+- DANG_OCR_MAX_PAGES (default 50)
+- DANG_OCR_MAX_IMAGE_PIXELS (default 20,000,000; accepted range 1,000,000–80,000,000)
 
 The current Supabase vector column and retrieval RPC contract require exactly 1024 embedding dimensions. Keep DANG_EMBEDDING_DIMENSIONS unset or set it to 1024; the runtime rejects other values. Changing dimensions requires a coordinated schema migration, index rebuild and full re-embedding.
+
+JPEG/JPG and PNG OCR uses the local Tesseract executable in either PDF OCR mode. Image decoding is bounded by `DANG_OCR_MAX_IMAGE_PIXELS`; Tesseract image processing is capped at 60 seconds and 2 MiB of recognized text per image. These limits do not increase the 10 MiB default upload limit.
 
 The tokenizer is loaded from disk and never downloaded at application startup. The configured tokenizer and embedding model must be the same model family/version. The API will fail startup when knowledge is explicitly enabled but required settings are missing or invalid; it will not silently fall back to a different model.
 
