@@ -46,7 +46,7 @@ def _restore_validated_replay(
                 raise ValueError("Successful replay is missing its result payload")
             if output_schema:
                 validate(instance=replay.result, schema=output_schema)
-        return replay
+        return replay.model_copy(update={"request_id": request_id})
     except (ValidationError, JsonSchemaValidationError, ValueError, TypeError):
         return ToolExecutionResult(
             request_id=request_id,
