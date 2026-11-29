@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import math
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -121,7 +123,13 @@ class OperationOutboxWorker:
         if operation.outcome == OperationClaimOutcome.NOT_CLAIMABLE:
             if operation.status in self._TERMINAL or operation.status == "running":
                 return await self._ack_event(event, "ignored")
-            return await self._retry_event(event, "OPERATION_NOT_YET_CLAIMABLE")
+            delay = self._retry_delay_seconds
+            if operation.next_attempt_at is not None:
+                remaining = (operation.next_attempt_at - datetime.now(UTC)).total_seconds()
+                delay = max(1, math.ceil(remaining))
+            return await self._retry_event(
+                event, "OPERATION_NOT_YET_CLAIMABLE", delay=delay
+            )
 
         if operation.outcome != OperationClaimOutcome.ACQUIRED:
             return await self._retry_event(event, "OPERATION_CLAIM_UNEXPECTED_OUTCOME")
