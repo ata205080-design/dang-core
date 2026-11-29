@@ -436,19 +436,22 @@ class ToolDispatcher:
         response = final.model_dump(mode="json")
         if self._execution_persistence is not None:
             if final.status == ExecutionStatus.ACCEPTED:
-                persisted = await self._execution_persistence.mark_idempotency_accepted(
-                    organization_id=context.organization_id,
-                    idempotency_key=request.idempotency_key,
-                    payload_fingerprint=fingerprint,
-                    lease_token=lease_token,
-                    response=response,
-                )
+                try:
+                    persisted = await self._execution_persistence.mark_idempotency_accepted(
+                        organization_id=context.organization_id,
+                        idempotency_key=request.idempotency_key,
+                        payload_fingerprint=fingerprint,
+                        lease_token=lease_token,
+                        response=response,
+                    )
+                except Exception:  # noqa: BLE001
+                    persisted = False
                 if not persisted:
                     return ToolExecutionResult(
                         request_id=context.request_id,
                         status=ExecutionStatus.ACCEPTED,
-                        error_code="IDEMPOTENCY_LEASE_LOST",
-                        message="External execution may be active, but its acceptance could not be durably recorded; do not retry automatically",
+                        error_code="IDEMPOTENCY_ACCEPTANCE_UNCONFIRMED",
+                        message="External execution may be active, but acceptance persistence was not confirmed; the idempotency key must not be retried automatically",
                         workflow_execution_id=final.workflow_execution_id,
                     )
             elif final.status in {ExecutionStatus.SUCCEEDED, ExecutionStatus.FAILED}:
