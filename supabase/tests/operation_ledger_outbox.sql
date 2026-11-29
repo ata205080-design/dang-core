@@ -60,8 +60,8 @@ begin
         );
         raise exception 'expected outbox insert to fail';
     exception when others then
-        if sqlerrm = 'expected outbox insert to fail' then
-            raise;
+        if sqlerrm <> 'intentional outbox failure' then
+            raise exception 'unexpected atomicity-test failure: %', sqlerrm;
         end if;
     end;
 
