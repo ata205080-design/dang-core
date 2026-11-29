@@ -24,6 +24,7 @@ def _registry_client(
                 200,
                 json=[
                     {
+                        "id": str(uuid4()),
                         "organization_id": str(organization_id),
                         "tool_key": "inventory.read",
                         "description": "Read inventory",
@@ -76,6 +77,7 @@ async def test_registry_loads_tool_and_organization_workflow():
                 200,
                 json=[
                     {
+                        "id": str(uuid4()),
                         "organization_id": str(organization_id),
                         "tool_key": "inventory.read",
                         "description": "Read inventory",
@@ -120,6 +122,7 @@ async def test_registry_loads_tool_and_organization_workflow():
     assert tool is not None
     assert tool.tool_id == "inventory.read"
     assert tool.workflow_id == "wf-123"
+    assert tool.registry_record_id is not None
     assert tool.version == "1.2.0"
     assert tool.risk_level == RiskLevel.LOW
     assert tool.allowed_roles == {"operator"}
