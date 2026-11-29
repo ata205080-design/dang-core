@@ -87,6 +87,7 @@ class HybridKnowledgeSearch:
             raise RuntimeError("Both dense and lexical knowledge retrieval failed")
         fused = self._fuse(
             organization_id=organization_id, dense_hits=dense_hits, lexical_hits=lexical_hits,
+            document_id=document_id,
         )
         if self._reranker is not None and fused:
             try:
@@ -117,13 +118,16 @@ class HybridKnowledgeSearch:
 
     def _fuse(
         self, *, organization_id: UUID, dense_hits: Sequence[KnowledgeHit],
-        lexical_hits: Sequence[KnowledgeHit],
+        lexical_hits: Sequence[KnowledgeHit], document_id: UUID | None = None,
     ) -> list[KnowledgeHit]:
         scores: dict[UUID, float] = defaultdict(float)
         canonical: dict[UUID, KnowledgeHit] = {}
         for ranked_hits in (dense_hits, lexical_hits):
             for rank, hit in enumerate(ranked_hits, start=1):
-                if hit.organization_id != organization_id:
+                if (
+                    hit.organization_id != organization_id
+                    or (document_id is not None and hit.document_id != document_id)
+                ):
                     continue
                 canonical.setdefault(hit.chunk_id, hit)
                 scores[hit.chunk_id] += 1.0 / (self._rrf_constant + rank)
