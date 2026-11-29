@@ -1,0 +1,125 @@
+-- Persist accepted asynchronous executions so expired reservations are never replayed blindly.
+-- An accepted external side effect is non-terminal and requires observation/reconciliation.
+-- Source-only: do not apply without explicit approval and staging validation.
+begin;
+
+alter table public.execution_idempotency
+    drop constraint execution_idempotency_response_consistency;
+
+alter table public.execution_idempotency
+    add constraint execution_idempotency_response_consistency
+    check (
+        (status = 'reserved' and response is null)
+        or (status in ('accepted', 'succeeded', 'failed') and response is not null)
+    );
+
+create index execution_idempotency_accepted_idx
+    on public.execution_idempotency (organization_id, updated_at)
+    where status = 'accepted';
+
+create or replace function public.reserve_execution_idempotency(
+    p_organization_id uuid,
+    p_idempotency_key text,
+    p_request_id text,
+    p_payload_fingerprint text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    v_row public.execution_idempotency%rowtype;
+begin
+    insert into public.execution_idempotency (
+        organization_id, idempotency_key, request_id, payload_fingerprint
+    ) values (
+        p_organization_id, p_idempotency_key, p_request_id, p_payload_fingerprint
+    )
+    on conflict (organization_id, idempotency_key) do nothing
+    returning * into v_row;
+
+    if found then
+        return jsonb_build_object(
+            'outcome', 'acquired', 'record_id', v_row.id, 'lease_token', v_row.lease_token
+        );
+    end if;
+
+    select * into v_row
+    from public.execution_idempotency
+    where organization_id = p_organization_id
+      and idempotency_key = p_idempotency_key
+    for update;
+
+    if v_row.payload_fingerprint <> p_payload_fingerprint then
+        return jsonb_build_object('outcome', 'conflict');
+    end if;
+
+    if v_row.status in ('succeeded', 'failed') then
+        return jsonb_build_object('outcome', 'replayed', 'response', v_row.response);
+    end if;
+
+    if v_row.status = 'accepted' then
+        return jsonb_build_object('outcome', 'in_progress', 'response', v_row.response);
+    end if;
+
+    if v_row.lease_expires_at <= now() then
+        update public.execution_idempotency
+        set lease_expires_at = now() + interval '2 minutes',
+            lease_token = gen_random_uuid(),
+            request_id = p_request_id,
+            updated_at = now()
+        where id = v_row.id
+        returning * into v_row;
+        return jsonb_build_object(
+            'outcome', 'acquired', 'record_id', v_row.id, 'lease_token', v_row.lease_token
+        );
+    end if;
+
+    return jsonb_build_object('outcome', 'in_progress');
+end;
+$$;
+
+create or replace function public.mark_execution_idempotency_accepted(
+    p_organization_id uuid,
+    p_idempotency_key text,
+    p_payload_fingerprint text,
+    p_lease_token uuid,
+    p_response jsonb
+) returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+    if p_response is null
+       or jsonb_typeof(p_response) <> 'object'
+       or p_response->>'status' <> 'accepted'
+       or pg_column_size(p_response) > 65536 then
+        raise exception 'Invalid accepted execution response';
+    end if;
+
+    update public.execution_idempotency
+       set status = 'accepted',
+           response = p_response,
+           updated_at = now()
+     where organization_id = p_organization_id
+       and idempotency_key = p_idempotency_key
+       and payload_fingerprint = p_payload_fingerprint
+       and lease_token = p_lease_token
+       and status = 'reserved'
+       and lease_expires_at > now();
+
+    return found;
+end;
+$$;
+
+revoke all on function public.reserve_execution_idempotency(uuid, text, text, text)
+    from public, anon, authenticated;
+grant execute on function public.reserve_execution_idempotency(uuid, text, text, text)
+    to service_role;
+revoke all on function public.mark_execution_idempotency_accepted(uuid, text, text, uuid, jsonb)
+    from public, anon, authenticated;
+grant execute on function public.mark_execution_idempotency_accepted(uuid, text, text, uuid, jsonb)
+    to service_role;
+
+commit;
