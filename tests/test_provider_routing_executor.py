@@ -60,3 +60,23 @@ def test_provider_router_rejects_unknown_adapter_names():
 def test_provider_router_requires_at_least_one_adapter():
     with pytest.raises(ValueError, match="At least one"):
         ProviderRoutingExecutor({})
+
+
+
+@pytest.mark.asyncio
+async def test_provider_router_dispatches_mcp_only_to_mcp_adapter():
+    mcp = RecordingExecutor("mcp")
+    api = RecordingExecutor("api")
+    router = ProviderRoutingExecutor({"mcp": mcp, "api": api})
+    payload = {
+        "tool": {
+            "tool_id": "inventory.adjust",
+            "execution_provider": "mcp",
+        }
+    }
+
+    result = await router.execute(payload)
+
+    assert result.result == {"provider": "mcp"}
+    assert mcp.calls == [payload]
+    assert api.calls == []
