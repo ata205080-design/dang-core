@@ -1,4 +1,5 @@
 import json
+from uuid import UUID
 
 import pytest
 
@@ -23,6 +24,7 @@ def configure_gemini(monkeypatch) -> None:
     monkeypatch.setenv("DANG_LLM_GEMINI_API_KEY", "test-key")
     monkeypatch.setenv("DANG_LLM_GEMINI_MODEL", "gemini-test")
     monkeypatch.setenv("DANG_LLM_LANGUAGES", "fa,en,ar")
+    monkeypatch.delenv("DANG_API_TARGETS_JSON", raising=False)
 
 
 def test_model_router_factory_requires_explicit_language_configuration(monkeypatch) -> None:
@@ -105,6 +107,7 @@ def test_agent_runtime_factory_adds_api_targets_without_changing_n8n(monkeypatch
         json.dumps(
             [
                 {
+                    "organization_id": "00000000-0000-4000-8000-000000000001",
                     "target_ref": "inventory-api-v1",
                     "url": "https://inventory.example.com/v1/tools/execute",
                     "allowed_hostname": "inventory.example.com",
@@ -124,7 +127,9 @@ def test_agent_runtime_factory_adds_api_targets_without_changing_n8n(monkeypatch
     assert isinstance(executor, ProviderRoutingExecutor)
     assert isinstance(executor._adapters["n8n"], N8nAdapter)
     assert isinstance(executor._adapters["api"], ApiFunctionExecutor)
-    assert set(executor._adapters["api"]._targets) == {"inventory-api-v1"}
+    assert set(executor._adapters["api"]._targets) == {
+        (UUID("00000000-0000-4000-8000-000000000001"), "inventory-api-v1")
+    }
     assert "inventory-secret-value-123" not in repr(
         executor._adapters["api"]._targets["inventory-api-v1"]
     )
