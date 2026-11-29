@@ -101,3 +101,25 @@ async def test_handler_rejects_non_acquired_lease_even_with_token(outcome):
     with pytest.raises(ValueError, match="acquired run lease"):
         await handler.handle(plan=plan, lease=invalid_lease)
     assert persistence.saved == []
+
+
+
+@pytest.mark.asyncio
+async def test_handler_rejects_evidence_reference_for_different_execution():
+    handler, persistence, verifier, plan, lease = make_handler()
+
+    class MismatchedEvidenceObserver:
+        async def get_execution_state(self, **kwargs):
+            return ExternalExecutionState(
+                status="success",
+                result_available=True,
+                evidence_reference="n8n://another-workflow/executions/other-id",
+            )
+
+    handler._observer = MismatchedEvidenceObserver()
+    detail = await handler.handle(plan=plan, lease=lease)
+
+    assert detail.startswith("deferred:")
+    assert "correctly scoped evidence" in detail
+    assert verifier.calls == []
+    assert persistence.saved == []
