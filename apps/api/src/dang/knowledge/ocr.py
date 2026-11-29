@@ -60,7 +60,7 @@ class TesseractImageOCRProvider:
         expected_format = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG"}.get(suffix)
         if expected_format is None:
             raise ValueError("Unsupported image filename extension")
-        if not re.fullmatch(r"[A-Za-z0-9_+-]{2,64}", languages):
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_+]{1,63}", languages):
             raise ValueError("OCR language configuration is invalid")
         executable = shutil.which(self._binary)
         if executable is None:
@@ -149,7 +149,7 @@ class TesseractPdfOCRProvider:
         *,
         languages: str,
     ) -> str:
-        if not re.fullmatch(r"[A-Za-z0-9_+-]{2,64}", languages):
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_+]{1,63}", languages):
             raise ValueError("OCR language configuration is invalid")
         executable = shutil.which(self._binary)
         if executable is None:
