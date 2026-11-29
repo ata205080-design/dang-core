@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from dang.tools.approvals import ApprovalStore, validate_approval
 from dang.tools.contracts import (
     ExecutionStatus,
+    ExecutorResult,
     RiskLevel,
     ToolExecutionRequest,
     ToolExecutionResult,
@@ -33,7 +34,7 @@ from dang.tools.supabase_execution_persistence import (
 
 
 class ToolExecutor(Protocol):
-    async def execute(self, payload: dict[str, Any]) -> Any: ...
+    async def execute(self, payload: dict[str, Any]) -> ExecutorResult: ...
 
 
 def _is_valid_output(result: dict, output_schema: dict) -> bool:
@@ -516,7 +517,7 @@ class ToolDispatcher:
         }
 
         try:
-            result = await self._executor.execute(payload)
+            result = ExecutorResult.model_validate(await self._executor.execute(payload))
             if result.status not in {"succeeded", "failed", "accepted"}:
                 raise ValueError("Unsupported executor status")
             if result.status == "succeeded" and result.result is None:
