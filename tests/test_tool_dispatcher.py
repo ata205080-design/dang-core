@@ -336,3 +336,129 @@ async def test_dispatch_passes_registry_timeout_to_timeout_aware_executor(setup)
 
     assert result.status == ExecutionStatus.SUCCEEDED
     assert observed["timeout_seconds"] == 47
+
+
+@pytest.mark.asyncio
+async def test_durable_dispatch_persists_accepted_execution_and_does_not_complete_terminal_state(setup):
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from dang.tools.supabase_execution_persistence import ReservationOutcome
+
+    context, dispatcher, request, _ = setup
+    lease_token = uuid4()
+
+    class DurablePersistence:
+        def __init__(self):
+            self.accepted = []
+            self.completed = []
+
+        async def reserve_idempotency(self, **kwargs):
+            return SimpleNamespace(
+                outcome=ReservationOutcome.ACQUIRED,
+                lease_token=lease_token,
+                response=None,
+            )
+
+        async def renew_idempotency_lease(self, **kwargs):
+            return True
+
+        async def mark_idempotency_accepted(self, **kwargs):
+            self.accepted.append(kwargs)
+            return True
+
+        async def complete_idempotency(self, **kwargs):
+            self.completed.append(kwargs)
+            return True
+
+    persistence = DurablePersistence()
+    dispatcher._execution_persistence = persistence
+
+    class AcceptedExecutor:
+        async def execute(self, payload):
+            return SimpleNamespace(
+                status="accepted",
+                result=None,
+                execution_id="n8n-execution-accepted-42",
+                error_code=None,
+                message="Workflow accepted",
+            )
+
+    dispatcher._executor = AcceptedExecutor()
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.ACCEPTED
+    assert result.workflow_execution_id == "n8n-execution-accepted-42"
+    assert len(persistence.accepted) == 1
+    assert persistence.accepted[0]["lease_token"] == lease_token
+    assert persistence.accepted[0]["response"]["status"] == "accepted"
+    assert persistence.completed == []
+
+
+@pytest.mark.asyncio
+async def test_durable_dispatch_renews_idempotency_lease_during_long_execution(
+    setup, monkeypatch
+):
+    import asyncio
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    import dang.tools.dispatcher as dispatcher_module
+    from dang.tools.supabase_execution_persistence import ReservationOutcome
+
+    context, dispatcher, request, _ = setup
+    lease_token = uuid4()
+    started = asyncio.Event()
+    renewed = asyncio.Event()
+    operation_finished = asyncio.Event()
+    real_sleep = asyncio.sleep
+
+    async def immediate_heartbeat_sleep(_seconds):
+        await started.wait()
+
+    monkeypatch.setattr(dispatcher_module.asyncio, "sleep", immediate_heartbeat_sleep)
+
+    class DurablePersistence:
+        def __init__(self):
+            self.renewals = []
+
+        async def reserve_idempotency(self, **kwargs):
+            return SimpleNamespace(
+                outcome=ReservationOutcome.ACQUIRED,
+                lease_token=lease_token,
+                response=None,
+            )
+
+        async def renew_idempotency_lease(self, **kwargs):
+            self.renewals.append(kwargs)
+            renewed.set()
+            await operation_finished.wait()
+            await real_sleep(0)
+            return True
+
+        async def complete_idempotency(self, **kwargs):
+            return True
+
+    class SlowExecutor:
+        async def execute_with_timeout(self, payload, *, timeout_seconds):
+            started.set()
+            await renewed.wait()
+            operation_finished.set()
+            return SimpleNamespace(
+                status="succeeded",
+                result={"count": 3},
+                execution_id="exec-long-running",
+                error_code=None,
+                message=None,
+            )
+
+    persistence = DurablePersistence()
+    dispatcher._execution_persistence = persistence
+    dispatcher._executor = SlowExecutor()
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.SUCCEEDED
+    assert len(persistence.renewals) == 1
+    assert persistence.renewals[0]["lease_token"] == lease_token
+    assert persistence.renewals[0]["lease_seconds"] == 120
