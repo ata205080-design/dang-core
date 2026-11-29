@@ -29,3 +29,7 @@ No Supabase schema/data or migration changed. No n8n workflow was activated or m
 ## Gate
 
 Source-level guardrail hardening and regression-test source are recorded. Runtime verification remains pending; this phase is not frozen.
+
+## CI result
+
+The workflow runs triggered by the Phase 75 commits completed as failures before any job step started. The job records report `runner_id=0`, empty runner names and empty step arrays. This confirms no CI test or lint step ran; it does not identify the underlying GitHub runner-allocation cause.
