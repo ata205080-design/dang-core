@@ -3,12 +3,12 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from jsonschema.exceptions import SchemaError
 from jsonschema.validators import validator_for
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class RiskLevel(StrEnum):
@@ -90,10 +90,17 @@ class ToolDefinition(StrictModel):
     allowed_roles: set[str] = Field(min_length=1)
     risk_level: RiskLevel
     approval_required: bool = False
+    execution_provider: Literal["local", "api", "mcp", "n8n"] = "n8n"
     workflow_id: str | None = Field(default=None, min_length=1, max_length=128)
     input_schema: dict[str, Any]
     output_schema: dict[str, Any] = Field(default_factory=dict)
     timeout_seconds: int = Field(default=30, ge=1, le=300)
+
+    @model_validator(mode="after")
+    def validate_execution_target(self) -> ToolDefinition:
+        if self.execution_provider == "n8n" and not self.workflow_id:
+            raise ValueError("n8n tools must define a workflow_id")
+        return self
 
     @field_validator("input_schema")
     @classmethod
