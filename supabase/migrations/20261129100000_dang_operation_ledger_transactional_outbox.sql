@@ -400,7 +400,7 @@ create or replace function public.renew_agent_operation_lease(
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
     v_expires_at timestamptz;
 begin
@@ -439,7 +439,7 @@ create or replace function public.reconcile_expired_agent_operations(
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
     v_count integer;
 begin
