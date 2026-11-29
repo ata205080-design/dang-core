@@ -59,17 +59,26 @@ class SupabaseRecoveryActionHandler:
             return "deferred: persisted step is no longer running"
         execution_id = step.get("external_execution_id")
         workflow_id = step.get("workflow_id")
-        if not execution_id or execution_id != plan.external_execution_id or not workflow_id:
+        if (
+            not isinstance(execution_id, str)
+            or not execution_id.strip()
+            or execution_id != plan.external_execution_id
+            or not isinstance(workflow_id, str)
+            or not workflow_id.strip()
+        ):
             return "deferred: external execution reference does not match the persisted step"
         external = await self._observer.get_execution_state(
             workflow_id=workflow_id, execution_id=execution_id
         )
+        expected_evidence_reference = (
+            f"n8n://{workflow_id}/executions/{execution_id}"
+        )
         if (
             external.status.lower() != "success"
             or not external.result_available
-            or not external.evidence_reference
+            or external.evidence_reference != expected_evidence_reference
         ):
-            return "deferred: external execution has no complete verifiable result"
+            return "deferred: external execution has no complete, correctly scoped evidence"
         verified = await self._verifier.verify_effect(
             organization_id=plan.organization_id,
             run_id=plan.run_id,
