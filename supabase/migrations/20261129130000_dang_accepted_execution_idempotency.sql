@@ -36,6 +36,16 @@ begin
         raise exception
             'Phase48 blocked: expected response consistency constraint is absent';
     end if;
+
+    if not exists (
+        select 1
+        from pg_constraint
+        where conrelid = 'public.execution_idempotency'::regclass
+          and conname = 'execution_idempotency_status_check'
+    ) then
+        raise exception
+            'Phase48 blocked: expected idempotency status constraint is absent';
+    end if;
 end;
 $preflight$;
 
@@ -48,6 +58,13 @@ alter table public.execution_idempotency
         (status = 'reserved' and response is null)
         or (status in ('accepted', 'succeeded', 'failed') and response is not null)
     );
+
+alter table public.execution_idempotency
+    drop constraint execution_idempotency_status_check;
+
+alter table public.execution_idempotency
+    add constraint execution_idempotency_status_check
+    check (status in ('reserved', 'accepted', 'succeeded', 'failed'));
 
 create index execution_idempotency_accepted_idx
     on public.execution_idempotency (organization_id, updated_at)
