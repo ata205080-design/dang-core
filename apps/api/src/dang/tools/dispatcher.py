@@ -495,6 +495,7 @@ class ToolDispatcher:
             "tool": {
                 "tool_id": tool.tool_id,
                 "version": tool.version,
+                "execution_provider": tool.execution_provider,
                 "workflow_id": tool.workflow_id,
             },
             "input": request.arguments,
