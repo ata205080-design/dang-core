@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
+import httpx
 import pytest
 from dang.tools.approvals import ApprovalRecord
 from dang.tools.adapters.routing import ProviderRoutingExecutor
@@ -309,9 +310,29 @@ async def test_dispatch_rejects_executor_result_outside_output_schema(setup):
     executor.execute = invalid_execute
     result = await dispatcher.dispatch(request, context)
 
-    assert result.status == ExecutionStatus.FAILED
-    assert result.error_code == "EXECUTOR_FAILURE"
+    assert result.status == ExecutionStatus.ACCEPTED
+    assert result.error_code == "EXECUTOR_OUTCOME_UNKNOWN"
     assert result.result is None
+
+
+@pytest.mark.asyncio
+async def test_executor_transport_timeout_is_non_terminal_and_not_replayed(setup):
+    context, dispatcher, request, executor = setup
+
+    async def timeout_execute(payload):
+        executor.calls += 1
+        raise httpx.ReadTimeout("provider response timed out")
+
+    executor.execute = timeout_execute
+
+    first = await dispatcher.dispatch(request, context)
+    second = await dispatcher.dispatch(request, context)
+
+    assert first.status == ExecutionStatus.ACCEPTED
+    assert first.error_code == "EXECUTOR_OUTCOME_UNKNOWN"
+    assert second.status == ExecutionStatus.ACCEPTED
+    assert second.error_code == "EXECUTOR_OUTCOME_UNKNOWN"
+    assert executor.calls == 1
 
 
 @pytest.mark.asyncio
