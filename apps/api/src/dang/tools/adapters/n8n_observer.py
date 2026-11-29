@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from typing import Any, ClassVar
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 
@@ -33,10 +33,23 @@ class N8nExecutionObserver:
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         normalized_url = base_url.rstrip("/")
-        if not normalized_url.startswith("https://"):
-            raise ValueError("n8n API base URL must use HTTPS")
-        if not api_key.strip():
-            raise ValueError("n8n API key is required")
+        parsed_url = urlsplit(normalized_url)
+        if parsed_url.scheme.lower() != "https" or not parsed_url.hostname:
+            raise ValueError("n8n API base URL must use HTTPS and include a hostname")
+        if (
+            parsed_url.username is not None
+            or parsed_url.password is not None
+            or "?" in normalized_url
+            or "#" in normalized_url
+            or any(character.isspace() for character in normalized_url)
+        ):
+            raise ValueError("n8n API base URL must not contain credentials, query, fragment, or whitespace")
+        try:
+            parsed_url.port
+        except ValueError as exc:
+            raise ValueError("n8n API base URL has an invalid port") from exc
+        if not api_key.strip() or "\\r" in api_key or "\\n" in api_key:
+            raise ValueError("n8n API key is required and must be a single-line value")
         if not 1 <= timeout_seconds <= 60:
             raise ValueError("Timeout must be between 1 and 60 seconds")
         self._base_url = normalized_url
