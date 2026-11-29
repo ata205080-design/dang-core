@@ -179,6 +179,25 @@ async def test_durable_payload_conflict_is_rejected(durable_setup):
 
 
 @pytest.mark.asyncio
+async def test_durable_fingerprint_is_bound_to_authenticated_actor(durable_setup):
+    persistence = DurablePersistenceFake(outcome=ReservationOutcome.IN_PROGRESS)
+    context, dispatcher, request, executor = make_dispatcher(durable_setup, persistence)
+    other_actor = context.model_copy(update={"user_id": uuid4()})
+
+    first = await dispatcher.dispatch(request, context)
+    second = await dispatcher.dispatch(request, other_actor)
+
+    assert first.status == ExecutionStatus.ACCEPTED
+    assert second.status == ExecutionStatus.ACCEPTED
+    assert len(persistence.reservations) == 2
+    assert (
+        persistence.reservations[0]["payload_fingerprint"]
+        != persistence.reservations[1]["payload_fingerprint"]
+    )
+    assert executor.calls == 0
+
+
+@pytest.mark.asyncio
 async def test_durable_replay_returns_saved_result_without_execution(durable_setup):
     replay = {
         "request_id": str(uuid4()),
@@ -230,6 +249,7 @@ async def test_durable_approval_is_bound_to_same_request_and_different_approver(
             "tool_id": tool.tool_id,
             "version": tool.version,
             "organization_id": str(context.organization_id),
+            "actor_user_id": str(context.user_id),
             "arguments": request.arguments,
         },
         sort_keys=True,
