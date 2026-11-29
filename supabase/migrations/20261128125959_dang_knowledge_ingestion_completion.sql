@@ -37,7 +37,6 @@ create table if not exists public.knowledge_ingestion_jobs (
     last_error_code text,
     created_at timestamptz not null default clock_timestamp(),
     updated_at timestamptz not null default clock_timestamp(),
-    unique (document_id),
     foreign key (organization_id, document_id)
         references public.knowledge_documents(organization_id, id) on delete cascade,
     check (
@@ -46,6 +45,11 @@ create table if not exists public.knowledge_ingestion_jobs (
         (status <> 'processing' and lease_token is null and lease_expires_at is null)
     )
 );
+
+-- The original queue migration used a global document_id unique constraint.
+-- The active-only partial index below is the intended retry/re-enqueue contract.
+alter table public.knowledge_ingestion_jobs
+    drop constraint if exists knowledge_ingestion_jobs_document_id_key;
 
 create unique index if not exists knowledge_documents_org_content_hash_unique
     on public.knowledge_documents(organization_id, content_hash)
