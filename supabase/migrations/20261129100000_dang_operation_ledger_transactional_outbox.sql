@@ -352,7 +352,11 @@ begin
 
     if v_operation.status not in ('accepted', 'retryable_failure')
        or v_operation.next_attempt_at > now() then
-        return jsonb_build_object('outcome', 'not_claimable', 'status', v_operation.status);
+        return jsonb_build_object(
+            'outcome', 'not_claimable',
+            'status', v_operation.status,
+            'next_attempt_at', v_operation.next_attempt_at
+        );
     end if;
 
     if v_operation.attempt_count >= v_operation.max_attempts then
@@ -379,6 +383,11 @@ begin
     return jsonb_build_object(
         'outcome', 'acquired',
         'operation_id', v_operation.id,
+        'organization_id', v_operation.organization_id,
+        'actor_user_id', v_operation.actor_user_id,
+        'operation_type', v_operation.operation_type,
+        'idempotency_key', v_operation.idempotency_key,
+        'status', v_operation.status,
         'lease_token', v_operation.lease_token,
         'lease_generation', v_operation.lease_generation,
         'lease_worker_id', v_operation.lease_worker_id,
