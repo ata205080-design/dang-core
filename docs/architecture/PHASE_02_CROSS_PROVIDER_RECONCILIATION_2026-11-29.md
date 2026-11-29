@@ -5,16 +5,11 @@
 
 ## New verified findings
 
-### Supabase project identity discrepancy — BLOCKER
+### Supabase project identity — VERIFIED FOR DANG
 
-The connected Supabase account's `list_projects` call returned exactly one visible project:
-- Name: `DANG`
-- Project ref: `xxcofgrqofonjqrckkze`
-- Status: `ACTIVE_HEALTHY`
-- Region: `eu-central-1`
-- Created: `2026-11-16T09:23:39.520559Z`
+The DANG repository's own `docs/database/baseline-migrations.json` declares `project_ref: xxcofgrqofonjqrckkze`. The connected Supabase account returns that same project as `DANG`, `ACTIVE_HEALTHY`, region `eu-central-1`. Its live migration ledger returns all seven exact versions/names in the repository manifest, and its live catalog contains the DANG organization, membership, conversation, agent, knowledge, workflow/tool registry, run, and audit tables. Cloudflare's read-only Worker settings also bind `DANG_SUPABASE_URL` to this same project URL.
 
-This does not match the previously designated canonical project ID `iljeopryjyrngdyzifgz`. Direct read-only calls to that previously designated ID (`get_project`, `list_migrations`, `list_tables`) returned permission denied. Do not silently replace the canonical ID with the newly visible `xxcofgrqofonjqrckkze`, and do not mutate either project. The owner must reconcile which Supabase project is truly canonical and grant the necessary read-only access.
+**Correction:** the earlier comparison against `iljeopryjyrngdyzifgz` was a cross-project reference error; that ID belongs to a separate Universal AI Agent Platform context, not this DANG repository's declared baseline. The DANG canonical Supabase reference is therefore `xxcofgrqofonjqrckkze` based on mutually matching repository manifest, live migration ledger, project name, catalog, and Worker URL. No project ID was changed and no database mutation was performed.
 
 ### Neon production/validation schema divergence — CONFIRMED
 
@@ -30,12 +25,15 @@ This is a topology/configuration issue to classify, not authorization to move da
 
 The Cloudflare account identity call succeeded, but the available read-only call did not establish Worker script bindings, routes, Durable Object namespace bindings, or deployment versions. No Cloudflare resources were changed.
 
-## Supabase permissions / advisor access
+## Supabase read-only verification and advisor results
 
-- `list_projects` succeeded and returned the DANG project above.
-- Project details, migration inventory, and table inventory for the previously designated canonical ID were denied.
-- Security/performance/health advisor calls also failed due authorization.
-- No schema, row, migration, key, or policy was read or modified.
+- Project details, all applied migration versions, and the live table catalog were successfully read from DANG project `xxcofgrqofonjqrckkze`.
+- All seven applied baseline migration versions match the repository manifest exactly; their original SQL source files are still missing from the inspected repository trees.
+- The live catalog confirms RLS enabled on the listed DANG public tables.
+- Security Advisor currently reports two warnings: authenticated execution of `public.create_organization(text,text)` as SECURITY DEFINER, and leaked-password protection disabled. The function's intended behavior/grants must be reviewed before changing it; leaked-password protection is an Auth configuration change and should be scheduled with user impact considered.
+- Performance Advisor reports 21 unused indexes. Do not drop them without workload and query-plan evidence.
+- Health Advisor returned no lints.
+- No schema, row, migration, key, policy, Auth setting, or index was modified.
 
 ## Phase 02 gate
 
@@ -64,6 +62,18 @@ The seven applied baseline source files listed in `docs/database/baseline-migrat
 
 This confirms the seven baseline source files cannot be recovered from the currently inspected branch trees. It does not prove no copy exists in an unlisted repository, external backup, local workspace, or prior artifact. Do not synthesize their contents from a generated schema candidate or apply a reconstructed baseline to canonical Supabase. Next safe route is to locate an authoritative backup/export or the original migration source in another repository/artifact, then compare checksums and applied migration history.
 
-## Supabase project identity correction
+## Superseding correction
 
-The connected Supabase account listing returned project `DANG` with ref `xxcofgrqofonjqrckkze`, while the previously designated canonical project ref remains `iljeopryjyrngdyzifgz`. The connected account cannot read the previously designated ref. Treat this as an account/project ownership mismatch until the owner confirms otherwise; do not replace either ID based only on the listing.
+The repository manifest and live Supabase migration ledger conclusively align on DANG project ref `xxcofgrqofonjqrckkze`. The earlier `iljeopryjyrngdyzifgz` comparison was unrelated to DANG and must not be used as its canonical reference.
+
+
+## Phase 03 read-only continuation — 2026-11-29
+
+- Neon project `dang-enterprise` has exactly two ready branches: default `production` (`br-blue-grass-bgorm7vy`) and child validation branch `dang-migration-validation-2026-11-25` (`br-lively-bird-bgtshqql`). Production's `neondb` tree contains only `public`; validation contains substantial DANG schemas `dang`, `dang_private`, and `neon_auth`. No promotion/reset/copy was performed.
+- Cloudflare read-only account inspection found Worker scripts `dang-gateway-test` and `dang-gateway-test-login`. The test Gateway has bindings for HMAC, n8n webhook secret, a webhook-test URL, Durable Object namespace `GatewayReplayGuard`, Supabase publishable key and URL matching DANG project `xxcofgrqofonjqrckkze`, plus Hyperdrive `DANG_TEST_DB`. Its latest deployment routes 100% to version `aa5ed8c7-9b6f-4ba2-9a2c-76daf3ab69b9`; no route is configured in script metadata. This is still a test Worker, not a Production route.
+- n8n Central Execution Agent `M7cQ53bNKkUCEHto` is inactive and not published. Its nine-node draft validates envelope, calls Cloudflare proof verification, and gates WF-040. The child workflow's internal dispatcher explicitly reports selection-only / not invoked; no dynamic module dispatch or business side effects are enabled. No workflow was edited or activated.
+- Supabase Security Advisor: two warnings as above; Performance Advisor: 21 unused indexes; Health Advisor: no lints.
+
+## Updated gate
+
+The false Supabase project-ID blocker is cleared. Remaining blockers are Neon role/topology classification, original baseline SQL source provenance, Cloudflare positive-auth route proof, n8n draft publication/positive integration validation, and CI runner availability. No live service was changed.
