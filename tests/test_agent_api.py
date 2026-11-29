@@ -193,3 +193,13 @@ async def test_agent_endpoint_defaults_to_automatic_language_without_allowlist()
         )
     assert response.status_code == 200
     assert core.calls[0]["language"] == "auto"
+
+
+def test_active_api_surface_excludes_legacy_audio_routes():
+    app = create_app(supabase_client=object())
+    paths = {route.path for route in app.routes}
+
+    assert "/v1/audio/transcriptions" not in paths
+    assert "/v1/audio/understanding" not in paths
+    assert "/v1/audio/speech" not in paths
+    assert "/v1/agent/run" in paths
