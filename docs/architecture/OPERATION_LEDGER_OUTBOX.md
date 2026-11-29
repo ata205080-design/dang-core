@@ -60,7 +60,3 @@ The adapter and worker are not wired into the production runtime or a scheduled 
 5. Obtain explicit approval before applying this migration to canonical Supabase or activating any n8n workflow.
 
 This file and the migration are repository artifacts only; they do not prove that the migration has been applied or that the new worker flow is live.
-
-## Lease clock semantics
-
-All lease acquisition, renewal, completion, expiry, and outbox-delivery fencing functions use PostgreSQL `clock_timestamp()` rather than transaction-start `now()`. This ensures the lease boundary is evaluated against wall-clock time after any row-lock wait; a transaction that began before expiry cannot use its stale transaction timestamp to renew or complete work after the lease has expired. Table timestamp defaults and retry scheduling also use wall-clock time in this migration.
