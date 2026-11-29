@@ -25,6 +25,7 @@ class ApiTarget:
     auth_header_name: str
     auth_secret: str = field(repr=False)
     timeout_seconds: int = 20
+    max_request_bytes: int = 1_048_576
     max_response_bytes: int = 1_048_576
 
     def __post_init__(self) -> None:
@@ -80,6 +81,12 @@ class ApiTarget:
             or not 1 <= self.timeout_seconds <= 120
         ):
             raise ValueError("API target timeout must be between 1 and 120 seconds")
+        if (
+            isinstance(self.max_request_bytes, bool)
+            or not isinstance(self.max_request_bytes, int)
+            or not 1 <= self.max_request_bytes <= 4_194_304
+        ):
+            raise ValueError("API target request limit must be between 1 byte and 4 MiB")
         if (
             isinstance(self.max_response_bytes, bool)
             or not isinstance(self.max_response_bytes, int)
@@ -175,8 +182,13 @@ class ApiFunctionExecutor:
             raise ValueError("API executor payload fields are invalid")
         try:
             organization_id = UUID(payload["organization_id"])
+            UUID(payload["request_id"])
+            UUID(payload["trace_id"])
+            UUID(actor["user_id"])
+            if execution["approval_id"] is not None:
+                UUID(execution["approval_id"])
         except (TypeError, ValueError) as exc:
-            raise ValueError("API executor organization scope is invalid") from exc
+            raise ValueError("API executor identity or approval scope is invalid") from exc
         json.dumps(arguments, allow_nan=False)
         return (
             organization_id,
@@ -217,6 +229,10 @@ class ApiFunctionExecutor:
                 sort_keys=True,
                 allow_nan=False,
             ).encode("utf-8")
+            if len(body) > target.max_request_bytes:
+                return ExecutorResult(
+                    status="failed", error_code="API_REQUEST_TOO_LARGE"
+                )
         except (TypeError, ValueError, OSError):
             return ExecutorResult(status="failed", error_code="API_PAYLOAD_OR_TARGET_INVALID")
 
