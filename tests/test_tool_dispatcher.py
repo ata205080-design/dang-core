@@ -28,9 +28,11 @@ class ApprovalRepo:
 class FakeExecutor:
     def __init__(self):
         self.calls = 0
+        self.payloads = []
 
     async def execute(self, payload):
         self.calls += 1
+        self.payloads.append(payload)
         return SimpleNamespace(
             status="succeeded",
             result={"count": 3},
@@ -91,6 +93,45 @@ async def test_dispatch_executes_and_returns_executor_result(setup):
     assert executor.calls == 1
 
 
+
+@pytest.mark.asyncio
+async def test_dispatch_supports_custom_tool_without_legacy_workflow_id():
+    organization_id, user_id = uuid4(), uuid4()
+    context = TrustedExecutionContext(
+        request_id=uuid4(),
+        trace_id=uuid4(),
+        organization_id=organization_id,
+        user_id=user_id,
+        role="operator",
+        permissions={"tool:inventory.read:execute"},
+    )
+    tool = ToolDefinition(
+        tool_id="inventory.read",
+        version="1.0.0",
+        description="Read inventory using a custom executor",
+        organization_id=organization_id,
+        allowed_roles={"operator"},
+        risk_level=RiskLevel.LOW,
+        input_schema={"type": "object", "additionalProperties": False},
+    )
+    executor = FakeExecutor()
+    dispatcher = ToolDispatcher(
+        registry=InMemoryToolRegistry([tool]),
+        idempotency=InMemoryIdempotencyStore(),
+        approvals=ApprovalRepo(),
+        executor=executor,
+    )
+    request = ToolExecutionRequest(
+        tool_id="inventory.read",
+        tool_version="1.0.0",
+        arguments={},
+        idempotency_key="custom-executor-tool-0001",
+    )
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.SUCCEEDED
+    assert executor.payloads[0]["tool"]["workflow_id"] is None
 @pytest.mark.asyncio
 async def test_duplicate_request_does_not_execute_twice(setup):
     context, dispatcher, request, executor = setup
