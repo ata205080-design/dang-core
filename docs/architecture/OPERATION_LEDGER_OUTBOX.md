@@ -10,7 +10,7 @@ The uniqueness scope is:
 
 `(organization_id, actor_user_id, operation_type, idempotency_key)`
 
-The request fingerprint is versioned and stored as a SHA-256 hex digest. The API must canonicalize the operation type and payload before hashing. Reusing the same scope with a different fingerprint version or digest returns `conflict`; an exact retry returns the existing operation state/result.
+The request fingerprint is versioned and stored as a SHA-256 hex digest. The API adapter provides `canonical_operation_fingerprint`, which canonicalizes the organization, actor, operation type, and payload with stable JSON key ordering before hashing. Reusing the same scope with a different fingerprint version or digest returns `conflict`; an exact retry returns the existing operation state/result.
 
 Acceptance additionally requires an active membership row for the supplied actor in the supplied organization. The operation payload is stored server-side and is not readable by `anon` or `authenticated`. Both new tables have RLS enabled, client privileges revoked, and service-role-only RPC access.
 
