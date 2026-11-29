@@ -7,6 +7,8 @@ import httpx
 import pytest
 from docx import Document
 from openpyxl import Workbook
+from pptx import Presentation
+from pptx.util import Inches
 
 from dang.knowledge.embeddings import TextEmbeddingInferenceProvider
 from dang.knowledge.extractors import DocumentTextExtractor
@@ -112,6 +114,53 @@ def test_xlsx_extractor_reads_sheet_names_and_values():
         content_type=DocumentTextExtractor._XLSX_MIME,
     )
     assert result == "Sheet: Departments\nName | Count\nSales | 12"
+
+
+
+def test_pptx_extractor_reads_slide_text_and_tables():
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+    textbox = slide.shapes.add_textbox(Inches(1), Inches(1), Inches(5), Inches(1))
+    textbox.text_frame.text = "Quarterly sales"
+    table = slide.shapes.add_table(
+        rows=2,
+        cols=2,
+        left=Inches(1),
+        top=Inches(2),
+        width=Inches(5),
+        height=Inches(1),
+    ).table
+    table.cell(0, 0).text = "Region"
+    table.cell(0, 1).text = "Revenue"
+    table.cell(1, 0).text = "Europe"
+    table.cell(1, 1).text = "125"
+
+    buffer = io.BytesIO()
+    presentation.save(buffer)
+    result = DocumentTextExtractor().extract(
+        content=buffer.getvalue(),
+        filename="quarterly-report.pptx",
+        content_type=DocumentTextExtractor._PPTX_MIME,
+    )
+
+    assert "Slide 1" in result
+    assert "Quarterly sales" in result
+    assert "Region | Revenue" in result
+    assert "Europe | 125" in result
+
+
+def test_pptx_extractor_rejects_mismatched_content_type():
+    presentation = Presentation()
+    presentation.slides.add_slide(presentation.slide_layouts[6])
+    buffer = io.BytesIO()
+    presentation.save(buffer)
+
+    with pytest.raises(ValueError, match="mismatched"):
+        DocumentTextExtractor().extract(
+            content=buffer.getvalue(),
+            filename="report.pptx",
+            content_type="application/pdf",
+        )
 
 
 def test_office_extractor_rejects_high_compression_ratio_archive():
