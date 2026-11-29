@@ -1,11 +1,10 @@
-from datetime import UTC, datetime, timedelta
 import hashlib
 import json
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-
-from types import SimpleNamespace
 
 from dang.tools.approvals import ApprovalRecord
 from dang.tools.contracts import (
