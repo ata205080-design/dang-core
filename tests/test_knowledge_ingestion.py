@@ -38,7 +38,6 @@ class RepositoryFake:
         self.calls.append(kwargs)
 
 
-
 class ImageOCRFake:
     def __init__(self):
         self.calls = []
@@ -128,7 +127,6 @@ def test_xlsx_extractor_reads_sheet_names_and_values():
     assert result == "Sheet: Departments\nName | Count\nSales | 12"
 
 
-
 def test_pptx_extractor_reads_slide_text_and_tables():
     presentation = Presentation()
     slide = presentation.slides.add_slide(presentation.slide_layouts[6])
@@ -173,7 +171,6 @@ def test_pptx_extractor_rejects_mismatched_content_type():
             filename="report.pptx",
             content_type="application/pdf",
         )
-
 
 
 @pytest.mark.parametrize(
