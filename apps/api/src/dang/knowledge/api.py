@@ -143,6 +143,8 @@ async def create_and_ingest_knowledge_document(
     runtime: KnowledgeRuntime = Depends(get_knowledge_runtime),  # noqa: B008
 ) -> dict:
     safe_filename = _validate_filename(filename)
+    if runtime.queue is None:
+        raise HTTPException(status_code=503, detail="Knowledge ingestion queue is unavailable")
     content = await _read_limited_body(request, runtime.max_upload_bytes)
     access_token = credentials.credentials
     content_type = (
@@ -197,8 +199,6 @@ async def create_and_ingest_knowledge_document(
             ) from exc
         raise HTTPException(status_code=502, detail="Knowledge document creation failed") from exc
 
-    if runtime.queue is None:
-        raise HTTPException(status_code=503, detail="Knowledge ingestion queue is unavailable")
     try:
         job_id = await runtime.queue.enqueue(
             organization_id=organization_id,
