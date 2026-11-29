@@ -3,11 +3,13 @@ import subprocess
 from types import SimpleNamespace
 
 import pytest
+from PIL import Image
 from pypdf import PdfWriter
 
 from dang.knowledge.ocr import (
     OCRDocumentTextExtractor,
     OCRProviderUnavailableError,
+    TesseractImageOCRProvider,
     TesseractPdfOCRProvider,
 )
 
@@ -121,8 +123,33 @@ def test_tesseract_provider_renders_page_and_invokes_cli_without_a_shell(monkeyp
     assert observed["kwargs"]["timeout"] == 20
     assert observed["kwargs"]["check"] is False
     assert observed["kwargs"]["input"].startswith(b"\x89PNG")
+    assert observed["kwargs"]["stderr"] is subprocess.DEVNULL
+    assert observed["kwargs"]["stdout"] is not subprocess.PIPE
     assert "shell" not in observed["kwargs"]
 
+
+def test_tesseract_image_provider_uses_bounded_file_backed_output(monkeypatch):
+    buffer = io.BytesIO()
+    Image.new("RGB", (32, 24), "white").save(buffer, format="PNG")
+    observed = {}
+    monkeypatch.setattr("dang.knowledge.ocr.shutil.which", lambda _: "/usr/bin/tesseract")
+
+    def fake_run(args, **kwargs):
+        observed["args"] = args
+        observed["kwargs"] = kwargs
+        kwargs["stdout"].write(b"Image OCR text")
+        return SimpleNamespace(returncode=0, stderr=b"")
+
+    monkeypatch.setattr("dang.knowledge.ocr.subprocess.run", fake_run)
+    provider = TesseractImageOCRProvider(max_output_bytes=1024)
+    result = provider.extract_image(
+        buffer.getvalue(), suffix=".png", languages="eng+fas"
+    )
+
+    assert result == "Image OCR text"
+    assert observed["kwargs"]["stderr"] is subprocess.DEVNULL
+    assert observed["kwargs"]["stdout"] is not subprocess.PIPE
+    assert observed["kwargs"]["timeout"] == 30
 
 
 def test_tesseract_provider_bounds_output_before_reading_all_bytes(monkeypatch):
