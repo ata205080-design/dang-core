@@ -127,4 +127,4 @@ def test_hnsw_definition_is_only_treated_as_disposable_fixture_evidence():
     assert "using hnsw (embedding extensions.vector_cosine_ops)" in fixture.lower()
     assert "vector(4)" in fixture.lower()
     assert "using hnsw (embedding vector_cosine_ops)" in candidate.lower()
-    assert "embedding\\" vector(1024)" in candidate.lower()
+    assert '"embedding" vector(1024)' in candidate.lower()
