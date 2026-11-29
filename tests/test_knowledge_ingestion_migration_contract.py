@@ -11,7 +11,13 @@ CI = ROOT / ".github/workflows/ci.yml"
 
 def _function(sql: str, signature: str) -> str:
     start = sql.lower().index(signature.lower())
-    end = sql.index("$$;", start) + 3
+    marker = "as $function$"
+    if marker in sql[start:].lower():
+        body_start = sql.lower().index(marker, start)
+        end = sql.index("$function$;", body_start) + len("$function$;")
+    else:
+        body_start = sql.lower().index("as $", start)
+        end = sql.index("$;", body_start) + 3
     return sql[start:end].lower()
 
 
@@ -24,7 +30,9 @@ def test_additive_migration_preserves_the_original_queue_table_contract():
     assert "max_attempts integer not null default 5" in table
     assert "claimed_by text" in table
     assert "worker_id text" not in table
-    assert "unique (document_id)" in table
+    assert "unique (document_id)" not in table
+    assert "drop constraint if exists knowledge_ingestion_jobs_document_id_key" in sql
+    assert "create unique index if not exists knowledge_ingestion_jobs_one_active_per_document" in sql
     assert "status = 'processing' and lease_token is not null" in table
 
 
