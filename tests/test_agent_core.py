@@ -5,7 +5,7 @@ import pytest
 
 from dang.core.agent import AgentCore
 from dang.guardrails.engine import GuardedStep, GuardrailDecision
-from dang.knowledge.contracts import KnowledgeHit, KnowledgeSearchResult
+from dang.knowledge.contracts import KnowledgeHit, KnowledgeRetrievalError, KnowledgeSearchResult
 from dang.planner.planner import ArgumentBinding, ExecutionPlan, PlannedStep
 from dang.tools.contracts import (
     ExecutionStatus,
@@ -182,6 +182,44 @@ async def test_core_plans_authorizes_executes_and_synthesizes_final_answer():
     assert responder.calls[0]["execution_results"][0]["status"] == "succeeded"
     assert planner.calls[0]["knowledge_context"] == "Company HR policy"
     assert dispatcher.calls[0][0].idempotency_key
+
+
+@pytest.mark.asyncio
+async def test_core_rejects_cross_tenant_knowledge_hits_before_planning():
+    definition = make_tool()
+    context = make_context()
+    foreign_hit = KnowledgeHit(
+        organization_id=uuid4(),
+        chunk_id=uuid4(),
+        document_id=uuid4(),
+        content="Confidential information from another organization.",
+        score=0.99,
+    )
+    knowledge = KnowledgeSearchFake(
+        KnowledgeSearchResult(hits=(foreign_hit,), degraded_sources=())
+    )
+    planner = PlannerFake(make_plan(definition))
+    dispatcher = DispatcherFake([])
+    responder = ResponderFake()
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=planner,
+        guardrails=GuardrailsFake(),
+        dispatcher=dispatcher,
+        responder=responder,
+        knowledge_search=knowledge,
+    )
+
+    with pytest.raises(KnowledgeRetrievalError, match="outside the active organization"):
+        await core.handle(
+            user_request="Find company information",
+            context=context,
+            language="en",
+        )
+
+    assert planner.calls == []
+    assert dispatcher.calls == []
+    assert responder.calls == []
 
 
 @pytest.mark.asyncio
