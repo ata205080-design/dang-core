@@ -1,4 +1,6 @@
 from datetime import UTC, datetime, timedelta
+import hashlib
+import json
 from uuid import uuid4
 
 import pytest
@@ -39,14 +41,14 @@ class ExecutorNever:
         raise AssertionError("Rejected continuation must never execute")
 
 
-def build_approval(*, organization_id, requester_id):
+def build_approval(*, organization_id, requester_id, payload_fingerprint="a" * 64):
     return ApprovalRecord(
         approval_id=uuid4(),
         organization_id=organization_id,
         request_id=uuid4(),
         requester_id=requester_id,
         approver_id=uuid4(),
-        payload_fingerprint="a" * 64,
+        payload_fingerprint=payload_fingerprint,
         tool_id="inventory.adjust",
         tool_version="1.2.0",
         approved=True,
@@ -236,9 +238,22 @@ def build_context(organization_id, requester_id, *, role="manager"):
 @pytest.mark.asyncio
 async def test_approval_continuation_executes_exact_approved_snapshot_once():
     organization_id, requester_id = uuid4(), uuid4()
+    approved_arguments = {"quantity": 4}
+    fingerprint_payload = json.dumps(
+        {
+            "tool_id": "inventory.adjust",
+            "version": "1.2.0",
+            "organization_id": str(organization_id),
+            "actor_user_id": str(requester_id),
+            "arguments": approved_arguments,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
     approval = build_approval(
         organization_id=organization_id,
         requester_id=requester_id,
+        payload_fingerprint=hashlib.sha256(fingerprint_payload.encode()).hexdigest(),
     )
     snapshot = build_valid_snapshot(approval)
     persistence = ContinuationPersistence(approval, snapshot)
