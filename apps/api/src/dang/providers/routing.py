@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
 
 from dang.providers.contracts import (
     GenerationRequest,
     GenerationResponse,
     LLMProvider,
+    ProviderUsageEvent,
     ProviderUnavailableError,
     language_base_code,
 )
@@ -95,7 +97,19 @@ class ModelRouter:
         last_error: ProviderUnavailableError | None = None
         for index, provider_id in enumerate(candidates):
             try:
-                return await self._providers[provider_id].generate(request)
+                response = await self._providers[provider_id].generate(request)
+                if request.usage_context is None or response.usage_receipt is None:
+                    return response
+                event = ProviderUsageEvent(
+                    context=request.usage_context,
+                    provider_id=response.provider_id,
+                    model_id=response.model_id,
+                    provider_model_version=response.usage_receipt.provider_model_version,
+                    provider_response_id=response.usage_receipt.provider_response_id,
+                    receipt=response.usage_receipt,
+                    observed_at=datetime.now(timezone.utc),
+                )
+                return replace(response, usage_event=event)
             except ProviderUnavailableError as exc:
                 last_error = exc
                 if not policy.allow_fallback or index == len(candidates) - 1:
