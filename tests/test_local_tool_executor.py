@@ -64,6 +64,22 @@ async def test_local_executor_resolves_new_contract_only_by_allowlisted_target_r
 
 
 @pytest.mark.asyncio
+async def test_local_executor_accepts_durable_v1_2_provider_target_payload():
+    async def read_inventory(arguments, context):
+        return {"available": 11}
+
+    payload = make_payload()
+    payload["contract_version"] = "1.2"
+    payload["tool"]["execution_target_ref"] = "local.inventory.read"
+    executor = LocalFunctionExecutor({"local.inventory.read": read_inventory})
+
+    result = await executor.execute(payload)
+
+    assert result.status == "succeeded"
+    assert result.result == {"available": 11}
+
+
+@pytest.mark.asyncio
 async def test_local_executor_does_not_fallback_to_tool_id_for_unregistered_target_ref():
     async def read_inventory(arguments, context):
         return {"available": 9}
