@@ -1,6 +1,8 @@
 import asyncio
 from uuid import UUID
 
+import pytest
+
 from dang.knowledge.contracts import KnowledgeWorkerLease
 from dang.knowledge.queue import KnowledgeIngestionJob
 from dang.knowledge.worker import KnowledgeIngestionWorker
@@ -207,8 +209,6 @@ async def test_worker_serializes_overlapping_batch_requests_before_claiming():
 
 
 def test_worker_rejects_concurrency_above_process_safety_cap():
-    import pytest
-
     with pytest.raises(ValueError, match="between 1 and 4"):
         KnowledgeIngestionWorker(
             queue=FakeQueue(),
