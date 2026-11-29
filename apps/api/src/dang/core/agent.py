@@ -20,6 +20,7 @@ from dang.tools.contracts import (
 )
 from dang.tools.dispatcher import ToolDispatcher
 from dang.tools.operation_ledger import SupabaseOperationLedger
+from dang.tools.operation_worker import OperationOutboxWorker
 from dang.tools.registry import ToolRegistry
 
 AgentRunStatus = Literal[
@@ -73,6 +74,7 @@ class AgentCore:
         dispatcher: ToolDispatcher,
         responder: FinalResponseGenerator,
         operation_ledger: SupabaseOperationLedger | None = None,
+        operation_worker: OperationOutboxWorker | None = None,
         knowledge_search: KnowledgeSearchService | None = None,
         max_knowledge_hits: int = 8,
         max_knowledge_context_chars: int = 16000,
@@ -87,6 +89,7 @@ class AgentCore:
         self._dispatcher = dispatcher
         self._responder = responder
         self._operation_ledger = operation_ledger
+        self._operation_worker = operation_worker
         self._knowledge_search = knowledge_search
         self._max_knowledge_hits = max_knowledge_hits
         self._max_knowledge_context_chars = max_knowledge_context_chars
