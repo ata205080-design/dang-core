@@ -215,6 +215,7 @@ async def test_durable_replay_returns_saved_result_without_execution(durable_set
     result = await dispatcher.dispatch(request, context)
     assert result.result == {"count": 8}
     assert result.workflow_execution_id == "exec-saved"
+    assert result.request_id == context.request_id
     assert executor.calls == 0
     assert persistence.completions == []
 
