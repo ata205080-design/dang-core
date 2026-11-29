@@ -5,6 +5,7 @@ import os
 from dang.core.agent import AgentCore
 from dang.core.responder import LLMFinalResponseGenerator
 from dang.guardrails.engine import GuardrailEngine
+from dang.integrations.supabase_identity import SupabaseIdentityProvider
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.runtime import KnowledgeRuntime
 from dang.planner.planner import Planner
@@ -17,6 +18,9 @@ from dang.tools.adapters.n8n import N8nAdapter
 from dang.tools.approvals import ApprovalStore
 from dang.tools.dispatcher import ToolDispatcher
 from dang.tools.idempotency import InMemoryIdempotencyStore
+from dang.tools.operation_handler import SupabaseToolOperationHandler
+from dang.tools.operation_ledger import SupabaseOperationLedger
+from dang.tools.operation_worker import OperationOutboxWorker
 from dang.tools.supabase_execution_persistence import SupabaseExecutionPersistence
 from dang.tools.supabase_registry import SupabaseToolRegistry
 
@@ -189,6 +193,27 @@ def build_agent_core_runtime(
         routing_policy=routing_policy,
     )
     guardrails = GuardrailEngine(tool_registry=registry)
+    operation_ledger = None
+    operation_worker = None
+    if _bool_setting("DANG_OPERATION_WORKER_ENABLED", False):
+        webhook_key = os.getenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "")
+        if len(webhook_key) < 32:
+            raise RuntimeError(
+                "DANG_OPERATION_WORKER_ENABLED requires a 32-character "
+                "DANG_OPERATION_WORKER_WEBHOOK_KEY"
+            )
+        worker_id = os.getenv("DANG_OPERATION_WORKER_ID", "dang-operation-worker").strip()
+        operation_ledger = SupabaseOperationLedger(supabase_client)
+        operation_handler = SupabaseToolOperationHandler(
+            identity_provider=SupabaseIdentityProvider(supabase_client),
+            registry=registry,
+            dispatcher=dispatcher,
+        )
+        operation_worker = OperationOutboxWorker(
+            ledger=operation_ledger,
+            handler=operation_handler,
+            worker_id=worker_id,
+        )
     responder = LLMFinalResponseGenerator(
         model_router=model_router,
         routing_policy=routing_policy,
@@ -199,5 +224,7 @@ def build_agent_core_runtime(
         guardrails=guardrails,
         dispatcher=dispatcher,
         responder=responder,
+        operation_ledger=operation_ledger,
+        operation_worker=operation_worker,
         knowledge_search=knowledge_runtime.search,
     )
