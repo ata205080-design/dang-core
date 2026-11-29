@@ -161,3 +161,49 @@ async def test_record_run_step_rejects_invalid_status_before_rpc():
             organization_id=uuid4(), run_id=uuid4(), step_index=0,
             step_type="tool_execution", status="complete", input_snapshot={},
         )
+
+
+
+@pytest.mark.asyncio
+async def test_renew_idempotency_lease_calls_fenced_rpc():
+    organization_id, lease_token = uuid4(), uuid4()
+    import json
+
+    def handler(request):
+        assert request.url.path.endswith("/rpc/renew_execution_idempotency_lease")
+        body = json.loads(request.read())
+        assert body["p_organization_id"] == str(organization_id)
+        assert body["p_idempotency_key"] == "long-running-operation-0001"
+        assert body["p_payload_fingerprint"] == "e" * 64
+        assert body["p_lease_token"] == str(lease_token)
+        assert body["p_lease_seconds"] == 180
+        return httpx.Response(200, json=True)
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    renewed = await SupabaseExecutionPersistence(client).renew_idempotency_lease(
+        organization_id=organization_id,
+        idempotency_key="long-running-operation-0001",
+        payload_fingerprint="e" * 64,
+        lease_token=lease_token,
+        lease_seconds=180,
+    )
+    assert renewed is True
+
+
+@pytest.mark.asyncio
+async def test_renew_idempotency_lease_rejects_unbounded_duration_before_rpc():
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co", secret_key="test-secret"
+    )
+    with pytest.raises(ValueError, match="between 15 and 300"):
+        await SupabaseExecutionPersistence(client).renew_idempotency_lease(
+            organization_id=uuid4(),
+            idempotency_key="long-running-operation-0002",
+            payload_fingerprint="f" * 64,
+            lease_token=uuid4(),
+            lease_seconds=301,
+        )
