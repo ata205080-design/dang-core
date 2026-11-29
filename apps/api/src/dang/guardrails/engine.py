@@ -105,11 +105,7 @@ class GuardrailEngine:
                 raise GuardrailDenied("Current tool policy could not be loaded") from exc
             if current_tool is None:
                 raise GuardrailDenied("Tool is no longer available to the active organization")
-            if (
-                current_tool.version != step.tool.version
-                or current_tool.input_schema != step.tool.input_schema
-                or current_tool.workflow_id != step.tool.workflow_id
-            ):
+            if current_tool != step.tool:
                 raise GuardrailDenied("Tool definition changed after the plan was created")
 
             try:
