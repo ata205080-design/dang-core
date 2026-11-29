@@ -8,7 +8,12 @@ from uuid import UUID, uuid4
 from jsonschema import Draft202012Validator, SchemaError, ValidationError
 
 from dang.planner.bindings import ArgumentBindingError, get_json_pointer, parse_json_pointer
-from dang.providers.contracts import ChatMessage, GenerationRequest
+from dang.providers.contracts import (
+    ChatMessage,
+    GenerationRequest,
+    ProviderUsageContext,
+    ProviderUsageEvent,
+)
 from dang.providers.routing import ModelRouter, ModelRoutingPolicy
 from dang.tools.contracts import RiskLevel, ToolDefinition
 
@@ -156,6 +161,8 @@ class Planner:
         ] = "internal",
         knowledge_context: str = "",
         conversation_context: str = "",
+        usage_context: ProviderUsageContext | None = None,
+        usage_events: list[ProviderUsageEvent] | None = None,
     ) -> ExecutionPlan:
         normalized_request = user_request.strip()
         if not normalized_request or len(normalized_request) > 8000:
@@ -231,11 +238,14 @@ class Planner:
             temperature=0,
             max_output_tokens=4096,
             response_schema=_PLAN_SCHEMA,
+            usage_context=usage_context,
         )
         response = await self._model_router.generate(
             request=generation,
             policy=self._routing_policy,
         )
+        if response.usage_event is not None and usage_events is not None:
+            usage_events.append(response.usage_event)
         try:
             payload = json.loads(response.content)
             Draft202012Validator(_PLAN_SCHEMA).validate(payload)
