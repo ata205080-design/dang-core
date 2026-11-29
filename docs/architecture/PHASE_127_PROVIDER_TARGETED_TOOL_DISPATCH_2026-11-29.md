@@ -42,7 +42,7 @@ These are deliberately separate follow-up tasks. Do not enable a provider merely
 ## Verification status
 
 - Updated source and test files were fetched back from the working branch.
-- Tests and Ruff have not been run successfully; recent GitHub Actions jobs have returned without usable steps/logs.
+- Tests and Ruff have not been run successfully. The latest observed GitHub Actions run for this head (run ID `46303929698`) failed with job `141474897601` reporting `steps: null` and no job log URL. This does not establish a code-level test failure; CI execution remains unverified.
 - No test-pass claim is made.
 
 ## Explicit non-actions
