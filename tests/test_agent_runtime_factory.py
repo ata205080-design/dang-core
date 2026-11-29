@@ -6,6 +6,7 @@ from dang.core.runtime_factory import (
 )
 from dang.tools.adapters.n8n import N8nAdapter
 from dang.tools.supabase_execution_persistence import SupabaseExecutionPersistence
+from dang.tools.registry import InMemoryToolRegistry
 from dang.tools.supabase_registry import SupabaseToolRegistry
 
 
@@ -83,6 +84,38 @@ def test_agent_runtime_factory_injects_durable_n8n_execution_path(monkeypatch) -
 
 
 
+
+class CustomToolExecutor:
+    async def execute(self, payload):
+        return None
+
+
+def test_agent_runtime_factory_accepts_custom_registry_and_executor_without_n8n(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.delenv("DANG_N8N_WEBHOOK_URL", raising=False)
+    monkeypatch.delenv("DANG_N8N_SHARED_SECRET", raising=False)
+    registry = InMemoryToolRegistry([])
+    executor = CustomToolExecutor()
+
+    runtime = build_agent_core_runtime(
+        supabase_client=object(),
+        knowledge_runtime=KnowledgeRuntimeFake(),
+        tool_registry=registry,
+        tool_executor=executor,
+    )
+
+    assert runtime._tool_registry is registry
+    assert runtime._dispatcher._executor is executor
+
+
+def test_agent_runtime_factory_requires_registry_and_executor_together(monkeypatch):
+    configure_gemini(monkeypatch)
+    with pytest.raises(ValueError, match="injected together"):
+        build_agent_core_runtime(
+            supabase_client=object(),
+            knowledge_runtime=KnowledgeRuntimeFake(),
+            tool_registry=InMemoryToolRegistry([]),
+        )
 def test_operation_worker_runtime_is_disabled_by_default(monkeypatch) -> None:
     configure_gemini(monkeypatch)
     monkeypatch.setenv(
