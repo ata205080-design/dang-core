@@ -72,3 +72,16 @@ def test_expired_reserved_lease_is_quarantined_instead_of_reclaimed():
     assert "'outcome', 'in_progress'" in expired_branch
     assert "lease_token = gen_random_uuid()" not in expired_branch
     assert "'outcome', 'acquired'" not in expired_branch
+
+
+
+def test_accepted_status_is_added_to_the_existing_status_check_constraint():
+    root = Path(__file__).resolve().parents[1]
+    migration = (
+        root
+        / "supabase/migrations/20261129130000_dang_accepted_execution_idempotency.sql"
+    ).read_text().lower()
+    assert "execution_idempotency_status_check" in migration
+    assert "drop constraint execution_idempotency_status_check" in migration
+    assert "check (status in ('reserved', 'accepted', 'succeeded', 'failed'))" in migration
+    assert "expected idempotency status constraint is absent" in migration
