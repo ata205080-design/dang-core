@@ -196,7 +196,7 @@ async def test_router_binds_gemini_usage_receipt_to_internal_call_context_only()
             200,
             json={
                 "candidates": [{
-                    "content": {"parts": [{"text": "{\\"goal\\":\\"ok\\"}"}]},
+                    "content": {"parts": [{"text": __import__("json").dumps({"goal": "ok"})}]},
                     "finishReason": "STOP",
                 }],
                 "usageMetadata": {
