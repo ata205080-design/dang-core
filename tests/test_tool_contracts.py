@@ -49,6 +49,7 @@ def test_tool_definition_can_use_a_non_n8n_executor_without_workflow_id():
         description="Read inventory",
         allowed_roles={"operator"},
         risk_level=RiskLevel.LOW,
+        execution_provider="local",
         input_schema={"type": "object", "additionalProperties": False},
     )
 
