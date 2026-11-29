@@ -396,18 +396,42 @@ class McpFunctionExecutor:
                         session_id=session_id,
                         notification=True,
                     )
-                    list_body = self._rpc_body(2, "tools/list", {})
-                    list_response, session_id = await self._post(
-                        client, target, list_body, session_id=session_id
-                    )
-                    listed = self._result(list_response, 2)
-                    remote_tools = listed.get("tools")
-                    if not isinstance(remote_tools, list) or len(remote_tools) > 1000:
-                        raise ValueError("MCP server returned an invalid tool catalog")
+                    remote_tools: list[dict[str, Any]] = []
+                    cursor = None
+                    seen_cursors: set[str] = set()
+                    for page_index in range(10):
+                        list_params = {"cursor": cursor} if cursor is not None else {}
+                        list_body = self._rpc_body(
+                            2 + page_index, "tools/list", list_params
+                        )
+                        list_response, session_id = await self._post(
+                            client, target, list_body, session_id=session_id
+                        )
+                        listed = self._result(list_response, 2 + page_index)
+                        page_tools = listed.get("tools")
+                        if not isinstance(page_tools, list) or any(
+                            not isinstance(item, dict) for item in page_tools
+                        ):
+                            raise ValueError("MCP server returned an invalid tool catalog")
+                        remote_tools.extend(page_tools)
+                        if len(remote_tools) > 1000:
+                            raise ValueError("MCP server tool catalog exceeds its limit")
+                        next_cursor = listed.get("nextCursor")
+                        if next_cursor is None:
+                            break
+                        if (
+                            not isinstance(next_cursor, str)
+                            or not next_cursor
+                            or len(next_cursor) > 512
+                            or next_cursor in seen_cursors
+                        ):
+                            raise ValueError("MCP server returned an invalid pagination cursor")
+                        seen_cursors.add(next_cursor)
+                        cursor = next_cursor
+                    else:
+                        raise ValueError("MCP server tool catalog exceeded the page limit")
                     matching = [
-                        item
-                        for item in remote_tools
-                        if isinstance(item, dict) and item.get("name") == remote_tool_name
+                        item for item in remote_tools if item.get("name") == remote_tool_name
                     ]
                     if len(matching) != 1:
                         raise ValueError("Allowlisted MCP tool is missing or ambiguous")
@@ -420,14 +444,14 @@ class McpFunctionExecutor:
 
                 try:
                     call_body = self._rpc_body(
-                        3,
+                        100,
                         "tools/call",
                         {"name": remote_tool_name, "arguments": arguments},
                     )
                     call_response, _ = await self._post(
                         client, target, call_body, session_id=session_id
                     )
-                    call_result = self._result(call_response, 3)
+                    call_result = self._result(call_response, 100)
                     if call_result.get("isError") is True:
                         return ExecutorResult(
                             status="accepted",
