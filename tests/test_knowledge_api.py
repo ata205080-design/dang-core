@@ -260,3 +260,49 @@ def test_internal_knowledge_worker_endpoint_is_unavailable_without_worker_secret
         headers={"X-DANG-Knowledge-Worker-Key": "anything"},
     )
     assert response.status_code == 503
+
+
+
+def test_jpeg_and_png_uploads_preserve_image_metadata_and_enqueue_for_worker():
+    import io
+
+    import pytest
+    from PIL import Image
+
+    @pytest.mark.parametrize(
+        ("filename", "content_type", "image_format"),
+        [
+            ("inventory.jpg", "image/jpeg", "JPEG"),
+            ("inventory.jpeg", "image/jpeg", "JPEG"),
+            ("inventory.png", "image/png", "PNG"),
+        ],
+    )
+    def run_upload(filename, content_type, image_format):
+        image_buffer = io.BytesIO()
+        Image.new("RGB", (8, 8), "white").save(image_buffer, format=image_format)
+        image_bytes = image_buffer.getvalue()
+        client, repository, ingestion, _, queue = build_client()
+        response = client.post(
+            f"/v1/knowledge/documents?organization_id={repository.organization_id}&filename={filename}",
+            content=image_bytes,
+            headers={
+                "Authorization": "Bearer user-token",
+                "Content-Type": content_type,
+            },
+        )
+
+        assert response.status_code == 202
+        assert response.json()["status"] == "queued"
+        assert len(queue.calls) == 1
+        assert repository.uploads[0]["content"] == image_bytes
+        assert repository.uploads[0]["content_type"] == content_type
+        assert repository.creates[0]["metadata"]["filename"] == filename
+        assert repository.creates[0]["metadata"]["content_type"] == content_type
+        assert ingestion.calls == []
+
+    for filename, content_type, image_format in [
+        ("inventory.jpg", "image/jpeg", "JPEG"),
+        ("inventory.jpeg", "image/jpeg", "JPEG"),
+        ("inventory.png", "image/png", "PNG"),
+    ]:
+        run_upload(filename, content_type, image_format)
