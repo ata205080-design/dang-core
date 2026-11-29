@@ -78,7 +78,12 @@ def make_operation(*, payload=None, idempotency_key="operation-idempotency-001")
         "contract_version": "1.0",
         "request_id": str(request_id),
         "trace_id": str(trace_id),
-        "tool": {"tool_id": "inventory.adjust", "version": "2.1.0"},
+        "tool": {
+            "tool_id": "inventory.adjust",
+            "version": "2.1.0",
+            "execution_provider": "n8n",
+            "workflow_id": "workflow-inventory-adjust",
+        },
         "input": {"sku": "SKU-1"},
         "execution": {
             "idempotency_key": idempotency_key,
@@ -137,6 +142,33 @@ async def test_handler_rebuilds_trusted_context_from_ledger_and_live_membership(
     assert context.request_id == request_id
     assert context.trace_id == trace_id
     assert context.permissions == {"tool:inventory.adjust:execute"}
+
+
+
+
+
+@pytest.mark.asyncio
+async def test_handler_rejects_when_execution_target_changed_after_acceptance():
+    operation, _, _ = make_operation()
+    identity = AuthenticatedOrganizationUser(
+        user_id=operation.actor_user_id,
+        organization_id=operation.organization_id,
+        role="operator",
+    )
+    changed_tool = make_tool(organization_id=operation.organization_id)
+    changed_tool = changed_tool.model_copy(update={"workflow_id": "workflow-replaced"})
+    dispatcher = DispatcherFake(None)
+    handler = SupabaseToolOperationHandler(
+        identity_provider=IdentityFake(identity=identity),
+        registry=RegistryFake(changed_tool),
+        dispatcher=dispatcher,
+    )
+
+    result = await handler.execute(operation)
+
+    assert result.status == "final_failure"
+    assert result.error_code == "TOOL_EXECUTION_TARGET_CHANGED"
+    assert dispatcher.calls == []
 
 
 @pytest.mark.asyncio
