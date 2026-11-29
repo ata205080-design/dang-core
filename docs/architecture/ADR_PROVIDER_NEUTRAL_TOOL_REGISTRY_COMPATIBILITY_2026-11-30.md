@@ -128,3 +128,5 @@ The provider-neutral registry accepts the `execution_provider` and `execution_ta
 - Phase 136 adds an optional tenant-scoped MCP Streamable HTTP JSON-RPC adapter using server-owned DANG-tool-to-remote-tool bindings; n8n remains unchanged. GET-based server event streams/progress delivery, OAuth/per-user delegation, and live MCP interoperability remain explicit follow-up gates: `docs/architecture/PHASE_136_TENANT_SCOPED_ALLOWLISTED_MCP_EXECUTOR_2026-11-30.md`.
 
 - Phase 137 makes n8n an optional runtime provider while preserving it when configured; API/MCP-only and no-external-provider Agent Core startup are supported, and missing selected adapters fail closed: `docs/architecture/PHASE_137_N8N_OPTIONAL_PROVIDER_RUNTIME_2026-11-30.md`.
+
+- Phase 138 allows explicit server-code async LocalFunctionExecutor registrations in the default Supabase runtime without dynamic imports or database/model-selected callables: `docs/architecture/PHASE_138_LOCAL_TOOL_RUNTIME_REGISTRATION_2026-11-30.md`.
