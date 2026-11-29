@@ -110,3 +110,23 @@ Before any code or live Worker change:
 - add or complete a disposable positive-path test using a real Supabase test user and active test organization membership;
 - validate HMAC proof, replay rejection, tenant/user binding, and the n8n test webhook response end-to-end;
 - keep Neon branch and legacy route intact until caller inventory and compatibility evidence permit a safe retirement plan.
+
+
+## n8n child-workflow publication inventory — 2026-11-29
+
+Read-only details were retrieved for WF-041 through WF-048. All eight child workflows are inactive, have publication status `not_published`, no active version, and zero registered triggers. Their definitions and prior manual test records remain present. The parent WF-040 and Central Execution Agent are also inactive/not published. Do not activate these workflows as a batch: first validate the positive Gateway path, input/output contracts, tool risk gates, approvals, retry/recovery semantics, and credential dependencies in a controlled test window.
+
+The connected n8n instance context reports 19 manual executions of the Central Execution Agent, all with n8n execution status `success`; the latest Execution 129 is a negative forged-signature test that completed by blocking the request. This is successful test harness execution, not evidence that the business-operation path works.
+
+## Current execution gate summary
+
+- DANG Supabase identity and live migration ledger: verified.
+- Supabase table/RLS catalog: 14/14 public tables with RLS; 48 public policies.
+- Supabase security: one intentional-looking SECURITY DEFINER organization-creation function reviewed; leaked-password protection remains disabled and is a hardening task.
+- Supabase performance: 21 unused-index notices, not acted on.
+- Cloudflare test Worker source: exact byte-for-byte match with integration-branch source; canonical agent route uses Supabase; legacy conversation route still uses Neon.
+- n8n: negative proof rejection works; positive E2E is not proven; parent and eight child workflows are not published.
+- Neon: validation branch is the named migration-validation child; default production branch currently has no DANG application schemas. No branch or schema operation performed.
+- GitHub CI: runner acquisition failure remains unresolved; test results are not available.
+
+No source implementation or live provider resource was changed in this continuation; only audit and operational documentation was updated.
