@@ -178,6 +178,23 @@ async def test_api_executor_bounds_response_and_keeps_unknown_result_non_termina
 
 
 @pytest.mark.asyncio
+async def test_api_executor_rejects_non_finite_json_response_as_ambiguous():
+    payload = make_payload()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=b'{"status":"succeeded","result":{"quantity":NaN}}',
+        )
+
+    executor = executor_for(payload, make_target(UUID(payload["organization_id"])), handler)
+    result = await executor.execute(payload)
+
+    assert result.status == "accepted"
+    assert "reconciliation" in result.message
+
+
+@pytest.mark.asyncio
 async def test_api_target_reference_is_scoped_to_organization():
     payload = make_payload()
     other_organization = uuid4()
