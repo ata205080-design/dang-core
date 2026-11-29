@@ -208,6 +208,8 @@ class SupabaseOperationLedger:
             outcome=outcome,
             operation_id=UUID(response["operation_id"]) if response.get("operation_id") else None,
             lease_token=UUID(response["lease_token"]) if response.get("lease_token") else None,
+            lease_generation=response.get("lease_generation"),
+            lease_worker_id=response.get("lease_worker_id"),
             lease_expires_at=(
                 self._datetime(response["lease_expires_at"], "lease_expires_at")
                 if response.get("lease_expires_at") else None
@@ -218,11 +220,44 @@ class SupabaseOperationLedger:
         if outcome == OperationClaimOutcome.ACQUIRED and (
             lease.operation_id is None
             or lease.lease_token is None
+            or lease.lease_generation is None
+            or lease.lease_worker_id is None
             or lease.lease_expires_at is None
             or lease.payload is None
         ):
             raise ValueError("Acquired operation lease is incomplete")
         return lease
+
+    async def renew_operation_lease(
+        self,
+        *,
+        organization_id: UUID,
+        operation_id: UUID,
+        worker_id: str,
+        lease_token: UUID,
+        lease_generation: int,
+        lease_seconds: int = 60,
+    ) -> datetime | None:
+        response = await self._client.rpc(
+            "renew_agent_operation_lease",
+            {
+                "p_organization_id": str(organization_id),
+                "p_operation_id": str(operation_id),
+                "p_worker_id": worker_id,
+                "p_lease_token": str(lease_token),
+                "p_lease_generation": lease_generation,
+                "p_lease_seconds": lease_seconds,
+            },
+        )
+        if not isinstance(response, dict):
+            raise TypeError("Operation lease renewal RPC returned an invalid response")
+        if response.get("outcome") == "lost":
+            return None
+        if response.get("outcome") != "acquired":
+            raise ValueError("Operation lease renewal RPC returned an unknown outcome")
+        if response.get("lease_generation") != lease_generation:
+            raise ValueError("Operation lease generation changed during renewal")
+        return self._datetime(response.get("lease_expires_at"), "lease_expires_at")
 
     async def complete_operation(
         self,
@@ -230,6 +265,7 @@ class SupabaseOperationLedger:
         organization_id: UUID,
         operation_id: UUID,
         lease_token: UUID,
+        lease_generation: int,
         status: str,
         result: dict[str, Any] | None = None,
         error_code: str | None = None,
@@ -246,6 +282,7 @@ class SupabaseOperationLedger:
                 "p_organization_id": str(organization_id),
                 "p_operation_id": str(operation_id),
                 "p_lease_token": str(lease_token),
+                "p_lease_generation": lease_generation,
                 "p_status": status,
                 "p_result": result,
                 "p_error_code": error_code,
