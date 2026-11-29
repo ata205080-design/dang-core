@@ -92,8 +92,8 @@ Provider subscription identifiers, purchase tokens, service credentials and prov
 
 `GET /v1/billing/ledger/{organization_id}?limit=50&offset=0`
 
-- `limit`: 1ÃÂÃÂÃÂÃÂ¢ÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂ100, defaults to 50.
-- `offset`: 0ÃÂÃÂÃÂÃÂ¢ÃÂÃÂÃÂÃÂÃÂÃÂÃÂÃÂ10000, defaults to 0.
+- `limit`: 1–100, defaults to 50.
+- `offset`: 0–10000, defaults to 0.
 - Entries are ordered newest first by creation time and ID.
 - `has_more` indicates whether another page exists.
 - When `has_more` is true, request the returned `next_offset`.
