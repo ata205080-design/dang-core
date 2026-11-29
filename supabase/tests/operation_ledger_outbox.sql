@@ -13,7 +13,7 @@ create trigger test_fail_operation_outbox_insert
     before insert on public.agent_outbox
     for each row execute function public.test_fail_operation_outbox_insert();
 
-do $
+do $$
 declare
     v_org uuid := gen_random_uuid();
     v_actor uuid := gen_random_uuid();
