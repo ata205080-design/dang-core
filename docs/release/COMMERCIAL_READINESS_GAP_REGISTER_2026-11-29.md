@@ -28,7 +28,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 | Area | Current evidence | Release gate |
 |---|---|---|
 | Database source chain | Seven canonical historical baseline SQL files are missing; migration reconciliation records 33 feature migrations | Recover exact seven source files; replay full chain on disposable DB; validate RLS/RPCs |
-| Tool execution | Phases 133–135 make the registry provider-aware, bind non-n8n targets to tenant-scoped refs, preserve legacy n8n payloads, and add an allowlisted tenant-scoped HTTPS API adapter wired through the runtime router. API destinations are server-configured; DNS public-IP checks, no redirects, response caps and ambiguous-outcome handling are implemented. | Enforce production egress network policy against DNS rebinding; validate against a real idempotent API; add database-backed OAuth/secret lifecycle, MCP adapter, local runtime catalog, and end-to-end tenant isolation/approval/metering tests |
+| Tool execution | Phases 133–136 make the registry provider-aware, preserve legacy n8n, add tenant-scoped API and MCP adapters, and route both optional providers through the runtime. MCP uses server-owned target refs and DANG-tool-to-remote-tool bindings, bounded JSON-RPC initialize/list/call, remote input-schema validation, pagination, and ambiguous-outcome quarantine. | Enforce production egress network policy against DNS rebinding; add full SSE-capable MCP transport and OAuth/per-user delegated authorization; validate live API/MCP idempotency and reconciliation; add database-backed connector lifecycle, local runtime catalog, and end-to-end tenant isolation/approval/metering tests |
 | Durable automation | Durable acceptance is used only for a single independent tool step | Add checkpointed multi-step continuation, approval and retry recovery |
 | Personal assistant | Public Agent API requires organization_id and active membership | Add separately authorized personal scope without requiring organization membership |
 | Assistant modes | Personal assistant, customer responder and combined mode are not explicit server-owned modes in reviewed API | Add server-owned assistant profile/mode policy |
@@ -122,3 +122,15 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Added API executor and runtime tests for tenant isolation, unknown refs, DNS, redirects, response caps, secret references and n8n compatibility. Tests/Ruff/live API verification remain unexecuted because Actions reports `steps: null` and its log artifact is unavailable.
 - MCP adapter and durable OAuth/secret connection management remain outstanding.
 - Report: `docs/architecture/PHASE_135_ALLOWLISTED_TENANT_SCOPED_API_EXECUTOR_2026-11-30.md`.
+
+
+## Phase 136 — Tenant-scoped allowlisted MCP executor
+
+- Added `apps/api/src/dang/tools/adapters/mcp.py` and optional runtime wiring through `DANG_MCP_TARGETS_JSON`.
+- Each target is keyed by organization UUID plus target ref and maps approved DANG tool IDs to exact remote MCP tool names. Model/user input cannot choose a URL, credential, or remote tool name.
+- Added Streamable HTTP JSON-RPC initialize/initialized, bounded tools/list pagination, remote input-schema validation, and tools/call. Carries the existing operation idempotency key.
+- Added HTTPS/exact-host validation, DNS public-IP checks, redirect/proxy disabling, immutable bindings, managed secret references, session-id validation, timeout and request/response caps, and non-terminal ambiguous call outcomes.
+- Added tests for protocol sequence, allowlist, tenant isolation, schema validation, pagination, private DNS, redirect/timeout ambiguity, runtime registration, and provider routing. Tests/Ruff/live MCP interoperability remain unverified.
+- Explicit limitation: this version accepts only `application/json` Streamable HTTP responses and rejects SSE. OAuth, per-user delegated tokens, consent/revocation, other MCP capabilities, and live server verification remain outstanding.
+- n8n is preserved; no migration, database mutation, secret mutation, worker activation, merge, or deployment was performed.
+- Report: `docs/architecture/PHASE_136_TENANT_SCOPED_ALLOWLISTED_MCP_EXECUTOR_2026-11-30.md`.
