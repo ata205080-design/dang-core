@@ -24,6 +24,8 @@ create table public.agent_operations (
     max_attempts integer not null default 5 check (max_attempts between 1 and 20),
     next_attempt_at timestamptz not null default now(),
     lease_token uuid,
+    lease_generation bigint not null default 0 check (lease_generation >= 0),
+    lease_worker_id text,
     lease_expires_at timestamptz,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
@@ -58,6 +60,7 @@ create table public.agent_outbox (
     attempt_count integer not null default 0 check (attempt_count >= 0),
     available_at timestamptz not null default now(),
     lease_token uuid,
+    lease_worker_id text,
     lease_expires_at timestamptz,
     delivered_at timestamptz,
     last_error_code text,
@@ -65,7 +68,8 @@ create table public.agent_outbox (
     updated_at timestamptz not null default now(),
     constraint agent_outbox_operation_event_unique unique (operation_id, event_type),
     constraint agent_outbox_lease_consistency
-        check ((lease_token is null) = (lease_expires_at is null)),
+        check ((lease_token is null) = (lease_expires_at is null)
+            and (lease_token is null) = (lease_worker_id is null)),
     constraint agent_outbox_delivery_consistency
         check ((status = 'delivered') = (delivered_at is not null))
 );
@@ -205,6 +209,7 @@ begin
        set status = 'processing',
            attempt_count = o.attempt_count + 1,
            lease_token = gen_random_uuid(),
+           lease_worker_id = btrim(p_worker_id),
            lease_expires_at = now() + make_interval(secs => p_lease_seconds),
            updated_at = now()
       from candidates c
@@ -226,6 +231,7 @@ begin
        set status = 'delivered',
            delivered_at = now(),
            lease_token = null,
+           lease_worker_id = null,
            lease_expires_at = null,
            updated_at = now()
      where id = p_outbox_id
@@ -260,6 +266,7 @@ begin
                          then 'dead_letter' else 'pending' end,
            available_at = now() + make_interval(secs => p_retry_delay_seconds),
            lease_token = null,
+           lease_worker_id = null,
            lease_expires_at = null,
            last_error_code = left(coalesce(p_error_code, 'DELIVERY_FAILED'), 128),
            updated_at = now()
@@ -309,6 +316,7 @@ begin
            set status = 'unknown_outcome',
                error_code = 'WORKER_LEASE_EXPIRED_OUTCOME_UNKNOWN',
                lease_token = null,
+               lease_worker_id = null,
                lease_expires_at = null,
                completed_at = now(),
                updated_at = now()
@@ -335,6 +343,8 @@ begin
        set status = 'running',
            attempt_count = attempt_count + 1,
            lease_token = gen_random_uuid(),
+           lease_generation = lease_generation + 1,
+           lease_worker_id = btrim(p_worker_id),
            lease_expires_at = now() + make_interval(secs => p_lease_seconds),
            updated_at = now()
      where id = v_operation.id
@@ -344,6 +354,8 @@ begin
         'outcome', 'acquired',
         'operation_id', v_operation.id,
         'lease_token', v_operation.lease_token,
+        'lease_generation', v_operation.lease_generation,
+        'lease_worker_id', v_operation.lease_worker_id,
         'lease_expires_at', v_operation.lease_expires_at,
         'attempt_count', v_operation.attempt_count,
         'payload', v_operation.payload
@@ -355,6 +367,7 @@ create or replace function public.complete_agent_operation(
     p_organization_id uuid,
     p_operation_id uuid,
     p_lease_token uuid,
+    p_lease_generation bigint,
     p_status text,
     p_result jsonb default null,
     p_error_code text default null,
@@ -380,6 +393,7 @@ begin
                                   then now() + make_interval(secs => p_retry_delay_seconds)
                                   else next_attempt_at end,
            lease_token = null,
+           lease_worker_id = null,
            lease_expires_at = null,
            completed_at = case when p_status in (
                'succeeded', 'final_failure', 'cancelled', 'unknown_outcome'
@@ -389,11 +403,12 @@ begin
        and id = p_operation_id
        and status = 'running'
        and lease_token = p_lease_token
+       and lease_generation = p_lease_generation
        and lease_expires_at > now();
 
     return found;
 end;
-$$;
+$;
 
 revoke all on function public.accept_agent_operation(uuid, uuid, text, text, smallint, text, text, jsonb, integer)
     from public, anon, authenticated;
@@ -405,7 +420,7 @@ revoke all on function public.fail_agent_outbox(uuid, uuid, text, integer, integ
     from public, anon, authenticated;
 revoke all on function public.claim_agent_operation(uuid, uuid, text, integer)
     from public, anon, authenticated;
-revoke all on function public.complete_agent_operation(uuid, uuid, uuid, text, jsonb, text, integer)
+revoke all on function public.complete_agent_operation(uuid, uuid, uuid, bigint, text, jsonb, text, integer)
     from public, anon, authenticated;
 
 grant execute on function public.accept_agent_operation(uuid, uuid, text, text, smallint, text, text, jsonb, integer)
