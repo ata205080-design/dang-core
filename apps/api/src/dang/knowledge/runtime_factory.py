@@ -100,7 +100,7 @@ def build_knowledge_runtime(
     *,
     supabase_client: SupabaseRestClient,
 ) -> KnowledgeRuntime:
-    """Build the knowledge runtime with mandatory malware scanning and PDF OCR."""
+    """Build the knowledge runtime with malware scanning, PDF OCR, and image OCR."""
     embedding_url = os.getenv("DANG_EMBEDDING_BASE_URL", "").strip()
     tokenizer_path = os.getenv("DANG_TOKENIZER_JSON", "").strip()
     clamav_host = os.getenv("DANG_CLAMAV_HOST", "").strip()
