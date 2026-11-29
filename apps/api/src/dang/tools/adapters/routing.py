@@ -3,11 +3,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, Protocol
 
-from dang.tools.contracts import ToolExecutionResult
+from dang.tools.contracts import ExecutorResult
 
 
 class ProviderExecutor(Protocol):
-    async def execute(self, payload: dict[str, Any]) -> ToolExecutionResult | Any: ...
+    async def execute(self, payload: dict[str, Any]) -> ExecutorResult: ...
 
 
 class ProviderRoutingExecutor:
@@ -27,7 +27,7 @@ class ProviderRoutingExecutor:
             raise ValueError("Unsupported execution provider: " + ", ".join(sorted(unknown)))
         self._adapters = dict(adapters)
 
-    async def execute(self, payload: dict[str, Any]) -> ToolExecutionResult | Any:
+    async def execute(self, payload: dict[str, Any]) -> ExecutorResult:
         tool = payload.get("tool")
         if not isinstance(tool, dict):
             raise ValueError("Executor payload must contain a tool object")
