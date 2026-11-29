@@ -10,6 +10,17 @@ MessageRole = Literal["system", "user", "assistant"]
 
 
 @dataclass(frozen=True)
+class ProviderUsageContext:
+    """Trusted request identity for one provider call; never serialized to the model."""
+
+    organization_id: UUID
+    user_id: UUID
+    request_id: UUID
+    call_id: UUID
+    call_purpose: Literal["planning", "final_response"]
+
+
+@dataclass(frozen=True)
 class ChatMessage:
     role: MessageRole
     content: str
@@ -65,16 +76,6 @@ class ProviderCapabilities:
 
 
 @dataclass(frozen=True)
-class ProviderUsageContext:
-    """Trusted request identity for one provider call; never serialized to the model."""
-
-    organization_id: UUID
-    user_id: UUID
-    request_id: UUID
-    call_id: UUID
-    call_purpose: Literal["planning", "final_response"]
-
-@dataclass(frozen=True)
 class ProviderUsageReceipt:
     """Provider-reported usage metadata; not a monetary charge or tenant ledger entry."""
 
@@ -112,8 +113,8 @@ class ProviderUsageReceipt:
                 )
             ):
                 raise ValueError(
-                "Verified provider usage requires prompt, candidate and total counts"
-            )
+                    "Verified provider usage requires prompt, candidate and total counts"
+                )
             known_components = (
                 self.prompt_token_count
                 + self.candidates_token_count
