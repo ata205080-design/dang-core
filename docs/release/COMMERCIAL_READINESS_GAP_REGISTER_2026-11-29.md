@@ -28,7 +28,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 | Area | Current evidence | Release gate |
 |---|---|---|
 | Database source chain | Seven canonical historical baseline SQL files are missing; migration reconciliation records 33 feature migrations | Recover exact seven source files; replay full chain on disposable DB; validate RLS/RPCs |
-| Tool execution | Phases 126–127 add injected registry/executor seams, allowlisted local/API/MCP/n8n target metadata, fail-closed adapter routing and durable target pinning; default Supabase registry still requires `workflow_registry.n8n_workflow_id` | Recover canonical migrations; implement concrete local/API/MCP adapters, secret/OAuth controls, per-tenant provider configuration and end-to-end isolation tests |
+| Tool execution | Phases 133–134 make Supabase registry provider-aware, preserve legacy n8n as default, add typed `execution_target_ref`, version durable payloads, and bind non-n8n targets against live tenant registry state. Local adapter now resolves new payloads only through its explicit target-ref allowlist. | Implement server-side API/MCP target catalogs and adapters, wire local/API/MCP into runtime construction, add secret/OAuth controls, and run end-to-end tenant-isolation/approval/metering tests |
 | Durable automation | Durable acceptance is used only for a single independent tool step | Add checkpointed multi-step continuation, approval and retry recovery |
 | Personal assistant | Public Agent API requires organization_id and active membership | Add separately authorized personal scope without requiring organization membership |
 | Assistant modes | Personal assistant, customer responder and combined mode are not explicit server-owned modes in reviewed API | Add server-owned assistant profile/mode policy |
@@ -80,3 +80,31 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Adapter is source-only and not wired into the default runtime; explicit custom registry/executor injection is already supported. No default local catalog or business tools were registered or enabled.
 - Unit and dispatcher integration tests added for explicit allowlisting, authorization, output validation, idempotency, timeout, and ambiguous outcomes; tests remain unexecuted because CI runner capacity is unresolved. Handler exceptions are conservatively ambiguous and require reconciliation.
 - Report: `docs/architecture/PHASE_131_ALLOWLISTED_LOCAL_TOOL_EXECUTOR_2026-11-29.md`.
+
+
+## Phase 132 — Ambiguous executor outcome handling
+
+- Changed uncertain executor exceptions and invalid responses to non-terminal `accepted` outcomes rather than terminal failure.
+- Added timeout replay regression coverage; clarified that the in-memory idempotency test does not prove durable database replay.
+- The transactional operation-outbox handler maps uncertain results to `unknown_outcome`; the worker quarantines that terminal outcome instead of blindly retrying.
+- Report: `docs/architecture/PHASE_132_AMBIGUOUS_EXECUTOR_OUTCOME_HANDLING_2026-11-30.md`.
+- Tests remain unexecuted; no CI pass is claimed.
+
+## Phase 133 — Provider-neutral registry compatibility
+
+- SupabaseToolRegistry now reads optional `config.execution_provider`, defaulting absent values to `n8n`.
+- Only n8n tools require `workflow_registry`; local/API/MCP definitions retain organization scope, tool roles, and tool risk checks without an n8n workflow lookup.
+- Added registry tests for local/API/MCP and unsupported providers.
+- No SQL or Supabase data was changed.
+- Report: `docs/architecture/PHASE_133_PROVIDER_NEUTRAL_REGISTRY_COMPATIBILITY_2026-11-30.md`.
+
+## Phase 134 — Versioned provider target references
+
+- Added `ToolDefinition.execution_target_ref`; non-n8n tools require a constrained stable reference.
+- Added `execution_target_ref` to existing JSON tool config parsing, with no schema migration.
+- Non-n8n durable operations use payload contract 1.2; n8n continues using contract 1.1 with the old payload shape. Operation handler still accepts legacy 1.0/1.1 payloads.
+- Provider target is bound into non-n8n fingerprints and compared against the current tenant-scoped registry definition before dispatch.
+- Local adapter supports new contract 1.1 and resolves only by explicit target-ref allowlist; legacy contract 1.0 remains supported.
+- Added registry, dispatcher, operation-handler and local-adapter regression tests. Tests/Ruff/CI remain unexecuted.
+- API and MCP adapters/target catalogs are still not implemented. A configured reference alone does not make these providers executable.
+- Report: `docs/architecture/PHASE_134_VERSIONED_PROVIDER_TARGET_REFERENCES_2026-11-30.md`.
