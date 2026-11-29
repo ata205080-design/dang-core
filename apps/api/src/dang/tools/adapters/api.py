@@ -28,9 +28,21 @@ class ApiTarget:
     max_response_bytes: int = 1_048_576
 
     def __post_init__(self) -> None:
+        if (
+            not isinstance(self.url, str)
+            or not isinstance(self.allowed_hostname, str)
+            or not isinstance(self.auth_secret, str)
+        ):
+            raise ValueError("API target URL, hostname, and secret must be strings")
         parsed = urlsplit(self.url)
         hostname = (parsed.hostname or "").lower().rstrip(".")
         allowed = self.allowed_hostname.lower().rstrip(".")
+        try:
+            ipaddress.ip_address(hostname)
+        except ValueError:
+            pass
+        else:
+            raise ValueError("API target must use an allowlisted DNS hostname, not an IP literal")
         if (
             parsed.scheme != "https"
             or not hostname
@@ -56,15 +68,23 @@ class ApiTarget:
         ):
             raise ValueError("API target authentication header name is not allowed")
         if (
-            not self.auth_secret
+            len(self.auth_secret) < 16
             or len(self.auth_secret) > 4096
             or "\r" in self.auth_secret
             or "\n" in self.auth_secret
         ):
             raise ValueError("API target secret is invalid")
-        if not 1 <= self.timeout_seconds <= 120:
+        if (
+            isinstance(self.timeout_seconds, bool)
+            or not isinstance(self.timeout_seconds, int)
+            or not 1 <= self.timeout_seconds <= 120
+        ):
             raise ValueError("API target timeout must be between 1 and 120 seconds")
-        if not 1 <= self.max_response_bytes <= 4_194_304:
+        if (
+            isinstance(self.max_response_bytes, bool)
+            or not isinstance(self.max_response_bytes, int)
+            or not 1 <= self.max_response_bytes <= 4_194_304
+        ):
             raise ValueError("API target response limit must be between 1 byte and 4 MiB")
 
 
