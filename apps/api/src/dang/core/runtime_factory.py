@@ -267,7 +267,7 @@ def build_agent_core_runtime(
             webhook_url=webhook_url,
             shared_secret=shared_secret,
         )
-        provider_adapters = {"n8n": n8n_executor}
+        provider_adapters: dict[str, ToolExecutor] = {"n8n": n8n_executor}
         api_targets = build_api_targets_from_environment()
         if api_targets:
             provider_adapters["api"] = ApiFunctionExecutor(api_targets)
