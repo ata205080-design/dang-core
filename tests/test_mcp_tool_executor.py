@@ -119,7 +119,7 @@ def successful_mcp_handler(observed: list[dict]):
             )
         if body.get("method") == "tools/call":
             return rpc_response(
-                3,
+                100,
                 {
                     "content": [{"type": "text", "text": "Updated"}],
                     "structuredContent": {"updated": 3},
@@ -155,6 +155,7 @@ async def test_mcp_executor_initializes_lists_and_calls_only_bound_tool():
     }
     assert call["headers"]["authorization"] == "Bearer server-side-mcp-secret"
     assert call["headers"]["mcp-session-id"] == "session-123"
+    assert call["headers"]["idempotency-key"] == "mcp-executor-test-0001"
 
 
 @pytest.mark.asyncio
@@ -328,3 +329,74 @@ def test_mcp_target_rejects_unsafe_urls_and_duplicate_remote_bindings():
 def test_mcp_executor_requires_explicit_target_catalog():
     with pytest.raises(ValueError, match="explicitly configured"):
         McpFunctionExecutor({})
+
+
+@pytest.mark.asyncio
+async def test_mcp_executor_follows_bounded_tools_list_pagination():
+    payload = make_payload()
+    methods = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        methods.append((body.get("method"), body.get("params")))
+        if body.get("method") == "initialize":
+            return rpc_response(
+                1,
+                {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "inventory-mcp", "version": "1.0"},
+                },
+            )
+        if body.get("method") == "notifications/initialized":
+            return httpx.Response(202)
+        if body.get("method") == "tools/list" and body["id"] == 2:
+            return rpc_response(
+                2,
+                {"tools": [], "nextCursor": "page-2"},
+            )
+        if body.get("method") == "tools/list" and body["id"] == 3:
+            return rpc_response(
+                3,
+                {
+                    "tools": [
+                        {
+                            "name": "adjust_stock",
+                            "inputSchema": {
+                                "type": "object",
+                                "properties": {
+                                    "sku": {"type": "string"},
+                                    "quantity": {"type": "integer"},
+                                },
+                                "required": ["sku", "quantity"],
+                                "additionalProperties": False,
+                            },
+                        }
+                    ]
+                },
+            )
+        if body.get("method") == "tools/call":
+            return rpc_response(
+                100,
+                {"structuredContent": {"updated": 3}, "isError": False},
+            )
+        return httpx.Response(400)
+
+    executor = executor_for(payload, handler)
+    result = await executor.execute(payload)
+
+    assert result.status == "succeeded"
+    list_requests = [entry for entry in methods if entry[0] == "tools/list"]
+    assert list_requests == [
+        ("tools/list", {}),
+        ("tools/list", {"cursor": "page-2"}),
+    ]
+
+
+def test_mcp_target_freezes_tool_binding_map():
+    bindings = {"inventory.adjust": "adjust_stock"}
+    target = make_target(uuid4(), tool_bindings=bindings)
+    bindings["inventory.delete"] = "delete_stock"
+    assert dict(target.tool_bindings) == {"inventory.adjust": "adjust_stock"}
+    with pytest.raises(TypeError):
+        target.tool_bindings["inventory.delete"] = "delete_stock"
