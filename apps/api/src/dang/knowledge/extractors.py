@@ -118,7 +118,7 @@ class DocumentTextExtractor:
         elif suffix == ".pptx":
             text = self._extract_pptx(content)
         elif suffix in {".jpg", ".jpeg", ".png"}:
-            text = self._extract_image(content)
+            text = self._extract_image(content, suffix=suffix)
         else:
             raise ValueError(f"Unsupported document format: {suffix}")
 
@@ -297,7 +297,7 @@ class DocumentTextExtractor:
             if workbook is not None:
                 workbook.close()
 
-    def _extract_image(self, content: bytes) -> str:
+    def _extract_image(self, content: bytes, *, suffix: str) -> str:
         raise ValueError("Image OCR is not configured")
     def _extract_pptx(self, content: bytes) -> str:
         self._validate_archive(content, required_member="ppt/presentation.xml")
