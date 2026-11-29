@@ -21,7 +21,7 @@ def canonical_operation_fingerprint(
 ) -> str:
     if not 1 <= version <= 10:
         raise ValueError("Fingerprint version must be between 1 and 10")
-    if not operation_type or len(operation_type.strip()) > 128:
+    if not operation_type or not operation_type.strip() or len(operation_type.strip()) > 128:
         raise ValueError("Operation type must contain between 1 and 128 characters")
     if not isinstance(payload, dict):
         raise TypeError("Operation payload must be an object")
@@ -116,7 +116,7 @@ class SupabaseOperationLedger:
             {
                 "p_organization_id": str(organization_id),
                 "p_actor_user_id": str(actor_user_id),
-                "p_operation_type": operation_type,
+                "p_operation_type": operation_type.strip(),
                 "p_idempotency_key": idempotency_key,
                 "p_request_fingerprint_version": request_fingerprint_version,
                 "p_request_fingerprint": request_fingerprint,
