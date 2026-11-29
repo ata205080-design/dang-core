@@ -314,6 +314,14 @@ class ToolDispatcher:
                         error_code="IDEMPOTENCY_LEASE_INVALID",
                     )
             if reservation.outcome == ReservationOutcome.IN_PROGRESS:
+                if reservation.response is not None:
+                    accepted = _restore_validated_replay(
+                        reservation.response,
+                        request_id=context.request_id,
+                        output_schema=tool.output_schema,
+                    )
+                    if accepted.status == ExecutionStatus.ACCEPTED:
+                        return accepted.model_copy(update={"request_id": context.request_id})
                 return ToolExecutionResult(
                     request_id=context.request_id,
                     status=ExecutionStatus.ACCEPTED,
