@@ -158,12 +158,14 @@ def create_app(
     application.state.knowledge_runtime = knowledge_runtime
     application.state.agent_core = agent_core
     operation_worker = getattr(agent_core, "_operation_worker", None)
+    operation_ledger = getattr(agent_core, "_operation_ledger", None)
     operation_worker_key = (
         os.getenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "")
         if operation_worker is not None
         else ""
     )
     application.state.operation_worker = operation_worker
+    application.state.operation_ledger = operation_ledger
     application.state.conversation_store = conversation_store
     application.state.conversation_memory_service = conversation_memory_service
     application.include_router(approval_router)
@@ -384,6 +386,71 @@ def create_app(
             raise HTTPException(status_code=401, detail="Unauthorized")
         result = await recovery_batch_runner.run_batch()
         return asdict(result)
+
+    @application.get(
+        "/v1/operations/{operation_id}",
+        tags=["operations"],
+    )
+    async def get_operation_status(
+        operation_id: UUID,
+        organization_id: UUID,
+        credentials: HTTPAuthorizationCredentials | None = Depends(agent_bearer),  # noqa: B008
+    ) -> dict:
+        if operation_ledger is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Operation status is not configured",
+            )
+        if credentials is None or not credentials.credentials:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Bearer access token is required",
+            )
+        try:
+            await identity_provider.authenticate(
+                access_token=credentials.credentials,
+                organization_id=organization_id,
+            )
+            operation = await operation_ledger.get_status(
+                organization_id=organization_id,
+                operation_id=operation_id,
+                access_token=credentials.credentials,
+            )
+        except IdentityAuthenticationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired access token",
+            ) from exc
+        except IdentityAuthorizationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Active organization membership is required",
+            ) from exc
+        except IdentityProviderUnavailableError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Identity verification service is unavailable",
+            ) from exc
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in {401, 403}:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Operation is unavailable",
+                ) from exc
+            logger.exception("Operation status lookup failed")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Operation status service is unavailable",
+            ) from exc
+        except (httpx.HTTPError, TypeError, ValueError) as exc:
+            logger.exception("Operation status lookup failed")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Operation status service is unavailable",
+            ) from exc
+        if operation is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Operation not found")
+        return operation
 
     @application.post(
         "/internal/operations/run-batch",
