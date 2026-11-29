@@ -1,0 +1,57 @@
+# DANG Operation Ledger and Transactional Outbox
+
+## Purpose
+
+This change introduces a durable business-operation identity and a transactional event-delivery record. It is separate from the gateway proof replay guard and from the legacy execution_idempotency table.
+
+## Identity and fingerprint
+
+The uniqueness scope is:
+
+`(organization_id, actor_user_id, operation_type, idempotency_key)`
+
+The request fingerprint is versioned and stored as a SHA-256 hex digest. The API must canonicalize the operation type and payload before hashing. Reusing the same scope with a different fingerprint version or digest returns `conflict`; an exact retry returns the existing operation state/result.
+
+The operation payload is stored server-side and is not readable by `anon` or `authenticated`. Both new tables have RLS enabled, client privileges revoked, and service-role-only RPC access.
+
+## Atomic acceptance
+
+`accept_agent_operation` inserts the operation row and its `agent.operation.accepted` outbox event in one PostgreSQL function transaction. If either insert fails, neither record commits. A duplicate request does not create another outbox event because the operation's scoped unique constraint is the acceptance gate.
+
+## Delivery and execution
+
+- `claim_agent_outbox` claims due pending events and expired processing leases using `FOR UPDATE SKIP LOCKED`.
+- `complete_agent_outbox` acknowledges only the current, unexpired lease token.
+- `fail_agent_outbox` returns the event to pending with a delay, or dead-letters it after the configured attempt limit.
+- `claim_agent_operation` acquires an operation lease before execution and increments a monotonic `lease_generation`.
+- `renew_agent_operation_lease` extends only the current worker/token/generation lease.
+- `complete_agent_operation` accepts a result only from the current unexpired token and generation.
+- A worker whose operation lease expires is **not automatically retried**. The claim RPC changes that operation to `unknown_outcome`, because an external side effect may already have happened before the worker crashed.
+
+Outbox delivery is at-least-once. A consumer must deduplicate by `operation_id` and must not equate event delivery with business-operation completion. External APIs should receive the same stable operation identifier as their idempotency key whenever supported. If an external provider cannot confirm whether a side effect occurred, the correct state is `unknown_outcome`, not blind retry or a false exactly-once claim.
+
+## State model
+
+- `accepted`: durably accepted and awaiting execution.
+- `running`: claimed by one worker under a lease with a monotonically increasing generation.
+- `succeeded`: terminal success.
+- `retryable_failure`: known-safe retry after `next_attempt_at`.
+- `final_failure`: terminal failure.
+- `cancelled`: terminal cancellation.
+- `unknown_outcome`: terminal hold requiring reconciliation because an external outcome is ambiguous.
+
+## Integration boundary
+
+This commit adds the SQL contract and a typed `SupabaseOperationLedger` adapter with unit tests. It deliberately does **not** silently switch the current synchronous `ToolDispatcher` to enqueue-only behavior: doing so without a running, monitored outbox consumer would accept requests that never execute. The existing dispatcher remains on its current execution-persistence path until a separately reviewed worker/consumer integration is implemented and tested end-to-end.
+
+The adapter is not wired into the production runtime, no workflow is activated, and no external side effect is invoked by this change.
+
+## Required validation and rollout
+
+1. Run `pytest tests/test_operation_ledger.py tests/test_tool_dispatcher_durable.py tests/test_supabase_execution_persistence.py`.
+2. Run the full Python quality suite and SQL migration replay against a disposable PostgreSQL/Supabase instance.
+3. Add integration tests for concurrent acceptance, rollback atomicity, duplicate outbox delivery, lease expiry, stale-worker completion, retry scheduling, and ambiguous external outcomes.
+4. Recover the exact canonical baseline migration sources and replay the full migration chain on disposable and staging projects.
+5. Obtain explicit approval before applying this migration to canonical Supabase or activating any n8n workflow.
+
+This file and the migration are repository artifacts only; they do not prove that the migration has been applied or that the new worker flow is live.
