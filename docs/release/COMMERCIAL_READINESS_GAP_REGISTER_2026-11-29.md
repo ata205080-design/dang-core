@@ -28,7 +28,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 | Area | Current evidence | Release gate |
 |---|---|---|
 | Database source chain | Seven canonical historical baseline SQL files are missing; migration reconciliation records 33 feature migrations | Recover exact seven source files; replay full chain on disposable DB; validate RLS/RPCs |
-| Tool execution | Phases 133–136 make the registry provider-aware, preserve legacy n8n, add tenant-scoped API and MCP adapters, and route both optional providers through the runtime. MCP uses server-owned target refs and DANG-tool-to-remote-tool bindings, bounded JSON-RPC initialize/list/call over JSON or SSE POST responses, remote input-schema validation with structural limits, cumulative bounded pagination, session validation, and ambiguous-outcome quarantine. | Enforce production egress network policy against DNS rebinding; add GET-based server event streams/progress delivery and OAuth/per-user delegated authorization; validate live API/MCP idempotency and reconciliation; add database-backed connector lifecycle, local runtime catalog, and end-to-end tenant isolation/approval/metering tests |
+| Tool execution | Phases 133–137 make the registry provider-aware, preserve n8n when configured but remove it as a startup dependency, and add tenant-scoped API/MCP adapters. MCP uses server-owned target refs and DANG-tool-to-remote-tool bindings, bounded JSON-RPC initialize/list/call over JSON or SSE POST responses, remote input-schema validation with structural limits, cumulative bounded pagination, session validation, and ambiguous-outcome quarantine. API and Local now accept durable contract `1.2`. | Enforce production egress network policy against DNS rebinding; add GET-based server event streams/progress delivery and OAuth/per-user delegated authorization; validate live API/MCP idempotency and reconciliation; add database-backed connector lifecycle, local runtime catalog, and end-to-end tenant isolation/approval/metering tests |
 | Durable automation | Durable acceptance is used only for a single independent tool step | Add checkpointed multi-step continuation, approval and retry recovery |
 | Personal assistant | Public Agent API requires organization_id and active membership | Add separately authorized personal scope without requiring organization membership |
 | Assistant modes | Personal assistant, customer responder and combined mode are not explicit server-owned modes in reviewed API | Add server-owned assistant profile/mode policy |
@@ -135,3 +135,13 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Cross-provider review found API and local adapters had not accepted durable provider-target contract `1.2`; both now accept the durable shape while retaining legacy support, with dedicated regression tests. Those tests are written but not executed.
 - n8n is preserved; no migration, database mutation, secret mutation, worker activation, merge, or deployment was performed.
 - Report: `docs/architecture/PHASE_136_TENANT_SCOPED_ALLOWLISTED_MCP_EXECUTOR_2026-11-30.md`.
+
+
+## Phase 137 — n8n-optional provider runtime
+
+- n8n URL and shared secret are now optional as a pair; partial configuration is rejected. When both are valid, the existing N8nAdapter path is preserved.
+- API and MCP remain independent optional providers. The Agent Core runtime can start with no external tool provider, allowing base chat/RAG runtime construction without n8n.
+- The provider router returns a definitive `PROVIDER_NOT_CONFIGURED` failure when the selected adapter is absent and never falls back to another provider.
+- The durable operation handler finalizes that specific non-execution condition instead of quarantining it as an ambiguous side effect.
+- Added regression tests for no-provider startup, MCP-only startup, partial n8n config, no-fallback routing, and durable operation outcome classification. Tests/Ruff remain unverified due unavailable GitHub Actions job steps/logs.
+- Report: `docs/architecture/PHASE_137_N8N_OPTIONAL_PROVIDER_RUNTIME_2026-11-30.md`.
