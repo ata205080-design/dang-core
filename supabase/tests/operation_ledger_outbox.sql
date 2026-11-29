@@ -27,6 +27,7 @@ declare
     v_lease_token uuid;
     v_lease_generation bigint;
     v_renewed jsonb;
+    v_other_outbox_id uuid;
 begin
     insert into auth.users(id) values (v_actor), (v_other_actor);
     insert into public.organizations(id) values (v_org);
@@ -159,16 +160,40 @@ begin
     if v_claim->>'outcome' <> 'acquired' then
         raise exception 'second actor operation was not claimable: %', v_claim;
     end if;
+    v_lease_token := (v_claim->>'lease_token')::uuid;
+    v_lease_generation := (v_claim->>'lease_generation')::bigint;
     update public.agent_operations
        set lease_expires_at = now() - interval '1 second'
      where id = v_other_operation_id;
-    v_claim := public.claim_agent_operation(v_org, v_other_operation_id, 'recovery-worker', 30);
-    if v_claim->>'outcome' <> 'unknown_outcome' then
-        raise exception 'expired operation was not quarantined: %', v_claim;
+    if public.reconcile_expired_agent_operations(10) <> 1 then
+        raise exception 'expired operation recovery did not quarantine exactly one row';
+    end if;
+    if public.complete_agent_operation(
+        v_org, v_other_operation_id, v_lease_token, v_lease_generation,
+        'succeeded', '{"updated":99}'::jsonb, null, 30
+    ) then
+        raise exception 'expired worker was allowed to commit after recovery';
     end if;
     if (select status from public.agent_operations where id = v_other_operation_id)
        <> 'unknown_outcome' then
         raise exception 'expired operation was not persisted as unknown_outcome';
+    end if;
+
+    -- Repeated worker crashes must eventually dead-letter the outbox event.
+    select id into v_other_outbox_id
+      from public.agent_outbox
+     where operation_id = v_other_operation_id;
+    update public.agent_outbox
+       set status = 'processing',
+           attempt_count = max_attempts,
+           lease_token = gen_random_uuid(),
+           lease_worker_id = 'crashed-worker',
+           lease_expires_at = now() - interval '1 second'
+     where id = v_other_outbox_id;
+    perform public.claim_agent_outbox('dead-letter-sweeper', 10, 30);
+    if (select status from public.agent_outbox where id = v_other_outbox_id)
+       <> 'dead_letter' then
+        raise exception 'exhausted outbox event was not dead-lettered';
     end if;
 end;
 $;
