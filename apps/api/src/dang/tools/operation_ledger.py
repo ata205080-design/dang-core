@@ -40,6 +40,7 @@ def canonical_operation_fingerprint(
     )
     return hashlib.sha256(canonical.encode('utf-8')).hexdigest()
 
+
 class OperationOutcome(StrEnum):
     ACCEPTED = "accepted"
     REPLAYED = "replayed"
@@ -74,6 +75,8 @@ class OperationLease:
     idempotency_key: str | None = None
     status: str | None = None
     lease_token: UUID | None = None
+    lease_generation: int | None = None
+    lease_worker_id: str | None = None
     lease_expires_at: datetime | None = None
     attempt_count: int | None = None
     payload: dict[str, Any] | None = None
@@ -267,6 +270,10 @@ class SupabaseOperationLedger:
         )
         if outcome == OperationClaimOutcome.ACQUIRED and (
             lease.operation_id is None
+            or lease.organization_id is None
+            or lease.actor_user_id is None
+            or lease.operation_type is None
+            or lease.idempotency_key is None
             or lease.lease_token is None
             or lease.lease_generation is None
             or lease.lease_worker_id is None
