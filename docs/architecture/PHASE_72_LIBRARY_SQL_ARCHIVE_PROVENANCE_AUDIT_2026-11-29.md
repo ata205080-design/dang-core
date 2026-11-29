@@ -46,3 +46,7 @@ Do not rename, copy, adapt, concatenate, or apply these older `dang.*` drafts to
 ## Next safe recovery sources
 
 Continue searching only for exact original migration artifacts from the developer machine, verified original Git clone/bundle, trusted database backup/export, or CI/release artifact that preserves the exact original bytes and provenance.
+
+## CI retry observation
+
+The push of this audit document triggered the existing CI workflows. The latest inspected run (`46270107378`) and its single retry both completed as failures within seconds. On the retry, both jobs again reported `runner_id=0`, an empty runner name, and no executed steps. This confirms the problem is still before job-step execution; it does not identify whether the cause is repository Actions configuration, account quota, runner service availability, or another GitHub-side condition. No conclusion about test correctness can be drawn from these runs.
