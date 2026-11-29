@@ -28,6 +28,7 @@ Provide a safe local execution adapter without dynamic imports, shell execution,
 - Non-JSON output handling as an ambiguous outcome.
 - Constructor rejection of synchronous or empty registrations.
 - Handler exceptions remain ambiguous and do not expose internal exception details.
+- `tests/test_local_tool_dispatch_integration.py` covers end-to-end local dispatch through the shared router, dispatcher authorization, output-schema validation, and idempotent replay.
 
 ## Boundaries and status
 
