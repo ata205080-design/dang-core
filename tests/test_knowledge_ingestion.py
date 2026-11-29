@@ -9,10 +9,12 @@ from docx import Document
 from openpyxl import Workbook
 from pptx import Presentation
 from pptx.util import Inches
+from PIL import Image
 
 from dang.knowledge.embeddings import TextEmbeddingInferenceProvider
 from dang.knowledge.extractors import DocumentTextExtractor
 from dang.knowledge.ingestion import KnowledgeIngestionPipeline, TokenAwareChunker
+from dang.knowledge.ocr import OCRDocumentTextExtractor
 
 
 class CharacterCodec:
@@ -36,6 +38,14 @@ class RepositoryFake:
         self.calls.append(kwargs)
 
 
+
+class ImageOCRFake:
+    def __init__(self):
+        self.calls = []
+
+    def extract_image(self, content, *, suffix, languages):
+        self.calls.append((content, suffix, languages))
+        return "Recognized image text"
 class ScannerFake:
     def __init__(self, error=None):
         self.calls = []
@@ -163,6 +173,32 @@ def test_pptx_extractor_rejects_mismatched_content_type():
         )
 
 
+
+def test_image_ocr_extractor_supports_png_and_passes_language_and_suffix():
+    buffer = io.BytesIO()
+    Image.new("RGB", (32, 24), "white").save(buffer, format="PNG")
+    content = buffer.getvalue()
+    provider = ImageOCRFake()
+    extractor = OCRDocumentTextExtractor(
+        ocr_provider=None, image_ocr_provider=provider, ocr_languages="eng+fas"
+    )
+    result = extractor.extract(
+        content=content, filename="notice.png", content_type="image/png"
+    )
+    assert result == "Recognized image text"
+    assert provider.calls == [(content, ".png", "eng+fas")]
+
+
+def test_image_ocr_extractor_rejects_mismatched_content_type():
+    buffer = io.BytesIO()
+    Image.new("RGB", (32, 24), "white").save(buffer, format="PNG")
+    extractor = OCRDocumentTextExtractor(
+        ocr_provider=None, image_ocr_provider=ImageOCRFake()
+    )
+    with pytest.raises(ValueError, match="mismatched"):
+        extractor.extract(
+            content=buffer.getvalue(), filename="notice.png", content_type="image/jpeg"
+        )
 def test_office_extractor_rejects_high_compression_ratio_archive():
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
