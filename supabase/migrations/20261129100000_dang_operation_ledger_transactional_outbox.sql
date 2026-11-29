@@ -470,7 +470,7 @@ begin
     get diagnostics v_count = row_count;
     return v_count;
 end;
-$;
+$$;
 
 create or replace function public.complete_agent_operation(
     p_organization_id uuid,
