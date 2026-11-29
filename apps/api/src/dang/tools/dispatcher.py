@@ -133,7 +133,11 @@ class ToolDispatcher:
                 "version": tool.version,
                 "execution_provider": tool.execution_provider,
                 "workflow_id": tool.workflow_id,
-                "execution_target_ref": tool.execution_target_ref,
+                **(
+                    {"execution_target_ref": tool.execution_target_ref}
+                    if tool.execution_provider != "n8n"
+                    else {}
+                ),
             },
             "input": request.arguments,
             "execution": {
