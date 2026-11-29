@@ -462,3 +462,35 @@ async def test_durable_dispatch_renews_idempotency_lease_during_long_execution(
     assert len(persistence.renewals) == 1
     assert persistence.renewals[0]["lease_token"] == lease_token
     assert persistence.renewals[0]["lease_seconds"] == 120
+
+
+@pytest.mark.asyncio
+async def test_durable_dispatch_returns_persisted_accepted_execution_without_replaying(setup):
+    from types import SimpleNamespace
+
+    from dang.tools.supabase_execution_persistence import ReservationOutcome
+
+    context, dispatcher, request, executor = setup
+
+    class DurablePersistence:
+        async def reserve_idempotency(self, **kwargs):
+            return SimpleNamespace(
+                outcome=ReservationOutcome.IN_PROGRESS,
+                lease_token=None,
+                response={
+                    "request_id": str(uuid4()),
+                    "status": "accepted",
+                    "workflow_execution_id": "n8n-execution-existing-42",
+                    "result": None,
+                    "error_code": None,
+                    "message": "Workflow accepted",
+                },
+            )
+
+    dispatcher._execution_persistence = DurablePersistence()
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.ACCEPTED
+    assert result.workflow_execution_id == "n8n-execution-existing-42"
+    assert result.request_id == context.request_id
+    assert executor.calls == 0
