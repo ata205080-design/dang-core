@@ -260,11 +260,29 @@ class ToolDispatcher:
             "request_id": str(context.request_id),
             "trace_id": str(context.trace_id),
             "organization_id": str(context.organization_id),
-            "actor": {"user_id": str(context.user_id), "role": context.role},
+            "actor": {
+                "user_id": str(context.user_id),
+                "role": context.role,
+                "verified": True,
+                "tenant_id": str(context.organization_id),
+            },
             "tool": {
                 "tool_id": tool.tool_id,
                 "version": tool.version,
                 "workflow_id": tool.workflow_id,
+            },
+            "registry_resolution": {
+                "verified": True,
+                "source": "trusted_core_registry",
+                "organization_id": str(context.organization_id),
+                "tool_id": tool.tool_id,
+                "tool_version": tool.version,
+                "workflow_id": tool.workflow_id,
+                "enabled": tool.enabled,
+                "approved": True,
+                "registry_record_id": (
+                    str(tool.registry_record_id) if tool.registry_record_id else None
+                ),
             },
             "input": request.arguments,
             "execution": {
