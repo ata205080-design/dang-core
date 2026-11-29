@@ -46,3 +46,10 @@ PR #1's runtime factory removes OpenAI-compatible and Ollama provider constructi
 
 ## Evidence limits
 Findings are source-level comparisons of repository migration files and application wiring. No PostgreSQL migration execution, runtime endpoint test, CI test, or production mutation was performed. No test is claimed as passing.
+
+
+### 2.5 The new SQL test harness does not exercise the real upgrade path
+PR #1's `supabase/tests/knowledge_ingestion_bootstrap.sql` creates a simplified `knowledge_documents` and `knowledge_chunks` schema, but does not first create the already-existing `knowledge_ingestion_jobs` table with its actual `max_attempts`, `claimed_by`, global unique constraint and lease checks. The PR workflow then applies the new completion migration to this clean/simplified harness and separately to the generated baseline candidate; it does not apply the full existing RAG migration chain before applying the new migration. Consequently, the harness creates the new queue table shape from scratch and cannot expose the table-shape upgrade conflict described in Finding 2.2. The SQL test checks that objects and grants exist after the migration, but not compatibility with the deployed predecessor schema. A required future test must apply the complete existing RAG migration sequence first, then apply the candidate migration, then exercise enqueue/retry/claim/heartbeat/fenced completion/status and tenant isolation.
+
+### 2.6 Existing source-URI validation is not covered by the new SQL test
+The completion SQL test checks presence of RPCs and privileges, but it does not exercise rejection of a storage URI that points to another tenant or another document. The prior RPC's exact organization/document object-path check therefore has no regression test in this new suite.
