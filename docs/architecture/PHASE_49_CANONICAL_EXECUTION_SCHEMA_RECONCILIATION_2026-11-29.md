@@ -12,7 +12,7 @@ Read-only inspection of Supabase project `xxcofgrqofonjqrckkze` on 2026-11-29 re
   - `public.agent_run_steps`
   - `public.agent_run_leases`
   - `public.approval_requests`
-  - `private.approval_execution_payloads`
+  - `public.approval_execution_payloads`
 - `pg_proc` returned no matching functions for:
   - `reserve_execution_idempotency`
   - `renew_execution_idempotency_lease`
@@ -21,7 +21,7 @@ Read-only inspection of Supabase project `xxcofgrqofonjqrckkze` on 2026-11-29 re
   - `claim_agent_run`
   - `record_agent_run_step`
 
-The live project therefore does not currently contain the durable execution/idempotency schema assumed by Phases 45–48. The existing migration manifest records the applied baseline, but the exact SQL source files for those seven baseline migrations are absent from the inspected repository branch.
+The live project therefore does not currently contain the durable execution/idempotency schema assumed by Phases 45–48. The exact seven baseline SQL files remain absent from the inspected branch. Separately, the later source-only execution/approval migrations beginning with `20261126180000_dang_tool_execution_persistence.sql` are present on the integration branch, but they are not in the live migration ledger and must not be mistaken for applied schema.
 
 ### Required next steps
 
