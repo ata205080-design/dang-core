@@ -14,7 +14,7 @@ from PIL import Image
 from dang.knowledge.embeddings import TextEmbeddingInferenceProvider
 from dang.knowledge.extractors import DocumentTextExtractor
 from dang.knowledge.ingestion import KnowledgeIngestionPipeline, TokenAwareChunker
-from dang.knowledge.ocr import OCRDocumentTextExtractor
+from dang.knowledge.ocr import OCRDocumentTextExtractor, TesseractImageOCRProvider
 
 
 class CharacterCodec:
@@ -199,6 +199,23 @@ def test_image_ocr_extractor_rejects_mismatched_content_type():
         extractor.extract(
             content=buffer.getvalue(), filename="notice.png", content_type="image/jpeg"
         )
+
+def test_tesseract_image_ocr_rejects_filename_magic_mismatch(monkeypatch):
+    monkeypatch.setattr("dang.knowledge.ocr.shutil.which", lambda _: "/usr/bin/tesseract")
+    buffer = io.BytesIO()
+    Image.new("RGB", (32, 24), "white").save(buffer, format="JPEG")
+    provider = TesseractImageOCRProvider()
+    with pytest.raises(ValueError, match="filename extension"):
+        provider.extract_image(buffer.getvalue(), suffix=".png", languages="eng")
+
+
+def test_tesseract_image_ocr_enforces_pixel_limit_before_subprocess(monkeypatch):
+    monkeypatch.setattr("dang.knowledge.ocr.shutil.which", lambda _: "/usr/bin/tesseract")
+    buffer = io.BytesIO()
+    Image.new("RGB", (1001, 1000), "white").save(buffer, format="PNG")
+    provider = TesseractImageOCRProvider(max_pixels=1_000_000)
+    with pytest.raises(ValueError, match="pixel limit"):
+        provider.extract_image(buffer.getvalue(), suffix=".png", languages="eng")
 def test_office_extractor_rejects_high_compression_ratio_archive():
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
