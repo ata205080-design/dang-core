@@ -21,8 +21,8 @@ from dang.tools.idempotency import InMemoryIdempotencyStore
 from dang.tools.operation_handler import SupabaseToolOperationHandler
 from dang.tools.operation_ledger import SupabaseOperationLedger
 from dang.tools.operation_worker import OperationOutboxWorker
-from dang.tools.supabase_execution_persistence import SupabaseExecutionPersistence
 from dang.tools.registry import ToolRegistry
+from dang.tools.supabase_execution_persistence import SupabaseExecutionPersistence
 from dang.tools.supabase_registry import SupabaseToolRegistry
 
 
@@ -188,6 +188,8 @@ def build_agent_core_runtime(
             shared_secret=shared_secret,
         )
     else:
+        if tool_executor is None:
+            raise ValueError("Custom tool registry and executor must be injected together")
         registry = tool_registry
         executor = tool_executor
 
