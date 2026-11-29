@@ -9,7 +9,7 @@ from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.extractors import DocumentTextExtractor
 from dang.knowledge.google import GoogleGeminiEmbeddingProvider, GoogleGeminiLanguageDetector
 from dang.knowledge.ingestion import KnowledgeIngestionPipeline, TokenAwareChunker
-from dang.knowledge.ocr import OCRDocumentTextExtractor, TesseractPdfOCRProvider
+from dang.knowledge.ocr import ImageOCRDocumentTextExtractor, TesseractPdfOCRProvider
 from dang.knowledge.queue import SupabaseKnowledgeIngestionQueue
 from dang.knowledge.retrieval import HybridKnowledgeSearch
 from dang.knowledge.runtime import KnowledgeRuntime
@@ -45,10 +45,20 @@ def build_pdf_ocr_components(
     tesseract_dpi: int = 200,
 ) -> tuple[DocumentTextExtractor, OCRmyPDFProcessor | None]:
     normalized_engine = engine.strip().lower()
+    image_ocr_provider = TesseractPdfOCRProvider(
+        binary=tesseract_binary,
+        timeout_seconds=min(timeout_seconds, 60),
+        dpi=tesseract_dpi,
+        max_output_bytes=min(max_output_bytes, 2_000_000),
+    )
     if normalized_engine == "ocrmypdf":
-        extractor = DocumentTextExtractor(
-            max_bytes=max(max_input_bytes, max_output_bytes),
+        extractor = ImageOCRDocumentTextExtractor(
+            max_bytes=max_input_bytes,
             max_expanded_bytes=max_expanded_bytes,
+            ocr_provider=image_ocr_provider,
+            ocr_languages=languages,
+            max_ocr_pages=max_pages,
+            max_ocr_seconds=timeout_seconds,
         )
         processor = OCRmyPDFProcessor(
             executable=ocrmypdf_binary,
@@ -60,15 +70,10 @@ def build_pdf_ocr_components(
         )
         return extractor, processor
     if normalized_engine == "tesseract":
-        extractor = OCRDocumentTextExtractor(
+        extractor = ImageOCRDocumentTextExtractor(
             max_bytes=max_input_bytes,
             max_expanded_bytes=max_expanded_bytes,
-            ocr_provider=TesseractPdfOCRProvider(
-                binary=tesseract_binary,
-                timeout_seconds=min(timeout_seconds, 60),
-                dpi=tesseract_dpi,
-                max_output_bytes=min(max_output_bytes, 2_000_000),
-            ),
+            ocr_provider=image_ocr_provider,
             ocr_languages=languages,
             max_ocr_pages=max_pages,
             max_ocr_seconds=timeout_seconds,
