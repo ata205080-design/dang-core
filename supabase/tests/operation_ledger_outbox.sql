@@ -1,0 +1,175 @@
+begin;
+
+do $$
+declare
+    v_org uuid := gen_random_uuid();
+    v_actor uuid := gen_random_uuid();
+    v_other_actor uuid := gen_random_uuid();
+    v_operation_id uuid;
+    v_other_operation_id uuid;
+    v_result jsonb;
+    v_outbox_first public.agent_outbox%rowtype;
+    v_outbox_second public.agent_outbox%rowtype;
+    v_claim jsonb;
+    v_lease_token uuid;
+    v_lease_generation bigint;
+    v_renewed jsonb;
+begin
+    insert into auth.users(id) values (v_actor), (v_other_actor);
+    insert into public.organizations(id) values (v_org);
+    insert into public.organization_members(organization_id, user_id, role, status)
+    values
+        (v_org, v_actor, 'operator', 'active'),
+        (v_org, v_other_actor, 'operator', 'active');
+
+    -- A failure while inserting the outbox event must roll back the operation row.
+    create function public.test_fail_operation_outbox_insert()
+    returns trigger language plpgsql as $trigger$
+    begin
+        raise exception 'intentional outbox failure';
+    end;
+    $trigger$;
+    create trigger test_fail_operation_outbox_insert
+        before insert on public.agent_outbox
+        for each row execute function public.test_fail_operation_outbox_insert();
+
+    begin
+        perform public.accept_agent_operation(
+            v_org, v_actor, 'inventory.adjust', 'atomic-outbox-test-0001',
+            1, repeat('a', 64), 'request-atomic-1',
+            '{"warehouse_id":"WH-1","delta":1}'::jsonb, 5
+        );
+        raise exception 'expected outbox insert to fail';
+    exception when others then
+        if sqlerrm = 'expected outbox insert to fail' then
+            raise;
+        end if;
+    end;
+
+    drop trigger test_fail_operation_outbox_insert on public.agent_outbox;
+    drop function public.test_fail_operation_outbox_insert();
+
+    if exists (
+        select 1 from public.agent_operations
+         where organization_id = v_org
+           and actor_user_id = v_actor
+           and idempotency_key = 'atomic-outbox-test-0001'
+    ) then
+        raise exception 'operation row survived failed outbox insert; atomicity broken';
+    end if;
+
+    -- First acceptance creates one operation and one outbox event.
+    v_result := public.accept_agent_operation(
+        v_org, v_actor, 'inventory.adjust', 'inventory-adjust-0000001',
+        1, repeat('b', 64), 'request-1',
+        '{"warehouse_id":"WH-1","delta":3}'::jsonb, 5
+    );
+    if v_result->>'outcome' <> 'accepted' or v_result->>'created' <> 'true' then
+        raise exception 'first acceptance did not create an operation: %', v_result;
+    end if;
+    v_operation_id := (v_result->>'operation_id')::uuid;
+
+    -- Same actor/scope/fingerprint replays; changed fingerprint conflicts.
+    v_result := public.accept_agent_operation(
+        v_org, v_actor, 'inventory.adjust', 'inventory-adjust-0000001',
+        1, repeat('b', 64), 'request-1-retry',
+        '{"warehouse_id":"WH-1","delta":3}'::jsonb, 5
+    );
+    if v_result->>'outcome' <> 'replayed'
+       or (v_result->>'operation_id')::uuid <> v_operation_id then
+        raise exception 'same-scope retry did not replay the original operation: %', v_result;
+    end if;
+
+    v_result := public.accept_agent_operation(
+        v_org, v_actor, 'inventory.adjust', 'inventory-adjust-0000001',
+        1, repeat('c', 64), 'request-1-conflict',
+        '{"warehouse_id":"WH-1","delta":4}'::jsonb, 5
+    );
+    if v_result->>'outcome' <> 'conflict' then
+        raise exception 'changed fingerprint was not rejected: %', v_result;
+    end if;
+
+    -- A different actor has a distinct operation namespace.
+    v_result := public.accept_agent_operation(
+        v_org, v_other_actor, 'inventory.adjust', 'inventory-adjust-0000001',
+        1, repeat('b', 64), 'request-2',
+        '{"warehouse_id":"WH-1","delta":3}'::jsonb, 5
+    );
+    if v_result->>'outcome' <> 'accepted' then
+        raise exception 'different actor could not use an independent key scope: %', v_result;
+    end if;
+    v_other_operation_id := (v_result->>'operation_id')::uuid;
+    if v_other_operation_id = v_operation_id then
+        raise exception 'actor scope returned the same operation identifier';
+    end if;
+
+    -- Outbox delivery can be reclaimed, but a stale lease cannot acknowledge it.
+    select * into v_outbox_first
+      from public.claim_agent_outbox('outbox-worker-a', 10, 30)
+     where operation_id = v_operation_id;
+    if v_outbox_first.id is null then
+        raise exception 'outbox event was not claimable';
+    end if;
+    update public.agent_outbox
+       set lease_expires_at = now() - interval '1 second'
+     where id = v_outbox_first.id;
+    select * into v_outbox_second
+      from public.claim_agent_outbox('outbox-worker-b', 10, 30)
+     where operation_id = v_operation_id;
+    if v_outbox_second.id is null
+       or v_outbox_second.lease_token = v_outbox_first.lease_token then
+        raise exception 'expired outbox lease was not replaced';
+    end if;
+    if public.complete_agent_outbox(v_outbox_first.id, v_outbox_first.lease_token) then
+        raise exception 'stale outbox worker acknowledged a reclaimed event';
+    end if;
+    if not public.complete_agent_outbox(v_outbox_second.id, v_outbox_second.lease_token) then
+        raise exception 'current outbox worker could not acknowledge its event';
+    end if;
+
+    -- Operation execution uses a monotonically increasing generation and renews safely.
+    v_claim := public.claim_agent_operation(v_org, v_operation_id, 'operation-worker-a', 30);
+    if v_claim->>'outcome' <> 'acquired' then
+        raise exception 'operation was not claimable: %', v_claim;
+    end if;
+    v_lease_token := (v_claim->>'lease_token')::uuid;
+    v_lease_generation := (v_claim->>'lease_generation')::bigint;
+    if v_lease_generation <> 1 then
+        raise exception 'first lease generation should be 1, got %', v_lease_generation;
+    end if;
+
+    v_renewed := public.renew_agent_operation_lease(
+        v_org, v_operation_id, 'operation-worker-a',
+        v_lease_token, v_lease_generation, 60
+    );
+    if v_renewed->>'outcome' <> 'acquired' then
+        raise exception 'current operation lease could not be renewed: %', v_renewed;
+    end if;
+
+    if not public.complete_agent_operation(
+        v_org, v_operation_id, v_lease_token, v_lease_generation,
+        'succeeded', '{"updated":3}'::jsonb, null, 30
+    ) then
+        raise exception 'current operation lease could not commit success';
+    end if;
+
+    -- A crashed worker's expired operation becomes unknown_outcome, never auto-retried.
+    v_claim := public.claim_agent_operation(v_org, v_other_operation_id, 'operation-worker-b', 30);
+    if v_claim->>'outcome' <> 'acquired' then
+        raise exception 'second actor operation was not claimable: %', v_claim;
+    end if;
+    update public.agent_operations
+       set lease_expires_at = now() - interval '1 second'
+     where id = v_other_operation_id;
+    v_claim := public.claim_agent_operation(v_org, v_other_operation_id, 'recovery-worker', 30);
+    if v_claim->>'outcome' <> 'unknown_outcome' then
+        raise exception 'expired operation was not quarantined: %', v_claim;
+    end if;
+    if (select status from public.agent_operations where id = v_other_operation_id)
+       <> 'unknown_outcome' then
+        raise exception 'expired operation was not persisted as unknown_outcome';
+    end if;
+end;
+$$;
+
+rollback;
