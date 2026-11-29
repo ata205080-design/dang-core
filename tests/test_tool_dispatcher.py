@@ -306,3 +306,33 @@ async def test_in_memory_replay_is_checked_against_output_schema(setup):
     assert result.error_code == "IDEMPOTENCY_REPLAY_INVALID"
     assert result.result is None
     assert executor.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_dispatch_passes_registry_timeout_to_timeout_aware_executor(setup):
+    context, dispatcher, request, _ = setup
+    tool = await dispatcher._registry.get(context.organization_id, request.tool_id)
+    dispatcher._registry = InMemoryToolRegistry(
+        [tool.model_copy(update={"timeout_seconds": 47})]
+    )
+    observed = {}
+
+    class TimeoutAwareExecutor:
+        async def execute(self, payload):
+            raise AssertionError("timeout-aware execution path should be used")
+
+        async def execute_with_timeout(self, payload, *, timeout_seconds):
+            observed["timeout_seconds"] = timeout_seconds
+            return SimpleNamespace(
+                status="succeeded",
+                result={"count": 3},
+                execution_id="exec-timeout-aware",
+                error_code=None,
+                message=None,
+            )
+
+    dispatcher._executor = TimeoutAwareExecutor()
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.SUCCEEDED
+    assert observed["timeout_seconds"] == 47
