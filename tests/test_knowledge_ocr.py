@@ -275,3 +275,20 @@ def test_image_ocr_fails_closed_when_tesseract_is_unavailable(monkeypatch):
 
     with pytest.raises(OCRProviderUnavailableError, match="unavailable"):
         provider.extract_image(make_image_bytes(), languages="eng")
+
+
+
+def test_image_ocr_rejects_real_format_that_disagrees_with_extension(monkeypatch):
+    monkeypatch.setattr("dang.knowledge.ocr.shutil.which", lambda _: "/usr/bin/tesseract")
+    monkeypatch.setattr(
+        "dang.knowledge.ocr.subprocess.run",
+        lambda *args, **kwargs: pytest.fail("Mismatched image must not reach Tesseract"),
+    )
+    provider = TesseractPdfOCRProvider()
+
+    with pytest.raises(ValueError, match="filename extension"):
+        provider.extract_image(
+            make_image_bytes("JPEG"),
+            languages="eng",
+            expected_format="PNG",
+        )
