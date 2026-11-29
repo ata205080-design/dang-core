@@ -55,7 +55,9 @@ class LocalFunctionExecutor:
         self._timeout_seconds = timeout_seconds
 
     @staticmethod
-    def _parse_payload(payload: dict[str, Any]) -> tuple[str, dict[str, Any], LocalExecutionContext]:
+    def _parse_payload(
+        payload: dict[str, Any],
+    ) -> tuple[str, dict[str, Any], LocalExecutionContext]:
         expected_keys = {
             "contract_version",
             "request_id",
@@ -125,12 +127,16 @@ class LocalFunctionExecutor:
         except TimeoutError:
             return ExecutorResult(
                 status="accepted",
-                message="Local execution timed out; the side-effect outcome requires reconciliation",
+                message=(
+                    "Local execution timed out; the side-effect outcome requires reconciliation"
+                ),
             )
         except Exception:  # noqa: BLE001
             return ExecutorResult(
                 status="accepted",
-                message="Local execution ended without a definitive outcome; reconciliation is required",
+                message=(
+                    "Local execution ended without a definitive outcome; reconciliation is required"
+                ),
             )
 
         if not isinstance(result, dict):
