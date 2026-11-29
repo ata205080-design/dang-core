@@ -80,3 +80,61 @@ def test_agent_runtime_factory_injects_durable_n8n_execution_path(monkeypatch) -
         SupabaseExecutionPersistence,
     )
     assert runtime._dispatcher._executor._url.endswith("/webhook/dang-tool-execute")
+
+
+
+def test_operation_worker_runtime_is_disabled_by_default(monkeypatch) -> None:
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv(
+        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
+    )
+    monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "x" * 40)
+    monkeypatch.delenv("DANG_OPERATION_WORKER_ENABLED", raising=False)
+    monkeypatch.delenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", raising=False)
+
+    runtime = build_agent_core_runtime(
+        supabase_client=object(),
+        knowledge_runtime=KnowledgeRuntimeFake(),
+    )
+
+    assert runtime._operation_ledger is None
+    assert runtime._operation_worker is None
+
+
+def test_operation_worker_runtime_requires_a_strong_manual_trigger_key(monkeypatch) -> None:
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv(
+        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
+    )
+    monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "x" * 40)
+    monkeypatch.setenv("DANG_OPERATION_WORKER_ENABLED", "true")
+    monkeypatch.setenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "short")
+
+    with pytest.raises(RuntimeError, match="32-character"):
+        build_agent_core_runtime(
+            supabase_client=object(),
+            knowledge_runtime=KnowledgeRuntimeFake(),
+        )
+
+
+def test_operation_worker_runtime_is_constructed_only_when_explicitly_enabled(monkeypatch) -> None:
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv(
+        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
+    )
+    monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "x" * 40)
+    monkeypatch.setenv("DANG_OPERATION_WORKER_ENABLED", "true")
+    monkeypatch.setenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "k" * 40)
+    monkeypatch.setenv("DANG_OPERATION_WORKER_ID", "test-operation-worker")
+
+    runtime = build_agent_core_runtime(
+        supabase_client=object(),
+        knowledge_runtime=KnowledgeRuntimeFake(),
+    )
+
+    from dang.tools.operation_ledger import SupabaseOperationLedger
+    from dang.tools.operation_worker import OperationOutboxWorker
+
+    assert isinstance(runtime._operation_ledger, SupabaseOperationLedger)
+    assert isinstance(runtime._operation_worker, OperationOutboxWorker)
+    assert runtime._operation_worker._worker_id == "test-operation-worker"
