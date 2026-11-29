@@ -381,7 +381,7 @@ class AgentCore:
                 guardrails=guardrail_decision,
                 step_results=tuple(results),
                 knowledge_sources=knowledge_sources,
-                    usage_events=tuple(usage_events),
+                usage_events=tuple(usage_events),
                 error_code=result.error_code,
             )
 
@@ -419,7 +419,7 @@ class AgentCore:
             guardrails=guardrail_decision,
             step_results=tuple(results),
             knowledge_sources=knowledge_sources,
-                    usage_events=tuple(usage_events),
+            usage_events=tuple(usage_events),
             response=response,
             usage_events=tuple(usage_events),
         )
