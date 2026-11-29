@@ -3,7 +3,12 @@ from __future__ import annotations
 import json
 from typing import Literal, Protocol
 
-from dang.providers.contracts import ChatMessage, GenerationRequest
+from dang.providers.contracts import (
+    ChatMessage,
+    GenerationRequest,
+    ProviderUsageContext,
+    ProviderUsageEvent,
+)
 from dang.providers.routing import ModelRouter, ModelRoutingPolicy
 
 
@@ -21,6 +26,8 @@ class FinalResponseGenerator(Protocol):
         plan_goal: str,
         response_instructions: str,
         execution_results: list[dict],
+        usage_context: ProviderUsageContext | None = None,
+        usage_events: list[ProviderUsageEvent] | None = None,
     ) -> str: ...
 
 
@@ -47,6 +54,8 @@ class LLMFinalResponseGenerator:
         plan_goal: str,
         response_instructions: str,
         execution_results: list[dict],
+        usage_context: ProviderUsageContext | None = None,
+        usage_events: list[ProviderUsageEvent] | None = None,
     ) -> str:
         evidence = {
             "user_request": user_request,
@@ -85,7 +94,10 @@ class LLMFinalResponseGenerator:
                 data_classification=data_classification,
                 temperature=0.2,
                 max_output_tokens=2048,
+                usage_context=usage_context,
             ),
             policy=self._routing_policy,
         )
+        if response.usage_event is not None and usage_events is not None:
+            usage_events.append(response.usage_event)
         return response.content.strip()
