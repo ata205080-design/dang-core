@@ -115,6 +115,20 @@ async def test_dispatch_executes_and_returns_executor_result(setup):
 
 
 @pytest.mark.asyncio
+async def test_idempotency_replay_uses_current_request_id(setup):
+    context, dispatcher, request, executor = setup
+    first = await dispatcher.dispatch(request, context)
+    retry_context = context.model_copy(update={"request_id": uuid4()})
+
+    replay = await dispatcher.dispatch(request, retry_context)
+
+    assert first.status == ExecutionStatus.SUCCEEDED
+    assert replay.status == ExecutionStatus.SUCCEEDED
+    assert replay.request_id == retry_context.request_id
+    assert executor.calls == 1
+
+
+@pytest.mark.asyncio
 async def test_duplicate_request_does_not_execute_twice(setup):
     context, dispatcher, request, executor = setup
     first = await dispatcher.dispatch(request, context)
