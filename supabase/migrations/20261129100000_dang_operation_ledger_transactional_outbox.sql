@@ -415,7 +415,7 @@ declare
     v_expires_at timestamptz;
 begin
     if length(btrim(coalesce(p_worker_id, ''))) not between 1 and 128
-       or p_lease_seconds not between 15 and 300 then
+       or p_lease_seconds is null or p_lease_seconds not between 15 and 300 then
         raise exception 'Invalid operation lease renewal request';
     end if;
 
