@@ -10,6 +10,7 @@ Working branch: feature/operation-ledger-outbox
 - Each OCR adapter reads at most its configured output limit plus one byte, then rejects output that exceeds the limit.
 - Standard error is discarded to avoid unbounded diagnostic output being accumulated in memory.
 - Both image and PDF OCR language arguments now require an alphanumeric first character and a restricted language-code character set. Option-like values such as `--help` are rejected before invoking Tesseract.
+- Scanned-PDF OCR now passes the remaining document deadline into each Tesseract invocation, so an individual page cannot consume the full per-process timeout when less document time remains.
 - Regression tests were updated to exercise file-backed subprocess output, output-limit rejection, and option-like language rejection.
 
 ## Scope and limits
