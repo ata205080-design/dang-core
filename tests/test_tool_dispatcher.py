@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import pytest
 from dang.tools.approvals import ApprovalRecord
+from dang.tools.adapters.routing import ProviderRoutingExecutor
 from dang.tools.contracts import (
     ExecutionStatus,
     RiskLevel,
@@ -133,6 +134,54 @@ async def test_dispatch_supports_custom_tool_without_legacy_workflow_id():
     assert result.status == ExecutionStatus.SUCCEEDED
     assert executor.payloads[0]["tool"]["execution_provider"] == "local"
     assert executor.payloads[0]["tool"]["workflow_id"] is None
+
+
+
+@pytest.mark.asyncio
+async def test_dispatcher_routes_tool_to_declared_provider():
+    organization_id, user_id = uuid4(), uuid4()
+    context = TrustedExecutionContext(
+        request_id=uuid4(),
+        trace_id=uuid4(),
+        organization_id=organization_id,
+        user_id=user_id,
+        role="operator",
+        permissions={"tool:inventory.read:execute"},
+    )
+    tool = ToolDefinition(
+        tool_id="inventory.read",
+        version="1.0.0",
+        description="Read inventory through API",
+        organization_id=organization_id,
+        allowed_roles={"operator"},
+        risk_level=RiskLevel.LOW,
+        execution_provider="api",
+        input_schema={"type": "object", "additionalProperties": False},
+    )
+    local_executor = FakeExecutor()
+    api_executor = FakeExecutor()
+    router = ProviderRoutingExecutor(
+        {"local": local_executor, "api": api_executor}
+    )
+    dispatcher = ToolDispatcher(
+        registry=InMemoryToolRegistry([tool]),
+        idempotency=InMemoryIdempotencyStore(),
+        approvals=ApprovalRepo(),
+        executor=router,
+    )
+    request = ToolExecutionRequest(
+        tool_id="inventory.read",
+        tool_version="1.0.0",
+        arguments={},
+        idempotency_key="provider-router-dispatch-001",
+    )
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.SUCCEEDED
+    assert api_executor.calls == 1
+    assert local_executor.calls == 0
+    assert api_executor.payloads[0]["tool"]["execution_provider"] == "api"
 
 
 @pytest.mark.asyncio
