@@ -44,3 +44,7 @@ The Python Quality workflow previously ran the strict canonical baseline source 
 - CI for the new commit was queued at the time this report was written. No tests are claimed as passed.
 
 Phase 93 is an implementation-readiness audit. It is not a production approval or freeze.
+
+## CI follow-up observation
+
+After separating the Python Quality baseline gate from its test job, the workflow was triggered again. Both jobs still completed as failures with `steps=null` and `logs_url=null`; the independent Google Play RTDN SQL workflow also failed with no step metadata. Fetching the job log returned GitHub's `BlobNotFound` response. This means the GitHub Actions execution/log surface is currently not providing evidence of any command-level failure or success. The source change removes the known sequential baseline-gate blocker, but does not repair or explain this runner/log availability problem. Repository-side code changes cannot safely resolve an Actions service/runner observability failure without job logs or repository runner/settings access.
