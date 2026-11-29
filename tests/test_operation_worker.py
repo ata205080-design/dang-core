@@ -33,6 +33,7 @@ class FakeLedger:
         )]
         self.claim_outcome = claim_outcome
         self.operation_status = operation_status
+        self.next_attempt_at = None
         self.completed_operations = []
         self.completed_outbox = []
         self.failed_outbox = []
@@ -54,6 +55,7 @@ class FakeLedger:
             operation_type="inventory.adjust",
             idempotency_key="inventory-adjust-000001",
             status=self.operation_status,
+            next_attempt_at=self.next_attempt_at,
             lease_token=(
                 self.lease_token if self.claim_outcome == OperationClaimOutcome.ACQUIRED else None
             ),
@@ -164,4 +166,20 @@ async def test_worker_does_not_execute_missing_operation():
         ledger=ledger, handler=handler, worker_id="worker-1"
     ).run_once()
     assert report.ignored == 1
+    assert handler.calls == 0
+
+@pytest.mark.asyncio
+async def test_worker_respects_persisted_retry_at_instead_of_spinning_outbox():
+    ledger = FakeLedger(
+        claim_outcome=OperationClaimOutcome.NOT_CLAIMABLE,
+        operation_status="retryable_failure",
+    )
+    ledger.next_attempt_at = datetime.now(UTC) + timedelta(seconds=90)
+    handler = FakeHandler()
+    report = await OperationOutboxWorker(
+        ledger=ledger, handler=handler, worker_id="worker-1"
+    ).run_once()
+
+    assert report.retry_scheduled == 1
+    assert 85 <= ledger.failed_outbox[0]["retry_delay_seconds"] <= 90
     assert handler.calls == 0
