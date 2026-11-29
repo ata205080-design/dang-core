@@ -154,3 +154,14 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Local tool injection is rejected alongside custom registry/executor injection to avoid silently mixing trust boundaries.
 - Added runtime tests for local-only registration and incompatible injection combinations. Latest Actions run `46313072860` failed with `steps: null` and no job log URL; root cause remains unknown, so Tests/Ruff are unverified. Runtime regression coverage now explicitly includes API-only and MCP-only startup without n8n.
 - Report: `docs/architecture/PHASE_138_LOCAL_TOOL_RUNTIME_REGISTRATION_2026-11-30.md`.
+
+
+## Phase 139 — Agent Harness lifecycle contract
+
+- Added `apps/api/src/dang/core/harness.py` with explicit run lifecycle states, a closed transition graph, tenant/actor/request-bound snapshots, optimistic versioning, checkpoint revisions, and immutable run policy/counter contracts.
+- Checkpoints are finite JSON, deep-copy isolated, and limited to 64 KiB. Stale updates and invalid state transitions fail closed; terminal runs cannot resume.
+- Unknown external outcomes require a stable error code and remain terminal, consistent with the existing operation-outbox quarantine behavior.
+- Added eight focused regression tests in `tests/test_harness.py`.
+- This is the typed lifecycle/checkpoint foundation only: no database persistence, API resume endpoint, loop enforcement, or AgentCore integration is claimed yet. Those are deliberately separated into later phases.
+- Tests and Ruff are not yet executed; no CI pass is claimed.
+- Report: `docs/architecture/PHASE_139_AGENT_HARNESS_LIFECYCLE_CONTRACT_2026-11-30.md`.
