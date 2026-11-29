@@ -73,7 +73,7 @@ def test_ocr_extractor_enforces_total_document_timeout(monkeypatch):
         ocr_provider=OCRFake(),
         max_ocr_seconds=1,
     )
-    clock = iter([0.0, 0.0, 2.0])
+    clock = iter([0.0, 0.0, 0.0, 2.0])
     monkeypatch.setattr("dang.knowledge.ocr.time.monotonic", lambda: next(clock))
     with pytest.raises(OCRProviderUnavailableError, match="document time limit"):
         extractor.extract(
@@ -113,7 +113,9 @@ def test_tesseract_provider_renders_page_and_invokes_cli_without_a_shell(monkeyp
 
     monkeypatch.setattr("dang.knowledge.ocr.subprocess.run", fake_run)
     provider = TesseractPdfOCRProvider(timeout_seconds=20, dpi=150)
-    text = provider.extract_pdf_page(content, 0, languages="eng+fas")
+    text = provider.extract_pdf_page(
+        content, 0, languages="eng+fas", timeout_seconds=5
+    )
 
     assert text == "Recognized text"
     assert observed["args"] == [
@@ -125,7 +127,7 @@ def test_tesseract_provider_renders_page_and_invokes_cli_without_a_shell(monkeyp
         "--psm",
         "3",
     ]
-    assert observed["kwargs"]["timeout"] == 20
+    assert observed["kwargs"]["timeout"] == 5
     assert observed["kwargs"]["check"] is False
     assert observed["kwargs"]["input"].startswith(b"\x89PNG")
     assert observed["kwargs"]["stderr"] is subprocess.DEVNULL
