@@ -44,7 +44,7 @@ class SupabaseToolOperationHandler:
     @staticmethod
     def _parse_payload(
         payload: dict[str, Any],
-    ) -> tuple[UUID, UUID, str, str, dict, str, UUID | None]:
+    ) -> tuple[UUID, UUID, str, str, str, str | None, dict, str, UUID | None]:
         if (
             not isinstance(payload, dict)
             or set(payload) != SupabaseToolOperationHandler._PAYLOAD_KEYS
@@ -57,7 +57,7 @@ class SupabaseToolOperationHandler:
         arguments = payload.get("input")
         if (
             not isinstance(tool, dict)
-            or set(tool) != {"tool_id", "version"}
+            or set(tool) != {"tool_id", "version", "execution_provider", "workflow_id"}
             or not isinstance(execution, dict)
             or set(execution) != {"idempotency_key", "approval_id"}
             or not isinstance(arguments, dict)
@@ -65,12 +65,17 @@ class SupabaseToolOperationHandler:
             raise ValueError("Operation payload fields are invalid")
         tool_id = tool.get("tool_id")
         tool_version = tool.get("version")
+        execution_provider = tool.get("execution_provider")
+        workflow_id = tool.get("workflow_id")
         idempotency_key = execution.get("idempotency_key")
         if (
             not isinstance(tool_id, str)
             or not tool_id
             or not isinstance(tool_version, str)
             or not tool_version
+            or execution_provider not in {"local", "api", "mcp", "n8n"}
+            or (workflow_id is not None and not isinstance(workflow_id, str))
+            or (execution_provider == "n8n" and not workflow_id)
             or not isinstance(idempotency_key, str)
             or not 16 <= len(idempotency_key) <= 200
         ):
@@ -90,6 +95,8 @@ class SupabaseToolOperationHandler:
             trace_id,
             tool_id,
             tool_version,
+            execution_provider,
+            workflow_id,
             arguments,
             idempotency_key,
             approval_id,
@@ -113,6 +120,8 @@ class SupabaseToolOperationHandler:
                 trace_id,
                 tool_id,
                 tool_version,
+                execution_provider,
+                workflow_id,
                 arguments,
                 idempotency_key,
                 approval_id,
@@ -160,6 +169,14 @@ class SupabaseToolOperationHandler:
             return OperationExecutionResult(
                 status="final_failure",
                 error_code="TOOL_NOT_FOUND_OR_DISABLED",
+            )
+        if (
+            tool.execution_provider != execution_provider
+            or tool.workflow_id != workflow_id
+        ):
+            return OperationExecutionResult(
+                status="final_failure",
+                error_code="TOOL_EXECUTION_TARGET_CHANGED",
             )
 
         permissions = (
