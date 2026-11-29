@@ -1,0 +1,257 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+from uuid import UUID
+
+from dang.integrations.supabase_rest import SupabaseRestClient
+
+
+class OperationOutcome(StrEnum):
+    ACCEPTED = "accepted"
+    REPLAYED = "replayed"
+    CONFLICT = "conflict"
+
+
+class OperationClaimOutcome(StrEnum):
+    ACQUIRED = "acquired"
+    NOT_FOUND = "not_found"
+    NOT_CLAIMABLE = "not_claimable"
+    FINAL_FAILURE = "final_failure"
+    UNKNOWN_OUTCOME = "unknown_outcome"
+
+
+@dataclass(frozen=True)
+class OperationAcceptance:
+    outcome: OperationOutcome
+    operation_id: UUID | None = None
+    status: str | None = None
+    result: dict[str, Any] | None = None
+    error_code: str | None = None
+    created: bool = False
+
+
+@dataclass(frozen=True)
+class OperationLease:
+    outcome: OperationClaimOutcome
+    operation_id: UUID | None = None
+    lease_token: UUID | None = None
+    lease_expires_at: datetime | None = None
+    attempt_count: int | None = None
+    payload: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class OutboxLease:
+    outbox_id: UUID
+    organization_id: UUID
+    operation_id: UUID
+    event_type: str
+    payload: dict[str, Any]
+    lease_token: UUID
+    attempt_count: int
+    lease_expires_at: datetime
+
+
+class SupabaseOperationLedger:
+    """Service-role adapter for the transactional operation ledger and outbox."""
+
+    def __init__(self, client: SupabaseRestClient) -> None:
+        self._client = client
+
+    @staticmethod
+    def _datetime(value: object, field: str) -> datetime:
+        if not isinstance(value, str):
+            raise TypeError(f"{field} must be an ISO timestamp")
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+    async def accept(
+        self,
+        *,
+        organization_id: UUID,
+        actor_user_id: UUID,
+        operation_type: str,
+        idempotency_key: str,
+        request_fingerprint_version: int,
+        request_fingerprint: str,
+        request_id: str,
+        payload: dict[str, Any],
+        max_attempts: int = 5,
+    ) -> OperationAcceptance:
+        response = await self._client.rpc(
+            "accept_agent_operation",
+            {
+                "p_organization_id": str(organization_id),
+                "p_actor_user_id": str(actor_user_id),
+                "p_operation_type": operation_type,
+                "p_idempotency_key": idempotency_key,
+                "p_request_fingerprint_version": request_fingerprint_version,
+                "p_request_fingerprint": request_fingerprint,
+                "p_request_id": request_id,
+                "p_payload": payload,
+                "p_max_attempts": max_attempts,
+            },
+        )
+        if not isinstance(response, dict):
+            raise TypeError("Operation acceptance RPC returned an invalid response")
+        try:
+            outcome = OperationOutcome(response["outcome"])
+        except (KeyError, ValueError) as exc:
+            raise ValueError("Operation acceptance RPC returned an unknown outcome") from exc
+        operation_id = UUID(response["operation_id"]) if response.get("operation_id") else None
+        if outcome in {OperationOutcome.ACCEPTED, OperationOutcome.REPLAYED} and operation_id is None:
+            raise ValueError("Accepted or replayed operation is missing its identifier")
+        result = response.get("result")
+        if result is not None and not isinstance(result, dict):
+            raise TypeError("Operation replay result must be an object")
+        return OperationAcceptance(
+            outcome=outcome,
+            operation_id=operation_id,
+            status=response.get("status"),
+            result=result,
+            error_code=response.get("error_code"),
+            created=response.get("created") is True,
+        )
+
+    async def claim_outbox(
+        self, *, worker_id: str, limit: int = 25, lease_seconds: int = 60
+    ) -> list[OutboxLease]:
+        response = await self._client.rpc(
+            "claim_agent_outbox",
+            {
+                "p_worker_id": worker_id,
+                "p_limit": limit,
+                "p_lease_seconds": lease_seconds,
+            },
+        )
+        if not isinstance(response, list):
+            raise TypeError("Outbox claim RPC must return a list")
+        leases: list[OutboxLease] = []
+        for row in response:
+            if not isinstance(row, dict) or not isinstance(row.get("payload"), dict):
+                raise TypeError("Outbox claim RPC returned an invalid row")
+            leases.append(
+                OutboxLease(
+                    outbox_id=UUID(row["id"]),
+                    organization_id=UUID(row["organization_id"]),
+                    operation_id=UUID(row["operation_id"]),
+                    event_type=row["event_type"],
+                    payload=row["payload"],
+                    lease_token=UUID(row["lease_token"]),
+                    attempt_count=int(row["attempt_count"]),
+                    lease_expires_at=self._datetime(row["lease_expires_at"], "lease_expires_at"),
+                )
+            )
+        return leases
+
+    async def complete_outbox(self, *, outbox_id: UUID, lease_token: UUID) -> bool:
+        result = await self._client.rpc(
+            "complete_agent_outbox",
+            {"p_outbox_id": str(outbox_id), "p_lease_token": str(lease_token)},
+        )
+        if not isinstance(result, bool):
+            raise TypeError("Outbox completion RPC returned a non-boolean result")
+        return result
+
+    async def fail_outbox(
+        self,
+        *,
+        outbox_id: UUID,
+        lease_token: UUID,
+        error_code: str,
+        retry_delay_seconds: int = 30,
+        max_attempts: int = 12,
+    ) -> str | None:
+        result = await self._client.rpc(
+            "fail_agent_outbox",
+            {
+                "p_outbox_id": str(outbox_id),
+                "p_lease_token": str(lease_token),
+                "p_error_code": error_code,
+                "p_retry_delay_seconds": retry_delay_seconds,
+                "p_max_attempts": max_attempts,
+            },
+        )
+        if result not in {"pending", "dead_letter", None}:
+            raise ValueError("Outbox failure RPC returned an invalid status")
+        return result
+
+    async def claim_operation(
+        self,
+        *,
+        organization_id: UUID,
+        operation_id: UUID,
+        worker_id: str,
+        lease_seconds: int = 60,
+    ) -> OperationLease:
+        response = await self._client.rpc(
+            "claim_agent_operation",
+            {
+                "p_organization_id": str(organization_id),
+                "p_operation_id": str(operation_id),
+                "p_worker_id": worker_id,
+                "p_lease_seconds": lease_seconds,
+            },
+        )
+        if not isinstance(response, dict):
+            raise TypeError("Operation claim RPC returned an invalid response")
+        try:
+            outcome = OperationClaimOutcome(response["outcome"])
+        except (KeyError, ValueError) as exc:
+            raise ValueError("Operation claim RPC returned an unknown outcome") from exc
+        payload = response.get("payload")
+        if payload is not None and not isinstance(payload, dict):
+            raise TypeError("Claimed operation payload must be an object")
+        lease = OperationLease(
+            outcome=outcome,
+            operation_id=UUID(response["operation_id"]) if response.get("operation_id") else None,
+            lease_token=UUID(response["lease_token"]) if response.get("lease_token") else None,
+            lease_expires_at=(
+                self._datetime(response["lease_expires_at"], "lease_expires_at")
+                if response.get("lease_expires_at") else None
+            ),
+            attempt_count=response.get("attempt_count"),
+            payload=payload,
+        )
+        if outcome == OperationClaimOutcome.ACQUIRED and (
+            lease.operation_id is None
+            or lease.lease_token is None
+            or lease.lease_expires_at is None
+            or lease.payload is None
+        ):
+            raise ValueError("Acquired operation lease is incomplete")
+        return lease
+
+    async def complete_operation(
+        self,
+        *,
+        organization_id: UUID,
+        operation_id: UUID,
+        lease_token: UUID,
+        status: str,
+        result: dict[str, Any] | None = None,
+        error_code: str | None = None,
+        retry_delay_seconds: int = 30,
+    ) -> bool:
+        if status not in {
+            "succeeded", "retryable_failure", "final_failure",
+            "cancelled", "unknown_outcome",
+        }:
+            raise ValueError("Invalid terminal or retryable operation status")
+        saved = await self._client.rpc(
+            "complete_agent_operation",
+            {
+                "p_organization_id": str(organization_id),
+                "p_operation_id": str(operation_id),
+                "p_lease_token": str(lease_token),
+                "p_status": status,
+                "p_result": result,
+                "p_error_code": error_code,
+                "p_retry_delay_seconds": retry_delay_seconds,
+            },
+        )
+        if not isinstance(saved, bool):
+            raise TypeError("Operation completion RPC returned a non-boolean result")
+        return saved
