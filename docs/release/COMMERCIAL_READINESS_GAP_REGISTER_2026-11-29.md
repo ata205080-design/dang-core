@@ -39,7 +39,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 | Account deletion | Inventory-first executor and ten resource groups exist in code manifest | Reconcile every resource against canonical schema, storage, billing, knowledge and retention duties |
 | Workers | Knowledge worker has a polling entrypoint; operation worker has protected batch endpoint | Deploy/monitor each worker separately; operation worker needs an approved autonomous trigger |
 | Mobile client | No mobile UI/client source in this repository | Integrate and release the separate mobile client against versioned API contracts |
-| CI | Latest Actions jobs (including run 46304141444) concluded failure with `steps: null` and no job log URL; root cause is not identifiable from available evidence | Restore runner/log visibility and obtain a real test/lint/SQL run before merge |
+| CI | Latest Actions run 46305069154 concluded failure with job `steps: null` and no job log URL; root cause is not identifiable from available evidence | Restore runner/log visibility and obtain a real test/lint/SQL run before merge |
 
 ## Safe next implementation order
 
