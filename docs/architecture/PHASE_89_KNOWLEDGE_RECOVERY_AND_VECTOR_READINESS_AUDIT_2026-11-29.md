@@ -24,7 +24,7 @@ Audit the existing knowledge ingestion recovery path and vector retrieval contra
 3. `supabase/tests/knowledge_ingestion_queue.sql`
    - Expire an active lease, reclaim the same job with an incremented attempt and a new fencing token, and verify that the previous token cannot renew the lease.
 
-These are authored regression tests; they have not been executed in this phase.
+These are authored regression tests; they have not been executed in this phase. The current CI SQL job bootstraps an isolated 1024-dimension knowledge schema and runs the later `20261128125959` migration, but it does not replay the earlier `20261126266000` queue migration and does not execute `supabase/tests/knowledge_ingestion_queue.sql`. Therefore the current CI SQL path does not detect the queue-table migration conflict or execute the new expiry-recovery SQL assertions.
 
 ## Blocking migration-contract conflict
 
@@ -40,7 +40,7 @@ This is a source-level migration-chain blocker. Do not apply or repair these mig
 
 - The retrieval RPC source accepts `extensions.vector(1024)` and orders by cosine distance using `<=>`.
 - Chunk persistence casts embedding JSON to `extensions.vector` and validates dimensions against the `knowledge_chunks.embedding` column where that contract is present.
-- The disposable SQL test bootstrap creates the `vector` extension in schema `extensions`, a test `vector(4)` column, and an HNSW cosine index. The four-dimensional schema is test-only and must not be mistaken for production configuration.
+- The isolated knowledge SQL bootstrap creates the `vector` extension in schema `extensions` and a test `vector(1024)` column, but no HNSW index. A separate disposable schema bootstrap creates a `vector(4)` column and an HNSW cosine index. Both are test fixtures and neither proves production deployment.
 - The available production migration files inspected in this phase do not establish the canonical pgvector extension installation, production embedding column definition, or production HNSW index. Those definitions may belong to the missing baseline migrations, which are still unrecovered. The retrieval RPC source alone does not prove that the live project has a working vector index.
 
 Do not create a second vector database or apply an improvised index migration. First recover the exact baseline, then verify on the intended Supabase project: extension/schema, column type and dimensions, cosine operator class/index, embedding provider dimensions, and the actual query plan for the dense search RPC.
