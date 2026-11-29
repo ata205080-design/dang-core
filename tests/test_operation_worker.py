@@ -52,9 +52,13 @@ class FakeLedger:
             operation_type="inventory.adjust",
             idempotency_key="inventory-adjust-000001",
             status=self.operation_status,
-            lease_token=self.lease_token if self.claim_outcome == OperationClaimOutcome.ACQUIRED else None,
+            lease_token=(
+                self.lease_token if self.claim_outcome == OperationClaimOutcome.ACQUIRED else None
+            ),
             lease_generation=1 if self.claim_outcome == OperationClaimOutcome.ACQUIRED else None,
-            lease_worker_id="worker-1" if self.claim_outcome == OperationClaimOutcome.ACQUIRED else None,
+            lease_worker_id=(
+                "worker-1" if self.claim_outcome == OperationClaimOutcome.ACQUIRED else None
+            ),
             lease_expires_at=datetime.now(UTC) + timedelta(seconds=60),
             attempt_count=1,
             payload={"delta": 3},
