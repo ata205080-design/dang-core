@@ -66,7 +66,7 @@ Critical risks:
 3. Review SECURITY DEFINER function grants and Auth leaked-password protection; do not revoke or change blindly.
 4. Do not drop the 22 historically unused indexes without workload evidence.
 5. Existing provider/locale constraints must be reviewed against current product policy before additive changes.
-6. Canonical project remains `iljeopryjyrngdyzifgz`. No canonical DB mutation was performed in this phase.
+6. DANG canonical Supabase project is `xxcofgrqofonjqrckkze`, as declared by `docs/database/baseline-migrations.json` and confirmed by the live DANG project, seven applied migration versions, DANG table catalog, and Cloudflare Worker URL binding. The earlier `iljeopryjyrngdyzifgz` reference belongs to a separate Universal AI Agent Platform context and is not the DANG project. No DANG DB mutation was performed in this phase.
 
 ## 4. Completion classification
 
@@ -101,3 +101,10 @@ Critical risks:
 - No PR merge.
 
 This audit is a preservation and completion plan, not a production-readiness certification.
+
+
+## Superseding live verification addendum — 2026-11-29
+
+The live DANG Supabase project `xxcofgrqofonjqrckkze` is accessible read-only and ACTIVE_HEALTHY. Its seven applied migration versions match the repository baseline manifest exactly; the source SQL files remain absent from the currently inspected repository trees, so restore/reproducibility remains a source-provenance issue, not a missing live migration issue. DANG public tables are present and RLS is enabled in the catalog output. Security Advisor reports two warnings (SECURITY DEFINER execution on `create_organization`; leaked-password protection disabled), Performance Advisor reports 21 unused indexes, and Health Advisor reports no lints. Do not change function grants, Auth settings, or indexes without their own compatibility and impact review.
+
+Neon production is a ready default branch with only the `public` schema in its current database tree; the child validation branch holds the DANG schemas and Neon Auth. This is a separate test/validation topology until the runtime role is explicitly established. Cloudflare's test Gateway URL and Supabase URL binding point to the DANG Supabase project; its n8n destination is a webhook-test URL. n8n central draft is inactive/unpublished and WF-040's module routing remains selection-only. No production service was changed.
