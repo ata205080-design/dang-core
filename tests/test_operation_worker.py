@@ -146,7 +146,7 @@ async def test_worker_quarantines_handler_exception_as_unknown_outcome():
 
 
 @pytest.mark.asyncio
-async def test_worker_acknowledges_event_already_owned_by_another_worker():
+async def test_worker_requeues_event_while_another_worker_holds_operation_lease():
     ledger = FakeLedger(
         claim_outcome=OperationClaimOutcome.NOT_CLAIMABLE,
         operation_status="running",
@@ -156,10 +156,12 @@ async def test_worker_acknowledges_event_already_owned_by_another_worker():
         ledger=ledger, handler=handler, worker_id="worker-2"
     ).run_once()
 
-    assert report.ignored == 1
+    assert report.retry_scheduled == 1
     assert handler.calls == 0
-    assert len(ledger.completed_outbox) == 1
+    assert ledger.completed_outbox == []
     assert ledger.completed_operations == []
+    assert ledger.failed_outbox[0]["error_code"] == "OPERATION_ALREADY_RUNNING"
+    assert 59 <= ledger.failed_outbox[0]["retry_delay_seconds"] <= 61
 
 
 @pytest.mark.asyncio
