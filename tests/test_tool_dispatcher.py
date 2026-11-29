@@ -93,7 +93,6 @@ async def test_dispatch_executes_and_returns_executor_result(setup):
     assert executor.calls == 1
 
 
-
 @pytest.mark.asyncio
 async def test_dispatch_supports_custom_tool_without_legacy_workflow_id():
     organization_id, user_id = uuid4(), uuid4()
