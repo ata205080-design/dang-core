@@ -183,6 +183,21 @@ async def test_core_plans_authorizes_executes_and_synthesizes_final_answer():
     assert planner.calls[0]["knowledge_context"] == "Company HR policy"
     assert dispatcher.calls[0][0].idempotency_key
 
+    planning_usage = planner.calls[0]["usage_context"]
+    response_usage = responder.calls[0]["usage_context"]
+    assert planning_usage.organization_id == context.organization_id
+    assert planning_usage.user_id == context.user_id
+    assert planning_usage.request_id == context.request_id
+    assert planning_usage.call_purpose == "planning"
+    assert response_usage.organization_id == context.organization_id
+    assert response_usage.user_id == context.user_id
+    assert response_usage.request_id == context.request_id
+    assert response_usage.call_purpose == "final_response"
+    assert planning_usage.call_id != response_usage.call_id
+    assert planner.calls[0]["usage_events"] is responder.calls[0]["usage_events"]
+    assert "access_token" not in planner.calls[0]
+    assert "access_token" not in responder.calls[0]
+
 
 @pytest.mark.asyncio
 async def test_core_rejects_cross_tenant_knowledge_hits_before_planning():
