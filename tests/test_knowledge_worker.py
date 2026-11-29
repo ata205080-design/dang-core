@@ -1,4 +1,5 @@
 import asyncio
+import httpx
 from uuid import UUID
 
 import pytest
