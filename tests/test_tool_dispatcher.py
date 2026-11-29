@@ -134,6 +134,7 @@ async def test_dispatch_supports_custom_tool_without_legacy_workflow_id():
     result = await dispatcher.dispatch(request, context)
 
     assert result.status == ExecutionStatus.SUCCEEDED
+    assert executor.payloads[0]["contract_version"] == "1.1"
     assert executor.payloads[0]["tool"]["execution_provider"] == "local"
     assert executor.payloads[0]["tool"]["workflow_id"] is None
     assert executor.payloads[0]["tool"]["execution_target_ref"] == "local.inventory"
@@ -184,6 +185,7 @@ async def test_dispatcher_routes_tool_to_declared_provider():
     assert result.status == ExecutionStatus.SUCCEEDED
     assert api_executor.calls == 1
     assert local_executor.calls == 0
+    assert api_executor.payloads[0]["contract_version"] == "1.1"
     assert api_executor.payloads[0]["tool"]["execution_provider"] == "api"
     assert api_executor.payloads[0]["tool"]["execution_target_ref"] == "inventory-api-v1"
 
