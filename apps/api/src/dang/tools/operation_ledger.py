@@ -68,6 +68,11 @@ class OperationAcceptance:
 class OperationLease:
     outcome: OperationClaimOutcome
     operation_id: UUID | None = None
+    organization_id: UUID | None = None
+    actor_user_id: UUID | None = None
+    operation_type: str | None = None
+    idempotency_key: str | None = None
+    status: str | None = None
     lease_token: UUID | None = None
     lease_expires_at: datetime | None = None
     attempt_count: int | None = None
@@ -241,6 +246,11 @@ class SupabaseOperationLedger:
         lease = OperationLease(
             outcome=outcome,
             operation_id=UUID(response["operation_id"]) if response.get("operation_id") else None,
+            organization_id=(UUID(response["organization_id"]) if response.get("organization_id") else None),
+            actor_user_id=(UUID(response["actor_user_id"]) if response.get("actor_user_id") else None),
+            operation_type=response.get("operation_type"),
+            idempotency_key=response.get("idempotency_key"),
+            status=response.get("status"),
             lease_token=UUID(response["lease_token"]) if response.get("lease_token") else None,
             lease_generation=response.get("lease_generation"),
             lease_worker_id=response.get("lease_worker_id"),
