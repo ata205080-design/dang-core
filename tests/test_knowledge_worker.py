@@ -218,3 +218,21 @@ def test_worker_rejects_concurrency_above_process_safety_cap():
             max_file_bytes=1024,
             max_concurrency=5,
         )
+
+
+async def test_worker_marks_transient_embedding_transport_failure_retryable():
+    queue = FakeQueue()
+    ingestion = FakeIngestion(error=httpx.ReadTimeout("embedding request timed out"))
+
+    result = await _worker(queue, ingestion).run_batch(limit=1)
+
+    assert result.failed == 1
+    assert result.completed == 0
+    assert queue.failures == [
+        {
+            "job_id": JOB,
+            "lease_token": LEASE,
+            "error_code": "read_timeout",
+            "retryable": True,
+        }
+    ]
