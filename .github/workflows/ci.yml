@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - feature/google-rag-ingestion-completion
+      - integration/dang-backend-safe-consolidation-2026-11-29
 
 permissions:
   contents: read
@@ -66,6 +67,9 @@ jobs:
           apps/api/src/dang/planner/planner.py
           apps/api/src/dang/providers/routing.py
           apps/api/src/dang/app.py
+          apps/api/src/dang/tools/dispatcher.py
+          apps/api/src/dang/tools/approvals.py
+          apps/api/src/dang/tools/supabase_execution_persistence.py
           apps/api/src/dang/knowledge/api.py
           apps/api/src/dang/knowledge/google.py
           apps/api/src/dang/knowledge/ingestion.py
@@ -81,6 +85,8 @@ jobs:
           tests/test_knowledge_ingestion.py
           tests/test_knowledge_runtime_factory.py
           tests/test_agent_api.py
+          tests/test_approval_api.py
+          tests/test_approval_continuation.py
           tests/test_google_only_runtime.py
 
       - name: Install PostgreSQL client
