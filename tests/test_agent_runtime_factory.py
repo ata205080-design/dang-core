@@ -1,10 +1,14 @@
+import json
+
 import pytest
 
 from dang.core.runtime_factory import (
     build_agent_core_runtime,
     build_model_router_from_environment,
 )
+from dang.tools.adapters.api import ApiFunctionExecutor
 from dang.tools.adapters.n8n import N8nAdapter
+from dang.tools.adapters.routing import ProviderRoutingExecutor
 from dang.tools.registry import InMemoryToolRegistry
 from dang.tools.supabase_execution_persistence import SupabaseExecutionPersistence
 from dang.tools.supabase_registry import SupabaseToolRegistry
@@ -75,17 +79,83 @@ def test_agent_runtime_factory_injects_durable_n8n_execution_path(monkeypatch) -
     )
 
     assert isinstance(runtime._tool_registry, SupabaseToolRegistry)
-    assert isinstance(runtime._dispatcher._executor, N8nAdapter)
+    assert isinstance(runtime._dispatcher._executor, ProviderRoutingExecutor)
+    assert isinstance(runtime._dispatcher._executor._adapters["n8n"], N8nAdapter)
     assert isinstance(
         runtime._dispatcher._execution_persistence,
         SupabaseExecutionPersistence,
     )
-    assert runtime._dispatcher._executor._url.endswith("/webhook/dang-tool-execute")
+    assert runtime._dispatcher._executor._adapters["n8n"]._url.endswith("/webhook/dang-tool-execute")
 
 
 class CustomToolExecutor:
     async def execute(self, payload):
         return None
+
+
+def test_agent_runtime_factory_adds_api_targets_without_changing_n8n(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv(
+        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
+    )
+    monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "x" * 40)
+    monkeypatch.setenv("DANG_API_SECRET_INVENTORY", "inventory-secret-value-123")
+    monkeypatch.setenv(
+        "DANG_API_TARGETS_JSON",
+        json.dumps(
+            [
+                {
+                    "target_ref": "inventory-api-v1",
+                    "url": "https://inventory.example.com/v1/tools/execute",
+                    "allowed_hostname": "inventory.example.com",
+                    "auth_header_name": "X-API-Key",
+                    "secret_env": "DANG_API_SECRET_INVENTORY",
+                }
+            ]
+        ),
+    )
+
+    runtime = build_agent_core_runtime(
+        supabase_client=object(),
+        knowledge_runtime=KnowledgeRuntimeFake(),
+    )
+
+    executor = runtime._dispatcher._executor
+    assert isinstance(executor, ProviderRoutingExecutor)
+    assert isinstance(executor._adapters["n8n"], N8nAdapter)
+    assert isinstance(executor._adapters["api"], ApiFunctionExecutor)
+    assert set(executor._adapters["api"]._targets) == {"inventory-api-v1"}
+    assert "inventory-secret-value-123" not in repr(
+        executor._adapters["api"]._targets["inventory-api-v1"]
+    )
+
+
+def test_agent_runtime_factory_rejects_api_target_with_unknown_secret_reference(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv(
+        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
+    )
+    monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "x" * 40)
+    monkeypatch.setenv(
+        "DANG_API_TARGETS_JSON",
+        json.dumps(
+            [
+                {
+                    "target_ref": "inventory-api-v1",
+                    "url": "https://inventory.example.com/v1/tools/execute",
+                    "allowed_hostname": "inventory.example.com",
+                    "auth_header_name": "X-API-Key",
+                    "secret_env": "SUPABASE_SECRET_KEY",
+                }
+            ]
+        ),
+    )
+
+    with pytest.raises(RuntimeError, match="secret environment name"):
+        build_agent_core_runtime(
+            supabase_client=object(),
+            knowledge_runtime=KnowledgeRuntimeFake(),
+        )
 
 
 def test_agent_runtime_factory_accepts_custom_registry_and_executor_without_n8n(monkeypatch):
