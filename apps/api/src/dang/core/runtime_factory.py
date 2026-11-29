@@ -144,7 +144,6 @@ def build_api_targets_from_environment() -> dict[tuple[UUID, str], ApiTarget]:
     return targets
 
 
-
 def build_mcp_targets_from_environment() -> dict[tuple[UUID, str], McpTarget]:
     """Load fixed MCP endpoints and explicit DANG-tool-to-server-tool bindings."""
     raw = os.getenv("DANG_MCP_TARGETS_JSON", "").strip()
