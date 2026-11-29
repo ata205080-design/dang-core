@@ -26,8 +26,9 @@ class IdentityFake:
 
 
 class AgentCoreFake:
-    def __init__(self):
+    def __init__(self, approval_id=None):
         self.calls = []
+        self.approval_id = approval_id
 
     async def handle(self, **kwargs):
         self.calls.append(kwargs)
@@ -45,7 +46,9 @@ class AgentCoreFake:
             response = "Done"
             error_code = None
 
-        return Result()
+        result = Result()
+        result.approval_id = self.approval_id
+        return result
 
 
 async def make_client(app: FastAPI):
@@ -203,3 +206,35 @@ def test_active_api_surface_excludes_legacy_audio_routes():
     assert "/v1/audio/understanding" not in paths
     assert "/v1/audio/speech" not in paths
     assert "/v1/agent/run" in paths
+
+
+
+@pytest.mark.asyncio
+async def test_agent_endpoint_exposes_approval_id_for_pending_approval():
+    organization_id, user_id, approval_id = uuid4(), uuid4(), uuid4()
+    identity = IdentityFake(
+        AuthenticatedOrganizationUser(
+            user_id=user_id,
+            organization_id=organization_id,
+            role="manager",
+        )
+    )
+    core = AgentCoreFake(approval_id=approval_id)
+    app = create_app(
+        supabase_client=object(),
+        agent_core=core,
+        identity_provider=identity,
+    )
+    async with await make_client(app) as client:
+        response = await client.post(
+            "/v1/agent/run",
+            headers={"Authorization": "Bearer verified-token"},
+            json={
+                "organization_id": str(organization_id),
+                "message": "Adjust inventory",
+                "language": "en",
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json()["approval_id"] == str(approval_id)
