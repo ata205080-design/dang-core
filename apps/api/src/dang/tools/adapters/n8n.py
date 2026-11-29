@@ -4,34 +4,11 @@ import json
 from typing import Any, Literal
 
 import httpx
-from pydantic import BaseModel, ConfigDict, model_validator
+from dang.tools.contracts import ExecutorResult
 
 
-class N8nResult(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    status: Literal["accepted", "succeeded", "failed"]
-    result: dict[str, Any] | None = None
-    execution_id: str | None = None
-    error_code: str | None = None
-    message: str | None = None
-
-    @model_validator(mode="after")
-    def validate_execution_outcome(self) -> N8nResult:
-        if self.status == "succeeded":
-            if self.result is None:
-                raise ValueError("A succeeded n8n response must include a result object")
-            if self.error_code is not None:
-                raise ValueError("A succeeded n8n response cannot include an error code")
-        elif self.status == "failed":
-            if self.result is not None:
-                raise ValueError("A failed n8n response cannot include a success result")
-            if not self.error_code or not self.error_code.strip():
-                raise ValueError("A failed n8n response must include a stable error code")
-        elif self.result is not None or self.error_code is not None:
-            raise ValueError("An accepted n8n response cannot claim a terminal outcome")
-        return self
-
+class N8nResult(ExecutorResult):
+    """Backward-compatible n8n response name using the shared result contract."""
 
 class N8nAdapter:
     def __init__(
