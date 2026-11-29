@@ -537,7 +537,7 @@ create or replace function public.resolve_unknown_agent_operation(
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
     v_operation_id uuid;
 begin
@@ -584,7 +584,7 @@ begin
     );
     return true;
 end;
-$;
+$$;
 
 revoke all on function public.accept_agent_operation(uuid, uuid, text, text, smallint, text, text, jsonb, integer)
     from public, anon, authenticated;
