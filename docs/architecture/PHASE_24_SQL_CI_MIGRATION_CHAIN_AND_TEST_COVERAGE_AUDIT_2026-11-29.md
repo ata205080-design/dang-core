@@ -22,9 +22,9 @@ The CI job currently applies only:
 It does not apply the intermediate execution migration files `20261126183000`, `20261126190000`, `20261126200000`, `20261126210000`, `20261126220000`, or `20261126233000`.
 Consequences: CI does not test the durable approval-request creation/decision/inbox/private snapshot migrations; it does not test the lease-token idempotency replacement; and it does not test the 13-argument workflow-aware `record_agent_run_step` contract. The existing SQL test `supabase/tests/run_step_lease_fencing.sql` calls the 12-argument function and therefore tests the earlier pre-workflow-reference API only.
 
-## 4. A source-ordering issue is not caught by current CI
-The source chain has a 12-argument `record_agent_run_step` in `20261126230000` and a 13-argument overload in `20261126233000`. The latter uses `CREATE OR REPLACE` with a different identity signature, so the former remains. Current CI skips `20261126233000`, and its SQL test never asserts the final function inventory or verifies that the adapter's 13-argument call is the only permitted API.
-Before applying the full chain, the migration test must assert the exact `pg_proc` signatures and grants after all migrations. A forward-only cleanup should be proposed for the old overload if no supported caller requires it; do not rewrite historical migration files that may have been applied in another environment.
+## 4. Final function signature is not covered by current CI
+The full source chain is correct on this point: `20261126233000_dang_run_step_workflow_reference.sql` explicitly drops the 12-argument `record_agent_run_step` function from `20261126230000` and creates the 13-argument workflow-aware function expected by the adapter. Current CI skips `20261126233000`, so it never verifies that final signature. Its SQL test calls the 12-argument function and therefore only tests the pre-workflow-reference API.
+Before applying the full chain, the migration test must assert the exact `pg_proc` signatures and grants after all migrations, including the absence of the old 12-argument overload and presence of the 13-argument function. No cleanup migration is indicated by the current source.
 
 ## 5. Safe CI repair design — not implemented
 Do not fabricate the seven historical baseline SQL files and do not bypass the strict gate. The safe sequence is:
