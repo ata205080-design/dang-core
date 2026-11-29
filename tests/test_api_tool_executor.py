@@ -142,6 +142,24 @@ async def test_api_executor_does_not_follow_redirects_and_marks_outcome_ambiguou
 
 
 @pytest.mark.asyncio
+async def test_api_executor_rejects_oversized_request_before_network_call():
+    payload = make_payload()
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(200, json={"status": "succeeded", "result": {}})
+
+    target = make_target(UUID(payload["organization_id"]), max_request_bytes=64)
+    executor = executor_for(payload, target, handler)
+    result = await executor.execute(payload)
+
+    assert result.status == "failed"
+    assert result.error_code == "API_REQUEST_TOO_LARGE"
+    assert calls == []
+
+
+@pytest.mark.asyncio
 async def test_api_executor_bounds_response_and_keeps_unknown_result_non_terminal():
     payload = make_payload()
 
