@@ -503,9 +503,18 @@ class ToolDispatcher:
             if result.status not in {"succeeded", "failed", "accepted"}:
                 raise ValueError("Unsupported executor status")
             if result.status == "succeeded" and result.result is None:
-                raise ValueError("Executor reported success without a result payload")
+                raise ExternalExecutionUncertain(
+                    "Executor reported success without a result payload",
+                    code="EXECUTOR_OUTPUT_MISSING",
+                )
             if result.status == "succeeded" and tool.output_schema:
-                validate(instance=result.result, schema=tool.output_schema)
+                try:
+                    validate(instance=result.result, schema=tool.output_schema)
+                except JsonSchemaValidationError as exc:
+                    raise ExternalExecutionUncertain(
+                        "External execution succeeded but its result did not match the registered output schema",
+                        code="EXECUTOR_OUTPUT_SCHEMA_MISMATCH",
+                    ) from exc
             accepted_without_reference = (
                 result.status == "accepted"
                 and (
