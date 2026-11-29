@@ -148,6 +148,7 @@ async def test_registry_loads_non_n8n_provider_without_workflow_lookup(provider)
                     "required_roles": ["operator", "manager"],
                     "config": {
                         "execution_provider": provider,
+                        "execution_target_ref": "approved-target-v1",
                         "version": "1.0.0",
                         "input_schema": {
                             "type": "object",
@@ -169,9 +170,46 @@ async def test_registry_loads_non_n8n_provider_without_workflow_lookup(provider)
 
     assert tool is not None
     assert tool.execution_provider == provider
+    assert tool.execution_target_ref == "approved-target-v1"
     assert tool.workflow_id is None
     assert tool.allowed_roles == {"operator", "manager"}
     assert requested_paths == ["/rest/v1/tool_registry"]
+
+
+@pytest.mark.asyncio
+async def test_registry_rejects_non_n8n_provider_without_target_reference():
+    organization_id = uuid4()
+
+    def handler(request):
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "organization_id": str(organization_id),
+                    "tool_key": "inventory.read",
+                    "description": "Read inventory",
+                    "is_enabled": True,
+                    "risk_level": "low",
+                    "required_roles": ["operator"],
+                    "config": {
+                        "execution_provider": "api",
+                        "version": "1.0.0",
+                        "input_schema": {
+                            "type": "object",
+                            "additionalProperties": False,
+                        },
+                    },
+                }
+            ],
+        )
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(ValueError, match="execution_target_ref"):
+        await SupabaseToolRegistry(client).get(organization_id, "inventory.read")
 
 
 @pytest.mark.asyncio
