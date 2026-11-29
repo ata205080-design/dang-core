@@ -66,7 +66,7 @@ Tests use existing fakes and `httpx.MockTransport`; no live provider call is req
 ## Fetch-back verification
 
 All changed source and test files were fetched again from the target branch after writing:
-- `apps/api/src/dang/providers/contracts.py`: blob `31aebf601371f9b39df801e1679b1d15a8774eb9`
+- `apps/api/src/dang/providers/contracts.py`: blob `4de38fbe65ec4930fc21b9cf4dc3a107d1f6021f`
 - `apps/api/src/dang/providers/routing.py`: blob `dca845399381c193c3acda184ca48044a622c541`
 - `apps/api/src/dang/planner/planner.py`: blob `31362bf5c6a6f7a944ad44790e91fe4ddf95eb82`
 - `apps/api/src/dang/core/responder.py`: blob `7f26a9907b5c71ba14bbb0144bcef24af56c22a7`
