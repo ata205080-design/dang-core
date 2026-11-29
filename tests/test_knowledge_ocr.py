@@ -100,7 +100,8 @@ def test_tesseract_provider_renders_page_and_invokes_cli_without_a_shell(monkeyp
     def fake_run(args, **kwargs):
         observed["args"] = args
         observed["kwargs"] = kwargs
-        return SimpleNamespace(returncode=0, stdout=b"Recognized text", stderr=b"")
+        kwargs["stdout"].write(b"Recognized text")
+        return SimpleNamespace(returncode=0, stderr=b"")
 
     monkeypatch.setattr("dang.knowledge.ocr.subprocess.run", fake_run)
     provider = TesseractPdfOCRProvider(timeout_seconds=20, dpi=150)
@@ -120,6 +121,21 @@ def test_tesseract_provider_renders_page_and_invokes_cli_without_a_shell(monkeyp
     assert observed["kwargs"]["check"] is False
     assert observed["kwargs"]["input"].startswith(b"\x89PNG")
     assert "shell" not in observed["kwargs"]
+
+
+
+def test_tesseract_provider_bounds_output_before_reading_all_bytes(monkeypatch):
+    content = make_scanned_pdf()
+    monkeypatch.setattr("dang.knowledge.ocr.shutil.which", lambda _: "/usr/bin/tesseract")
+
+    def fake_run(args, **kwargs):
+        kwargs["stdout"].write(b"X" * 2048)
+        return SimpleNamespace(returncode=0, stderr=b"")
+
+    monkeypatch.setattr("dang.knowledge.ocr.subprocess.run", fake_run)
+    provider = TesseractPdfOCRProvider(max_output_bytes=1024)
+    with pytest.raises(ValueError, match="output exceeds"):
+        provider.extract_pdf_page(content, 0, languages="eng")
 
 
 def test_tesseract_provider_rejects_invalid_language_configuration():
