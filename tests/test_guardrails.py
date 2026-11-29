@@ -228,7 +228,7 @@ async def test_guardrails_reject_duplicate_argument_binding_targets():
                 source_step_id="step_1",
                 source_pointer="/employee_id",
             ),
-            __import__("dang.planner.planner", fromlist=["ArgumentBinding"]).ArgumentBinding(
+            ArgumentBinding(
                 target_pointer="/employee_id",
                 source_step_id="step_1",
                 source_pointer="/employee_id",
