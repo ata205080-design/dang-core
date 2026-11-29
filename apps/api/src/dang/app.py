@@ -352,7 +352,7 @@ def create_app(
             "response": result.response,
             "error_code": result.error_code,
             "approval_required": result.guardrails.status == "approval_required",
-            "approval_id": str(result.approval_id) if result.approval_id else None,
+            "approval_id": str(getattr(result, "approval_id", None)) if getattr(result, "approval_id", None) else None,
             "knowledge_sources": [
                 {
                     "document_id": str(source.document_id),
