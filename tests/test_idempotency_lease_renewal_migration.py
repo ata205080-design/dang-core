@@ -9,13 +9,13 @@ def test_idempotency_lease_renewal_is_bounded_and_fenced():
         / "supabase/migrations/20261129110000_dang_idempotency_lease_renewal.sql"
     ).read_text()
     match = re.search(
-        r"create\\s+or\\s+replace\\s+function\\s+public\\.renew_execution_idempotency_lease"
-        r".*?\\bas\\s+\\$\\$(.*?)\\$\\$;",
+        r"create\s+or\s+replace\s+function\s+public\.renew_execution_idempotency_lease"
+        r".*?\bas\s+\$\$(.*?)\$\$;",
         migration,
         flags=re.IGNORECASE | re.DOTALL,
     )
     assert match is not None
-    body = re.sub(r"\\s+", " ", match.group(1).lower())
+    body = re.sub(r"\s+", " ", match.group(1).lower())
     for predicate in (
         "p_lease_seconds < 15",
         "p_lease_seconds > 300",
