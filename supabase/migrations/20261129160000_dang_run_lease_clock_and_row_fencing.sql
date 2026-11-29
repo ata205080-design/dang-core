@@ -10,6 +10,7 @@ begin
        or to_regprocedure('public.claim_agent_run(uuid,uuid,text,integer)') is null
        or to_regprocedure('public.renew_agent_run_lease(uuid,uuid,text,uuid,integer)') is null
        or to_regprocedure('public.release_agent_run_lease(uuid,uuid,text,uuid)') is null
+       or to_regprocedure('public.list_recoverable_agent_runs(integer)') is null
        or to_regprocedure('private.enforce_agent_run_step_lease()') is null
        or not exists (
            select 1
@@ -190,6 +191,40 @@ begin
     return found;
 end;
 $$;
+
+-- Candidate discovery uses the same wall-clock expiry semantics. This is
+-- advisory discovery only; claim_agent_run remains the atomic authority.
+create or replace function public.list_recoverable_agent_runs(
+    p_limit integer default 25
+)
+returns table (
+    organization_id uuid,
+    run_id uuid
+)
+language plpgsql
+security definer
+set search_path = ''
+as $
+begin
+    if p_limit < 1 or p_limit > 100 then
+        raise exception 'Invalid recovery candidate limit';
+    end if;
+
+    return query
+    select r.organization_id, r.id as run_id
+      from public.agent_runs as r
+      left join public.agent_run_leases as l
+        on l.organization_id = r.organization_id
+       and l.run_id = r.id
+     where r.status in ('queued', 'running')
+       and (l.run_id is null or l.expires_at <= clock_timestamp())
+     order by r.created_at asc, r.id asc
+     limit p_limit;
+end;
+$;
+
+revoke all on function public.list_recoverable_agent_runs(integer) from public, anon, authenticated;
+grant execute on function public.list_recoverable_agent_runs(integer) to service_role;
 
 revoke all on function private.enforce_agent_run_step_lease() from public, anon, authenticated;
 revoke all on function public.claim_agent_run(uuid, uuid, text, integer) from public, anon, authenticated;
