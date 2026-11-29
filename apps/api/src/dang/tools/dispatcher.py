@@ -178,6 +178,21 @@ class ToolDispatcher:
                 error_code="APPROVED_TOOL_NO_LONGER_AVAILABLE",
             )
 
+        # Re-check current authorization before reading the private execution snapshot.
+        permissions = set(context.permissions)
+        if context.role in tool.allowed_roles:
+            permissions.add(f"tool:{tool.tool_id}:execute")
+        authorized_context = context.model_copy(update={"permissions": permissions})
+        try:
+            authorize_tool(tool, authorized_context)
+        except PolicyDenied as exc:
+            return ToolExecutionResult(
+                request_id=approval.request_id,
+                status=ExecutionStatus.REJECTED,
+                error_code="POLICY_DENIED",
+                message=str(exc),
+            )
+
         snapshot = await self._execution_persistence.get_approval_execution_snapshot(
             organization_id=context.organization_id,
             approval_id=approval.approval_id,
@@ -240,11 +255,8 @@ class ToolDispatcher:
                 error_code="APPROVED_EXECUTION_SNAPSHOT_INVALID",
             )
 
-        permissions = set(context.permissions)
-        if context.role in tool.allowed_roles:
-            permissions.add(f"tool:{tool.tool_id}:execute")
-        execution_context = context.model_copy(
-            update={"request_id": approval.request_id, "permissions": permissions}
+        execution_context = authorized_context.model_copy(
+            update={"request_id": approval.request_id}
         )
         return await self.dispatch(request, execution_context)
 
