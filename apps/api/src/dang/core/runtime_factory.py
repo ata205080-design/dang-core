@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections.abc import Mapping
 from uuid import UUID
 
 from dang.core.agent import AgentCore
@@ -18,6 +19,7 @@ from dang.providers.ollama import OllamaProvider
 from dang.providers.openai_compatible import OpenAICompatibleProvider
 from dang.providers.routing import ModelRouter, ModelRoutingPolicy
 from dang.tools.adapters.api import ApiFunctionExecutor, ApiTarget
+from dang.tools.adapters.local import LocalFunctionExecutor, LocalTool
 from dang.tools.adapters.mcp import McpFunctionExecutor, McpTarget
 from dang.tools.adapters.n8n import N8nAdapter
 from dang.tools.adapters.routing import ProviderRoutingExecutor
@@ -357,6 +359,7 @@ def build_agent_core_runtime(
     knowledge_runtime: KnowledgeRuntime,
     tool_registry: ToolRegistry | None = None,
     tool_executor: ToolExecutor | None = None,
+    local_tools: Mapping[str, LocalTool] | None = None,
 ) -> AgentCore:
     """Build Agent Core; custom registry/executor pairs replace the default n8n path.
 
@@ -379,6 +382,8 @@ def build_agent_core_runtime(
 
         registry = SupabaseToolRegistry(supabase_client)
         provider_adapters: dict[str, ToolExecutor] = {}
+        if local_tools is not None:
+            provider_adapters["local"] = LocalFunctionExecutor(local_tools)
         if webhook_url and shared_secret:
             provider_adapters["n8n"] = N8nAdapter(
                 webhook_url=webhook_url,
