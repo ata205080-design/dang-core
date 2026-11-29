@@ -60,6 +60,9 @@ class ClamAVScanner:
                 chunk = content[offset : offset + self._chunk_bytes]
                 writer.write(struct.pack("!I", len(chunk)))
                 writer.write(chunk)
+                # Apply transport backpressure per chunk instead of buffering the
+                # entire uploaded object in the asyncio stream before draining.
+                await asyncio.wait_for(writer.drain(), timeout=self._timeout)
             writer.write(struct.pack("!I", 0))
             await asyncio.wait_for(writer.drain(), timeout=self._timeout)
             response = await asyncio.wait_for(
