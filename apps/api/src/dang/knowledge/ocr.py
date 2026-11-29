@@ -4,6 +4,7 @@ import io
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from typing import Protocol
 
@@ -88,23 +89,27 @@ class TesseractImageOCRProvider:
         except Exception as exc:
             raise ValueError("Image is malformed or exceeds safe decoding limits") from exc
         try:
-            result = subprocess.run(
-                [executable, "stdin", "stdout", "-l", languages, "--psm", "3"],
-                input=image_bytes,
-                capture_output=True,
-                timeout=self._timeout,
-                check=False,
-            )
+            with tempfile.TemporaryFile() as output_file:
+                result = subprocess.run(
+                    [executable, "stdin", "stdout", "-l", languages, "--psm", "3"],
+                    input=image_bytes,
+                    stdout=output_file,
+                    stderr=subprocess.DEVNULL,
+                    timeout=self._timeout,
+                    check=False,
+                )
+                if result.returncode != 0:
+                    raise OCRProviderUnavailableError("Tesseract OCR returned an error")
+                output_file.seek(0)
+                output = output_file.read(self._max_output_bytes + 1)
         except subprocess.TimeoutExpired as exc:
             raise OCRProviderUnavailableError("Tesseract OCR timed out") from exc
         except OSError as exc:
             raise OCRProviderUnavailableError("Tesseract OCR could not be started") from exc
-        if result.returncode != 0:
-            raise OCRProviderUnavailableError("Tesseract OCR returned an error")
-        if len(result.stdout) > self._max_output_bytes:
+        if len(output) > self._max_output_bytes:
             raise ValueError("OCR output exceeds the configured image limit")
         try:
-            return result.stdout.decode("utf-8", errors="strict").strip()
+            return output.decode("utf-8", errors="strict").strip()
         except UnicodeDecodeError as exc:
             raise OCRProviderUnavailableError("Tesseract OCR returned invalid UTF-8") from exc
 
@@ -173,32 +178,36 @@ class TesseractPdfOCRProvider:
             raise ValueError("PDF page could not be rendered for OCR") from exc
 
         try:
-            result = subprocess.run(
-                [
-                    executable,
-                    "stdin",
-                    "stdout",
-                    "-l",
-                    languages,
-                    "--psm",
-                    "3",
-                ],
-                input=image_bytes,
-                capture_output=True,
-                timeout=self._timeout,
-                check=False,
-            )
+            with tempfile.TemporaryFile() as output_file:
+                result = subprocess.run(
+                    [
+                        executable,
+                        "stdin",
+                        "stdout",
+                        "-l",
+                        languages,
+                        "--psm",
+                        "3",
+                    ],
+                    input=image_bytes,
+                    stdout=output_file,
+                    stderr=subprocess.DEVNULL,
+                    timeout=self._timeout,
+                    check=False,
+                )
+                if result.returncode != 0:
+                    raise OCRProviderUnavailableError("Tesseract OCR returned an error")
+                output_file.seek(0)
+                output = output_file.read(self._max_output_bytes + 1)
         except subprocess.TimeoutExpired as exc:
             raise OCRProviderUnavailableError("Tesseract OCR timed out") from exc
         except OSError as exc:
             raise OCRProviderUnavailableError("Tesseract OCR could not be started") from exc
 
-        if result.returncode != 0:
-            raise OCRProviderUnavailableError("Tesseract OCR returned an error")
-        if len(result.stdout) > self._max_output_bytes:
+        if len(output) > self._max_output_bytes:
             raise ValueError("OCR output exceeds the configured page limit")
         try:
-            return result.stdout.decode("utf-8", errors="strict").strip()
+            return output.decode("utf-8", errors="strict").strip()
         except UnicodeDecodeError as exc:
             raise OCRProviderUnavailableError("Tesseract OCR returned invalid UTF-8") from exc
 
