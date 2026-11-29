@@ -205,7 +205,7 @@ class SupabaseOperationLedger:
         lease_token: UUID,
         error_code: str,
         retry_delay_seconds: int = 30,
-        max_attempts: int = 12,
+        max_attempts: int = 24,
     ) -> str | None:
         result = await self._client.rpc(
             "fail_agent_outbox",
