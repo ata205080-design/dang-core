@@ -35,9 +35,10 @@ async def test_provider_router_does_not_fallback_when_provider_is_unconfigured()
     router = ProviderRoutingExecutor({"local": local})
     payload = {"tool": {"tool_id": "inventory.read", "execution_provider": "mcp"}}
 
-    with pytest.raises(ValueError, match="No executor is configured"):
-        await router.execute(payload)
+    result = await router.execute(payload)
 
+    assert result.status == "failed"
+    assert result.error_code == "PROVIDER_NOT_CONFIGURED"
     assert local.calls == []
 
 
@@ -57,9 +58,15 @@ def test_provider_router_rejects_unknown_adapter_names():
         ProviderRoutingExecutor({"shell": RecordingExecutor("shell")})
 
 
-def test_provider_router_requires_at_least_one_adapter():
-    with pytest.raises(ValueError, match="At least one"):
-        ProviderRoutingExecutor({})
+@pytest.mark.asyncio
+async def test_empty_provider_router_fails_closed_without_external_dependencies():
+    router = ProviderRoutingExecutor({})
+    payload = {"tool": {"tool_id": "inventory.read", "execution_provider": "n8n"}}
+
+    result = await router.execute(payload)
+
+    assert result.status == "failed"
+    assert result.error_code == "PROVIDER_NOT_CONFIGURED"
 
 
 
