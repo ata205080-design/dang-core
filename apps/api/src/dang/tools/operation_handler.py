@@ -62,7 +62,13 @@ class SupabaseToolOperationHandler:
             else (
                 {"tool_id", "version", "execution_provider", "workflow_id"}
                 if contract_version == "1.1"
-                else {"tool_id", "version", "execution_provider", "workflow_id", "execution_target_ref"}
+                else {
+                    "tool_id",
+                    "version",
+                    "execution_provider",
+                    "workflow_id",
+                    "execution_target_ref",
+                }
             )
         )
         if (
@@ -86,12 +92,19 @@ class SupabaseToolOperationHandler:
             or not tool_version
             or (
                 contract_version in {"1.1", "1.2"}
-                and execution_provider not in {"local", "api", "mcp", "n8n"}
+                and (
+                    not isinstance(execution_provider, str)
+                    or execution_provider not in {"local", "api", "mcp", "n8n"}
+                )
             )
             or (
                 contract_version == "1.2"
                 and execution_provider != "n8n"
-                and (not isinstance(execution_target_ref, str) or not execution_target_ref or len(execution_target_ref) > 128)
+                and (
+                    not isinstance(execution_target_ref, str)
+                    or not execution_target_ref
+                    or len(execution_target_ref) > 128
+                )
             )
             or (
                 contract_version == "1.2"
