@@ -122,3 +122,29 @@ async def test_rtdn_processor_rejects_unexpected_package_before_google_or_databa
         await processor(notification)
     assert verifier.calls == []
     assert database.calls == []
+
+
+@pytest.mark.asyncio
+async def test_rtdn_processor_preserves_canonical_canceled_status():
+    event = make_event(datetime.now(UTC) + timedelta(days=14))
+    event = VerifiedProviderEvent(
+        provider=event.provider,
+        event_id=event.event_id,
+        event_type="subscription_canceled",
+        organization_id=event.organization_id,
+        subscription_status=SubscriptionStatus.CANCELED,
+        current_period_end=event.current_period_end,
+        provider_subscription_id=event.provider_subscription_id,
+        cancel_at_period_end=True,
+    )
+    verifier = FakeVerifier(event)
+    database = FakeDatabase(event.organization_id)
+    processor = GooglePlayRtdnProcessor(
+        package_name="com.example.dingdang", verifier=verifier, client=database,
+    )
+
+    await processor(make_notification())
+
+    _, payload, _ = database.calls[0]
+    assert payload["p_subscription_status"] == "canceled"
+    assert payload["p_cancel_at_period_end"] is True
