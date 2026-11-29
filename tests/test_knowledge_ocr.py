@@ -1,4 +1,5 @@
 import io
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -141,3 +142,42 @@ def test_tesseract_provider_reports_missing_binary_without_running_process(monke
     provider = TesseractPdfOCRProvider()
     with pytest.raises(OCRProviderUnavailableError, match="binary"):
         provider.extract_pdf_page(make_scanned_pdf(), 0, languages="eng")
+
+
+
+def test_tesseract_provider_rejects_oversized_page_before_allocating_pixmap(monkeypatch):
+    class OversizedPage:
+        rect = SimpleNamespace(width=10_000, height=10_000)
+
+        def get_pixmap(self, **kwargs):
+            pytest.fail("Oversized PDF page must be rejected before rendering")
+
+    class FakeDocument:
+        is_encrypted = False
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return None
+
+        def __len__(self):
+            return 1
+
+        def load_page(self, index):
+            assert index == 0
+            return OversizedPage()
+
+    monkeypatch.setattr("dang.knowledge.ocr.shutil.which", lambda _: "/usr/bin/tesseract")
+    monkeypatch.setitem(
+        sys.modules,
+        "fitz",
+        SimpleNamespace(
+            open=lambda **kwargs: FakeDocument(),
+            Matrix=lambda *args: object(),
+        ),
+    )
+    provider = TesseractPdfOCRProvider(dpi=200, max_pixels=20_000_000)
+
+    with pytest.raises(ValueError, match="before rendering"):
+        provider.extract_pdf_page(b"pdf bytes", 0, languages="eng")
