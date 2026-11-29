@@ -26,6 +26,9 @@ Complete the missing requester-facing continuation path for an already-approved 
 - API continuation passes the authenticated identity and requested approval ID to Agent Core.
 - Dispatcher continuation rejects a different requester before reading the private snapshot.
 - Dispatcher continuation rejects expired approvals before reading the private snapshot.
+- Positive-path dispatcher test verifies the exact approved arguments, original request ID, approval ID, and idempotency key reach the existing executor/persistence path once.
+- Malformed snapshot and current tool-version drift are rejected before execution.
+- Current role authorization is rechecked; a role that is no longer allowed cannot reserve or execute the operation.
 
 ## Safety boundaries
 
@@ -37,7 +40,8 @@ Complete the missing requester-facing continuation path for an already-approved 
 ## Verification still required
 
 - Run the new tests and the complete Python suite in CI.
-- Add/execute positive-path dispatcher integration tests using a disposable database and a mocked or controlled executor.
+- Execute the expanded positive-path and rejection tests; they are authored but not yet run.
+- Run end-to-end approval continuation against a disposable database with a mocked or controlled executor.
 - Verify the deployed database's approved-snapshot RPC contract matches the adapter and that the seven missing baseline migration sources have been recovered before considering migration reproducibility complete.
 - Verify the approval inbox/decision/continuation lifecycle with two distinct test users (requester and approver) in a disposable organization.
 
