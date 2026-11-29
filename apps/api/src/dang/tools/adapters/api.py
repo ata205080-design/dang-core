@@ -5,7 +5,7 @@ import ipaddress
 import json
 import re
 import socket
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping
 from urllib.parse import urlsplit
 
@@ -21,7 +21,7 @@ class ApiTarget:
     url: str
     allowed_hostname: str
     auth_header_name: str
-    auth_secret: str
+    auth_secret: str = field(repr=False)
     timeout_seconds: int = 20
     max_response_bytes: int = 1_048_576
 
@@ -44,7 +44,7 @@ class ApiTarget:
             or re.search(r"%(?:2e|2f|5c)", parsed.path, flags=re.IGNORECASE)
         ):
             raise ValueError("API target must be a fixed HTTPS URL on its exact allowed host")
-        if re.fullmatch(r"(?:Authorization|X-[A-Za-z0-9-]{1,60})", self.auth_header_name) is None:
+        if (not isinstance(self.auth_header_name, str) or re.fullmatch(r"(?:Authorization|X-[A-Za-z0-9-]{1,60})", self.auth_header_name) is None):
             raise ValueError("API target authentication header name is not allowed")
         if (
             not self.auth_secret
