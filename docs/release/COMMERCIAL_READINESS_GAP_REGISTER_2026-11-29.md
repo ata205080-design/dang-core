@@ -143,5 +143,5 @@ This repository is the DANG backend/core repository. The repository tree contain
 - API and MCP remain independent optional providers. The Agent Core runtime can start with no external tool provider, allowing base chat/RAG runtime construction without n8n.
 - The provider router returns a definitive `PROVIDER_NOT_CONFIGURED` failure when the selected adapter is absent and never falls back to another provider.
 - The durable operation handler finalizes that specific non-execution condition instead of quarantining it as an ambiguous side effect.
-- Added regression tests for no-provider startup, MCP-only startup, partial n8n config, no-fallback routing, and durable operation outcome classification. Tests/Ruff remain unverified due unavailable GitHub Actions job steps/logs.
+- Added regression tests for no-provider startup, MCP-only startup, partial n8n config, no-fallback routing, and durable operation outcome classification. Tests/Ruff remain unverified; latest relevant Actions run `46312682563` failed with `steps: null` and no job log URL.
 - Report: `docs/architecture/PHASE_137_N8N_OPTIONAL_PROVIDER_RUNTIME_2026-11-30.md`.
