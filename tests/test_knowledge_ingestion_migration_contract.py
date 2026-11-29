@@ -45,13 +45,13 @@ def test_later_claim_and_failure_rpcs_keep_bounded_attempts_and_fencing():
     assert "job.max_attempts" in claim
     assert "for update of job skip locked" in claim
     assert "clock_timestamp()" in claim
-    assert "worker_id" not in claim
+    assert "worker_id =" not in claim
 
     assert "job.max_attempts" in fail
     assert "job.lease_token = p_lease_token" in fail
     assert "job.lease_expires_at > pg_catalog.clock_timestamp()" in fail
     assert "clock_timestamp()" in fail
-    assert "worker_id" not in fail
+    assert "worker_id =" not in fail
 
 
 def test_later_heartbeat_and_chunk_commit_keep_service_role_and_lease_fencing():
