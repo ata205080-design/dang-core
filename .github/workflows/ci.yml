@@ -70,6 +70,7 @@ jobs:
           apps/api/src/dang/tools/dispatcher.py
           apps/api/src/dang/tools/contracts.py
           apps/api/src/dang/tools/adapters/n8n.py
+          apps/api/src/dang/tools/adapters/n8n_observer.py
           apps/api/src/dang/tools/approvals.py
           apps/api/src/dang/tools/supabase_execution_persistence.py
           apps/api/src/dang/tools/recovery_worker.py
@@ -90,6 +91,7 @@ jobs:
           tests/test_agent_api.py
           tests/test_tool_dispatcher.py
           tests/test_n8n_adapter.py
+          tests/test_n8n_execution_observer.py
           tests/test_approval_api.py
           tests/test_approval_continuation.py
           tests/test_immutable_approval_execution_snapshot_migration.py
