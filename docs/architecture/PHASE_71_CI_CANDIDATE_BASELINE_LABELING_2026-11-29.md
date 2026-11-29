@@ -28,3 +28,7 @@ No Supabase project, schema, data, n8n workflow, Cloudflare/Neon configuration, 
 ## Gate
 
 This is a CI clarity correction only. The canonical baseline source gate remains blocked until the exact seven historical SQL files are recovered from an authoritative source. This phase is not a verified/frozen release.
+
+## Pull-request trigger coverage
+
+The CI workflow's `push` filter included the safe integration branch, but its `pull_request` target-branch filter did not. Added the safe integration branch to the pull-request filter so a PR targeting this branch receives the same workflow. No workflow was manually dispatched; actual runner execution remains unverified.
