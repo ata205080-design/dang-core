@@ -100,6 +100,21 @@ async def test_local_executor_rejects_non_json_output():
     assert "reconciliation is required" in result.message
 
 
+
+@pytest.mark.asyncio
+async def test_local_executor_keeps_handler_exceptions_ambiguous():
+    async def side_effect_then_error(arguments, context):
+        raise RuntimeError("internal detail must not be exposed")
+
+    executor = LocalFunctionExecutor({"inventory.read": side_effect_then_error})
+
+    result = await executor.execute(make_payload())
+
+    assert result.status == "accepted"
+    assert "reconciliation is required" in result.message
+    assert "internal detail" not in result.message
+
+
 def test_local_executor_requires_explicit_async_allowlist():
     with pytest.raises(ValueError, match="explicitly registered async"):
         LocalFunctionExecutor({"inventory.read": lambda *_: {"available": 1}})
