@@ -153,6 +153,40 @@ async def test_guardrails_deny_tool_version_or_workflow_changed_after_planning()
         )
 
 
+
+
+@pytest.mark.parametrize(
+    "policy_change",
+    [
+        {"risk_level": RiskLevel.HIGH},
+        {"approval_required": True},
+        {"timeout_seconds": 5},
+        {
+            "output_schema": {
+                "type": "object",
+                "properties": {"status": {"type": "string"}},
+                "required": ["status"],
+                "additionalProperties": False,
+            }
+        },
+    ],
+)
+@pytest.mark.asyncio
+async def test_guardrails_deny_same_version_tool_definition_drift(policy_change):
+    organization_id = uuid4()
+    planned_tool = tool(organization_id=organization_id)
+    changed_tool = planned_tool.model_copy(update=policy_change)
+    execution_context = context().model_copy(update={"organization_id": organization_id})
+
+    with pytest.raises(GuardrailDenied, match="definition changed"):
+        await GuardrailEngine(
+            tool_registry=RegistryFake(changed_tool)
+        ).evaluate_plan(
+            plan=plan(planned_tool),
+            context=execution_context,
+        )
+
+
 @pytest.mark.asyncio
 async def test_guardrails_deny_missing_permission_and_cross_tenant_tool():
     organization_id = uuid4()
