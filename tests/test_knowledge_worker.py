@@ -156,3 +156,50 @@ async def test_worker_cancels_storage_download_when_lease_is_lost():
     assert storage.cancelled is True
     assert ingestion.calls == []
     assert queue.failures == []
+
+
+
+async def test_worker_serializes_overlapping_batch_requests_before_claiming():
+    class TrackingQueue(FakeQueue):
+        def __init__(self):
+            super().__init__()
+            self.active_claims = 0
+            self.max_active_claims = 0
+
+        async def claim(self, **kwargs):
+            self.active_claims += 1
+            self.max_active_claims = max(
+                self.max_active_claims, self.active_claims
+            )
+            try:
+                await asyncio.sleep(0.01)
+                return self.jobs
+            finally:
+                self.active_claims -= 1
+
+    class TrackingIngestion(FakeIngestion):
+        def __init__(self):
+            super().__init__(delay=0.04)
+            self.active = 0
+            self.max_active = 0
+
+        async def ingest(self, **kwargs):
+            self.active += 1
+            self.max_active = max(self.max_active, self.active)
+            try:
+                await super().ingest(**kwargs)
+            finally:
+                self.active -= 1
+
+    queue = TrackingQueue()
+    ingestion = TrackingIngestion()
+    worker = _worker(queue, ingestion)
+
+    first, second = await asyncio.gather(
+        worker.run_batch(limit=1),
+        worker.run_batch(limit=1),
+    )
+
+    assert first.completed == second.completed == 1
+    assert queue.max_active_claims == 1
+    assert ingestion.max_active == 1
