@@ -23,6 +23,11 @@ def _function(sql: str, signature: str) -> str:
 
 def test_additive_migration_preserves_the_original_queue_table_contract():
     sql = COMPLETION.read_text(encoding="utf-8").lower()
+    original_queue = QUEUE.read_text(encoding="utf-8").lower()
+    worker_migration = WORKER.read_text(encoding="utf-8").lower()
+    assert "max_attempts integer not null default 5" in original_queue
+    assert "claimed_by text" in original_queue
+    assert "claimed_by = null" in worker_migration
     table = sql.split(
         "create table if not exists public.knowledge_ingestion_jobs (", 1
     )[1].split("\n);", 1)[0]
