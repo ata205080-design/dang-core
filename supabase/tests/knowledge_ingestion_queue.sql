@@ -179,4 +179,28 @@ begin
 end;
 $worker$;
 
+set local role authenticated;
+
+do $reenqueue$
+declare
+    v_document_id constant uuid := '33333333-3333-4333-8333-333333333333';
+    v_organization_id constant uuid := '11111111-1111-4111-8111-111111111111';
+    v_first_job uuid;
+    v_second_job uuid;
+begin
+    v_first_job := public.enqueue_knowledge_ingestion(
+        v_organization_id,
+        v_document_id
+    );
+    v_second_job := public.enqueue_knowledge_ingestion(
+        v_organization_id,
+        v_document_id
+    );
+
+    if v_first_job is null or v_first_job <> v_second_job then
+        raise exception 'Re-enqueue after terminal failure is not idempotent';
+    end if;
+end;
+$reenqueue$;
+
 rollback;
