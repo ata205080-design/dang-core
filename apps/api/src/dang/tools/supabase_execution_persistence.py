@@ -151,6 +151,26 @@ class SupabaseExecutionPersistence:
             raise TypeError("Idempotency replay payload must be an object")
         return ReservationResult(outcome, record_id, lease_token, replay)
 
+    async def renew_idempotency_lease(
+        self, *, organization_id: UUID, idempotency_key: str,
+        payload_fingerprint: str, lease_token: UUID, lease_seconds: int = 120,
+    ) -> bool:
+        if not 15 <= lease_seconds <= 300:
+            raise ValueError("Idempotency lease duration must be between 15 and 300 seconds")
+        result = await self._client.rpc(
+            "renew_execution_idempotency_lease",
+            {
+                "p_organization_id": str(organization_id),
+                "p_idempotency_key": idempotency_key,
+                "p_payload_fingerprint": payload_fingerprint,
+                "p_lease_token": str(lease_token),
+                "p_lease_seconds": lease_seconds,
+            },
+        )
+        if not isinstance(result, bool):
+            raise TypeError("Idempotency lease renewal RPC returned a non-boolean result")
+        return result
+
     async def complete_idempotency(
         self, *, organization_id: UUID, idempotency_key: str,
         payload_fingerprint: str, lease_token: UUID, status: str, response: dict,
