@@ -91,3 +91,62 @@ def test_recovery_environment_wiring_builds_manual_batch_without_scheduler(monke
     )
     assert response.status_code == 200
     assert response.json() == {"discovered": 0, "processed": 0, "items": []}
+
+
+
+class OperationWorkerFake:
+    def __init__(self):
+        self.calls = []
+
+    async def run_once(self, *, limit=25):
+        self.calls.append(limit)
+        return BatchResult(discovered=limit, processed=limit - 1)
+
+
+class AgentCoreWithWorkerFake:
+    def __init__(self, worker):
+        self._operation_worker = worker
+
+
+def test_operation_worker_endpoint_is_unavailable_without_worker(monkeypatch):
+    monkeypatch.delenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", raising=False)
+    response = TestClient(create_app(supabase_client=object())).post(
+        "/internal/operations/run-batch",
+        headers={"X-DANG-Operation-Worker-Key": "x" * 40},
+    )
+    assert response.status_code == 503
+
+
+def test_operation_worker_endpoint_requires_explicit_secret(monkeypatch):
+    monkeypatch.setenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "k" * 40)
+    worker = OperationWorkerFake()
+    client = TestClient(
+        create_app(
+            supabase_client=object(),
+            agent_core=AgentCoreWithWorkerFake(worker),
+        )
+    )
+    response = client.post(
+        "/internal/operations/run-batch",
+        headers={"X-DANG-Operation-Worker-Key": "wrong"},
+    )
+    assert response.status_code == 401
+    assert worker.calls == []
+
+
+def test_operation_worker_endpoint_runs_only_on_authenticated_manual_request(monkeypatch):
+    monkeypatch.setenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "k" * 40)
+    worker = OperationWorkerFake()
+    client = TestClient(
+        create_app(
+            supabase_client=object(),
+            agent_core=AgentCoreWithWorkerFake(worker),
+        )
+    )
+    response = client.post(
+        "/internal/operations/run-batch?limit=7",
+        headers={"X-DANG-Operation-Worker-Key": "k" * 40},
+    )
+    assert response.status_code == 200
+    assert response.json() == {"discovered": 7, "processed": 6}
+    assert worker.calls == [7]
