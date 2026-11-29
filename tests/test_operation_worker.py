@@ -37,6 +37,7 @@ class FakeLedger:
         self.completed_operations = []
         self.completed_outbox = []
         self.failed_outbox = []
+        self.complete_result = True
 
     async def reconcile_expired_operations(self, *, limit):
         return 0
@@ -73,7 +74,7 @@ class FakeLedger:
 
     async def complete_operation(self, **kwargs):
         self.completed_operations.append(kwargs)
-        return True
+        return self.complete_result
 
     async def complete_outbox(self, **kwargs):
         self.completed_outbox.append(kwargs)
@@ -186,3 +187,33 @@ async def test_worker_respects_persisted_retry_at_instead_of_spinning_outbox():
     assert report.retry_scheduled == 1
     assert 85 <= ledger.failed_outbox[0]["retry_delay_seconds"] <= 90
     assert handler.calls == 0
+
+@pytest.mark.asyncio
+async def test_worker_does_not_redeliver_after_handler_error_and_lost_lease():
+    ledger = FakeLedger()
+    ledger.complete_result = False
+    handler = FakeHandler(error=RuntimeError("external side effect may have happened"))
+    report = await OperationOutboxWorker(
+        ledger=ledger, handler=handler, worker_id="worker-1"
+    ).run_once()
+
+    assert report.ignored == 1
+    assert handler.calls == 1
+    assert ledger.completed_operations[0]["status"] == "unknown_outcome"
+    assert ledger.completed_outbox
+    assert ledger.failed_outbox == []
+
+
+@pytest.mark.asyncio
+async def test_worker_does_not_redeliver_successful_handler_after_lost_lease():
+    ledger = FakeLedger()
+    ledger.complete_result = False
+    handler = FakeHandler()
+    report = await OperationOutboxWorker(
+        ledger=ledger, handler=handler, worker_id="worker-1"
+    ).run_once()
+
+    assert report.ignored == 1
+    assert handler.calls == 1
+    assert ledger.completed_outbox
+    assert ledger.failed_outbox == []
