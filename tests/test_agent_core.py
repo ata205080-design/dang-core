@@ -427,6 +427,7 @@ async def test_core_stops_on_approval_and_does_not_execute_later_steps():
             request_id=context.request_id,
             status=ExecutionStatus.AWAITING_APPROVAL,
             error_code="APPROVAL_REQUIRED",
+            approval_id=uuid4(),
         )
     ])
     responder = ResponderFake()
@@ -445,6 +446,70 @@ async def test_core_stops_on_approval_and_does_not_execute_later_steps():
     assert result.status == "awaiting_approval"
     assert len(dispatcher.calls) == 1
     assert responder.calls == []
+
+
+@pytest.mark.asyncio
+async def test_core_rejects_tool_result_with_different_request_id():
+    definition = make_tool()
+    plan = make_plan(definition, step_count=2)
+    context = make_context()
+    dispatcher = DispatcherFake([
+        ToolExecutionResult(
+            request_id=uuid4(),
+            status=ExecutionStatus.SUCCEEDED,
+            result={"employee_id": "E-100"},
+        )
+    ])
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+    )
+
+    result = await core.handle(
+        user_request="Perform HR actions",
+        context=context,
+        language="en",
+    )
+
+    assert result.status == "failed"
+    assert result.error_code == "TOOL_RESULT_REQUEST_ID_MISMATCH"
+    assert result.step_results == ()
+    assert len(dispatcher.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_core_rejects_approval_result_without_approval_reference():
+    definition = make_tool()
+    plan = make_plan(definition, step_count=2)
+    context = make_context()
+    dispatcher = DispatcherFake([
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.AWAITING_APPROVAL,
+            error_code="APPROVAL_REQUIRED",
+        )
+    ])
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+    )
+
+    result = await core.handle(
+        user_request="Perform HR actions",
+        context=context,
+        language="en",
+    )
+
+    assert result.status == "failed"
+    assert result.error_code == "APPROVAL_REFERENCE_MISSING"
+    assert result.step_results == ()
+    assert len(dispatcher.calls) == 1
 
 
 @pytest.mark.asyncio
