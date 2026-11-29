@@ -265,6 +265,27 @@ class AgentCore:
                 idempotency_key=idempotency_key,
             )
             result = await self._dispatcher.dispatch(execution_request, trusted_context)
+            if result.request_id != trusted_context.request_id:
+                return AgentRunResult(
+                    status="failed",
+                    plan=plan,
+                    guardrails=guardrail_decision,
+                    step_results=tuple(results),
+                    knowledge_sources=knowledge_sources,
+                    error_code="TOOL_RESULT_REQUEST_ID_MISMATCH",
+                )
+            if (
+                result.status == ExecutionStatus.AWAITING_APPROVAL
+                and result.approval_id is None
+            ):
+                return AgentRunResult(
+                    status="failed",
+                    plan=plan,
+                    guardrails=guardrail_decision,
+                    step_results=tuple(results),
+                    knowledge_sources=knowledge_sources,
+                    error_code="APPROVAL_REFERENCE_MISSING",
+                )
             results.append((step.step_id, result))
 
             if result.status == ExecutionStatus.SUCCEEDED:
