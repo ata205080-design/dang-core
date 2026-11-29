@@ -62,3 +62,12 @@ This repository is the DANG backend/core repository. The repository tree contain
 - No billing or account deletion action was run.
 - No merge, production deployment, or public release occurred.
 - Tests have not been proven to pass for the PPTX addition.
+
+## Phase 130 — Provider-neutral executor result contract
+
+- Added a strict shared `ExecutorResult` contract for accepted/succeeded/failed outcomes.
+- Normalized provider results at the dispatcher boundary; retained backward compatibility for n8n and existing attribute-style adapter results.
+- Typed the provider router against the shared contract and added contract regression tests.
+- Report: `docs/architecture/PHASE_130_PROVIDER_NEUTRAL_EXECUTOR_RESULT_CONTRACT_2026-11-29.md`.
+- Source read-back verified. Automated test execution remains unproven: the latest GitHub Actions job reported `steps: []` and `runner_id: 0`; do not interpret this as a test pass or source-level test failure.
+- Next: run tests/Ruff on a functioning runner, then implement an allowlist-backed local executor. API/MCP adapters and n8n-independent registry configuration remain pending.
