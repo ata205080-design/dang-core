@@ -118,6 +118,17 @@ begin
     -- The API must pass the actor from its verified Supabase identity context.
     -- This RPC is service_role-only; no browser role can impersonate an actor here.
 
+    if not exists (
+        select 1
+          from public.organization_members m
+         where m.organization_id = p_organization_id
+           and m.user_id = p_actor_user_id
+           and m.status = 'active'
+    ) then
+        raise exception 'Actor is not an active organization member'
+            using errcode = '42501';
+    end if;
+
     insert into public.agent_operations (
         organization_id, actor_user_id, operation_type, idempotency_key,
         request_fingerprint_version, request_fingerprint, request_id,
