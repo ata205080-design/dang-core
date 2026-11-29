@@ -51,3 +51,14 @@ Recommended responsibility boundary:
 
 ## Outcome
 The existing backend approval system is more complete and more strongly bound than the n8n WF-045 draft. Preserve it as the single source of truth. Do not weaken the backend dispatcher or introduce a parallel n8n approval store.
+
+
+## API surface and client integration evidence
+The backend exposes the approval API in `apps/api/src/dang/tools/approval_api.py`:
+- `GET /v1/approvals?limit=&offset=` forwards the caller's Supabase access token to the pending-approval inbox RPC.
+- `POST /v1/approvals/{approval_id}/decision` accepts only `approved` or `rejected` plus an optional bounded reason, and forwards the same user token to the decision RPC.
+- The API maps Supabase 401/403/404/409 responses to explicit HTTP errors; no organization ID or approver ID is accepted in the request body.
+- `tests/test_approval_api.py` verifies bearer-token forwarding, pagination, unauthenticated rejection, and page-size validation. `docs/api/approval-endpoint.md` documents that PostgreSQL derives the approver from `auth.uid()`, checks active owner/admin/manager membership, prevents self-approval, locks the row, and only transitions pending unexpired requests.
+- `tests/test_tool_dispatcher_approval_creation.py` verifies that the dispatcher persists a pending approval and does not invoke the executor before approval.
+
+The inspected repository tree contains no Android/mobile client source path for approval inbox or decision UI, so mobile consumption is not proven here. The documented mobile-facing contract is sufficient to implement against, but the actual DANG app repository/caller must be located and inspected before claiming the UI is connected.
