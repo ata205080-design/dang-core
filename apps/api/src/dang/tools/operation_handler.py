@@ -44,14 +44,14 @@ class SupabaseToolOperationHandler:
     @staticmethod
     def _parse_payload(
         payload: dict[str, Any],
-    ) -> tuple[UUID, UUID, str, str, str | None, str | None, dict, str, UUID | None]:
+    ) -> tuple[UUID, UUID, str, str, str | None, str | None, str | None, dict, str, UUID | None]:
         if (
             not isinstance(payload, dict)
             or set(payload) != SupabaseToolOperationHandler._PAYLOAD_KEYS
         ):
             raise ValueError("Operation payload does not match the supported contract")
         contract_version = payload.get("contract_version")
-        if contract_version not in {"1.0", "1.1"}:
+        if contract_version not in {"1.0", "1.1", "1.2"}:
             raise ValueError("Operation payload contract version is unsupported")
         tool = payload.get("tool")
         execution = payload.get("execution")
@@ -59,7 +59,11 @@ class SupabaseToolOperationHandler:
         expected_tool_keys = (
             {"tool_id", "version"}
             if contract_version == "1.0"
-            else {"tool_id", "version", "execution_provider", "workflow_id"}
+            else (
+                {"tool_id", "version", "execution_provider", "workflow_id"}
+                if contract_version == "1.1"
+                else {"tool_id", "version", "execution_provider", "workflow_id", "execution_target_ref"}
+            )
         )
         if (
             not isinstance(tool, dict)
@@ -73,6 +77,7 @@ class SupabaseToolOperationHandler:
         tool_version = tool.get("version")
         execution_provider = tool.get("execution_provider")
         workflow_id = tool.get("workflow_id")
+        execution_target_ref = tool.get("execution_target_ref")
         idempotency_key = execution.get("idempotency_key")
         if (
             not isinstance(tool_id, str)
@@ -80,16 +85,26 @@ class SupabaseToolOperationHandler:
             or not isinstance(tool_version, str)
             or not tool_version
             or (
-                contract_version == "1.1"
+                contract_version in {"1.1", "1.2"}
                 and execution_provider not in {"local", "api", "mcp", "n8n"}
             )
             or (
-                contract_version == "1.1"
+                contract_version == "1.2"
+                and execution_provider != "n8n"
+                and (not isinstance(execution_target_ref, str) or not execution_target_ref or len(execution_target_ref) > 128)
+            )
+            or (
+                contract_version == "1.2"
+                and execution_provider == "n8n"
+                and execution_target_ref is not None
+            )
+            or (
+                contract_version in {"1.1", "1.2"}
                 and workflow_id is not None
                 and (not isinstance(workflow_id, str) or not workflow_id)
             )
             or (
-                contract_version == "1.1"
+                contract_version in {"1.1", "1.2"}
                 and execution_provider == "n8n"
                 and not workflow_id
             )
@@ -114,6 +129,7 @@ class SupabaseToolOperationHandler:
             tool_version,
             execution_provider,
             workflow_id,
+            execution_target_ref,
             arguments,
             idempotency_key,
             approval_id,
@@ -139,6 +155,7 @@ class SupabaseToolOperationHandler:
                 tool_version,
                 execution_provider,
                 workflow_id,
+                execution_target_ref,
                 arguments,
                 idempotency_key,
                 approval_id,
@@ -190,6 +207,10 @@ class SupabaseToolOperationHandler:
         if execution_provider is not None and (
             tool.execution_provider != execution_provider
             or tool.workflow_id != workflow_id
+            or (
+                operation.payload.get("contract_version") == "1.2"
+                and tool.execution_target_ref != execution_target_ref
+            )
         ):
             return OperationExecutionResult(
                 status="final_failure",
