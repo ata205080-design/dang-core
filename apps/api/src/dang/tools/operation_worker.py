@@ -121,15 +121,21 @@ class OperationOutboxWorker:
             return await self._ack_event(event, ack_result)
 
         if operation.outcome == OperationClaimOutcome.NOT_CLAIMABLE:
-            if operation.status in self._TERMINAL or operation.status == "running":
+            if operation.status in self._TERMINAL:
                 return await self._ack_event(event, "ignored")
             delay = self._retry_delay_seconds
-            if operation.next_attempt_at is not None:
+            error_code = "OPERATION_NOT_YET_CLAIMABLE"
+            if operation.status == "running":
+                error_code = "OPERATION_ALREADY_RUNNING"
+                if operation.lease_expires_at is not None:
+                    remaining = (
+                        operation.lease_expires_at - datetime.now(UTC)
+                    ).total_seconds()
+                    delay = max(1, math.ceil(remaining) + 1)
+            elif operation.next_attempt_at is not None:
                 remaining = (operation.next_attempt_at - datetime.now(UTC)).total_seconds()
                 delay = max(1, math.ceil(remaining))
-            return await self._retry_event(
-                event, "OPERATION_NOT_YET_CLAIMABLE", delay=delay
-            )
+            return await self._retry_event(event, error_code, delay=delay)
 
         if operation.outcome != OperationClaimOutcome.ACQUIRED:
             return await self._retry_event(event, "OPERATION_CLAIM_UNEXPECTED_OUTCOME")
