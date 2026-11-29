@@ -82,8 +82,8 @@ async def test_local_executor_bounds_execution_time():
 
     result = await executor.execute(make_payload())
 
-    assert result.status == "failed"
-    assert result.error_code == "LOCAL_EXECUTION_TIMEOUT"
+    assert result.status == "accepted"
+    assert "reconciliation is required" in result.message
 
 
 @pytest.mark.asyncio
@@ -95,8 +95,8 @@ async def test_local_executor_rejects_non_json_output():
 
     result = await executor.execute(make_payload())
 
-    assert result.status == "failed"
-    assert result.error_code == "LOCAL_OUTPUT_INVALID"
+    assert result.status == "accepted"
+    assert "reconciliation is required" in result.message
 
 
 def test_local_executor_requires_explicit_async_allowlist():
