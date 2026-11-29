@@ -81,6 +81,7 @@ jobs:
           apps/api/src/dang/knowledge/api.py
           apps/api/src/dang/knowledge/google.py
           apps/api/src/dang/knowledge/ingestion.py
+          apps/api/src/dang/knowledge/ocr.py
           apps/api/src/dang/knowledge/worker.py
           apps/api/src/dang/integrations/clamav.py
           apps/api/src/dang/knowledge/queue.py
@@ -94,6 +95,7 @@ jobs:
           tests/test_knowledge_api.py
           tests/test_knowledge_google.py
           tests/test_knowledge_ingestion.py
+          tests/test_knowledge_ocr.py
           tests/test_knowledge_worker.py
           tests/test_clamav_scanner.py
           tests/test_knowledge_queue.py
