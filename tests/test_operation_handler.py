@@ -260,6 +260,54 @@ async def test_handler_accepts_matching_provider_target_ref():
 
 
 @pytest.mark.asyncio
+async def test_handler_marks_unconfigured_provider_as_definitive_failure():
+    operation, request_id, _ = make_operation()
+    operation = replace(
+        operation,
+        payload={
+            **operation.payload,
+            "contract_version": "1.2",
+            "tool": {
+                "tool_id": "inventory.adjust",
+                "version": "2.1.0",
+                "execution_provider": "mcp",
+                "workflow_id": None,
+                "execution_target_ref": "mcp-inventory-v1",
+            },
+        },
+    )
+    identity = AuthenticatedOrganizationUser(
+        user_id=operation.actor_user_id,
+        organization_id=operation.organization_id,
+        role="operator",
+    )
+    matching_tool = make_tool(organization_id=operation.organization_id).model_copy(
+        update={
+            "execution_provider": "mcp",
+            "workflow_id": None,
+            "execution_target_ref": "mcp-inventory-v1",
+        }
+    )
+    dispatcher = DispatcherFake(
+        ToolExecutionResult(
+            request_id=request_id,
+            status=ExecutionStatus.FAILED,
+            error_code="PROVIDER_NOT_CONFIGURED",
+        )
+    )
+    handler = SupabaseToolOperationHandler(
+        identity_provider=IdentityFake(identity=identity),
+        registry=RegistryFake(matching_tool),
+        dispatcher=dispatcher,
+    )
+
+    result = await handler.execute(operation)
+
+    assert result.status == "final_failure"
+    assert result.error_code == "PROVIDER_NOT_CONFIGURED"
+
+
+@pytest.mark.asyncio
 async def test_handler_keeps_legacy_v1_payloads_executable():
     operation, request_id, _ = make_operation()
     legacy_payload = {
