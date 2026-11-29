@@ -1,78 +1,74 @@
-# Phase 07 — Cloudflare / n8n Contract-Level Compatibility Audit
+# Phase 07 — Live Cloudflare / n8n Contract Reconciliation
 Date: 2026-11-29
 Branch: integration/dang-backend-safe-consolidation-2026-11-29
 
 ## Scope and safety
-Read-only comparison of the deployed test Worker source, checked-in n8n workflow snapshots, and the FastAPI Agent Core dispatcher/adapter. This phase records exact envelope mismatches. No workflow, Worker, API runtime, secret, database, or deployment was changed.
+Read-only comparison of the deployed test Worker source, the live n8n draft workflows, checked-in workflow snapshots, and the FastAPI Agent Core dispatcher/adapter. This document supersedes the preliminary Phase 07 snapshot-only interpretation below. No workflow, Worker, API runtime, secret, database, or deployment was changed.
 
-## 1. Cloudflare Worker envelope
-The test Worker POST /v1/agent/execute:
-- authenticates the Supabase bearer token and active organization membership;
-- reads the caller idempotency key from the HTTP Idempotency-Key header;
-- normalizes request, operation, requestedWorkflowIds, requiresKnowledge, requestedTools and payload;
-- signs a proof over that normalized request envelope;
-- forwards requestId, securityContext, gatewayProof, gatewayStatus and traceId to n8n.
+## 1. Live Central Agent path — verified by graph inspection
+Live n8n workflow `M7cQ53bNKkUCEHto` (DANG — Central Execution Agent):
+- inactive; publication status `not_published`; no active version; 9 nodes;
+- Webhook trigger → envelope normalization → envelope-validity gate;
+- valid branch → Cloudflare proof verification HTTP node → verification-response binding node → gateway-verified IF;
+- only the verified branch calls WF-040 (`031Gf0a1eA3gttHj`);
+- invalid/unverified branches terminate at the reject node.
+The live graph does **not** call WF-010. Therefore, the WF-010-specific field differences documented in section 3 are not evidence of a defect in the current Central Agent path.
 
-The forwarded securityContext contains verified=true, tenantId, userId, roles and departmentId. The Worker does not include securityContext.source. It also does not emit a top-level idempotencyKey; the caller's idempotency key is in requestId and inside gatewayProof.idempotencyKey.
+The live Central Agent proof-verification node calls the test Worker endpoint `/v1/gateway/verify`, sending the normalized request fields, gateway proof and candidate security context. The following node checks that the verifier response is successful, `verified === true`, and that returned tenant/user/role/department identity and JTI match the proof and candidate context. The subsequent IF requires all of `securityContext.verified`, `gatewayVerification.verified`, and `gatewayStatus === VERIFIED_GATEWAY`.
 
-## 2. WF-010 snapshot contract mismatch
-The checked-in WF-010 AI Request Gateway snapshot validates:
-- securityContext.verified === true AND securityContext.source === "cloudflare-gateway";
-- requestId between 8 and 128 characters;
-- request text in request or payload;
-- for mutating operations, a top-level input.idempotencyKey between 8 and 128 characters.
+## 2. Worker ↔ live Central Agent contract
+The Worker `POST /v1/agent/execute`:
+- validates the Supabase bearer token and active organization membership;
+- accepts tenant ID and idempotency key from request headers;
+- normalizes `request`, `operation`, `requestedWorkflowIds`, `requiresKnowledge`, `requestedTools`, and `payload`;
+- signs a proof over those normalized fields;
+- forwards `requestId`, `securityContext`, `gatewayProof`, `gatewayStatus`, and `traceId` to the n8n webhook.
 
-It then normalizes the request and carries idempotencyKey forward.
+The live Central Agent normalizer preserves the same signed fields, request ID, proof, candidate security context and gateway status. Its verification HTTP node reconstructs the proof body from the normalized values and sends it to the Worker verifier. The verifier independently reconstructs the canonical request hash, checks the HMAC signature and claims, and consumes the JTI/idempotency pair through the Durable Object replay guard.
 
-Direct comparison yields:
-1. Worker omits securityContext.source, so WF-010 trustedGatewayContext check fails for the Worker-generated envelope.
-2. Worker places the idempotency key in requestId and gatewayProof, while WF-010 reads input.idempotencyKey. Mutating requests can fail WF-010 idempotency validation.
-3. Worker emits gatewayProof and gatewayStatus, but the WF-010 snapshot's own validation does not verify the proof. A separate preceding Cloudflare proof-verification step is therefore essential; the WF-010 sticky note explicitly says JWT/HMAC verification is performed by Cloudflare and the workflow is internal-only.
-4. The Worker signs requestedWorkflowIds, while the WF-010 normalizer accepts request.requestedTools and other request fields. The top-level Worker requestEnvelope contains requestedWorkflowIds, requestedTools, requiresKnowledge and payload; WF-010 reads request.request or request.payload, then normalizes only selected fields. Requested workflow IDs are not retained in WF-010 normalized request.
+Important distinction: the Worker does not include `securityContext.source` or a separate top-level `idempotencyKey`. The **live Central Agent does not require either field**; it binds identity to the cryptographic verifier response and uses `requestId` as the idempotency identifier. The absence of those fields is not a mismatch on this live path.
 
-This means the checked-in WF-010 snapshot is not contract-compatible with the current Worker envelope without a deliberate normalization/mapping step. It does not prove that the live central workflow has the same exact snapshot or that its separate verifier is missing; the live workflow draft must be compared node-by-node before any edit.
+This is source/graph-level compatibility evidence, not a successful positive end-to-end execution. Both workflows remain unpublished/inactive.
 
-## 3. FastAPI Agent Core direct n8n contract mismatch
-The FastAPI ToolDispatcher sends a distinct payload:
-- contract_version, request_id, trace_id, organization_id;
-- actor { user_id, role };
-- tool { tool_id, version, workflow_id };
-- input (tool arguments);
-- execution { idempotency_key, approval_id }.
+## 3. WF-010 is a separate workflow contract
+Live WF-010 (`zIZSPtlPUn2G3x8Q`) is inactive, unpublished, has no active version, and is not called by the live Central Agent graph. Its validator requires `securityContext.source === "cloudflare-gateway"` and, for selected mutating operation labels, a separate top-level `idempotencyKey`.
 
-N8nAdapter sends X-DANG-Gateway-Key as its authentication header. This payload does not contain Cloudflare's gatewayProof, gatewayStatus, securityContext, requestId, or request fields. It is not the same envelope as the Worker-to-n8n path.
+The Worker envelope does not currently provide those exact WF-010 fields. If WF-010 is ever connected to this ingress, a deliberate, tested mapping or contract revision will be required. Do not patch the Worker with a descriptive `source` field and mistake that for cryptographic trust; proof verification remains authoritative. Do not infer that WF-010 is on the current production path.
 
-The adapter's contract test only proves serialization and response parsing against an HTTP mock. It does not prove that the deployed Central Agent webhook accepts this direct API payload. The direct shared-key path must not be treated as equivalent to Supabase-authenticated Cloudflare identity.
+## 4. WF-040 downstream graph observations
+Live WF-040 (`031Gf0a1eA3gttHj`) is also inactive/unpublished and has no active version. It validates that the Cloudflare verifier result is `VERIFIED`, that the verified identity is present, and that the request ID exists before building its canonical runtime contract.
 
-## 4. Security interpretation
-- The Worker path has a Supabase-authenticated user and signed, short-lived, replay-protected proof.
-- The direct API path is a server-to-server shared-key request. It can be safe only if the API constructs TrustedExecutionContext from verified Supabase identity/RLS and the receiving n8n boundary explicitly authenticates this service caller and validates the actor/tenant envelope. The shared key alone does not establish an end-user identity.
-- A top-level field named securityContext or verified must never be trusted merely because a caller supplied it. The receiving workflow must require successful cryptographic proof verification or a separately authenticated service-to-service identity.
-- Do not add a literal source field to the Worker request and treat that alone as proof. Any source marker is descriptive only; cryptographic verification remains authoritative.
+The graph contains calls to child workflows WF-041 through WF-048. The same workflow also contains explicit module-selection-only logic and an aggregate report that states dynamic module dispatch is not invoked. Tool execution and external side effects remain controlled by its draft logic and child contracts. The graph is not proof of end-to-end functional readiness; child workflow inputs/outputs, approval persistence, dispatcher integration, and failure handling still need a separate contract audit.
 
-## 5. Safe reconciliation design (not implemented)
-Recommended compatibility boundary:
-1. Keep the Cloudflare Worker as the public/client ingress and source of end-user identity.
-2. Keep the proof verifier before any n8n execution or side-effecting branch.
-3. Introduce one explicit, versioned internal envelope after successful proof verification. It should carry authenticated tenant/user/role, request/trace IDs, idempotency key, operation intent, selected tool/workflow, bounded arguments and approval reference.
-4. Map the Worker envelope to that internal envelope in one controlled n8n normalization node. Reject unknown fields and mismatched proof/body identity.
-5. For the API direct server-to-server path, either route through the same authenticated Gateway contract or define a distinct service-authenticated contract with separate verifier and tests. Do not mix the two identity mechanisms.
-6. Preserve tool-level actor/tenant fingerprinting, durable Supabase idempotency, approval snapshots, output-schema validation and execution persistence.
-7. Add contract tests for read-only and mutating envelopes, missing source marker, missing idempotency key, mismatched proof/body tenant or user, replayed proof, unknown fields, oversized input and cross-path confusion.
+## 5. Separate FastAPI Agent Core → n8n path
+FastAPI ToolDispatcher sends a different server-to-server envelope:
+- `contract_version`, `request_id`, `trace_id`, `organization_id`;
+- `actor { user_id, role }`;
+- `tool { tool_id, version, workflow_id }`;
+- `input` and `execution { idempotency_key, approval_id }`.
 
-No change should be made to WF-010 or the live Central Agent until its live node graph, current webhook payload and actual callers have been reconciled with this snapshot.
+N8nAdapter authenticates this request with `X-DANG-Gateway-Key`. This is not the Cloudflare Worker envelope and does not carry its HMAC proof. The adapter integration test uses an HTTP mock; it proves serialization and response parsing, not acceptance by the live Central Agent webhook.
 
-## 6. Phase 07 gate
+This path must remain a distinct service-to-service trust contract unless deliberately routed through the same authenticated Gateway. A shared key alone does not establish an end-user identity. Safety requires the API to derive TrustedExecutionContext from authenticated Supabase identity/RLS and the receiving service boundary to authenticate the API caller and enforce tenant/actor authorization.
+
+## 6. Required next checks (no changes made)
+1. Positive authenticated E2E through the test Worker → live Central Agent webhook → proof verifier → WF-040, using a disposable test organization and user. Verify exact request hash, identity, replay handling, response semantics and no unintended side effects.
+2. Compare live WF-040 and child workflow contracts WF-041–WF-048, especially approval state, selected tool identity, execution payload, persistence and result propagation.
+3. Decide whether WF-010 is intended to be used. If yes, align its input contract in a dedicated change with tests; if no, label it clearly as an independent workflow template.
+4. Decide whether FastAPI Agent Core calls the same Gateway or retains a separately authenticated internal service contract. Do not merge the two envelopes implicitly.
+5. Preserve existing dispatcher actor/tenant idempotency fingerprinting, durable Supabase reservations, approval snapshots, output schema validation and execution persistence.
+
+## 7. Phase 07 gate
 | Item | Finding | Status |
 |---|---|---|
-| Worker Supabase identity | Verified in Worker source | Implemented; positive E2E unproven |
-| Worker HMAC proof | Signed over normalized request envelope | Implemented; positive n8n E2E unproven |
-| Worker → WF-010 source field | Worker omits source; WF-010 requires it | Contract mismatch |
-| Worker → WF-010 idempotency | Worker uses requestId/proof; WF-010 reads idempotencyKey | Mutating-path mismatch |
-| Proof verification ordering | Separate verifier required before WF-010 | Live graph must be rechecked |
-| API Agent Core → n8n | Different envelope and shared-key auth | Separate trust contract unresolved |
-| Existing dispatcher safeguards | Tenant/actor fingerprint, approval and durable persistence | Preserve |
-| Production readiness | No positive authenticated E2E | Blocked |
+| Worker Supabase identity | User token and active org membership validation present | Source verified; positive E2E pending |
+| Worker HMAC proof | Proof signed over normalized request fields | Source verified |
+| Central Agent proof verification | Live graph calls Worker verifier before WF-040 | Graph verified; positive E2E pending |
+| Proof/body identity binding | Verification node compares returned identity and JTI with proof and candidate context | Source verified |
+| WF-010 contract | Different input contract; not called by Central Agent | Separate workflow; mapping needed only if adopted |
+| WF-040 child contracts | Multiple child workflow calls and selection-only path | Further audit required |
+| FastAPI direct n8n | Separate shared-key envelope | Trust boundary unresolved |
+| Production readiness | Workflows unpublished/inactive; no positive E2E | Blocked |
 
 ## Outcome
-Phase 07 identifies a concrete Worker-to-WF-010 envelope mismatch and a separate API-to-n8n trust contract. The correct next step is a minimal, test-first contract mapping after live Central Agent graph comparison—not replacing n8n, Cloudflare, Supabase, Agent Core, or the execution ledger. No runtime or production resource was changed.
+The live Worker → Central Agent → Cloudflare proof verifier → WF-040 contract is structurally aligned at source/graph level. The preliminary suspicion about missing `source` and top-level `idempotencyKey` applies only to WF-010, which is not on the live Central Agent graph. The remaining major gaps are positive E2E evidence, WF-040 child contract integrity, and the separate FastAPI-to-n8n trust boundary. No runtime or production resource was changed.
