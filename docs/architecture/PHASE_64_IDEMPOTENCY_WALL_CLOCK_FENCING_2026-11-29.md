@@ -32,7 +32,7 @@ The migration reasserts service-role-only RPC grants and fails closed if the tab
 
 ## Regression coverage
 
-Added `tests/test_idempotency_wall_clock_fencing_migration.py` with four contract checks:
+Added `tests/test_idempotency_wall_clock_fencing_migration.py` with four contract checks. Its regex helper was reviewed and corrected to use valid Python raw-regex escapes:
 - all four RPCs use wall-clock time rather than transaction-start time;
 - reservation locks before expiry evaluation and never reclaims an expired key;
 - renewal, accepted-state persistence, and terminal completion retain tenant/key/fingerprint/token/status/live-lease predicates;
