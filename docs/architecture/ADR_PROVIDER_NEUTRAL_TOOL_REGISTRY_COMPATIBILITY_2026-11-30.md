@@ -125,4 +125,4 @@ The provider-neutral registry accepts the `execution_provider` and `execution_ta
 
 - Phase 135 adds a tenant-scoped API executor and runtime routing while preserving the n8n adapter: `docs/architecture/PHASE_135_ALLOWLISTED_TENANT_SCOPED_API_EXECUTOR_2026-11-30.md`. Production egress policy and live idempotency/reconciliation validation remain required.
 
-- Phase 136 adds an optional tenant-scoped MCP Streamable HTTP JSON-RPC adapter using server-owned DANG-tool-to-remote-tool bindings; n8n remains unchanged. SSE transport, OAuth/per-user delegation, and live MCP interoperability remain explicit follow-up gates: `docs/architecture/PHASE_136_TENANT_SCOPED_ALLOWLISTED_MCP_EXECUTOR_2026-11-30.md`.
+- Phase 136 adds an optional tenant-scoped MCP Streamable HTTP JSON-RPC adapter using server-owned DANG-tool-to-remote-tool bindings; n8n remains unchanged. GET-based server event streams/progress delivery, OAuth/per-user delegation, and live MCP interoperability remain explicit follow-up gates: `docs/architecture/PHASE_136_TENANT_SCOPED_ALLOWLISTED_MCP_EXECUTOR_2026-11-30.md`.
