@@ -18,6 +18,7 @@ declare
     v_org uuid := gen_random_uuid();
     v_actor uuid := gen_random_uuid();
     v_other_actor uuid := gen_random_uuid();
+    v_manager uuid := gen_random_uuid();
     v_operation_id uuid;
     v_other_operation_id uuid;
     v_result jsonb;
@@ -29,12 +30,13 @@ declare
     v_renewed jsonb;
     v_other_outbox_id uuid;
 begin
-    insert into auth.users(id) values (v_actor), (v_other_actor);
+    insert into auth.users(id) values (v_actor), (v_other_actor), (v_manager);
     insert into public.organizations(id) values (v_org);
     insert into public.organization_members(organization_id, user_id, role, status)
     values
         (v_org, v_actor, 'operator', 'active'),
-        (v_org, v_other_actor, 'operator', 'active');
+        (v_org, v_other_actor, 'operator', 'active'),
+        (v_org, v_manager, 'admin', 'active');
 
     if has_table_privilege('anon', 'public.agent_operations', 'select')
        or has_table_privilege('authenticated', 'public.agent_operations', 'select')
@@ -201,6 +203,36 @@ begin
     if (select status from public.agent_operations where id = v_other_operation_id)
        <> 'unknown_outcome' then
         raise exception 'expired operation was not persisted as unknown_outcome';
+    end if;
+
+    begin
+        perform public.resolve_unknown_agent_operation(
+            v_org, v_other_operation_id, v_actor, 'final_failure', null,
+            'Attempted unauthorized resolution'
+        );
+        raise exception 'non-manager unexpectedly resolved an unknown outcome';
+    exception when insufficient_privilege then
+        null;
+    end;
+
+    if not public.resolve_unknown_agent_operation(
+        v_org, v_other_operation_id, v_manager, 'final_failure', null,
+        'External inventory ledger confirms the action did not occur'
+    ) then
+        raise exception 'authorized manager could not resolve unknown outcome';
+    end if;
+    if (select status from public.agent_operations where id = v_other_operation_id)
+       <> 'final_failure' then
+        raise exception 'manager resolution did not persist final_failure';
+    end if;
+    if not exists (
+        select 1 from public.audit_events
+         where organization_id = v_org
+           and actor_user_id = v_manager
+           and event_type = 'agent.operation.outcome_resolved'
+           and target_id = v_other_operation_id::text
+    ) then
+        raise exception 'manager resolution was not audited';
     end if;
 
     -- Repeated worker crashes must eventually dead-letter the outbox event.
