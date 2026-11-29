@@ -40,6 +40,8 @@ The baseline manifest lists seven applied historical migrations whose exact SQL 
 
 At least one of these missing sources defines the canonical `agent_runs` schema and tenant constraints. Its exact source must be recovered from a trusted repository, developer clone, release artifact, or backup. Do not infer its columns, constraints, triggers, or RPC behavior from the current live database.
 
+A recovery search was also performed across all 12 branches currently visible in `ata205080-design/dang-core` and through the connected GitHub code search for each exact migration filename. None of the seven files was found in those accessible sources.
+
 ## Safe decision
 
 - Keep asynchronous operation acceptance limited to one independent tool step.
