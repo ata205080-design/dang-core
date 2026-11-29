@@ -108,7 +108,19 @@ class N8nExecutionObserver:
             if isinstance(result_data, dict)
             else None
         )
-        result_available = isinstance(run_data, dict) and bool(run_data)
+        result_available = (
+            isinstance(run_data, dict)
+            and any(
+                isinstance(node_runs, list)
+                and any(
+                    isinstance(node_run, dict)
+                    and isinstance(node_run.get("data"), dict)
+                    and bool(node_run["data"])
+                    for node_run in node_runs
+                )
+                for node_runs in run_data.values()
+            )
+        )
         evidence_reference = (
             f"n8n://{workflow_id}/executions/{execution_id}"
             if status == "success" and result_available
