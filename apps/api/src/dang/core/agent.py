@@ -5,7 +5,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from typing import Literal, Protocol
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from jsonschema import ValidationError as JsonSchemaValidationError, validate
 
@@ -14,6 +14,7 @@ from dang.guardrails.engine import GuardrailDecision, GuardrailDenied, Guardrail
 from dang.knowledge.contracts import KnowledgeRetrievalError, KnowledgeSearchResult
 from dang.planner.bindings import ArgumentBindingError, get_json_pointer, set_json_pointer
 from dang.planner.planner import ExecutionPlan, Planner
+from dang.providers.contracts import ProviderUsageContext, ProviderUsageEvent
 from dang.tools.contracts import (
     ExecutionStatus,
     RiskLevel,
@@ -62,6 +63,7 @@ class AgentRunResult:
     error_code: str | None = None
     knowledge_sources: tuple[KnowledgeSourceReference, ...] = ()
     approval_id: UUID | None = None
+    usage_events: tuple[ProviderUsageEvent, ...] = ()
 
 
 class AgentCore:
@@ -165,6 +167,14 @@ class AgentCore:
             )
             knowledge_sources = tuple(source_references)
 
+        usage_events: list[ProviderUsageEvent] = []
+        planning_usage_context = ProviderUsageContext(
+            organization_id=trusted_context.organization_id,
+            user_id=trusted_context.user_id,
+            request_id=trusted_context.request_id,
+            call_id=uuid4(),
+            call_purpose="planning",
+        )
         plan = await self._planner.plan(
             user_request=user_request,
             tools=tools,
@@ -173,6 +183,8 @@ class AgentCore:
             data_classification=data_classification,
             knowledge_context=knowledge_context,
             conversation_context=conversation_context,
+            usage_context=planning_usage_context,
+            usage_events=usage_events,
         )
         guardrail_decision = await self._guardrails.evaluate_plan(
             plan=plan,
@@ -228,6 +240,7 @@ class AgentCore:
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
+                    usage_events=tuple(usage_events),
                     error_code="DEPENDENCY_NOT_MET",
                 )
             if step.tool is None:
@@ -365,6 +378,13 @@ class AgentCore:
                 error_code=result.error_code,
             )
 
+        final_response_usage_context = ProviderUsageContext(
+            organization_id=trusted_context.organization_id,
+            user_id=trusted_context.user_id,
+            request_id=trusted_context.request_id,
+            call_id=uuid4(),
+            call_purpose="final_response",
+        )
         response = await self._responder.generate(
             user_request=user_request,
             language=language,
@@ -373,6 +393,8 @@ class AgentCore:
             conversation_context=conversation_context,
             plan_goal=plan.goal,
             response_instructions=plan.final_response_instructions,
+            usage_context=final_response_usage_context,
+            usage_events=usage_events,
             execution_results=[
                 {
                     "step_id": step_id,
@@ -391,4 +413,5 @@ class AgentCore:
             step_results=tuple(results),
             knowledge_sources=knowledge_sources,
             response=response,
+            usage_events=tuple(usage_events),
         )
