@@ -3,6 +3,42 @@
 -- Source-only: do not apply without explicit approval and staging validation.
 begin;
 
+do $preflight$
+begin
+    if to_regclass('public.execution_idempotency') is null then
+        raise exception
+            'Phase48 blocked: public.execution_idempotency is absent; recover and verify its canonical source migration first';
+    end if;
+
+    if not exists (
+        select 1
+        from information_schema.columns
+        where table_schema = 'public'
+          and table_name = 'execution_idempotency'
+          and column_name in (
+              'id', 'organization_id', 'idempotency_key', 'request_id',
+              'payload_fingerprint', 'lease_token', 'lease_expires_at',
+              'status', 'response', 'updated_at'
+          )
+        group by table_schema, table_name
+        having count(*) = 10
+    ) then
+        raise exception
+            'Phase48 blocked: execution_idempotency schema does not match the reviewed contract';
+    end if;
+
+    if not exists (
+        select 1
+        from pg_constraint
+        where conrelid = 'public.execution_idempotency'::regclass
+          and conname = 'execution_idempotency_response_consistency'
+    ) then
+        raise exception
+            'Phase48 blocked: expected response consistency constraint is absent';
+    end if;
+end;
+$preflight$;
+
 alter table public.execution_idempotency
     drop constraint execution_idempotency_response_consistency;
 
