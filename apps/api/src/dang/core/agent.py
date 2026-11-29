@@ -11,7 +11,7 @@ from jsonschema import ValidationError as JsonSchemaValidationError, validate
 
 from dang.core.responder import FinalResponseGenerator
 from dang.guardrails.engine import GuardrailDecision, GuardrailDenied, GuardrailEngine
-from dang.knowledge.contracts import KnowledgeSearchResult
+from dang.knowledge.contracts import KnowledgeRetrievalError, KnowledgeSearchResult
 from dang.planner.bindings import ArgumentBindingError, get_json_pointer, set_json_pointer
 from dang.planner.planner import ExecutionPlan, Planner
 from dang.tools.contracts import (
@@ -132,6 +132,13 @@ class AgentCore:
                 limit=self._max_knowledge_hits,
                 access_token=access_token,
             )
+            if any(
+                hit.organization_id != trusted_context.organization_id
+                for hit in search_result.hits
+            ):
+                raise KnowledgeRetrievalError(
+                    "Knowledge retrieval returned data outside the active organization"
+                )
             base_context = knowledge_context.strip()[: self._max_knowledge_context_chars]
             remaining_chars = self._max_knowledge_context_chars - len(base_context)
             retrieved_blocks: list[str] = []
