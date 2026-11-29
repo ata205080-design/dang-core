@@ -361,13 +361,18 @@ def build_agent_core_runtime(
     tool_executor: ToolExecutor | None = None,
     local_tools: Mapping[str, LocalTool] | None = None,
 ) -> AgentCore:
-    """Build Agent Core; custom registry/executor pairs replace the default n8n path.
+    """Build Agent Core with a Supabase registry and optional provider adapters.
 
     Injected registries must enforce organization scoping and return only trusted,
-    policy-complete tool definitions. The default production path remains Supabase+n8n.
+    policy-complete tool definitions. Local functions are explicit server-side
+    allowlists and can be added only to the default Supabase registry runtime.
     """
     if (tool_registry is None) != (tool_executor is None):
         raise ValueError("Custom tool registry and executor must be injected together")
+    if local_tools is not None and tool_registry is not None:
+        raise ValueError(
+            "Local tool functions can only be injected with the default Supabase registry"
+        )
 
     model_router, routing_policy = build_model_router_from_environment()
     if tool_registry is None:
