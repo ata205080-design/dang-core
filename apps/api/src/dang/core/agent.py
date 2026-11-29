@@ -421,5 +421,4 @@ class AgentCore:
             knowledge_sources=knowledge_sources,
             usage_events=tuple(usage_events),
             response=response,
-            usage_events=tuple(usage_events),
         )
