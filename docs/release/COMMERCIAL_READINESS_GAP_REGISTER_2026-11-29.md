@@ -20,7 +20,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Phase 126: provider-neutral registry/executor injection seam; default Supabase+n8n path preserved.
 - Phase 127: allowlisted provider target, fail-closed router and durable target binding; concrete non-n8n adapters and DB-backed provider configuration remain outstanding.
 - Phase 128: CI baseline-migration check now runs in strict mode and has unit coverage; latest observed run still failed without job-step details.
-- Phase 129: Tesseract image/PDF OCR output is file-backed and read with a strict byte cap; option-like language arguments are rejected. Test execution remains unverified.
+- Phase 129: Tesseract image/PDF OCR output is file-backed and read with a strict byte cap; option-like language arguments are rejected; scanned-PDF page calls respect the remaining document deadline. Test execution remains unverified.
 - PPTX support: added bounded PowerPoint slide text/table extraction, declared python-pptx dependency, and added two focused tests. Source files were fetched back from GitHub to verify the changes.
 
 ## Launch blockers
