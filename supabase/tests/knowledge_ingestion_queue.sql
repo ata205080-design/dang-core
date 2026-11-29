@@ -60,6 +60,7 @@ do $worker$
 declare
     v_job record;
     v_second_claim record;
+    v_expired_claim record;
     v_completed boolean;
     v_failed boolean;
     v_status text;
@@ -124,9 +125,32 @@ begin
         raise exception 'Retry did not issue a new fenced lease';
     end if;
 
-    v_failed := public.fail_knowledge_ingestion_job(
+    update public.knowledge_ingestion_jobs
+       set lease_expires_at = clock_timestamp() - interval '1 second'
+     where id = v_second_claim.job_id
+       and lease_token = v_second_claim.lease_token;
+
+    select *
+      into v_expired_claim
+      from public.claim_knowledge_ingestion_jobs('worker-recovery-test', 1, 600);
+
+    if v_expired_claim.job_id <> v_second_claim.job_id
+       or v_expired_claim.attempts <> 3
+       or v_expired_claim.lease_token = v_second_claim.lease_token then
+        raise exception 'Expired lease was not reclaimed with a new fencing token';
+    end if;
+
+    if public.heartbeat_knowledge_ingestion_job(
         v_second_claim.job_id,
         v_second_claim.lease_token,
+        600
+    ) then
+        raise exception 'Stale worker lease unexpectedly renewed after recovery';
+    end if;
+
+    v_failed := public.fail_knowledge_ingestion_job(
+        v_expired_claim.job_id,
+        v_expired_claim.lease_token,
         'invalid_document',
         false
     );
