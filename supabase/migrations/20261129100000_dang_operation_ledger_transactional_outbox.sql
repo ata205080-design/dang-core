@@ -24,13 +24,13 @@ create table public.agent_operations (
     error_code text,
     attempt_count integer not null default 0 check (attempt_count >= 0),
     max_attempts integer not null default 5 check (max_attempts between 1 and 20),
-    next_attempt_at timestamptz not null default now(),
+    next_attempt_at timestamptz not null default clock_timestamp(),
     lease_token uuid,
     lease_generation bigint not null default 0 check (lease_generation >= 0),
     lease_worker_id text,
     lease_expires_at timestamptz,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now(),
+    created_at timestamptz not null default clock_timestamp(),
+    updated_at timestamptz not null default clock_timestamp(),
     completed_at timestamptz,
     constraint agent_operations_idempotency_scope
         unique (organization_id, actor_user_id, operation_type, idempotency_key),
@@ -62,14 +62,14 @@ create table public.agent_outbox (
         check (status in ('pending', 'processing', 'delivered', 'dead_letter')),
     attempt_count integer not null default 0 check (attempt_count >= 0),
     max_attempts integer not null default 24 check (max_attempts between 1 and 100),
-    available_at timestamptz not null default now(),
+    available_at timestamptz not null default clock_timestamp(),
     lease_token uuid,
     lease_worker_id text,
     lease_expires_at timestamptz,
     delivered_at timestamptz,
     last_error_code text,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now(),
+    created_at timestamptz not null default clock_timestamp(),
+    updated_at timestamptz not null default clock_timestamp(),
     constraint agent_outbox_operation_event_unique unique (operation_id, event_type),
     constraint agent_outbox_lease_consistency
         check ((lease_token is null) = (lease_expires_at is null)
@@ -211,11 +211,11 @@ begin
            lease_worker_id = null,
            lease_expires_at = null,
            last_error_code = 'MAX_DELIVERY_ATTEMPTS_EXHAUSTED',
-           updated_at = now()
+           updated_at = clock_timestamp()
      where status in ('pending', 'processing')
        and attempt_count >= max_attempts
-       and available_at <= now()
-       and (status = 'pending' or lease_expires_at <= now());
+       and available_at <= clock_timestamp()
+       and (status = 'pending' or lease_expires_at <= clock_timestamp());
 
     return query
     with candidates as (
@@ -223,9 +223,9 @@ begin
           from public.agent_outbox o
          where (
              o.status = 'pending'
-             or (o.status = 'processing' and o.lease_expires_at <= now())
+             or (o.status = 'processing' and o.lease_expires_at <= clock_timestamp())
          )
-           and o.available_at <= now()
+           and o.available_at <= clock_timestamp()
            and o.attempt_count < o.max_attempts
          order by o.available_at, o.created_at
          for update skip locked
@@ -236,8 +236,8 @@ begin
            attempt_count = o.attempt_count + 1,
            lease_token = gen_random_uuid(),
            lease_worker_id = btrim(p_worker_id),
-           lease_expires_at = now() + make_interval(secs => p_lease_seconds),
-           updated_at = now()
+           lease_expires_at = clock_timestamp() + make_interval(secs => p_lease_seconds),
+           updated_at = clock_timestamp()
       from candidates c
      where o.id = c.id
     returning o.*;
@@ -255,15 +255,15 @@ as $$
 begin
     update public.agent_outbox
        set status = 'delivered',
-           delivered_at = now(),
+           delivered_at = clock_timestamp(),
            lease_token = null,
            lease_worker_id = null,
            lease_expires_at = null,
-           updated_at = now()
+           updated_at = clock_timestamp()
      where id = p_outbox_id
        and status = 'processing'
        and lease_token = p_lease_token
-       and lease_expires_at > now();
+       and lease_expires_at > clock_timestamp();
     return found;
 end;
 $$;
@@ -290,16 +290,16 @@ begin
     update public.agent_outbox
        set status = case when attempt_count >= least(max_attempts, p_max_attempts)
                          then 'dead_letter' else 'pending' end,
-           available_at = now() + make_interval(secs => p_retry_delay_seconds),
+           available_at = clock_timestamp() + make_interval(secs => p_retry_delay_seconds),
            lease_token = null,
            lease_worker_id = null,
            lease_expires_at = null,
            last_error_code = left(coalesce(p_error_code, 'DELIVERY_FAILED'), 128),
-           updated_at = now()
+           updated_at = clock_timestamp()
      where id = p_outbox_id
        and status = 'processing'
        and lease_token = p_lease_token
-       and lease_expires_at > now()
+       and lease_expires_at > clock_timestamp()
     returning status into v_status;
 
     return v_status;
@@ -335,7 +335,7 @@ begin
     end if;
 
     if v_operation.status = 'running'
-       and v_operation.lease_expires_at <= now() then
+       and v_operation.lease_expires_at <= clock_timestamp() then
         -- A crashed worker may already have caused an external side effect.
         -- Never auto-retry an ambiguous in-flight operation.
         update public.agent_operations
@@ -344,18 +344,19 @@ begin
                lease_token = null,
                lease_worker_id = null,
                lease_expires_at = null,
-               completed_at = now(),
-               updated_at = now()
+               completed_at = clock_timestamp(),
+               updated_at = clock_timestamp()
          where id = v_operation.id;
         return jsonb_build_object('outcome', 'unknown_outcome');
     end if;
 
     if v_operation.status not in ('accepted', 'retryable_failure')
-       or v_operation.next_attempt_at > now() then
+       or v_operation.next_attempt_at > clock_timestamp() then
         return jsonb_build_object(
             'outcome', 'not_claimable',
             'status', v_operation.status,
-            'next_attempt_at', v_operation.next_attempt_at
+            'next_attempt_at', v_operation.next_attempt_at,
+            'lease_expires_at', v_operation.lease_expires_at
         );
     end if;
 
@@ -363,8 +364,8 @@ begin
         update public.agent_operations
            set status = 'final_failure',
                error_code = 'MAX_ATTEMPTS_EXHAUSTED',
-               completed_at = now(),
-               updated_at = now()
+               completed_at = clock_timestamp(),
+               updated_at = clock_timestamp()
          where id = v_operation.id;
         return jsonb_build_object('outcome', 'final_failure');
     end if;
@@ -375,8 +376,8 @@ begin
            lease_token = gen_random_uuid(),
            lease_generation = lease_generation + 1,
            lease_worker_id = btrim(p_worker_id),
-           lease_expires_at = now() + make_interval(secs => p_lease_seconds),
-           updated_at = now()
+           lease_expires_at = clock_timestamp() + make_interval(secs => p_lease_seconds),
+           updated_at = clock_timestamp()
      where id = v_operation.id
     returning * into v_operation;
 
@@ -419,15 +420,15 @@ begin
     end if;
 
     update public.agent_operations
-       set lease_expires_at = now() + make_interval(secs => p_lease_seconds),
-           updated_at = now()
+       set lease_expires_at = clock_timestamp() + make_interval(secs => p_lease_seconds),
+           updated_at = clock_timestamp()
      where organization_id = p_organization_id
        and id = p_operation_id
        and status = 'running'
        and lease_worker_id = btrim(p_worker_id)
        and lease_token = p_lease_token
        and lease_generation = p_lease_generation
-       and lease_expires_at > now()
+       and lease_expires_at > clock_timestamp()
     returning lease_expires_at into v_expires_at;
 
     if not found then
@@ -460,7 +461,7 @@ begin
         select id
           from public.agent_operations
          where status = 'running'
-           and lease_expires_at <= now()
+           and lease_expires_at <= clock_timestamp()
          order by lease_expires_at, created_at
          for update skip locked
          limit p_limit
@@ -471,8 +472,8 @@ begin
            lease_token = null,
            lease_worker_id = null,
            lease_expires_at = null,
-           completed_at = now(),
-           updated_at = now()
+           completed_at = clock_timestamp(),
+           updated_at = clock_timestamp()
       from expired e
      where o.id = e.id;
 
@@ -512,21 +513,21 @@ begin
            error_code = case when p_error_code is null then null
                              else left(p_error_code, 128) end,
            next_attempt_at = case when p_status = 'retryable_failure'
-                                  then now() + make_interval(secs => p_retry_delay_seconds)
+                                  then clock_timestamp() + make_interval(secs => p_retry_delay_seconds)
                                   else next_attempt_at end,
            lease_token = null,
            lease_worker_id = null,
            lease_expires_at = null,
            completed_at = case when p_status in (
                'succeeded', 'final_failure', 'cancelled', 'unknown_outcome'
-           ) then now() else null end,
-           updated_at = now()
+           ) then clock_timestamp() else null end,
+           updated_at = clock_timestamp()
      where organization_id = p_organization_id
        and id = p_operation_id
        and status = 'running'
        and lease_token = p_lease_token
        and lease_generation = p_lease_generation
-       and lease_expires_at > now();
+       and lease_expires_at > clock_timestamp();
 
     return found;
 end;
@@ -574,8 +575,8 @@ begin
            result = p_result,
            error_code = case when p_resolution = 'succeeded' then null
                              else left(coalesce(p_reason, 'MANUALLY_RESOLVED'), 128) end,
-           updated_at = now(),
-           completed_at = now()
+           updated_at = clock_timestamp(),
+           completed_at = clock_timestamp()
      where organization_id = p_organization_id
        and id = p_operation_id
        and status = 'unknown_outcome'
