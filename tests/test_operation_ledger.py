@@ -9,6 +9,7 @@ from dang.tools.operation_ledger import (
     OperationClaimOutcome,
     OperationOutcome,
     SupabaseOperationLedger,
+    canonical_operation_fingerprint,
 )
 
 
@@ -235,3 +236,34 @@ async def test_reconcile_expired_operations_returns_count():
         limit=25
     )
     assert count == 3
+
+def test_operation_fingerprint_is_canonical_and_bound_to_actor_and_operation_type():
+    organization_id, actor_id = uuid4(), uuid4()
+    payload = {"warehouse_id": "WH-1", "delta": 3}
+    first = canonical_operation_fingerprint(
+        organization_id=organization_id,
+        actor_user_id=actor_id,
+        operation_type="inventory.adjust",
+        payload=payload,
+    )
+    same = canonical_operation_fingerprint(
+        organization_id=organization_id,
+        actor_user_id=actor_id,
+        operation_type="inventory.adjust",
+        payload={"delta": 3, "warehouse_id": "WH-1"},
+    )
+    other_actor = canonical_operation_fingerprint(
+        organization_id=organization_id,
+        actor_user_id=uuid4(),
+        operation_type="inventory.adjust",
+        payload=payload,
+    )
+    other_operation = canonical_operation_fingerprint(
+        organization_id=organization_id,
+        actor_user_id=actor_id,
+        operation_type="inventory.delete",
+        payload=payload,
+    )
+    assert first == same
+    assert first != other_actor
+    assert first != other_operation
