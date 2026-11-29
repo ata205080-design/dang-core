@@ -8,6 +8,7 @@ from dang.core.runtime_factory import (
     build_model_router_from_environment,
 )
 from dang.tools.adapters.api import ApiFunctionExecutor
+from dang.tools.adapters.local import LocalFunctionExecutor
 from dang.tools.adapters.mcp import McpFunctionExecutor
 from dang.tools.adapters.n8n import N8nAdapter
 from dang.tools.adapters.routing import ProviderRoutingExecutor
@@ -203,6 +204,42 @@ def test_agent_runtime_factory_accepts_custom_registry_and_executor_without_n8n(
 
     assert runtime._tool_registry is registry
     assert runtime._dispatcher._executor is executor
+
+
+def test_agent_runtime_factory_registers_explicit_local_tools_without_n8n(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.delenv("DANG_N8N_WEBHOOK_URL", raising=False)
+    monkeypatch.delenv("DANG_N8N_SHARED_SECRET", raising=False)
+
+    async def read_inventory(arguments, context):
+        return {"available": 5}
+
+    runtime = build_agent_core_runtime(
+        supabase_client=object(),
+        knowledge_runtime=KnowledgeRuntimeFake(),
+        local_tools={"local.inventory.read": read_inventory},
+    )
+
+    adapters = runtime._dispatcher._executor._adapters
+    assert set(adapters) == {"local"}
+    assert isinstance(adapters["local"], LocalFunctionExecutor)
+    assert set(adapters["local"]._tools) == {"local.inventory.read"}
+
+
+def test_agent_runtime_factory_rejects_local_tools_with_custom_registry(monkeypatch):
+    configure_gemini(monkeypatch)
+
+    async def read_inventory(arguments, context):
+        return {"available": 5}
+
+    with pytest.raises(ValueError, match="default Supabase registry"):
+        build_agent_core_runtime(
+            supabase_client=object(),
+            knowledge_runtime=KnowledgeRuntimeFake(),
+            tool_registry=InMemoryToolRegistry([]),
+            tool_executor=CustomToolExecutor(),
+            local_tools={"local.inventory.read": read_inventory},
+        )
 
 
 def test_agent_runtime_factory_requires_registry_and_executor_together(monkeypatch):
