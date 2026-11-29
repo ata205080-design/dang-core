@@ -370,16 +370,20 @@ def build_agent_core_runtime(
     if tool_registry is None:
         webhook_url = os.getenv("DANG_N8N_WEBHOOK_URL", "").strip()
         shared_secret = os.getenv("DANG_N8N_SHARED_SECRET", "")
-        if not webhook_url or len(shared_secret) < 32:
+        if bool(webhook_url) != bool(shared_secret):
             raise RuntimeError(
-                "DANG_N8N_WEBHOOK_URL and a 32-character DANG_N8N_SHARED_SECRET are required"
+                "DANG_N8N_WEBHOOK_URL and DANG_N8N_SHARED_SECRET must be configured together"
             )
+        if shared_secret and len(shared_secret) < 32:
+            raise RuntimeError("DANG_N8N_SHARED_SECRET must contain at least 32 characters")
+
         registry = SupabaseToolRegistry(supabase_client)
-        n8n_executor = N8nAdapter(
-            webhook_url=webhook_url,
-            shared_secret=shared_secret,
-        )
-        provider_adapters: dict[str, ToolExecutor] = {"n8n": n8n_executor}
+        provider_adapters: dict[str, ToolExecutor] = {}
+        if webhook_url and shared_secret:
+            provider_adapters["n8n"] = N8nAdapter(
+                webhook_url=webhook_url,
+                shared_secret=shared_secret,
+            )
         api_targets = build_api_targets_from_environment()
         if api_targets:
             provider_adapters["api"] = ApiFunctionExecutor(api_targets)
