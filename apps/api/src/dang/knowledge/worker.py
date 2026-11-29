@@ -59,24 +59,28 @@ class KnowledgeIngestionWorker:
         if not 1 <= max_concurrency <= 10:
             raise ValueError("Worker concurrency must be between 1 and 10")
         self._max_concurrency = max_concurrency
+        self._batch_lock = asyncio.Lock()
 
     async def run_batch(self, *, limit: int = 10) -> KnowledgeWorkerBatchResult:
         if not 1 <= limit <= 50:
             raise ValueError("Worker batch size must be between 1 and 50")
-        jobs = await self._queue.claim(
-            worker_id=self._worker_id,
-            limit=min(limit, self._max_concurrency),
-            lease_seconds=self._lease_seconds,
-        )
-        outcomes = await asyncio.gather(
-            *(self._process_claimed_job(job) for job in jobs)
-        )
-        return KnowledgeWorkerBatchResult(
-            claimed=len(jobs),
-            completed=outcomes.count("completed"),
-            failed=outcomes.count("failed"),
-            deferred=outcomes.count("deferred"),
-        )
+        # Serialize batch claims within this worker instance. Concurrent webhook
+        # requests must not each claim a full batch and multiply local OCR/RAM use.
+        async with self._batch_lock:
+            jobs = await self._queue.claim(
+                worker_id=self._worker_id,
+                limit=min(limit, self._max_concurrency),
+                lease_seconds=self._lease_seconds,
+            )
+            outcomes = await asyncio.gather(
+                *(self._process_claimed_job(job) for job in jobs)
+            )
+            return KnowledgeWorkerBatchResult(
+                claimed=len(jobs),
+                completed=outcomes.count("completed"),
+                failed=outcomes.count("failed"),
+                deferred=outcomes.count("deferred"),
+            )
 
     async def _process_claimed_job(self, job: KnowledgeIngestionJob) -> str:
         try:
