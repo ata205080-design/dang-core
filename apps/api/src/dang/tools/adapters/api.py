@@ -8,6 +8,7 @@ import socket
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping
 from urllib.parse import urlsplit
+from uuid import UUID
 
 import httpx
 
@@ -18,6 +19,7 @@ from dang.tools.contracts import ExecutorResult
 class ApiTarget:
     """Trusted server-side API destination; never constructed from model input."""
 
+    organization_id: UUID
     url: str
     allowed_hostname: str
     auth_header_name: str
@@ -76,7 +78,7 @@ class ApiFunctionExecutor:
 
     def __init__(
         self,
-        targets: Mapping[str, ApiTarget],
+        targets: Mapping[tuple[UUID, str], ApiTarget],
         *,
         transport: httpx.AsyncBaseTransport | None = None,
         resolver: Callable[..., Any] = socket.getaddrinfo,
@@ -85,9 +87,15 @@ class ApiFunctionExecutor:
             raise ValueError("At least one API target must be explicitly configured")
         for target_ref, target in targets.items():
             if (
-                not isinstance(target_ref, str)
-                or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", target_ref) is None
+                not isinstance(target_ref, tuple)
+                or len(target_ref) != 2
+                or not isinstance(target_ref[0], UUID)
+                or not isinstance(target_ref[1], str)
+                or re.fullmatch(
+                    r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}", target_ref[1]
+                ) is None
                 or not isinstance(target, ApiTarget)
+                or target.organization_id != target_ref[0]
             ):
                 raise ValueError("API targets must use valid references and ApiTarget values")
         self._targets = dict(targets)
@@ -95,7 +103,9 @@ class ApiFunctionExecutor:
         self._resolver = resolver
 
     @staticmethod
-    def _parse_payload(payload: dict[str, Any]) -> tuple[str, dict[str, Any], str]:
+    def _parse_payload(
+        payload: dict[str, Any],
+    ) -> tuple[UUID, str, dict[str, Any], str]:
         expected_keys = {
             "contract_version",
             "request_id",
@@ -143,8 +153,17 @@ class ApiFunctionExecutor:
             or not isinstance(payload.get("trace_id"), str)
         ):
             raise ValueError("API executor payload fields are invalid")
+        try:
+            organization_id = UUID(payload["organization_id"])
+        except (TypeError, ValueError) as exc:
+            raise ValueError("API executor organization scope is invalid") from exc
         json.dumps(arguments, allow_nan=False)
-        return tool["execution_target_ref"], payload, execution["idempotency_key"]
+        return (
+            organization_id,
+            tool["execution_target_ref"],
+            payload,
+            execution["idempotency_key"],
+        )
 
     async def _validate_public_dns(self, hostname: str, port: int = 443) -> None:
         records = await asyncio.to_thread(
@@ -160,8 +179,10 @@ class ApiFunctionExecutor:
 
     async def execute(self, payload: dict[str, Any]) -> ExecutorResult:
         try:
-            target_ref, validated_payload, idempotency_key = self._parse_payload(payload)
-            target = self._targets.get(target_ref)
+            organization_id, target_ref, validated_payload, idempotency_key = (
+                self._parse_payload(payload)
+            )
+            target = self._targets.get((organization_id, target_ref))
             if target is None:
                 return ExecutorResult(
                     status="failed", error_code="API_TARGET_NOT_REGISTERED"
