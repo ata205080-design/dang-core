@@ -91,7 +91,10 @@ async def test_gemini_adapter_maps_system_instruction_and_usage():
                 "usageMetadata": {
                     "promptTokenCount": 13,
                     "candidatesTokenCount": 5,
+                    "totalTokenCount": 18,
                 },
+                "responseId": "gemini-response-123",
+                "modelVersion": "gemini-test-v2",
             },
         )
 
@@ -104,7 +107,63 @@ async def test_gemini_adapter_maps_system_instruction_and_usage():
     )
     result = await provider.generate(request(language="fa"))
     assert result.content == "پاسخ فارسی"
+    assert result.input_tokens == 13
     assert result.output_tokens == 5
+    assert result.usage_receipt is not None
+    assert result.usage_receipt.status == "verified"
+    assert result.usage_receipt.total_token_count == 18
+    assert result.usage_receipt.provider_response_id == "gemini-response-123"
+    assert result.usage_receipt.provider_model_version == "gemini-test-v2"
+    await client.aclose()
+
+
+@pytest.mark.parametrize(
+    ("usage_metadata", "expected_status"),
+    [
+        (None, "missing"),
+        ({"promptTokenCount": 3}, "incomplete"),
+        (
+            {"promptTokenCount": 3, "candidatesTokenCount": 2, "totalTokenCount": 4},
+            "invalid",
+        ),
+        (
+            {"promptTokenCount": 3, "candidatesTokenCount": 2, "totalTokenCount": 5},
+            "verified",
+        ),
+        (
+            {"promptTokenCount": 3, "candidatesTokenCount": True, "totalTokenCount": 5},
+            "invalid",
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_gemini_usage_receipt_fails_closed_for_missing_or_invalid_metadata(
+    usage_metadata, expected_status
+):
+    async def handler(request):
+        body = {
+            "candidates": [{
+                "content": {"parts": [{"text": "Answer"}]},
+                "finishReason": "STOP",
+            }],
+            "responseId": "receipt-test-response",
+            "modelVersion": "gemini-test-v1",
+        }
+        if usage_metadata is not None:
+            body["usageMetadata"] = usage_metadata
+        return httpx.Response(200, json=body)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = GeminiProvider(
+        model="gemini-test",
+        api_key="gemini-secret",
+        capabilities=capabilities("gemini", "gemini-test"),
+        client=client,
+    )
+    result = await provider.generate(request())
+    assert result.content == "Answer"
+    assert result.usage_receipt is not None
+    assert result.usage_receipt.status == expected_status
     await client.aclose()
 
 
