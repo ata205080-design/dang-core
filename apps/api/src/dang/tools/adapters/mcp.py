@@ -252,6 +252,7 @@ class McpFunctionExecutor:
         *,
         session_id: str | None = None,
         notification: bool = False,
+        idempotency_key: str | None = None,
     ) -> tuple[dict[str, Any] | None, str | None]:
         if len(body) > target.max_request_bytes:
             raise ValueError("MCP request exceeds the configured limit")
@@ -263,6 +264,8 @@ class McpFunctionExecutor:
         }
         if session_id is not None:
             headers["MCP-Session-Id"] = session_id
+        if idempotency_key is not None:
+            headers["Idempotency-Key"] = idempotency_key
         async with client.stream("POST", target.url, content=body, headers=headers) as response:
             if response.status_code in {301, 302, 303, 307, 308}:
                 raise ValueError("MCP endpoint redirects are not allowed")
@@ -449,7 +452,11 @@ class McpFunctionExecutor:
                         {"name": remote_tool_name, "arguments": arguments},
                     )
                     call_response, _ = await self._post(
-                        client, target, call_body, session_id=session_id
+                        client,
+                        target,
+                        call_body,
+                        session_id=session_id,
+                        idempotency_key=idempotency_key,
                     )
                     call_result = self._result(call_response, 100)
                     if call_result.get("isError") is True:
