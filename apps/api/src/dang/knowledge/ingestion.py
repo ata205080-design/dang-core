@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 import re
 import unicodedata
 from collections.abc import Sequence
@@ -13,6 +14,9 @@ from dang.knowledge.contracts import KnowledgeWorkerLease
 from dang.knowledge.extractors import DocumentTextExtractor
 from dang.knowledge.malware import MalwareScanner
 from dang.knowledge.ocr import PDFOCRProcessor
+
+
+_DOCUMENT_EXTRACTION_CONCURRENCY = 2
 
 
 class TokenCodec(Protocol):
@@ -201,9 +205,12 @@ class KnowledgeIngestionPipeline:
         embedding_dimensions: int = 1024, malware_scanner: MalwareScanner | None = None,
         pdf_ocr: PDFOCRProcessor | None = None,
         language_detector: LanguageDetector | None = None,
+        max_concurrent_extractions: int = _DOCUMENT_EXTRACTION_CONCURRENCY,
     ) -> None:
         if embedding_dimensions < 1:
             raise ValueError("Embedding dimensions must be positive")
+        if not 1 <= max_concurrent_extractions <= 4:
+            raise ValueError("Concurrent document extractions must be between 1 and 4")
         self._extractor = extractor
         self._chunker = chunker
         self._embeddings = embeddings
@@ -212,6 +219,23 @@ class KnowledgeIngestionPipeline:
         self._malware_scanner = malware_scanner
         self._pdf_ocr = pdf_ocr
         self._language_detector = language_detector
+        self._extraction_slots = threading.BoundedSemaphore(max_concurrent_extractions)
+
+    def _extract_document(
+        self,
+        content: bytes,
+        filename: str,
+        content_type: str | None,
+    ) -> str:
+        # The semaphore is acquired inside the worker thread. If the awaiting
+        # coroutine is cancelled, the thread retains its slot until extraction
+        # really exits, preventing abandoned OCR threads from multiplying.
+        with self._extraction_slots:
+            return self._extractor.extract(
+                content=content,
+                filename=filename,
+                content_type=content_type,
+            )
 
     async def ingest(
         self, *, organization_id: UUID, document_id: UUID, filename: str, content: bytes,
@@ -230,10 +254,10 @@ class KnowledgeIngestionPipeline:
         if filename.lower().endswith(".pdf") and self._pdf_ocr is not None:
             extraction_content = await self._pdf_ocr.process(content)
         text = await asyncio.to_thread(
-            self._extractor.extract,
-            content=extraction_content,
-            filename=filename,
-            content_type=content_type,
+            self._extract_document,
+            extraction_content,
+            filename,
+            content_type,
         )
         # Detection is metadata-only: it must never translate or rewrite source content.
         language = await self._language_detector.detect(text) if self._language_detector else None
