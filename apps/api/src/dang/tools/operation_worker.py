@@ -159,16 +159,29 @@ class OperationOutboxWorker:
             except Exception:  # noqa: BLE001
                 pass
 
-        if not 1 <= execution.retry_delay_seconds <= 86400:
-            execution = OperationExecutionResult(
-                status="unknown_outcome",
-                error_code="HANDLER_RETURNED_INVALID_RETRY_DELAY",
-            )
-
         if execution.status not in self._ALLOWED_RESULTS:
             execution = OperationExecutionResult(
                 status="unknown_outcome",
                 error_code="HANDLER_RETURNED_INVALID_STATUS",
+            )
+        elif (
+            not isinstance(execution.retry_delay_seconds, int)
+            or isinstance(execution.retry_delay_seconds, bool)
+            or not 1 <= execution.retry_delay_seconds <= 86400
+        ):
+            execution = OperationExecutionResult(
+                status="unknown_outcome",
+                error_code="HANDLER_RETURNED_INVALID_RETRY_DELAY",
+            )
+        elif execution.status == "succeeded" and not isinstance(execution.result, dict):
+            execution = OperationExecutionResult(
+                status="unknown_outcome",
+                error_code="HANDLER_RETURNED_INVALID_SUCCESS_RESULT",
+            )
+        elif execution.result is not None and not isinstance(execution.result, dict):
+            execution = OperationExecutionResult(
+                status="unknown_outcome",
+                error_code="HANDLER_RETURNED_INVALID_RESULT",
             )
 
         saved = await self._ledger.complete_operation(
