@@ -203,3 +203,18 @@ async def test_worker_serializes_overlapping_batch_requests_before_claiming():
     assert first.completed == second.completed == 1
     assert queue.max_active_claims == 1
     assert ingestion.max_active == 1
+
+
+
+def test_worker_rejects_concurrency_above_process_safety_cap():
+    import pytest
+
+    with pytest.raises(ValueError, match="between 1 and 4"):
+        KnowledgeIngestionWorker(
+            queue=FakeQueue(),
+            client=FakeStorageClient(),
+            ingestion=FakeIngestion(),
+            worker_id="worker-test",
+            max_file_bytes=1024,
+            max_concurrency=5,
+        )
