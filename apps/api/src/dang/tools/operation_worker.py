@@ -5,7 +5,6 @@ import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol
-from uuid import UUID
 
 from dang.tools.operation_ledger import (
     OperationClaimOutcome,
@@ -96,11 +95,14 @@ class OperationOutboxWorker:
         )
 
     async def _process_event(self, event: OutboxLease) -> str:
+        if event.event_type != "agent.operation.accepted":
+            return await self._retry_event(event, "OUTBOX_EVENT_TYPE_UNSUPPORTED")
         raw_operation_id = event.payload.get("operation_id")
-        try:
-            operation_id = UUID(str(raw_operation_id))
-        except (TypeError, ValueError):
-            return await self._retry_event(event, "OUTBOX_OPERATION_ID_INVALID")
+        if raw_operation_id is not None and str(raw_operation_id) != str(event.operation_id):
+            return await self._retry_event(event, "OUTBOX_OPERATION_ID_MISMATCH")
+        # The relational outbox foreign key is authoritative; never route work
+        # using an untrusted JSON payload identifier.
+        operation_id = event.operation_id
 
         operation = await self._ledger.claim_operation(
             organization_id=event.organization_id,
