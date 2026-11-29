@@ -208,7 +208,7 @@ class TesseractPdfOCRProvider:
 
 
 class OCRDocumentTextExtractor(DocumentTextExtractor):
-    """Document extractor that OCRs PDF pages with no embedded text layer."""
+    """Extract document text and OCR supported raster images and scanned PDF pages."""
 
     def __init__(
         self,
