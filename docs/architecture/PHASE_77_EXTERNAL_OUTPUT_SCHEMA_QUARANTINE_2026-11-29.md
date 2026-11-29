@@ -14,6 +14,7 @@ The external side effect may already have completed even when its returned paylo
 - A successful external execution with no result payload is quarantined as `ACCEPTED` with `EXECUTOR_OUTPUT_MISSING`.
 - A successful external execution whose result violates the registered output schema is quarantined as `ACCEPTED` with `EXECUTOR_OUTPUT_SCHEMA_MISMATCH`.
 - The existing accepted persistence path records the outcome as accepted/uncertain; it does not call terminal `complete_idempotency`.
+- The quarantine response preserves the specific reason in its message and error code so reconciliation can distinguish a missing payload from an output-schema mismatch.
 - Durable regression tests cover both missing and schema-invalid success payloads, and assert accepted persistence, no terminal completion, and one executor call.
 
 ## Verification
