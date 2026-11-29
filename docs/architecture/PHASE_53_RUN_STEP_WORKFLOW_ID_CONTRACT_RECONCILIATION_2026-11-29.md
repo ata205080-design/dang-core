@@ -1,27 +1,26 @@
 # Phase 53 — Run-Step Workflow ID Contract Reconciliation
 
-## Status: source-only contract fix; no database or runtime deployment
+## Status: reviewed and corrected in Phase 54; source-only
 
-### Finding
+### Initial finding and correction
 
-The FastAPI persistence adapter already sent `p_workflow_id` to `record_agent_run_step`, and the recovery handler later required each persisted step to contain `workflow_id`. However, the source migration that defined the RPC did not declare that argument, did not add a `workflow_id` column, and did not return the field from `get_agent_run_resume_state`.
+The persistence adapter sends `p_workflow_id` to `record_agent_run_step`, and the recovery path requires the workflow reference in the persisted resume-state projection.
 
-This was a concrete adapter/RPC/schema contract mismatch: PostgREST RPC calls could fail on the unexpected argument, and recovery could not reliably reconstruct the workflow identifier required by the n8n observer.
+The first Phase 53 patch incorrectly placed the workflow column and RPC parameter in the earlier base migration `20261126230000_dang_run_step_recovery.sql`. A later ordered migration, `20261126233000_dang_run_step_workflow_reference.sql`, already owns that schema transition: it adds `workflow_id`, replaces the RPC signature, and returns the workflow reference from the resume-state RPC.
 
-### Source changes
+Phase 54 restored the base migration byte-for-byte from its pre-Phase-53 parent revision, keeping the workflow change in its existing follow-up migration. This avoids duplicate column creation and duplicate function definition when replaying the ordered migration chain.
 
-- Added nullable `workflow_id` to `public.agent_run_steps` in the source migration.
-- Added bounded `p_workflow_id` argument validation (1–128 characters when present).
-- Added workflow ID to INSERT and conflict-update behavior, preserving an existing value when an update omits it.
-- Returned `workflow_id` in the resume-state JSON consumed by the recovery coordinator and action handler.
-- Updated the explicit function privilege signatures for the additional text argument.
-- Extended the persistence adapter test to assert the workflow ID is sent.
-- Added a source-contract regression test tying the SQL RPC signature, persistence adapter, upsert, and resume-state projection together.
+### Retained contract coverage
+
+- The persistence adapter test asserts that `p_workflow_id` is sent.
+- A source-contract test now checks the base migration and the correct follow-up migration separately, and compares the follow-up RPC signature/projection with the adapter.
+- The follow-up migration now rejects empty workflow IDs as well as IDs longer than 128 characters.
+- The upsert preserves an existing workflow ID when an update omits it.
 
 ### Safety boundary
 
-- Changes are on the integration branch only.
-- The migration remains source-only and has not been applied to any Supabase project.
-- No live database, migration ledger, RLS policy, data, n8n workflow, Cloudflare Worker, secret, scheduler, or deployment was changed.
-- Tests and PostgreSQL migration execution have not yet been run.
-- This change does not resolve the missing canonical baseline SQL sources documented in Phase 49; migration order and full schema compatibility remain blocked pending source recovery and disposable-database validation.
+- All changes are on the integration branch only.
+- No migration was applied to Supabase.
+- No canonical database, migration ledger, RLS policy, data, n8n workflow, Cloudflare Worker, secret, scheduler, or deployment was changed.
+- Tests and PostgreSQL migration replay have not yet been executed.
+- The seven missing canonical baseline SQL sources remain a release gate; they must be recovered from authoritative history or backup, not reconstructed.
