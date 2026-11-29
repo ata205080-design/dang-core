@@ -476,6 +476,62 @@ async def test_core_stops_on_executor_failure_and_never_runs_dependents():
 
 
 @pytest.mark.asyncio
+async def test_core_rejects_guardrail_decision_for_a_different_plan():
+    definition = make_tool()
+    plan = make_plan(definition)
+    context = make_context()
+    decision = replace(allowed_decision(plan), plan_id=uuid4())
+    dispatcher = DispatcherFake([])
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(decision),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+    )
+
+    from dang.guardrails.engine import GuardrailDenied
+
+    with pytest.raises(GuardrailDenied, match="does not belong"):
+        await core.handle(
+            user_request="Do something",
+            context=context,
+            language="en",
+        )
+    assert dispatcher.calls == []
+
+
+@pytest.mark.asyncio
+async def test_core_rejects_guardrail_decision_with_mismatched_step_identity():
+    definition = make_tool()
+    plan = make_plan(definition)
+    context = make_context()
+    decision = allowed_decision(plan)
+    decision = replace(
+        decision,
+        steps=(replace(decision.steps[0], step_id="step_other"),),
+    )
+    dispatcher = DispatcherFake([])
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(decision),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+    )
+
+    from dang.guardrails.engine import GuardrailDenied
+
+    with pytest.raises(GuardrailDenied, match="does not match"):
+        await core.handle(
+            user_request="Do something",
+            context=context,
+            language="en",
+        )
+    assert dispatcher.calls == []
+
+
+@pytest.mark.asyncio
 async def test_core_does_not_dispatch_when_guardrails_deny():
     definition = make_tool()
     plan = make_plan(definition)
