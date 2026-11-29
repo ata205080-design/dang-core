@@ -74,7 +74,10 @@ class SupabaseToolOperationHandler:
             or not isinstance(tool_version, str)
             or not tool_version
             or execution_provider not in {"local", "api", "mcp", "n8n"}
-            or (workflow_id is not None and not isinstance(workflow_id, str))
+            or (
+                workflow_id is not None
+                and (not isinstance(workflow_id, str) or not workflow_id)
+            )
             or (execution_provider == "n8n" and not workflow_id)
             or not isinstance(idempotency_key, str)
             or not 16 <= len(idempotency_key) <= 200
