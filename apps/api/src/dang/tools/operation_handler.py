@@ -282,6 +282,14 @@ class SupabaseToolOperationHandler:
                 status="final_failure",
                 error_code="APPROVAL_REVALIDATION_FAILED",
             )
+        if (
+            result.status == ExecutionStatus.FAILED
+            and result.error_code == "PROVIDER_NOT_CONFIGURED"
+        ):
+            return OperationExecutionResult(
+                status="final_failure",
+                error_code="PROVIDER_NOT_CONFIGURED",
+            )
         if result.status in {ExecutionStatus.FAILED, ExecutionStatus.ACCEPTED}:
             return OperationExecutionResult(
                 status="unknown_outcome",
