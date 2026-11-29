@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import socket
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -11,11 +11,12 @@ from dang.tools.adapters.api import ApiFunctionExecutor, ApiTarget
 
 
 def make_payload(*, target_ref: str = "inventory-api-v1") -> dict:
+    organization_id = uuid4()
     return {
         "contract_version": "1.1",
         "request_id": str(uuid4()),
         "trace_id": str(uuid4()),
-        "organization_id": str(uuid4()),
+        "organization_id": str(organization_id),
         "actor": {"user_id": str(uuid4()), "role": "operator"},
         "tool": {
             "tool_id": "inventory.adjust",
@@ -30,19 +31,16 @@ def make_payload(*, target_ref: str = "inventory-api-v1") -> dict:
 
 
 def public_resolver(host, port, family, socktype):
-    return [
-        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))
-    ]
+    return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
 
 
 def private_resolver(host, port, family, socktype):
-    return [
-        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))
-    ]
+    return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
 
 
-def make_target(**overrides) -> ApiTarget:
+def make_target(organization_id: UUID, **overrides) -> ApiTarget:
     values = {
+        "organization_id": organization_id,
         "url": "https://inventory.example.com/v1/tools/execute",
         "allowed_hostname": "inventory.example.com",
         "auth_header_name": "X-API-Key",
@@ -52,9 +50,19 @@ def make_target(**overrides) -> ApiTarget:
     return ApiTarget(**values)
 
 
+def executor_for(payload: dict, target: ApiTarget, handler, resolver=public_resolver):
+    key = (UUID(payload["organization_id"]), payload["tool"]["execution_target_ref"])
+    return ApiFunctionExecutor(
+        {key: target},
+        transport=httpx.MockTransport(handler),
+        resolver=resolver,
+    )
+
+
 @pytest.mark.asyncio
-async def test_api_executor_calls_only_configured_target_and_validates_result():
+async def test_api_executor_calls_only_org_configured_target_and_validates_result():
     observed = {}
+    payload = make_payload()
 
     def handler(request: httpx.Request) -> httpx.Response:
         observed["url"] = str(request.url)
@@ -66,13 +74,8 @@ async def test_api_executor_calls_only_configured_target_and_validates_result():
             json={"status": "succeeded", "result": {"updated": 3}},
         )
 
-    executor = ApiFunctionExecutor(
-        {"inventory-api-v1": make_target()},
-        transport=httpx.MockTransport(handler),
-        resolver=public_resolver,
-    )
-
-    result = await executor.execute(make_payload())
+    executor = executor_for(payload, make_target(UUID(payload["organization_id"])), handler)
+    result = await executor.execute(payload)
 
     assert result.status == "succeeded"
     assert result.result == {"updated": 3}
@@ -85,18 +88,14 @@ async def test_api_executor_calls_only_configured_target_and_validates_result():
 @pytest.mark.asyncio
 async def test_api_executor_never_accepts_model_supplied_url_or_unknown_target():
     calls = []
+    payload = make_payload(target_ref="https://attacker.example/")
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request)
         return httpx.Response(200, json={"status": "succeeded", "result": {}})
 
-    executor = ApiFunctionExecutor(
-        {"inventory-api-v1": make_target()},
-        transport=httpx.MockTransport(handler),
-        resolver=public_resolver,
-    )
-
-    result = await executor.execute(make_payload(target_ref="https://attacker.example/"))
+    executor = executor_for(payload, make_target(UUID(payload["organization_id"])), handler)
+    result = await executor.execute(payload)
 
     assert result.status == "failed"
     assert result.error_code == "API_TARGET_NOT_REGISTERED"
@@ -106,18 +105,19 @@ async def test_api_executor_never_accepts_model_supplied_url_or_unknown_target()
 @pytest.mark.asyncio
 async def test_api_executor_rejects_private_dns_before_network_request():
     calls = []
+    payload = make_payload()
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request)
         return httpx.Response(200, json={"status": "succeeded", "result": {}})
 
-    executor = ApiFunctionExecutor(
-        {"inventory-api-v1": make_target()},
-        transport=httpx.MockTransport(handler),
+    executor = executor_for(
+        payload,
+        make_target(UUID(payload["organization_id"])),
+        handler,
         resolver=private_resolver,
     )
-
-    result = await executor.execute(make_payload())
+    result = await executor.execute(payload)
 
     assert result.status == "failed"
     assert result.error_code == "API_PAYLOAD_OR_TARGET_INVALID"
@@ -127,18 +127,14 @@ async def test_api_executor_rejects_private_dns_before_network_request():
 @pytest.mark.asyncio
 async def test_api_executor_does_not_follow_redirects_and_marks_outcome_ambiguous():
     calls = []
+    payload = make_payload()
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls.append(request)
         return httpx.Response(307, headers={"Location": "https://other.example/execute"})
 
-    executor = ApiFunctionExecutor(
-        {"inventory-api-v1": make_target()},
-        transport=httpx.MockTransport(handler),
-        resolver=public_resolver,
-    )
-
-    result = await executor.execute(make_payload())
+    executor = executor_for(payload, make_target(UUID(payload["organization_id"])), handler)
+    result = await executor.execute(payload)
 
     assert result.status == "accepted"
     assert len(calls) == 1
@@ -147,23 +143,43 @@ async def test_api_executor_does_not_follow_redirects_and_marks_outcome_ambiguou
 
 @pytest.mark.asyncio
 async def test_api_executor_bounds_response_and_keeps_unknown_result_non_terminal():
+    payload = make_payload()
+
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200,
             content=b'{"status":"succeeded","result":{"payload":"' + b"x" * 100 + b'"}}',
         )
 
-    target = make_target(max_response_bytes=64)
-    executor = ApiFunctionExecutor(
-        {"inventory-api-v1": target},
-        transport=httpx.MockTransport(handler),
-        resolver=public_resolver,
-    )
-
-    result = await executor.execute(make_payload())
+    target = make_target(UUID(payload["organization_id"]), max_response_bytes=64)
+    executor = executor_for(payload, target, handler)
+    result = await executor.execute(payload)
 
     assert result.status == "accepted"
     assert "reconciliation" in result.message
+
+
+@pytest.mark.asyncio
+async def test_api_target_reference_is_scoped_to_organization():
+    payload = make_payload()
+    other_organization = uuid4()
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(200, json={"status": "succeeded", "result": {}})
+
+    wrong_scope_key = (other_organization, "inventory-api-v1")
+    executor = ApiFunctionExecutor(
+        {wrong_scope_key: make_target(other_organization)},
+        transport=httpx.MockTransport(handler),
+        resolver=public_resolver,
+    )
+    result = await executor.execute(payload)
+
+    assert result.status == "failed"
+    assert result.error_code == "API_TARGET_NOT_REGISTERED"
+    assert calls == []
 
 
 @pytest.mark.parametrize(
@@ -176,12 +192,12 @@ async def test_api_executor_bounds_response_and_keeps_unknown_result_non_termina
         {"url": "https://inventory.example.com/v1/execute?next=https://evil.test"},
         {"auth_header_name": "Host"},
         {"auth_header_name": "Content-Length"},
-        {"auth_secret": "secret\\r\\nInjected: yes"},
+        {"auth_secret": "secret\r\nInjected: yes"},
     ],
 )
 def test_api_target_rejects_unsafe_destination_or_credentials(overrides):
     with pytest.raises(ValueError):
-        make_target(**overrides)
+        make_target(uuid4(), **overrides)
 
 
 def test_api_executor_requires_explicit_target_catalog():
