@@ -150,7 +150,9 @@ class SupabaseIdentityProvider:
             )
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code in {401, 403}:
-                raise IdentityAuthorizationError("Organization membership could not be verified") from exc
+                raise IdentityAuthorizationError(
+                    "Organization membership could not be verified"
+                ) from exc
             raise IdentityProviderUnavailableError("Membership service is unavailable") from exc
         except (httpx.HTTPError, ValueError) as exc:
             raise IdentityProviderUnavailableError("Membership service is unavailable") from exc
