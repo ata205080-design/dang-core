@@ -63,7 +63,7 @@ jobs:
       - name: Test operation acceptance atomicity, actor scope, outbox delivery, and lease fencing
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/operation_ledger_outbox.sql
       - name: Test operation ledger adapter, worker, and actor-bound tool idempotency
-        run: pytest -q tests/test_operation_ledger.py tests/test_operation_worker.py tests/test_tool_dispatcher.py tests/test_tool_dispatcher_durable.py
+        run: pytest -q tests/test_operation_ledger.py tests/test_operation_worker.py tests/test_operation_ledger_migration_contract.py tests/test_tool_dispatcher.py tests/test_tool_dispatcher_durable.py
       - name: Apply durable run-step recovery migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126230000_dang_run_step_recovery.sql
       - name: Apply atomic run lease migration
