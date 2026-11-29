@@ -116,7 +116,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 - API target lookup is bound to `(organization_id, execution_target_ref)`; a target configured for one organization cannot be selected by another.
 - Requires fixed HTTPS host/port, rejects IP-literal destinations, URL userinfo/query/fragment and path traversal, restricts auth header names, and hides secrets from object representations.
 - Resolves DNS before each request and rejects non-public addresses; production egress firewall/network policy remains mandatory to close DNS rebinding between the check and connection.
-- Redirects are disabled, request timeouts are bounded, response size is capped, and ambiguous remote outcomes remain non-terminal pending reconciliation.
+- Redirects are disabled, request/response sizes and timeouts are bounded, trusted UUID context is validated, and ambiguous remote outcomes remain non-terminal pending reconciliation.
 - Added strict server-side `DANG_API_TARGETS_JSON` configuration with per-target organization UUID and secret environment references. No secret values are placed in JSON/database.
 - Runtime now routes through `ProviderRoutingExecutor`; the existing n8n adapter remains in place and API is added only when configured. Missing providers fail closed rather than falling back to n8n.
 - Added API executor and runtime tests for tenant isolation, unknown refs, DNS, redirects, response caps, secret references and n8n compatibility. Tests/Ruff/live API verification remain unexecuted because Actions reports `steps: null` and its log artifact is unavailable.
