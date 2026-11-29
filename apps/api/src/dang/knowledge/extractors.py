@@ -13,9 +13,10 @@ from pypdf import PdfReader
 from pptx import Presentation
 
 
-
 class ImageTextOCRProvider(Protocol):
     def extract_image(self, content: bytes, *, suffix: str, languages: str) -> str: ...
+
+
 class _VisibleTextParser(HTMLParser):
     _BLOCK_TAGS: ClassVar[set[str]] = {
         "address", "article", "aside", "blockquote", "br", "dd", "div", "dl",
