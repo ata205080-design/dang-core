@@ -218,8 +218,11 @@ async def test_router_binds_gemini_usage_receipt_to_internal_call_context_only()
     )
     router = ModelRouter({"gemini": provider})
     result = await router.generate(
-        request(usage_context=context),
-        ModelRoutingPolicy(preferred_provider_ids=("gemini",), allow_fallback=False),
+        request=request(usage_context=context),
+        policy=ModelRoutingPolicy(
+            preferred_provider_ids=("gemini",),
+            allow_fallback=False,
+        ),
     )
 
     assert result.usage_event is not None
