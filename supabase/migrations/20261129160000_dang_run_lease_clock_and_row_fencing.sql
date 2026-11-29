@@ -38,17 +38,21 @@ language plpgsql
 security invoker
 set search_path = ''
 as $$
+declare
+    v_expires_at timestamptz;
 begin
     if tg_op = 'UPDATE'
        or new.status in ('running', 'awaiting_approval', 'succeeded', 'failed', 'skipped') then
-        perform 1
+        select l.expires_at
+          into v_expires_at
           from public.agent_run_leases l
          where l.organization_id = new.organization_id
            and l.run_id = new.run_id
            and l.lease_token = new.lease_token
-           and l.expires_at > clock_timestamp()
          for update;
-        if not found then
+
+        -- Evaluate wall-clock expiry only after the row lock is acquired.
+        if not found or v_expires_at <= clock_timestamp() then
             raise exception 'Active run lease required for this step transition'
                 using errcode = '42501';
         end if;
