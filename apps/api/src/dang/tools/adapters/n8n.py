@@ -50,9 +50,7 @@ class N8nAdapter:
             raise ValueError("The n8n timeout must be between 1 and 300 seconds")
         self._url = webhook_url
         self._gateway_key = shared_secret
-        self._timeout = httpx.Timeout(
-            timeout_seconds, connect=min(timeout_seconds, 5)
-        )
+        self._timeout_seconds = timeout_seconds
         self._transport = transport
 
     def _headers(self) -> dict[str, str]:
@@ -62,14 +60,33 @@ class N8nAdapter:
         }
 
     async def execute(self, payload: dict[str, Any]) -> N8nResult:
+        """Compatibility path for callers that do not supply a registry timeout."""
+        return await self.execute_with_timeout(
+            payload,
+            timeout_seconds=self._timeout_seconds,
+        )
+
+    async def execute_with_timeout(
+        self,
+        payload: dict[str, Any],
+        *,
+        timeout_seconds: int,
+    ) -> N8nResult:
+        """Execute with the timeout from the trusted, tenant-scoped tool registry."""
+        if not 1 <= timeout_seconds <= 300:
+            raise ValueError("The n8n timeout must be between 1 and 300 seconds")
         body = json.dumps(
             payload,
             separators=(",", ":"),
             sort_keys=True,
             allow_nan=False,
         ).encode("utf-8")
+        timeout = httpx.Timeout(
+            timeout_seconds,
+            connect=min(timeout_seconds, 5),
+        )
         async with httpx.AsyncClient(
-            timeout=self._timeout,
+            timeout=timeout,
             follow_redirects=False,
             transport=self._transport,
         ) as client:
