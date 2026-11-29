@@ -1,7 +1,4 @@
 from pathlib import Path
-import re
-
-
 MIGRATION = (
     Path(__file__).parents[1]
     / "supabase"
