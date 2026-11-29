@@ -406,6 +406,44 @@ async def test_approval_continuation_rejects_disabled_tool_before_snapshot_read(
 
 
 @pytest.mark.asyncio
+async def test_approval_continuation_rejects_cross_tenant_tool_before_snapshot_read():
+    organization_id, other_organization_id, requester_id = uuid4(), uuid4(), uuid4()
+    approval = build_approval(
+        organization_id=organization_id,
+        requester_id=requester_id,
+    )
+    persistence = ContinuationPersistence(approval, build_valid_snapshot(approval))
+    executor = ExecutorSuccess()
+    foreign_tool = build_tool(other_organization_id)
+
+    class ForeignToolRegistry:
+        async def get(self, organization_id, tool_id):
+            return foreign_tool
+
+        async def list_available(self, organization_id):
+            return []
+
+    dispatcher = ToolDispatcher(
+        registry=ForeignToolRegistry(),
+        idempotency=InMemoryIdempotencyStore(),
+        approvals=object(),
+        executor=executor,
+        execution_persistence=persistence,
+    )
+
+    result = await dispatcher.resume_approved(
+        approval_id=approval.approval_id,
+        context=build_context(organization_id, requester_id),
+    )
+
+    assert result.status == ExecutionStatus.REJECTED
+    assert result.error_code == "POLICY_DENIED"
+    assert persistence.snapshot_calls == 0
+    assert persistence.reservation_calls == []
+    assert executor.payloads == []
+
+
+@pytest.mark.asyncio
 async def test_approval_continuation_rejects_snapshot_arguments_not_bound_to_approval():
     organization_id, requester_id = uuid4(), uuid4()
     approval = build_approval(
