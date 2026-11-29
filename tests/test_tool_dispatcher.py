@@ -114,6 +114,7 @@ async def test_dispatch_supports_custom_tool_without_legacy_workflow_id():
         allowed_roles={"operator"},
         risk_level=RiskLevel.LOW,
         execution_provider="local",
+        execution_target_ref="local.inventory",
         input_schema={"type": "object", "additionalProperties": False},
     )
     executor = FakeExecutor()
@@ -135,6 +136,7 @@ async def test_dispatch_supports_custom_tool_without_legacy_workflow_id():
     assert result.status == ExecutionStatus.SUCCEEDED
     assert executor.payloads[0]["tool"]["execution_provider"] == "local"
     assert executor.payloads[0]["tool"]["workflow_id"] is None
+    assert executor.payloads[0]["tool"]["execution_target_ref"] == "local.inventory"
 
 
 @pytest.mark.asyncio
@@ -156,6 +158,7 @@ async def test_dispatcher_routes_tool_to_declared_provider():
         allowed_roles={"operator"},
         risk_level=RiskLevel.LOW,
         execution_provider="api",
+        execution_target_ref="inventory-api-v1",
         input_schema={"type": "object", "additionalProperties": False},
     )
     local_executor = FakeExecutor()
@@ -182,6 +185,7 @@ async def test_dispatcher_routes_tool_to_declared_provider():
     assert api_executor.calls == 1
     assert local_executor.calls == 0
     assert api_executor.payloads[0]["tool"]["execution_provider"] == "api"
+    assert api_executor.payloads[0]["tool"]["execution_target_ref"] == "inventory-api-v1"
 
 
 @pytest.mark.asyncio
