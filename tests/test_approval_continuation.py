@@ -370,8 +370,39 @@ async def test_approval_continuation_rechecks_current_role_before_execution():
 
     assert result.status == ExecutionStatus.REJECTED
     assert result.error_code == "POLICY_DENIED"
+    assert persistence.snapshot_calls == 0
     assert executor.payloads == []
     assert persistence.reservation_calls == []
+
+
+@pytest.mark.asyncio
+async def test_approval_continuation_rejects_disabled_tool_before_snapshot_read():
+    organization_id, requester_id = uuid4(), uuid4()
+    approval = build_approval(
+        organization_id=organization_id,
+        requester_id=requester_id,
+    )
+    persistence = ContinuationPersistence(approval, build_valid_snapshot(approval))
+    executor = ExecutorSuccess()
+    disabled_tool = build_tool(organization_id).model_copy(update={"enabled": False})
+    dispatcher = ToolDispatcher(
+        registry=RegistryAllowed(disabled_tool),
+        idempotency=InMemoryIdempotencyStore(),
+        approvals=object(),
+        executor=executor,
+        execution_persistence=persistence,
+    )
+
+    result = await dispatcher.resume_approved(
+        approval_id=approval.approval_id,
+        context=build_context(organization_id, requester_id),
+    )
+
+    assert result.status == ExecutionStatus.REJECTED
+    assert result.error_code == "POLICY_DENIED"
+    assert persistence.snapshot_calls == 0
+    assert persistence.reservation_calls == []
+    assert executor.payloads == []
 
 
 @pytest.mark.asyncio
