@@ -48,7 +48,7 @@ class N8nExecutionObserver:
             parsed_url.port
         except ValueError as exc:
             raise ValueError("n8n API base URL has an invalid port") from exc
-        if not api_key.strip() or "\\r" in api_key or "\\n" in api_key:
+        if not api_key.strip() or "\r" in api_key or "\n" in api_key:
             raise ValueError("n8n API key is required and must be a single-line value")
         if not 1 <= timeout_seconds <= 60:
             raise ValueError("Timeout must be between 1 and 60 seconds")
