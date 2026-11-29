@@ -14,6 +14,21 @@ permissions:
   contents: read
 
 jobs:
+  baseline-source-gate:
+    name: Canonical baseline source gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Require exact canonical baseline migration sources
+        env:
+          PYTHONPATH: apps/api/src
+        run: python scripts/check_migration_baseline.py --strict
+
   test:
     runs-on: ubuntu-latest
     services:
