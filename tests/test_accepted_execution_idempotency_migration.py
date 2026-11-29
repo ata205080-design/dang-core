@@ -51,3 +51,24 @@ def test_phase48_migration_has_a_fail_closed_canonical_schema_preflight():
     assert "expected response consistency constraint is absent" in migration
     assert "execution_idempotency_response_consistency" in migration
     assert "recover and verify its canonical source migration first" in migration
+
+
+
+def test_expired_reserved_lease_is_quarantined_instead_of_reclaimed():
+    root = Path(__file__).resolve().parents[1]
+    migration = (
+        root
+        / "supabase/migrations/20261129130000_dang_accepted_execution_idempotency.sql"
+    ).read_text().lower()
+    match = re.search(
+        r"if v_row\.lease_expires_at <= now\(\) then(.*?)end if;",
+        migration,
+        flags=re.DOTALL,
+    )
+    assert match is not None
+    expired_branch = re.sub(r"\s+", " ", match.group(1))
+    assert "set status = 'accepted'" in expired_branch
+    assert "idempotency_lease_expired_uncertain" in expired_branch
+    assert "'outcome', 'in_progress'" in expired_branch
+    assert "lease_token = gen_random_uuid()" not in expired_branch
+    assert "'outcome', 'acquired'" not in expired_branch
