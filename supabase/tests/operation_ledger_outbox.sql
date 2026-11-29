@@ -39,7 +39,9 @@ begin
     if has_table_privilege('anon', 'public.agent_operations', 'select')
        or has_table_privilege('authenticated', 'public.agent_operations', 'select')
        or has_table_privilege('anon', 'public.agent_outbox', 'select')
-       or has_table_privilege('authenticated', 'public.agent_outbox', 'select') then
+       or has_table_privilege('authenticated', 'public.agent_outbox', 'select')
+       or has_table_privilege('service_role', 'public.agent_operations', 'select')
+       or has_table_privilege('service_role', 'public.agent_outbox', 'select') then
         raise exception 'client roles must not read operation ledger or outbox payloads';
     end if;
     if has_function_privilege(
@@ -48,6 +50,14 @@ begin
         'execute'
     ) then
         raise exception 'authenticated role must not execute service-only operation acceptance';
+    end if;
+
+    if not has_function_privilege(
+        'service_role',
+        'public.accept_agent_operation(uuid, uuid, text, text, smallint, text, text, jsonb, integer)',
+        'execute'
+    ) then
+        raise exception 'service_role must execute operation acceptance through its RPC';
     end if;
 
     -- A failure while inserting the outbox event must roll back the operation row.
