@@ -89,6 +89,7 @@ def build_api_targets_from_environment() -> dict[tuple[UUID, str], ApiTarget]:
         "auth_header_name",
         "secret_env",
         "timeout_seconds",
+        "max_request_bytes",
         "max_response_bytes",
     }
     targets: dict[tuple[UUID, str], ApiTarget] = {}
@@ -134,6 +135,7 @@ def build_api_targets_from_environment() -> dict[tuple[UUID, str], ApiTarget]:
                 auth_header_name=item["auth_header_name"],
                 auth_secret=secret,
                 timeout_seconds=item.get("timeout_seconds", 20),
+                max_request_bytes=item.get("max_request_bytes", 1_048_576),
                 max_response_bytes=item.get("max_response_bytes", 1_048_576),
             )
         except (TypeError, ValueError) as exc:
