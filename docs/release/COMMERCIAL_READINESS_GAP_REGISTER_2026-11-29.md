@@ -16,6 +16,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Phase 122: knowledge/RAG production readiness audit.
 - Phase 123: billing and account privacy safety audit.
 - Phase 124: Agent Core, memory, and product-mode audit.
+- Phase 125: bounded JPG/JPEG/PNG OCR source implementation and regression coverage added; test execution remains unverified.
 - Phase 126: provider-neutral registry/executor injection seam; default Supabase+n8n path preserved.
 - PPTX support: added bounded PowerPoint slide text/table extraction, declared python-pptx dependency, and added two focused tests. Source files were fetched back from GitHub to verify the changes.
 
