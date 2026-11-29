@@ -23,7 +23,7 @@ The recovery worker also needed to independently validate the acquired claim res
    - Uses `clock_timestamp()` for lease expiry and heartbeat calculations in claim, renewal, release, step fencing, and advisory recovery-candidate discovery.
    - Preserves the existing RPC signatures and reasserts service-role-only grants.
    - Fails closed if expected baseline tables, RPCs, or the trigger are absent.
-4. Added migration contract tests for wall-clock expiry, row locking, recovery discovery, and RPC/privilege boundaries.
+4. Added five migration contract tests covering wall-clock expiry, row locking, recovery discovery, RPC/privilege boundaries, and complete dollar-quoted function bodies.
 5. Added the changed recovery source and tests to the CI Ruff scope.
 
 ## Source audit correction
