@@ -131,6 +131,8 @@ class ToolDispatcher:
             "tool": {
                 "tool_id": tool.tool_id,
                 "version": tool.version,
+                "execution_provider": tool.execution_provider,
+                "workflow_id": tool.workflow_id,
             },
             "input": request.arguments,
             "execution": {
@@ -168,6 +170,8 @@ class ToolDispatcher:
                         {
                             "tool_id": tool.tool_id,
                             "version": tool.version,
+                            "execution_provider": tool.execution_provider,
+                            "workflow_id": tool.workflow_id,
                             "organization_id": str(context.organization_id),
                             "actor_user_id": str(context.user_id),
                             "arguments": request.arguments,
@@ -220,6 +224,8 @@ class ToolDispatcher:
                     {
                         "tool_id": tool.tool_id,
                         "version": tool.version,
+                        "execution_provider": tool.execution_provider,
+                        "workflow_id": tool.workflow_id,
                         "organization_id": str(context.organization_id),
                         "actor_user_id": str(context.user_id),
                         "arguments": request.arguments,
@@ -343,6 +349,8 @@ class ToolDispatcher:
             {
                 "tool_id": tool.tool_id,
                 "version": tool.version,
+                "execution_provider": tool.execution_provider,
+                "workflow_id": tool.workflow_id,
                 "organization_id": str(context.organization_id),
                 "actor_user_id": str(context.user_id),
                 "arguments": request.arguments,
