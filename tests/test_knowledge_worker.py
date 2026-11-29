@@ -44,9 +44,19 @@ class FakeQueue:
 
 
 class FakeStorageClient:
+    def __init__(self, *, delay=0):
+        self.delay = delay
+        self.cancelled = False
+
     async def download_storage_object(self, **kwargs):
         assert kwargs["object_path"] == _job().source_uri
-        return b"safe pdf bytes"
+        try:
+            if self.delay:
+                await asyncio.sleep(self.delay)
+            return b"safe pdf bytes"
+        except asyncio.CancelledError:
+            self.cancelled = True
+            raise
 
 
 class FakeIngestion:
@@ -68,10 +78,10 @@ class FakeIngestion:
             raise
 
 
-def _worker(queue, ingestion):
+def _worker(queue, ingestion, storage=None):
     return KnowledgeIngestionWorker(
         queue=queue,
-        client=FakeStorageClient(),
+        client=storage or FakeStorageClient(),
         ingestion=ingestion,
         worker_id="worker-test",
         max_file_bytes=1024,
@@ -120,4 +130,29 @@ async def test_worker_cancels_processing_when_lease_is_lost():
     assert result.deferred == 1
     assert result.failed == 0
     assert ingestion.cancelled is True
+    assert queue.failures == []
+
+
+
+async def test_worker_heartbeats_while_storage_download_is_in_progress():
+    queue = FakeQueue()
+    storage = FakeStorageClient(delay=0.04)
+    ingestion = FakeIngestion()
+    result = await _worker(queue, ingestion, storage).run_batch(limit=1)
+
+    assert result.completed == 1
+    assert queue.heartbeats >= 1
+    assert len(ingestion.calls) == 1
+
+
+async def test_worker_cancels_storage_download_when_lease_is_lost():
+    queue = FakeQueue(heartbeat_result=False)
+    storage = FakeStorageClient(delay=1)
+    ingestion = FakeIngestion()
+    result = await _worker(queue, ingestion, storage).run_batch(limit=1)
+
+    assert result.deferred == 1
+    assert result.failed == 0
+    assert storage.cancelled is True
+    assert ingestion.calls == []
     assert queue.failures == []
