@@ -18,7 +18,7 @@ The Phase48 migration now changes the expired-reservation branch:
 - It does not rotate the lease token and does not return `acquired`.
 - The dispatcher now catches an exception while persisting a normal `accepted` response and returns an explicit uncertain `accepted` result instead of leaking an unhandled persistence exception.
 
-The existing Phase48 accepted-state check constraint already permits `accepted` only with a non-null response. No new status or table is introduced.
+The Phase48 migration now updates both existing PostgreSQL constraints: the response-consistency constraint and the separate status allowlist constraint. Without updating the status allowlist, PostgreSQL would reject `accepted` even though the response constraint permits it. The migration preflight now fails closed if either expected constraint is absent. No new status or table is introduced.
 
 ### Trade-off
 
