@@ -56,7 +56,7 @@ class SupabaseToolRegistry(ToolRegistry):
         if not isinstance(config, dict):
             raise TypeError("Tool registry config must be a JSON object")
         provider = config.get("execution_provider", "n8n")
-        if provider not in {"local", "api", "mcp", "n8n"}:
+        if not isinstance(provider, str) or provider not in {"local", "api", "mcp", "n8n"}:
             raise ValueError("Tool config has an unsupported execution_provider")
 
         tool_risk = RiskLevel(row["risk_level"])
