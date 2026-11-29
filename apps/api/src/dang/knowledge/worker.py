@@ -110,7 +110,7 @@ class KnowledgeIngestionWorker:
             raise ValueError("Knowledge job filename metadata is invalid")
         if content_type is not None and not isinstance(content_type, str):
             raise ValueError("Knowledge job content type metadata is invalid")
-        self._validate_source_uri(job)
+        self._validate_source_uri(job, filename)
         lease = KnowledgeWorkerLease(job.job_id, job.lease_token)
         heartbeat_task = asyncio.create_task(self._heartbeat(job))
         download_task = asyncio.create_task(
@@ -158,16 +158,18 @@ class KnowledgeIngestionWorker:
             await asyncio.gather(*tasks, return_exceptions=True)
 
     @staticmethod
-    def _validate_source_uri(job: KnowledgeIngestionJob) -> None:
+    def _validate_source_uri(job: KnowledgeIngestionJob, filename: str) -> None:
         parts = job.source_uri.split("/")
         if (
-            len(parts) != 3
+            not filename
+            or filename in {".", ".."}
+            or "/" in filename
+            or "\\" in filename
+            or "\x00" in filename
+            or len(parts) != 3
             or parts[0] != str(job.organization_id)
             or parts[1] != str(job.document_id)
-            or not parts[2]
-            or parts[2] in {".", ".."}
-            or "\\" in parts[2]
-            or "\x00" in parts[2]
+            or parts[2] != filename
         ):
             raise ValueError("Knowledge storage object path does not match the claimed job")
 
