@@ -56,7 +56,6 @@ def test_tool_definition_can_use_a_non_n8n_executor_without_workflow_id():
     assert definition.workflow_id is None
 
 
-
 def test_tool_definition_requires_workflow_id_for_n8n_provider():
     from dang.tools.contracts import RiskLevel, ToolDefinition
 
