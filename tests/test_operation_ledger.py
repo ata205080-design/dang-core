@@ -127,6 +127,11 @@ async def test_claim_operation_requires_complete_lease_on_acquired():
         return httpx.Response(200, json={
             "outcome": "acquired",
             "operation_id": str(operation_id),
+            "organization_id": str(uuid4()),
+            "actor_user_id": str(uuid4()),
+            "operation_type": "inventory.adjust",
+            "idempotency_key": "inventory-adjust-000001",
+            "status": "running",
             "lease_token": str(token),
             "lease_generation": 4,
             "lease_worker_id": "operation-worker-1",
