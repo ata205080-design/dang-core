@@ -1,0 +1,161 @@
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+
+from dang.tools.operation_ledger import (
+    OperationClaimOutcome,
+    OperationLease,
+    OutboxLease,
+)
+from dang.tools.operation_worker import (
+    OperationExecutionResult,
+    OperationOutboxWorker,
+)
+
+
+class FakeLedger:
+    def __init__(self, *, claim_outcome=OperationClaimOutcome.ACQUIRED, operation_status="running"):
+        self.organization_id = uuid4()
+        self.operation_id = uuid4()
+        self.actor_id = uuid4()
+        self.outbox_id = uuid4()
+        self.lease_token = uuid4()
+        self.events = [OutboxLease(
+            outbox_id=self.outbox_id,
+            organization_id=self.organization_id,
+            operation_id=self.operation_id,
+            event_type="agent.operation.accepted",
+            payload={"operation_id": str(self.operation_id)},
+            lease_token=uuid4(),
+            attempt_count=1,
+            lease_expires_at=datetime.now(UTC) + timedelta(seconds=60),
+        )]
+        self.claim_outcome = claim_outcome
+        self.operation_status = operation_status
+        self.completed_operations = []
+        self.completed_outbox = []
+        self.failed_outbox = []
+
+    async def reconcile_expired_operations(self, *, limit):
+        return 0
+
+    async def claim_outbox(self, *, worker_id, limit):
+        return self.events
+
+    async def claim_operation(self, *, organization_id, operation_id, worker_id):
+        return OperationLease(
+            outcome=self.claim_outcome,
+            operation_id=self.operation_id,
+            organization_id=self.organization_id,
+            actor_user_id=self.actor_id,
+            operation_type="inventory.adjust",
+            idempotency_key="inventory-adjust-000001",
+            status=self.operation_status,
+            lease_token=self.lease_token if self.claim_outcome == OperationClaimOutcome.ACQUIRED else None,
+            lease_generation=1 if self.claim_outcome == OperationClaimOutcome.ACQUIRED else None,
+            lease_worker_id="worker-1" if self.claim_outcome == OperationClaimOutcome.ACQUIRED else None,
+            lease_expires_at=datetime.now(UTC) + timedelta(seconds=60),
+            attempt_count=1,
+            payload={"delta": 3},
+        )
+
+    async def complete_operation(self, **kwargs):
+        self.completed_operations.append(kwargs)
+        return True
+
+    async def complete_outbox(self, **kwargs):
+        self.completed_outbox.append(kwargs)
+        return True
+
+    async def fail_outbox(self, **kwargs):
+        self.failed_outbox.append(kwargs)
+        return "pending"
+
+
+class FakeHandler:
+    def __init__(self, result=None, error=None):
+        self.result = result or OperationExecutionResult(status="succeeded", result={"updated": 3})
+        self.error = error
+        self.calls = 0
+
+    async def execute(self, operation):
+        self.calls += 1
+        if self.error:
+            raise self.error
+        return self.result
+
+
+@pytest.mark.asyncio
+async def test_worker_executes_and_acknowledges_successful_operation():
+    ledger = FakeLedger()
+    handler = FakeHandler()
+    report = await OperationOutboxWorker(
+        ledger=ledger, handler=handler, worker_id="worker-1"
+    ).run_once()
+
+    assert report.claimed == 1
+    assert report.succeeded == 1
+    assert handler.calls == 1
+    assert ledger.completed_operations[0]["status"] == "succeeded"
+    assert ledger.completed_operations[0]["lease_generation"] == 1
+    assert len(ledger.completed_outbox) == 1
+    assert ledger.failed_outbox == []
+
+
+@pytest.mark.asyncio
+async def test_worker_requeues_outbox_after_known_retryable_failure():
+    ledger = FakeLedger()
+    handler = FakeHandler(OperationExecutionResult(
+        status="retryable_failure", error_code="TEMPORARY", retry_delay_seconds=45
+    ))
+    report = await OperationOutboxWorker(
+        ledger=ledger, handler=handler, worker_id="worker-1"
+    ).run_once()
+
+    assert report.retry_scheduled == 1
+    assert ledger.completed_operations[0]["status"] == "retryable_failure"
+    assert ledger.failed_outbox[0]["retry_delay_seconds"] == 45
+    assert ledger.completed_outbox == []
+
+
+@pytest.mark.asyncio
+async def test_worker_quarantines_handler_exception_as_unknown_outcome():
+    ledger = FakeLedger()
+    handler = FakeHandler(error=RuntimeError("connection lost after side effect"))
+    report = await OperationOutboxWorker(
+        ledger=ledger, handler=handler, worker_id="worker-1"
+    ).run_once()
+
+    assert report.quarantined == 1
+    assert ledger.completed_operations[0]["status"] == "unknown_outcome"
+    assert ledger.completed_operations[0]["error_code"] == "HANDLER_OUTCOME_UNKNOWN"
+    assert len(ledger.completed_outbox) == 1
+
+
+@pytest.mark.asyncio
+async def test_worker_acknowledges_event_already_owned_by_another_worker():
+    ledger = FakeLedger(
+        claim_outcome=OperationClaimOutcome.NOT_CLAIMABLE,
+        operation_status="running",
+    )
+    handler = FakeHandler()
+    report = await OperationOutboxWorker(
+        ledger=ledger, handler=handler, worker_id="worker-2"
+    ).run_once()
+
+    assert report.ignored == 1
+    assert handler.calls == 0
+    assert len(ledger.completed_outbox) == 1
+    assert ledger.completed_operations == []
+
+
+@pytest.mark.asyncio
+async def test_worker_does_not_execute_missing_operation():
+    ledger = FakeLedger(claim_outcome=OperationClaimOutcome.NOT_FOUND)
+    handler = FakeHandler()
+    report = await OperationOutboxWorker(
+        ledger=ledger, handler=handler, worker_id="worker-1"
+    ).run_once()
+    assert report.ignored == 1
+    assert handler.calls == 0
