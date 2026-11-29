@@ -328,6 +328,71 @@ class SupabaseOperationLedger:
             raise TypeError("Expired operation reconciliation RPC returned a non-integer result")
         return result
 
+    async def get_status(
+        self,
+        *,
+        organization_id: UUID,
+        operation_id: UUID,
+        access_token: str,
+    ) -> dict[str, Any] | None:
+        if not access_token or any(char.isspace() for char in access_token):
+            raise ValueError("A verified user access token is required")
+        response = await self._client.rpc(
+            "get_agent_operation_status",
+            {
+                "p_organization_id": str(organization_id),
+                "p_operation_id": str(operation_id),
+            },
+            access_token=access_token,
+        )
+        if response is None:
+            return None
+        if not isinstance(response, dict):
+            raise TypeError("Operation status RPC returned an invalid response")
+        expected_fields = {
+            "operation_id",
+            "request_id",
+            "status",
+            "result",
+            "error_code",
+            "created_at",
+            "updated_at",
+            "completed_at",
+        }
+        if set(response) != expected_fields:
+            raise ValueError("Operation status RPC returned an unexpected field set")
+        try:
+            returned_id = UUID(response["operation_id"])
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Operation status RPC returned an invalid operation ID") from exc
+        if returned_id != operation_id:
+            raise ValueError("Operation status RPC returned a different operation")
+        if response["status"] not in {
+            "accepted",
+            "running",
+            "succeeded",
+            "retryable_failure",
+            "final_failure",
+            "cancelled",
+            "unknown_outcome",
+        }:
+            raise ValueError("Operation status RPC returned an unsupported status")
+        if not isinstance(response["request_id"], str) or not response["request_id"]:
+            raise ValueError("Operation status RPC returned an invalid request ID")
+        if response["result"] is not None and not isinstance(response["result"], dict):
+            raise TypeError("Operation status result must be an object or null")
+        if response["error_code"] is not None and not isinstance(response["error_code"], str):
+            raise TypeError("Operation status error code must be a string or null")
+        for field in ("created_at", "updated_at"):
+            if not isinstance(response[field], str):
+                raise TypeError(f"Operation status {field} must be a timestamp")
+        if response["completed_at"] is not None and not isinstance(response["completed_at"], str):
+            raise TypeError("Operation status completed_at must be a timestamp or null")
+        return {
+            **response,
+            "operation_id": str(returned_id),
+        }
+
     async def resolve_unknown_operation(
         self,
         *,
