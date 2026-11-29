@@ -217,6 +217,12 @@ def create_app(
                 detail="Identity verification service is unavailable",
             ) from exc
 
+        if identity.organization_id != body.organization_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Authenticated organization does not match the requested organization",
+            )
+
         request_id = body.request_id or uuid4()
         conversation_id = body.conversation_id
         conversation_context = ""
@@ -394,6 +400,12 @@ def create_app(
                 status_code=502,
                 detail="Identity verification service is unavailable",
             ) from exc
+
+        if identity.organization_id != body.organization_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Authenticated organization does not match the requested organization",
+            )
 
         context = TrustedExecutionContext(
             request_id=uuid4(),
