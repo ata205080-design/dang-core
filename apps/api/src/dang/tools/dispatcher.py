@@ -113,6 +113,7 @@ class ToolDispatcher:
                 "tool_id": tool.tool_id,
                 "version": tool.version,
                 "organization_id": str(context.organization_id),
+                "actor_user_id": str(context.user_id),
                 "arguments": request.arguments,
             },
             sort_keys=True,
