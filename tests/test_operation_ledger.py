@@ -272,3 +272,42 @@ def test_operation_fingerprint_is_canonical_and_bound_to_actor_and_operation_typ
     assert first == same
     assert first != other_actor
     assert first != other_operation
+
+@pytest.mark.asyncio
+async def test_unknown_outcome_resolution_is_manager_scoped_rpc_only():
+    organization_id, operation_id, resolver_id = uuid4(), uuid4(), uuid4()
+
+    def handler(request):
+        assert request.url.path.endswith("/rpc/resolve_unknown_agent_operation")
+        import json
+        body = json.loads(request.read())
+        assert body["p_organization_id"] == str(organization_id)
+        assert body["p_operation_id"] == str(operation_id)
+        assert body["p_resolver_user_id"] == str(resolver_id)
+        assert body["p_resolution"] == "succeeded"
+        return httpx.Response(200, json=True)
+
+    saved = await SupabaseOperationLedger(make_client(handler)).resolve_unknown_operation(
+        organization_id=organization_id,
+        operation_id=operation_id,
+        resolver_user_id=resolver_id,
+        resolution="succeeded",
+        reason="Verified the external inventory ledger",
+        result={"updated": 3},
+    )
+    assert saved is True
+
+
+@pytest.mark.asyncio
+async def test_unknown_outcome_resolution_rejects_nonterminal_resolution():
+    ledger = SupabaseOperationLedger(make_client(
+        lambda request: httpx.Response(200, json=True)
+    ))
+    with pytest.raises(ValueError, match="terminal"):
+        await ledger.resolve_unknown_operation(
+            organization_id=uuid4(),
+            operation_id=uuid4(),
+            resolver_user_id=uuid4(),
+            resolution="retryable_failure",
+            reason="Not verified",
+        )
