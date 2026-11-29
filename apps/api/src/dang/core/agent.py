@@ -19,6 +19,7 @@ from dang.tools.contracts import (
     TrustedExecutionContext,
 )
 from dang.tools.dispatcher import ToolDispatcher
+from dang.tools.operation_ledger import SupabaseOperationLedger
 from dang.tools.registry import ToolRegistry
 
 AgentRunStatus = Literal[
@@ -71,6 +72,7 @@ class AgentCore:
         guardrails: GuardrailEngine,
         dispatcher: ToolDispatcher,
         responder: FinalResponseGenerator,
+        operation_ledger: SupabaseOperationLedger | None = None,
         knowledge_search: KnowledgeSearchService | None = None,
         max_knowledge_hits: int = 8,
         max_knowledge_context_chars: int = 16000,
@@ -84,6 +86,7 @@ class AgentCore:
         self._guardrails = guardrails
         self._dispatcher = dispatcher
         self._responder = responder
+        self._operation_ledger = operation_ledger
         self._knowledge_search = knowledge_search
         self._max_knowledge_hits = max_knowledge_hits
         self._max_knowledge_context_chars = max_knowledge_context_chars
@@ -160,6 +163,12 @@ class AgentCore:
         )
 
         results: list[tuple[str, ToolExecutionResult]] = []
+        tool_steps = [step for step in plan.steps if step.kind != "respond"]
+        use_durable_acceptance = (
+            self._operation_ledger is not None
+            and len(tool_steps) == 1
+            and not tool_steps[0].depends_on
+        )
         successful_steps: set[str] = set()
         successful_results: dict[str, ToolExecutionResult] = {}
         for step in plan.steps:
@@ -229,7 +238,14 @@ class AgentCore:
                 arguments=resolved_arguments,
                 idempotency_key=idempotency_key,
             )
-            result = await self._dispatcher.dispatch(execution_request, trusted_context)
+            if use_durable_acceptance:
+                result = await self._dispatcher.accept_operation(
+                    execution_request,
+                    trusted_context,
+                    ledger=self._operation_ledger,
+                )
+            else:
+                result = await self._dispatcher.dispatch(execution_request, trusted_context)
             results.append((step.step_id, result))
 
             if result.status == ExecutionStatus.SUCCEEDED:
