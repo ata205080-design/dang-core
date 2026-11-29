@@ -63,9 +63,14 @@ class DispatcherFake:
     def __init__(self, results):
         self.results = list(results)
         self.calls = []
+        self.accept_calls = []
 
     async def dispatch(self, request, context):
         self.calls.append((request, context))
+        return self.results.pop(0)
+
+    async def accept_operation(self, request, context, *, ledger):
+        self.accept_calls.append((request, context, ledger))
         return self.results.pop(0)
 
 
@@ -531,3 +536,77 @@ async def test_core_can_answer_without_executing_tools():
     assert result.status == "completed"
     assert result.response == "پاسخ نهایی"
     assert responder.calls[0]["execution_results"] == []
+
+
+
+@pytest.mark.asyncio
+async def test_core_accepts_single_independent_tool_step_durably_when_ledger_is_injected():
+    definition = make_tool()
+    plan = make_plan(definition)
+    context = make_context()
+    operation_id = uuid4()
+    dispatcher = DispatcherFake([
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.ACCEPTED,
+            operation_id=operation_id,
+        )
+    ])
+    ledger = object()
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+        operation_ledger=ledger,
+    )
+
+    result = await core.handle(
+        user_request="Adjust inventory",
+        context=context,
+        language="en",
+    )
+
+    assert result.status == "in_progress"
+    assert dispatcher.calls == []
+    assert len(dispatcher.accept_calls) == 1
+    assert dispatcher.accept_calls[0][2] is ledger
+    assert result.step_results[0][1].operation_id == operation_id
+
+
+@pytest.mark.asyncio
+async def test_core_keeps_multi_step_plans_synchronous_until_durable_resume_exists():
+    definition = make_tool()
+    plan = make_plan(definition, step_count=2)
+    context = make_context()
+    dispatcher = DispatcherFake([
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.SUCCEEDED,
+            result={"value": "first"},
+        ),
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.SUCCEEDED,
+            result={"value": "second"},
+        ),
+    ])
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+        operation_ledger=object(),
+    )
+
+    result = await core.handle(
+        user_request="Run two dependent operations",
+        context=context,
+        language="en",
+    )
+
+    assert result.status == "completed"
+    assert len(dispatcher.calls) == 2
+    assert dispatcher.accept_calls == []
