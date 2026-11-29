@@ -122,13 +122,27 @@ class LocalFunctionExecutor:
                 handler(arguments, context),
                 timeout=self._timeout_seconds,
             )
-            if not isinstance(result, dict):
-                return ExecutorResult(status="failed", error_code="LOCAL_OUTPUT_INVALID")
-            json.dumps(result, allow_nan=False)
-            return ExecutorResult(status="succeeded", result=result)
         except TimeoutError:
-            return ExecutorResult(status="failed", error_code="LOCAL_EXECUTION_TIMEOUT")
-        except (TypeError, ValueError):
-            return ExecutorResult(status="failed", error_code="LOCAL_OUTPUT_INVALID")
+            return ExecutorResult(
+                status="accepted",
+                message="Local execution timed out; the side-effect outcome requires reconciliation",
+            )
         except Exception:  # noqa: BLE001
-            return ExecutorResult(status="failed", error_code="LOCAL_EXECUTION_FAILED")
+            return ExecutorResult(
+                status="accepted",
+                message="Local execution ended without a definitive outcome; reconciliation is required",
+            )
+
+        if not isinstance(result, dict):
+            return ExecutorResult(
+                status="accepted",
+                message="Local execution returned an invalid result; reconciliation is required",
+            )
+        try:
+            json.dumps(result, allow_nan=False)
+        except (TypeError, ValueError):
+            return ExecutorResult(
+                status="accepted",
+                message="Local execution returned a non-JSON result; reconciliation is required",
+            )
+        return ExecutorResult(status="succeeded", result=result)
