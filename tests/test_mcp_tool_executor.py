@@ -296,21 +296,85 @@ async def test_mcp_executor_marks_lost_tool_call_response_as_unknown():
 
 
 @pytest.mark.asyncio
-async def test_mcp_executor_fails_closed_on_sse_response_in_json_only_adapter():
+async def test_mcp_executor_supports_bounded_sse_responses_and_ignores_progress_events():
     payload = make_payload()
+    observed = []
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def sse_response(request_id: int, result: dict) -> httpx.Response:
+        progress = {
+            "jsonrpc": "2.0",
+            "method": "notifications/progress",
+            "params": {"progress": 1},
+        }
+        final = {"jsonrpc": "2.0", "id": request_id, "result": result}
+        content = (
+            "event: message\\ndata: "
+            + json.dumps(progress)
+            + "\\n\\nevent: message\\ndata: "
+            + json.dumps(final)
+            + "\\n\\n"
+        )
         return httpx.Response(
             200,
-            headers={"Content-Type": "text/event-stream"},
-            content=b"event: message\ndata: {}\n\n",
+            headers={
+                "Content-Type": "text/event-stream",
+                "MCP-Session-Id": "sse-session",
+            },
+            content=content.encode("utf-8"),
         )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        observed.append(body["method"])
+        if body["method"] == "initialize":
+            return sse_response(
+                1,
+                {
+                    "protocolVersion": "2025-06-18",
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "inventory-mcp", "version": "1.0"},
+                },
+            )
+        if body["method"] == "notifications/initialized":
+            return httpx.Response(202)
+        if body["method"] == "tools/list":
+            return sse_response(
+                2,
+                {
+                    "tools": [
+                        {
+                            "name": "adjust_stock",
+                            "inputSchema": {
+                                "type": "object",
+                                "properties": {
+                                    "sku": {"type": "string"},
+                                    "quantity": {"type": "integer"},
+                                },
+                                "required": ["sku", "quantity"],
+                                "additionalProperties": False,
+                            },
+                        }
+                    ]
+                },
+            )
+        if body["method"] == "tools/call":
+            return sse_response(
+                100,
+                {"structuredContent": {"updated": 3}, "isError": False},
+            )
+        return httpx.Response(400)
 
     executor = executor_for(payload, handler)
     result = await executor.execute(payload)
 
-    assert result.status == "failed"
-    assert result.error_code == "MCP_HANDSHAKE_OR_TOOL_VALIDATION_FAILED"
+    assert result.status == "succeeded"
+    assert result.result["structuredContent"] == {"updated": 3}
+    assert observed == [
+        "initialize",
+        "notifications/initialized",
+        "tools/list",
+        "tools/call",
+    ]
 
 
 def test_mcp_target_rejects_unsafe_urls_and_duplicate_remote_bindings():
