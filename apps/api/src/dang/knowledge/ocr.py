@@ -256,7 +256,9 @@ class OCRDocumentTextExtractor(DocumentTextExtractor):
                             "PDF OCR exceeded the document time limit"
                         )
                     if self._ocr_provider is None:
-                        raise ValueError("PDF page has no text layer and PDF OCR is not configured")
+                        raise ValueError(
+                            "PDF page has no text layer and PDF OCR is not configured"
+                        )
                     page_text = self._ocr_provider.extract_pdf_page(
                         content,
                         page_index,
