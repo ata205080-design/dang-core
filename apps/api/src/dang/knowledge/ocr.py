@@ -60,7 +60,9 @@ class TesseractPdfOCRProvider:
         self._max_pixels = max_pixels
         self._max_output_bytes = max_output_bytes
 
-    def extract_image(self, content: bytes, *, languages: str) -> str:
+    def extract_image(
+        self, content: bytes, *, languages: str, expected_format: str | None = None
+    ) -> str:
         if not content:
             raise ValueError("Image content cannot be empty")
         if not re.fullmatch(r"[A-Za-z0-9_+-]{2,64}", languages):
@@ -73,6 +75,8 @@ class TesseractPdfOCRProvider:
             with Image.open(io.BytesIO(content)) as image:
                 if image.format not in {"JPEG", "PNG"}:
                     raise ValueError("Only JPEG and PNG images are supported")
+                if expected_format is not None and image.format != expected_format:
+                    raise ValueError("Image bytes do not match the filename extension")
                 width, height = image.size
                 if width < 1 or height < 1 or width * height > self._max_pixels:
                     raise ValueError("Image exceeds the configured OCR pixel limit")
@@ -80,6 +84,8 @@ class TesseractPdfOCRProvider:
             with Image.open(io.BytesIO(content)) as image:
                 if image.format not in {"JPEG", "PNG"}:
                     raise ValueError("Only JPEG and PNG images are supported")
+                if expected_format is not None and image.format != expected_format:
+                    raise ValueError("Image bytes do not match the filename extension")
                 if image.size[0] * image.size[1] > self._max_pixels:
                     raise ValueError("Image exceeds the configured OCR pixel limit")
                 image.load()
@@ -294,9 +300,11 @@ class ImageOCRDocumentTextExtractor(OCRDocumentTextExtractor):
             and normalized_type not in self._IMAGE_MIMES[suffix]
         ):
             raise ValueError("Unsupported or mismatched image content type")
+        expected_format = "PNG" if suffix == ".png" else "JPEG"
         text = self._ocr_provider.extract_image(
             content,
             languages=self._ocr_languages,
+            expected_format=expected_format,
         )
         normalized = self._normalize(text)
         if not normalized:
