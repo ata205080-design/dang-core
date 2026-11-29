@@ -86,6 +86,24 @@ async def test_api_executor_calls_only_org_configured_target_and_validates_resul
 
 
 @pytest.mark.asyncio
+async def test_api_executor_accepts_durable_v1_2_provider_target_payload():
+    payload = make_payload()
+    payload["contract_version"] = "1.2"
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={"status": "succeeded", "result": {"durable": True}},
+        )
+
+    executor = executor_for(payload, make_target(UUID(payload["organization_id"])), handler)
+    result = await executor.execute(payload)
+
+    assert result.status == "succeeded"
+    assert result.result == {"durable": True}
+
+
+@pytest.mark.asyncio
 async def test_api_executor_never_accepts_model_supplied_url_or_unknown_target():
     calls = []
     payload = make_payload(target_ref="https://attacker.example/")
