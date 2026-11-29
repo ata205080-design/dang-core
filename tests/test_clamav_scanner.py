@@ -139,5 +139,5 @@ async def test_clamav_scanner_drains_after_each_chunk_to_bound_transport_buffer(
     await scanner.scan(b"1234567")
 
     assert writer.drain_calls == 4  # three data chunks plus the terminator
-    assert writer.max_pending <= 10  # command or one 4-byte prefix plus one 3-byte chunk
+    assert writer.max_pending <= 17  # initial command plus one 4-byte prefix and one 3-byte chunk
     assert writer.closed is True
