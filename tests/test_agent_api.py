@@ -95,6 +95,36 @@ async def test_agent_endpoint_uses_verified_identity_not_caller_supplied_role():
 
 
 @pytest.mark.asyncio
+async def test_agent_endpoint_rejects_identity_provider_organization_mismatch():
+    requested_organization_id, returned_organization_id = uuid4(), uuid4()
+    identity = IdentityFake(
+        AuthenticatedOrganizationUser(
+            user_id=uuid4(),
+            organization_id=returned_organization_id,
+            role="manager",
+        )
+    )
+    core = AgentCoreFake()
+    app = create_app(
+        supabase_client=object(),
+        agent_core=core,
+        identity_provider=identity,
+    )
+    async with await make_client(app) as client:
+        response = await client.post(
+            "/v1/agent/run",
+            headers={"Authorization": "Bearer verified-token"},
+            json={
+                "organization_id": str(requested_organization_id),
+                "message": "Read private company data",
+            },
+        )
+
+    assert response.status_code == 403
+    assert core.calls == []
+
+
+@pytest.mark.asyncio
 async def test_agent_endpoint_rejects_invalid_token_and_missing_membership():
     organization_id = uuid4()
     for error, expected_status in (
