@@ -111,6 +111,7 @@ async def test_dispatch_supports_custom_tool_without_legacy_workflow_id():
         organization_id=organization_id,
         allowed_roles={"operator"},
         risk_level=RiskLevel.LOW,
+        execution_provider="local",
         input_schema={"type": "object", "additionalProperties": False},
     )
     executor = FakeExecutor()
