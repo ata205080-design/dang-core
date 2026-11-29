@@ -7,6 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from dang.tools.adapters.n8n import N8nAdapter, N8nResult
+from dang.tools.contracts import ExternalExecutionUncertain
 
 SECRET = "test-shared-secret-with-at-least-32-bytes"
 
@@ -82,7 +83,7 @@ async def test_n8n_adapter_does_not_follow_redirects() -> None:
         shared_secret=SECRET,
         transport=httpx.MockTransport(handle),
     )
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(ExternalExecutionUncertain):
         await adapter.execute({"contract_version": "1.0"})
 
 
@@ -169,3 +170,24 @@ async def test_n8n_adapter_rejects_unbounded_per_tool_timeout() -> None:
                 {"contract_version": "1.0"},
                 timeout_seconds=timeout_seconds,
             )
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(502, json={"error": "gateway failure"}),
+        httpx.Response(200, content=b"not-json"),
+        httpx.Response(200, json={"status": "unknown"}),
+    ],
+)
+async def test_n8n_post_response_errors_are_classified_as_uncertain(response):
+    adapter = N8nAdapter(
+        webhook_url="https://n8n.example/webhook/dang-tool-execute",
+        shared_secret=SECRET,
+        transport=httpx.MockTransport(lambda _: response),
+    )
+
+    with pytest.raises(ExternalExecutionUncertain):
+        await adapter.execute({"contract_version": "1.0"})
