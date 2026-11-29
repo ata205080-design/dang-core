@@ -8,7 +8,7 @@ from typing import Literal, Protocol
 from uuid import UUID
 
 from dang.core.responder import FinalResponseGenerator
-from dang.guardrails.engine import GuardrailDecision, GuardrailEngine
+from dang.guardrails.engine import GuardrailDecision, GuardrailDenied, GuardrailEngine
 from dang.knowledge.contracts import KnowledgeSearchResult
 from dang.planner.bindings import ArgumentBindingError, get_json_pointer, set_json_pointer
 from dang.planner.planner import ExecutionPlan, Planner
@@ -168,6 +168,31 @@ class AgentCore:
             plan=plan,
             context=trusted_context,
         )
+        if guardrail_decision.plan_id != plan.plan_id:
+            raise GuardrailDenied("Guardrail decision does not belong to the current plan")
+        if len(guardrail_decision.steps) != len(plan.steps):
+            raise GuardrailDenied("Guardrail decision does not cover every planned step")
+        for planned_step, guarded_step in zip(
+            plan.steps, guardrail_decision.steps, strict=True
+        ):
+            expected_tool_id = (
+                planned_step.tool.tool_id
+                if planned_step.kind == "tool" and planned_step.tool is not None
+                else None
+            )
+            if (
+                guarded_step.step_id != planned_step.step_id
+                or guarded_step.tool_id != expected_tool_id
+            ):
+                raise GuardrailDenied("Guardrail decision does not match the current plan")
+        has_approval_step = any(
+            guarded_step.approval_required for guarded_step in guardrail_decision.steps
+        )
+        expected_guardrail_status = (
+            "approval_required" if has_approval_step else "allowed"
+        )
+        if guardrail_decision.status != expected_guardrail_status:
+            raise GuardrailDenied("Guardrail decision status is inconsistent with its steps")
 
         results: list[tuple[str, ToolExecutionResult]] = []
         successful_steps: set[str] = set()
