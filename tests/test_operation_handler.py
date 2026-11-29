@@ -171,6 +171,95 @@ async def test_handler_rejects_when_execution_target_changed_after_acceptance():
 
 
 @pytest.mark.asyncio
+async def test_handler_rejects_provider_target_ref_changed_after_acceptance():
+    operation, _, _ = make_operation()
+    payload = {
+        **operation.payload,
+        "contract_version": "1.2",
+        "tool": {
+            "tool_id": "inventory.adjust",
+            "version": "2.1.0",
+            "execution_provider": "api",
+            "workflow_id": None,
+            "execution_target_ref": "inventory-api-v1",
+        },
+    }
+    operation = replace(operation, payload=payload)
+    identity = AuthenticatedOrganizationUser(
+        user_id=operation.actor_user_id,
+        organization_id=operation.organization_id,
+        role="operator",
+    )
+    changed_tool = make_tool(organization_id=operation.organization_id).model_copy(
+        update={
+            "execution_provider": "api",
+            "workflow_id": None,
+            "execution_target_ref": "inventory-api-v2",
+        }
+    )
+    dispatcher = DispatcherFake(None)
+    handler = SupabaseToolOperationHandler(
+        identity_provider=IdentityFake(identity=identity),
+        registry=RegistryFake(changed_tool),
+        dispatcher=dispatcher,
+    )
+
+    result = await handler.execute(operation)
+
+    assert result.status == "final_failure"
+    assert result.error_code == "TOOL_EXECUTION_TARGET_CHANGED"
+    assert dispatcher.calls == []
+
+
+@pytest.mark.asyncio
+async def test_handler_accepts_matching_provider_target_ref():
+    operation, request_id, _ = make_operation()
+    operation = replace(
+        operation,
+        payload={
+            **operation.payload,
+            "contract_version": "1.2",
+            "tool": {
+                "tool_id": "inventory.adjust",
+                "version": "2.1.0",
+                "execution_provider": "api",
+                "workflow_id": None,
+                "execution_target_ref": "inventory-api-v1",
+            },
+        },
+    )
+    identity = AuthenticatedOrganizationUser(
+        user_id=operation.actor_user_id,
+        organization_id=operation.organization_id,
+        role="operator",
+    )
+    matching_tool = make_tool(organization_id=operation.organization_id).model_copy(
+        update={
+            "execution_provider": "api",
+            "workflow_id": None,
+            "execution_target_ref": "inventory-api-v1",
+        }
+    )
+    dispatcher = DispatcherFake(
+        ToolExecutionResult(
+            request_id=request_id,
+            status=ExecutionStatus.SUCCEEDED,
+            result={"updated": 1},
+        )
+    )
+    handler = SupabaseToolOperationHandler(
+        identity_provider=IdentityFake(identity=identity),
+        registry=RegistryFake(matching_tool),
+        dispatcher=dispatcher,
+    )
+
+    result = await handler.execute(operation)
+
+    assert result.status == "succeeded"
+    assert len(dispatcher.calls) == 1
+
+
+@pytest.mark.asyncio
 async def test_handler_keeps_legacy_v1_payloads_executable():
     operation, request_id, _ = make_operation()
     legacy_payload = {
