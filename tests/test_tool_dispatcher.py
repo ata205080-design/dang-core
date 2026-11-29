@@ -339,7 +339,7 @@ async def test_dispatch_passes_registry_timeout_to_timeout_aware_executor(setup)
 
 
 @pytest.mark.asyncio
-async def test_durable_dispatch_persists_accepted_execution_and_does_not_complete_terminal_state(setup):
+async def test_durable_dispatch_persists_accepted_execution_without_terminal_completion(setup):
     from types import SimpleNamespace
     from uuid import uuid4
 
@@ -465,7 +465,7 @@ async def test_durable_dispatch_renews_idempotency_lease_during_long_execution(
 
 
 @pytest.mark.asyncio
-async def test_durable_dispatch_returns_persisted_accepted_execution_without_replaying(setup):
+async def test_durable_dispatch_reuses_persisted_accepted_execution(setup):
     from types import SimpleNamespace
 
     from dang.tools.supabase_execution_persistence import ReservationOutcome
