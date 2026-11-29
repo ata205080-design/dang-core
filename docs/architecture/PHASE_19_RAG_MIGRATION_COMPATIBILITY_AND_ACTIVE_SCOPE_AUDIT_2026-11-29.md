@@ -80,3 +80,7 @@ The Worker file is therefore not safe to take from PR #1 as a replacement. Prese
 
 ## Additional configuration compatibility note
 PR #1's `.env.example` removes the local embedding-server and TEI reranker configuration, changes OCR languages from `eng+fas+ara` to `eng`, and presents Google-only cloud embedding configuration. This changes supported deployment modes and language coverage. It is not safe to replace the current environment template until the approved Google-only/cloud-vs-local decision, required OCR language packs, and reranker replacement are confirmed. Existing deployments should not be asked to silently switch to English-only OCR.
+
+
+### Cloudflare-to-n8n envelope contract mismatch
+The PR #1 Worker emits the HMAC proof under `proof` and its verifier reads `body.proof`. The current integration branch's Worker and the PR #3-aligned n8n central workflow use `gatewayProof`. The PR #1 Worker therefore does not match the currently reviewed gateway envelope contract; even a correctly signed request may be rejected by the downstream n8n validator. This is an additional reason not to restore PR #1's Worker entrypoint.
