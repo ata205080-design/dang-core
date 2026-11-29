@@ -9,7 +9,11 @@ from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.embeddings import TextEmbeddingInferenceProvider
 from dang.knowledge.extractors import DocumentTextExtractor
 from dang.knowledge.ingestion import KnowledgeIngestionPipeline, TokenAwareChunker
-from dang.knowledge.ocr import OCRDocumentTextExtractor, TesseractPdfOCRProvider
+from dang.knowledge.ocr import (
+    OCRDocumentTextExtractor,
+    TesseractImageOCRProvider,
+    TesseractPdfOCRProvider,
+)
 from dang.knowledge.queue import SupabaseKnowledgeIngestionQueue
 from dang.knowledge.reranker import TEIReranker
 from dang.knowledge.retrieval import HybridKnowledgeSearch
@@ -44,10 +48,21 @@ def build_pdf_ocr_components(
     ocrmypdf_binary: str = "ocrmypdf",
     tesseract_binary: str = "tesseract",
     tesseract_dpi: int = 200,
+    max_image_pixels: int = 20_000_000,
 ) -> tuple[DocumentTextExtractor, OCRmyPDFProcessor | None]:
     normalized_engine = engine.strip().lower()
     if normalized_engine == "ocrmypdf":
-        extractor = DocumentTextExtractor(
+        extractor = OCRDocumentTextExtractor(
+            ocr_provider=None,
+            image_ocr_provider=TesseractImageOCRProvider(
+                binary=tesseract_binary,
+                timeout_seconds=min(timeout_seconds, 60),
+                max_pixels=max_image_pixels,
+                max_output_bytes=min(max_output_bytes, 2_000_000),
+            ),
+            ocr_languages=languages,
+            max_ocr_pages=max_pages,
+            max_ocr_seconds=timeout_seconds,
             max_bytes=max(max_input_bytes, max_output_bytes),
             max_expanded_bytes=max_expanded_bytes,
         )
@@ -68,6 +83,12 @@ def build_pdf_ocr_components(
                 binary=tesseract_binary,
                 timeout_seconds=min(timeout_seconds, 60),
                 dpi=tesseract_dpi,
+                max_output_bytes=min(max_output_bytes, 2_000_000),
+            ),
+            image_ocr_provider=TesseractImageOCRProvider(
+                binary=tesseract_binary,
+                timeout_seconds=min(timeout_seconds, 60),
+                max_pixels=max_image_pixels,
                 max_output_bytes=min(max_output_bytes, 2_000_000),
             ),
             ocr_languages=languages,
@@ -135,6 +156,9 @@ def build_knowledge_runtime(
         "DANG_OCR_MAX_PAGES", 50, minimum=1, maximum=500
     )
     ocr_dpi = _integer_setting("DANG_OCR_DPI", 200, minimum=100, maximum=300)
+    max_image_pixels = _integer_setting(
+        "DANG_OCR_MAX_IMAGE_PIXELS", 20_000_000, minimum=1_000_000, maximum=80_000_000
+    )
     ocr_engine = os.getenv("DANG_OCR_ENGINE", "ocrmypdf").strip().lower()
     ocr_languages = os.getenv("DANG_OCR_LANGUAGES", "eng+fas+ara").strip()
     if not ocr_languages:
@@ -165,6 +189,7 @@ def build_knowledge_runtime(
         ocrmypdf_binary=os.getenv("DANG_OCRMYPDF_BIN", "ocrmypdf").strip(),
         tesseract_binary=os.getenv("DANG_TESSERACT_BIN", "tesseract").strip(),
         tesseract_dpi=ocr_dpi,
+        max_image_pixels=max_image_pixels,
     )
     chunker = TokenAwareChunker(
         tokenizer=tokenizer,
