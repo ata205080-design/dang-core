@@ -44,7 +44,14 @@ class ApiTarget:
             or re.search(r"%(?:2e|2f|5c)", parsed.path, flags=re.IGNORECASE)
         ):
             raise ValueError("API target must be a fixed HTTPS URL on its exact allowed host")
-        if (not isinstance(self.auth_header_name, str) or re.fullmatch(r"(?:Authorization|X-[A-Za-z0-9-]{1,60})", self.auth_header_name) is None):
+        if (
+            not isinstance(self.auth_header_name, str)
+            or re.fullmatch(
+                r"(?:Authorization|X-[A-Za-z0-9-]{1,60})",
+                self.auth_header_name,
+            )
+            is None
+        ):
             raise ValueError("API target authentication header name is not allowed")
         if (
             not self.auth_secret
