@@ -92,6 +92,10 @@ jobs:
           tests/test_recovery_worker.py
           tests/test_recovery_worker_heartbeat.py
           tests/test_run_lease_clock_and_row_fencing_migration.py
+          tests/test_idempotency_wall_clock_fencing_migration.py
+          tests/test_idempotency_expiry_fencing_migration.py
+          tests/test_idempotency_lease_renewal_migration.py
+          tests/test_accepted_execution_idempotency_migration.py
           tests/test_google_only_runtime.py
 
       - name: Install PostgreSQL client
