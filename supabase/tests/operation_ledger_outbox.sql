@@ -36,6 +36,20 @@ begin
         (v_org, v_actor, 'operator', 'active'),
         (v_org, v_other_actor, 'operator', 'active');
 
+    if has_table_privilege('anon', 'public.agent_operations', 'select')
+       or has_table_privilege('authenticated', 'public.agent_operations', 'select')
+       or has_table_privilege('anon', 'public.agent_outbox', 'select')
+       or has_table_privilege('authenticated', 'public.agent_outbox', 'select') then
+        raise exception 'client roles must not read operation ledger or outbox payloads';
+    end if;
+    if has_function_privilege(
+        'authenticated',
+        'public.accept_agent_operation(uuid, uuid, text, text, smallint, text, text, jsonb, integer)',
+        'execute'
+    ) then
+        raise exception 'authenticated role must not execute service-only operation acceptance';
+    end if;
+
     -- A failure while inserting the outbox event must roll back the operation row.
     begin
         perform set_config('test.fail_outbox_insert', 'on', true);
