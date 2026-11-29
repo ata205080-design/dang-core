@@ -249,6 +249,7 @@ class ApiFunctionExecutor:
             async with httpx.AsyncClient(
                 timeout=timeout,
                 follow_redirects=False,
+                trust_env=False,
                 transport=self._transport,
             ) as client:
                 async with client.stream(
@@ -293,6 +294,7 @@ class ApiFunctionExecutor:
                         chunks.append(chunk)
             try:
                 decoded = json.loads(b"".join(chunks))
+                json.dumps(decoded, allow_nan=False)
                 return ExecutorResult.model_validate(decoded)
             except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError):
                 return ExecutorResult(
