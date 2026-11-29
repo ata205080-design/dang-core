@@ -11,13 +11,15 @@ create table public.agent_operations (
     idempotency_key text not null check (length(idempotency_key) between 16 and 200),
     request_fingerprint_version smallint not null check (request_fingerprint_version between 1 and 10),
     request_fingerprint text not null check (request_fingerprint ~ '^[a-f0-9]{64}$'),
-    request_id text not null,
+    request_id text not null check (length(btrim(request_id)) between 1 and 128),
     status text not null default 'accepted'
         check (status in (
             'accepted', 'running', 'succeeded', 'retryable_failure',
             'final_failure', 'cancelled', 'unknown_outcome'
         )),
-    payload jsonb not null check (jsonb_typeof(payload) = 'object'),
+    payload jsonb not null check (
+        jsonb_typeof(payload) = 'object' and octet_length(payload::text) <= 65536
+    ),
     result jsonb,
     error_code text,
     attempt_count integer not null default 0 check (attempt_count >= 0),
@@ -153,7 +155,7 @@ begin
                 'operation_id', v_operation.id,
                 'organization_id', p_organization_id,
                 'actor_user_id', p_actor_user_id,
-                'operation_type', p_operation_type
+                'operation_type', v_operation_type
             )
         );
         return jsonb_build_object(
@@ -497,7 +499,10 @@ as $$
 begin
     if p_status is null or p_status not in (
         'succeeded', 'retryable_failure', 'final_failure', 'cancelled', 'unknown_outcome'
-    ) or (p_result is not null and jsonb_typeof(p_result) is distinct from 'object')
+    ) or (p_result is not null and (
+        jsonb_typeof(p_result) is distinct from 'object'
+        or octet_length(p_result::text) > 65536
+    ))
       or p_retry_delay_seconds is null or p_retry_delay_seconds not between 1 and 86400 then
         raise exception 'Invalid operation completion state';
     end if;
@@ -545,7 +550,10 @@ declare
 begin
     if p_resolution is null or p_resolution not in ('succeeded', 'final_failure', 'cancelled')
        or p_organization_id is null or p_operation_id is null or p_resolver_user_id is null
-       or (p_result is not null and jsonb_typeof(p_result) is distinct from 'object')
+       or (p_result is not null and (
+            jsonb_typeof(p_result) is distinct from 'object'
+            or octet_length(p_result::text) > 65536
+       ))
        or length(btrim(coalesce(p_reason, ''))) not between 1 and 1000 then
         raise exception 'Invalid unknown-outcome resolution';
     end if;
@@ -629,8 +637,9 @@ grant execute on function public.resolve_unknown_agent_operation(uuid, uuid, uui
 
 commit;
 
-       or length(btrim(coalesce(p_request_id, ''))) = 0
+       or length(btrim(coalesce(p_request_id, ''))) not between 1 and 128
        or jsonb_typeof(p_payload) is distinct from 'object'
+       or octet_length(p_payload::text) > 65536
        or p_max_attempts is null or p_max_attempts not between 1 and 20 then
         raise exception 'Invalid operation acceptance request';
     end if;
