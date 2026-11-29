@@ -132,7 +132,10 @@ class SupabaseOperationLedger:
         except (KeyError, ValueError) as exc:
             raise ValueError("Operation acceptance RPC returned an unknown outcome") from exc
         operation_id = UUID(response["operation_id"]) if response.get("operation_id") else None
-        if outcome in {OperationOutcome.ACCEPTED, OperationOutcome.REPLAYED} and operation_id is None:
+        if (
+            outcome in {OperationOutcome.ACCEPTED, OperationOutcome.REPLAYED}
+            and operation_id is None
+        ):
             raise ValueError("Accepted or replayed operation is missing its identifier")
         result = response.get("result")
         if result is not None and not isinstance(result, dict):
