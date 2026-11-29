@@ -32,6 +32,16 @@ class PdfOCRProvider(Protocol):
     ) -> str: ...
 
 
+class ImageOCRProvider(PdfOCRProvider, Protocol):
+    def extract_image(
+        self,
+        content: bytes,
+        *,
+        languages: str,
+        expected_format: str | None = None,
+    ) -> str: ...
+
+
 class TesseractPdfOCRProvider:
     """Offline PDF page OCR using PyMuPDF rendering and the Tesseract CLI."""
 
@@ -268,6 +278,23 @@ class OCRDocumentTextExtractor(DocumentTextExtractor):
 
 class ImageOCRDocumentTextExtractor(OCRDocumentTextExtractor):
     """Document extractor that adds bounded JPEG and PNG OCR to the PDF pipeline."""
+
+    def __init__(
+        self,
+        *,
+        ocr_provider: ImageOCRProvider,
+        ocr_languages: str = "eng+fas+ara",
+        max_ocr_pages: int = 50,
+        max_ocr_seconds: float = 180.0,
+        **limits: int,
+    ) -> None:
+        super().__init__(
+            ocr_provider=ocr_provider,
+            ocr_languages=ocr_languages,
+            max_ocr_pages=max_ocr_pages,
+            max_ocr_seconds=max_ocr_seconds,
+            **limits,
+        )
 
     _IMAGE_MIMES = {
         ".jpg": {"image/jpeg"},
