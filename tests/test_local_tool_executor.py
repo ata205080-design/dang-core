@@ -45,7 +45,10 @@ async def test_local_executor_calls_only_explicitly_registered_tool():
 
 @pytest.mark.asyncio
 async def test_local_executor_rejects_unregistered_tool_without_dynamic_resolution():
-    executor = LocalFunctionExecutor({"inventory.read": lambda *_: None})
+    async def read_inventory(arguments, context):
+        return {"available": 7}
+
+    executor = LocalFunctionExecutor({"inventory.read": read_inventory})
 
     result = await executor.execute(make_payload(tool_id="system.execute"))
 
