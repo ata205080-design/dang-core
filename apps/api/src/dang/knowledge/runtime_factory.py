@@ -210,8 +210,10 @@ def build_knowledge_runtime(
         heartbeat_interval_seconds=float(
             os.getenv("DANG_KNOWLEDGE_WORKER_HEARTBEAT_SECONDS", "120")
         ),
+        # OCR can transiently hold several decoded image buffers per job.
+        # Keep the per-process worker cap conservative until measured load tests exist.
         max_concurrency=_integer_setting(
-            "DANG_KNOWLEDGE_WORKER_CONCURRENCY", 4, minimum=1, maximum=10
+            "DANG_KNOWLEDGE_WORKER_CONCURRENCY", 4, minimum=1, maximum=4
         ),
     )
     return KnowledgeRuntime(
