@@ -35,9 +35,14 @@ Updated `apps/api/src/dang/core/runtime_factory.py`:
 - MCP adapter is registered only when a valid catalog exists. Missing MCP configuration fails closed through the provider router.
 - Existing n8n remains registered and unchanged; API remains optional and independently registered. No provider falls back to another provider.
 
+### Durable contract compatibility correction
+
+During the MCP integration review, the dispatcher/operation ledger contract was rechecked across all non-n8n adapters. Durable provider-target operations use contract `1.2`, while the API and local adapters previously accepted only their synchronous/legacy versions. Updated both adapters to accept the durable `1.2` shape without changing legacy behavior, and added dedicated API/local regression tests. MCP already consumes the durable `1.2` contract.
+
 ### Regression coverage added
 
 - `tests/test_mcp_tool_executor.py`: JSON-RPC initialize/list/call sequence, exact tool binding, tenant isolation, private DNS rejection, remote schema validation, bounded pagination, redirect and timeout ambiguity, SSE response parsing, immutable bindings, secret/idempotency headers.
+- `tests/test_api_tool_executor.py` and `tests/test_local_tool_executor.py`: explicit durable contract `1.2` compatibility coverage.
 - `tests/test_agent_runtime_factory.py`: optional MCP runtime registration, organization-scoped target keys, secret reference namespace validation, and preservation of n8n.
 - `tests/test_provider_routing_executor.py`: MCP dispatches only to MCP adapter without API/n8n fallback.
 
