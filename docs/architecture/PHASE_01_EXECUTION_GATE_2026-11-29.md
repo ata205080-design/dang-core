@@ -64,3 +64,12 @@ Until these criteria are met, Phase 01 remains **BLOCKED / NOT PASSED**.
 ## Preservation record
 
 No Supabase canonical migration, Neon schema/branch change, Cloudflare deployment, n8n workflow activation, PR merge, or Production deployment was performed.
+
+
+## Superseding live Supabase verification — 2026-11-29
+
+A later read-only session successfully inspected the repository-declared DANG project `xxcofgrqofonjqrckkze`. Its status is ACTIVE_HEALTHY; the live migration ledger exactly matches all seven versions in `docs/database/baseline-migrations.json`; catalog counts are 14/14 public tables with RLS and 48 public policies. This supersedes the earlier statement that the DANG canonical project was inaccessible. The prior check against `iljeopryjyrngdyzifgz` was an unrelated project reference and not DANG's declared canonical ref.
+
+The only SECURITY DEFINER public function is `public.create_organization(text,text)`. Read-only definition review confirms a fixed search_path (`pg_catalog, public`), requires `auth.uid()`, inserts the creator as active owner, permits EXECUTE for `authenticated`, and denies EXECUTE for `anon`. The advisor warning is therefore documented for policy review, not treated as an automatic defect or blindly revoked. Auth leaked-password protection remains disabled and should be enabled after considering sign-in/password-change impact. Performance Advisor reports 21 unused indexes; none were dropped. Health Advisor has no lints.
+
+No production database setting, function grant, schema, policy, or index was modified.
