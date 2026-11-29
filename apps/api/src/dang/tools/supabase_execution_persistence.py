@@ -171,6 +171,26 @@ class SupabaseExecutionPersistence:
             raise TypeError("Idempotency lease renewal RPC returned a non-boolean result")
         return result
 
+    async def mark_idempotency_accepted(
+        self, *, organization_id: UUID, idempotency_key: str,
+        payload_fingerprint: str, lease_token: UUID, response: dict,
+    ) -> bool:
+        if not isinstance(response, dict) or response.get("status") != "accepted":
+            raise ValueError("Only an accepted executor response can be persisted")
+        result = await self._client.rpc(
+            "mark_execution_idempotency_accepted",
+            {
+                "p_organization_id": str(organization_id),
+                "p_idempotency_key": idempotency_key,
+                "p_payload_fingerprint": payload_fingerprint,
+                "p_lease_token": str(lease_token),
+                "p_response": response,
+            },
+        )
+        if not isinstance(result, bool):
+            raise TypeError("Idempotency acceptance RPC returned a non-boolean result")
+        return result
+
     async def complete_idempotency(
         self, *, organization_id: UUID, idempotency_key: str,
         payload_fingerprint: str, lease_token: UUID, status: str, response: dict,
