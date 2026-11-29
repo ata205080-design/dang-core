@@ -50,3 +50,12 @@ def test_run_lease_rpc_signatures_and_service_role_boundary_are_preserved():
     assert "revoke all on function public.renew_agent_run_lease" in sql
     assert "revoke all on function public.release_agent_run_lease" in sql
     assert "to service_role" in sql
+
+
+def test_recovery_discovery_function_uses_a_complete_dollar_quoted_body():
+    sql = MIGRATION.read_text(encoding="utf-8").lower()
+
+    assert "language plpgsql\\nsecurity definer\\nset search_path = ''\\nas $$\\nbegin" in sql
+    assert "limit p_limit;\\nend;\\n$$;" in sql
+    assert "as $\\nbegin" not in sql
+    assert "\\n$;\\n" not in sql
