@@ -501,3 +501,85 @@ async def test_image_ocr_text_flows_through_scan_chunk_embedding_and_persistence
     assert events[1][2:] == ("eng+fas+ara", image_format)
     persisted_text = repository.calls[0]["chunks"][0]["content"]
     assert persisted_text == "Inventory item: کابل شبکه Cat6"
+
+
+@pytest.mark.asyncio
+async def test_embedding_failure_never_persists_partial_document_chunks():
+    class FailingEmbeddings:
+        async def embed_documents(self, texts):
+            raise RuntimeError("embedding provider unavailable")
+
+    repository = RepositoryFake()
+    pipeline = KnowledgeIngestionPipeline(
+        extractor=DocumentTextExtractor(),
+        chunker=TokenAwareChunker(
+            tokenizer=CharacterCodec(), chunk_tokens=128, overlap_tokens=8
+        ),
+        embeddings=FailingEmbeddings(),
+        repository=repository,
+        embedding_dimensions=4,
+    )
+
+    with pytest.raises(RuntimeError, match="embedding provider unavailable"):
+        await pipeline.ingest(
+            organization_id=uuid4(),
+            document_id=uuid4(),
+            filename="handbook.txt",
+            content=b"Embedding must finish before any chunk is published.",
+            content_type="text/plain",
+        )
+
+    assert repository.calls == []
+
+
+@pytest.mark.asyncio
+async def test_cancellation_during_threaded_extraction_never_reaches_embedding_or_persistence():
+    extraction_started = threading.Event()
+    extraction_release = threading.Event()
+    extraction_finished = threading.Event()
+    embedding_calls = []
+
+    class BlockingExtractor:
+        def extract(self, *, content, filename, content_type=None):
+            extraction_started.set()
+            try:
+                if not extraction_release.wait(timeout=3):
+                    raise TimeoutError("test extraction release timed out")
+                return "extracted content"
+            finally:
+                extraction_finished.set()
+
+    class TrackingEmbeddings:
+        async def embed_documents(self, texts):
+            embedding_calls.append(list(texts))
+            return [[0.01] * 4 for _ in texts]
+
+    repository = RepositoryFake()
+    pipeline = KnowledgeIngestionPipeline(
+        extractor=BlockingExtractor(),
+        chunker=TokenAwareChunker(
+            tokenizer=CharacterCodec(), chunk_tokens=128, overlap_tokens=8
+        ),
+        embeddings=TrackingEmbeddings(),
+        repository=repository,
+        embedding_dimensions=4,
+    )
+
+    task = asyncio.create_task(
+        pipeline.ingest(
+            organization_id=uuid4(),
+            document_id=uuid4(),
+            filename="slow-extraction.txt",
+            content=b"slow extraction",
+            content_type="text/plain",
+        )
+    )
+    assert await asyncio.to_thread(extraction_started.wait, 1)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    extraction_release.set()
+    assert await asyncio.to_thread(extraction_finished.wait, 2)
+    assert embedding_calls == []
+    assert repository.calls == []
