@@ -84,7 +84,7 @@ class SearchFake:
         return KnowledgeSearchResult(hits=(), degraded_sources=())
 
 
-def build_client(*, error=None, max_upload_bytes=1024, create_error=None, queue_error=None):
+def build_client(*, error=None, max_upload_bytes=1024, create_error=None, queue_error=None, queue_available=True):
     repository = RepositoryFake()
     repository.organization_id = uuid4()
     if create_error:
@@ -92,7 +92,7 @@ def build_client(*, error=None, max_upload_bytes=1024, create_error=None, queue_
             raise create_error
         repository.create_document = fail_create
     ingestion = IngestionFake(error)
-    queue = QueueFake(queue_error)
+    queue = QueueFake(queue_error) if queue_available else None
     runtime = KnowledgeRuntime(
         repository=repository,
         ingestion=ingestion,
@@ -128,6 +128,21 @@ def test_upload_creates_private_storage_object_then_document_and_ingests():
     assert repository.creates[0]["content_hash"] == hashlib.sha256(
         b"Company handbook"
     ).hexdigest()
+    assert ingestion.calls == []
+
+
+def test_upload_fails_before_storage_or_document_writes_when_queue_is_unavailable():
+    client, repository, ingestion, _, queue = build_client(queue_available=False)
+    response = client.post(
+        f"/v1/knowledge/documents?organization_id={repository.organization_id}&filename=notes.txt",
+        content=b"Notes",
+        headers={"Authorization": "Bearer user-token", "Content-Type": "text/plain"},
+    )
+
+    assert response.status_code == 503
+    assert repository.uploads == []
+    assert repository.creates == []
+    assert repository.deletes == []
     assert ingestion.calls == []
 
 
