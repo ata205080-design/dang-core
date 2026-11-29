@@ -68,6 +68,9 @@ class FakeLedger:
             payload={"delta": 3},
         )
 
+    async def renew_operation_lease(self, **kwargs):
+        return datetime.now(UTC) + timedelta(seconds=60)
+
     async def complete_operation(self, **kwargs):
         self.completed_operations.append(kwargs)
         return True
