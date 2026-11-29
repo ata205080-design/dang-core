@@ -131,7 +131,9 @@ def test_agent_runtime_factory_adds_api_targets_without_changing_n8n(monkeypatch
         (UUID("00000000-0000-4000-8000-000000000001"), "inventory-api-v1")
     }
     assert "inventory-secret-value-123" not in repr(
-        executor._adapters["api"]._targets["inventory-api-v1"]
+        executor._adapters["api"]._targets[
+            (UUID("00000000-0000-4000-8000-000000000001"), "inventory-api-v1")
+        ]
     )
 
 
@@ -146,6 +148,7 @@ def test_agent_runtime_factory_rejects_api_target_with_unknown_secret_reference(
         json.dumps(
             [
                 {
+                    "organization_id": "00000000-0000-4000-8000-000000000001",
                     "target_ref": "inventory-api-v1",
                     "url": "https://inventory.example.com/v1/tools/execute",
                     "allowed_hostname": "inventory.example.com",
