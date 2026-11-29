@@ -1,0 +1,272 @@
+from uuid import uuid4
+
+import pytest
+
+from dang.integrations.supabase_identity import (
+    AuthenticatedOrganizationUser,
+    IdentityAuthorizationError,
+    IdentityProviderUnavailableError,
+)
+from dang.tools.contracts import (
+    ExecutionStatus,
+    RiskLevel,
+    ToolDefinition,
+    ToolExecutionResult,
+)
+from dang.tools.operation_handler import SupabaseToolOperationHandler
+from dang.tools.operation_ledger import OperationClaimOutcome, OperationLease
+
+
+class IdentityFake:
+    def __init__(self, identity=None, error=None):
+        self.identity = identity
+        self.error = error
+        self.calls = []
+
+    async def resolve_active_membership(self, *, organization_id, user_id):
+        self.calls.append((organization_id, user_id))
+        if self.error:
+            raise self.error
+        return self.identity
+
+
+class RegistryFake:
+    def __init__(self, tool):
+        self.tool = tool
+        self.calls = []
+
+    async def get(self, organization_id, tool_id):
+        self.calls.append((organization_id, tool_id))
+        return self.tool
+
+
+class DispatcherFake:
+    def __init__(self, result):
+        self.result = result
+        self.calls = []
+
+    async def dispatch(self, request, context):
+        self.calls.append((request, context))
+        return self.result
+
+
+def make_tool(*, allowed_roles=None):
+    return ToolDefinition(
+        tool_id="inventory.adjust",
+        version="2.1.0",
+        description="Adjust inventory",
+        organization_id=uuid4(),
+        enabled=True,
+        allowed_roles=allowed_roles or {"operator", "manager"},
+        risk_level=RiskLevel.LOW,
+        workflow_id="workflow-inventory-adjust",
+        input_schema={
+            "type": "object",
+            "properties": {"sku": {"type": "string"}},
+            "required": ["sku"],
+            "additionalProperties": False,
+        },
+    )
+
+
+def make_operation(*, payload=None, idempotency_key="operation-idempotency-001"):
+    organization_id, actor_user_id = uuid4(), uuid4()
+    operation_id = uuid4()
+    request_id, trace_id = uuid4(), uuid4()
+    accepted_payload = payload or {
+        "contract_version": "1.0",
+        "request_id": str(request_id),
+        "trace_id": str(trace_id),
+        "tool": {"tool_id": "inventory.adjust", "version": "2.1.0"},
+        "input": {"sku": "SKU-1"},
+        "execution": {
+            "idempotency_key": idempotency_key,
+            "approval_id": None,
+        },
+    }
+    operation = OperationLease(
+        outcome=OperationClaimOutcome.ACQUIRED,
+        operation_id=operation_id,
+        organization_id=organization_id,
+        actor_user_id=actor_user_id,
+        operation_type=SupabaseToolOperationHandler.OPERATION_TYPE,
+        idempotency_key=idempotency_key,
+        status="running",
+        lease_token=uuid4(),
+        lease_generation=1,
+        lease_worker_id="worker-1",
+        payload=accepted_payload,
+    )
+    return operation, request_id, trace_id
+
+
+@pytest.mark.asyncio
+async def test_handler_rebuilds_trusted_context_from_ledger_and_live_membership():
+    operation, request_id, trace_id = make_operation()
+    identity = AuthenticatedOrganizationUser(
+        user_id=operation.actor_user_id,
+        organization_id=operation.organization_id,
+        role="operator",
+    )
+    identity_provider = IdentityFake(identity=identity)
+    registry = RegistryFake(make_tool())
+    dispatcher = DispatcherFake(ToolExecutionResult(
+        request_id=request_id,
+        status=ExecutionStatus.SUCCEEDED,
+        result={"updated": 1},
+    ))
+    handler = SupabaseToolOperationHandler(
+        identity_provider=identity_provider,
+        registry=registry,
+        dispatcher=dispatcher,
+    )
+
+    result = await handler.execute(operation)
+
+    assert result.status == "succeeded"
+    assert result.result == {"updated": 1}
+    assert identity_provider.calls == [(operation.organization_id, operation.actor_user_id)]
+    request, context = dispatcher.calls[0]
+    assert request.tool_id == "inventory.adjust"
+    assert request.tool_version == "2.1.0"
+    assert request.arguments == {"sku": "SKU-1"}
+    assert context.organization_id == operation.organization_id
+    assert context.user_id == operation.actor_user_id
+    assert context.role == "operator"
+    assert context.request_id == request_id
+    assert context.trace_id == trace_id
+    assert context.permissions == {"tool:inventory.adjust:execute"}
+
+
+@pytest.mark.asyncio
+async def test_handler_rejects_payload_idempotency_key_mismatch_with_ledger():
+    operation, _, _ = make_operation(
+        idempotency_key="ledger-idempotency-key-001"
+    )
+    operation = operation.__class__(
+        **{
+            **operation.__dict__,
+            "payload": {
+                **operation.payload,
+                "execution": {
+                    "idempotency_key": "different-idempotency-key-001",
+                    "approval_id": None,
+                },
+            },
+        }
+    )
+    identity_provider = IdentityFake()
+    dispatcher = DispatcherFake(None)
+    handler = SupabaseToolOperationHandler(
+        identity_provider=identity_provider,
+        registry=RegistryFake(make_tool()),
+        dispatcher=dispatcher,
+    )
+
+    result = await handler.execute(operation)
+
+    assert result.status == "final_failure"
+    assert result.error_code == "OPERATION_IDEMPOTENCY_KEY_MISMATCH"
+    assert identity_provider.calls == []
+    assert dispatcher.calls == []
+
+
+@pytest.mark.asyncio
+async def test_handler_never_trusts_role_claims_from_operation_payload():
+    operation, _, _ = make_operation()
+    operation = operation.__class__(
+        **{**operation.__dict__, "payload": {**operation.payload, "role": "owner"}}
+    )
+    dispatcher = DispatcherFake(None)
+    handler = SupabaseToolOperationHandler(
+        identity_provider=IdentityFake(),
+        registry=RegistryFake(make_tool()),
+        dispatcher=dispatcher,
+    )
+
+    result = await handler.execute(operation)
+
+    assert result.status == "final_failure"
+    assert result.error_code == "OPERATION_PAYLOAD_INVALID"
+    assert dispatcher.calls == []
+
+
+@pytest.mark.asyncio
+async def test_handler_rejects_actor_without_active_membership():
+    operation, _, _ = make_operation()
+    dispatcher = DispatcherFake(None)
+    handler = SupabaseToolOperationHandler(
+        identity_provider=IdentityFake(error=IdentityAuthorizationError("inactive")),
+        registry=RegistryFake(make_tool()),
+        dispatcher=dispatcher,
+    )
+
+    result = await handler.execute(operation)
+
+    assert result.status == "final_failure"
+    assert result.error_code == "ACTOR_MEMBERSHIP_INACTIVE"
+    assert dispatcher.calls == []
+
+
+@pytest.mark.asyncio
+async def test_handler_retries_when_membership_provider_is_unavailable():
+    operation, _, _ = make_operation()
+    dispatcher = DispatcherFake(None)
+    handler = SupabaseToolOperationHandler(
+        identity_provider=IdentityFake(error=IdentityProviderUnavailableError("offline")),
+        registry=RegistryFake(make_tool()),
+        dispatcher=dispatcher,
+    )
+
+    result = await handler.execute(operation)
+
+    assert result.status == "retryable_failure"
+    assert result.error_code == "IDENTITY_PROVIDER_UNAVAILABLE"
+    assert dispatcher.calls == []
+
+
+@pytest.mark.asyncio
+async def test_handler_quarantines_ambiguous_dispatch_failure():
+    operation, request_id, _ = make_operation()
+    identity = AuthenticatedOrganizationUser(
+        user_id=operation.actor_user_id,
+        organization_id=operation.organization_id,
+        role="operator",
+    )
+    dispatcher = DispatcherFake(ToolExecutionResult(
+        request_id=request_id,
+        status=ExecutionStatus.FAILED,
+        error_code="EXECUTOR_FAILURE",
+    ))
+    handler = SupabaseToolOperationHandler(
+        identity_provider=IdentityFake(identity=identity),
+        registry=RegistryFake(make_tool()),
+        dispatcher=dispatcher,
+    )
+
+    result = await handler.execute(operation)
+
+    assert result.status == "unknown_outcome"
+    assert result.error_code == "EXECUTOR_FAILURE"
+
+
+@pytest.mark.asyncio
+async def test_handler_fails_closed_when_tool_is_missing_or_disabled():
+    operation, _, _ = make_operation()
+    identity = AuthenticatedOrganizationUser(
+        user_id=operation.actor_user_id,
+        organization_id=operation.organization_id,
+        role="operator",
+    )
+    dispatcher = DispatcherFake(None)
+    handler = SupabaseToolOperationHandler(
+        identity_provider=IdentityFake(identity=identity),
+        registry=RegistryFake(None),
+        dispatcher=dispatcher,
+    )
+
+    result = await handler.execute(operation)
+
+    assert result.status == "final_failure"
+    assert result.error_code == "TOOL_NOT_FOUND_OR_DISABLED"
+    assert dispatcher.calls == []
