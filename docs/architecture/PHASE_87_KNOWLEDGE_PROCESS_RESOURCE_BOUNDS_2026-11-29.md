@@ -42,7 +42,7 @@ The extraction semaphore was hard-coded to its class default and could not be tu
 ## Remaining verification and limitations
 
 - No production load test or memory profile was available; no RAM safety claim is made from static limits alone.
-- The heartbeat protects job ownership, but it is not a universal wall-clock deadline for every downstream provider call. OCR has its own time and output limits; embedding/language provider request timeouts should be verified separately against their configured HTTP clients.
+- The heartbeat protects job ownership, but it is not a universal wall-clock deadline for every downstream provider call. A follow-up source inspection verified that the Gemini embedding adapter has a 30-second request timeout by default and the language detector has a 45-second request timeout by default. These are HTTP request bounds, not a single end-to-end job deadline.
 - No changes were made to Supabase schema/data, Storage policies, RAG contracts, ClamAV, n8n, Cloudflare, Neon, payment/ledger, secrets, or production settings.
 - No default branch was modified, no PR was merged, and no deployment was triggered.
 
