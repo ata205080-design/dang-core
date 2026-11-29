@@ -13,7 +13,7 @@ Canonical DANG Supabase project: `xxcofgrqofonjqrckkze`.
 The live public schema currently contains these 14 tables:
 `agent_runs`, `agents`, `audit_events`, `conversations`, `departments`, `knowledge_chunks`, `knowledge_documents`, `messages`, `organization_members`, `organizations`, `profiles`, `tool_registry`, `user_settings`, `workflow_registry`.
 
-There are no dedicated connector catalog, organization connection, secret-reference, connection-grant, API-key, MCP-server, webhook-subscription or connector-usage tables in the current public schema inventory.
+There are no dedicated connector catalog, organization connection, connection-grant, API-key, MCP-server, webhook-subscription or connector-usage tables in the current public schema inventory. Important existing fields do exist: `tool_registry.secret_ref` and `workflow_registry.credential_ref` are nullable text references. Preserve and investigate these fields before designing any new vault-reference table; do not assume they contain secrets or that their referenced secret manager is configured.
 
 Existing `tool_registry` and `workflow_registry` are already tenant-scoped and should remain the authoritative source for currently supported tool/workflow definitions. They do not alone represent the full lifecycle of external connection instances, OAuth/API-key rotation, granted scopes, inbound webhook subscriptions or MCP server trust/pinning.
 
@@ -22,7 +22,7 @@ Existing `tool_registry` and `workflow_registry` are already tenant-scoped and s
 - Agent Core uses a Supabase-backed tool/workflow registry and a single governed ToolDispatcher.
 - The only executor adapter currently registered in Agent Core is n8n.
 - No generic outbound API connector runtime, inbound connector webhook router, MCP client/server registry or connection lifecycle API was found in the inspected `apps/api/src/dang` tree.
-- The existing billing/usage/ledger foundation should be reused for connector metering; do not create a parallel financial ledger.
+- Billing/usage/ledger modules and migration source files exist in the repository, but the live canonical Supabase migration ledger currently contains only seven migrations through `dang_rls_policy_performance_and_fk_indexes`; the billing migrations are not recorded as applied. The live schema inventory also contains no public billing/usage/ledger tables. Therefore billing code is not proof of a live financial database foundation. Do not create a parallel ledger, but do not assume connector metering is production-backed until billing migrations and provider configuration are separately approved and verified.
 - The existing `audit_events` and execution persistence need a field/retention/access review before deciding whether connector lifecycle audit can reuse them or needs a narrowly scoped extension.
 
 ## 4. Important implementation consequence
@@ -68,3 +68,13 @@ I. Add vendor templates (Slack, Telegram, Instagram and others) as packages/conf
 
 ## Outcome
 Universal API/MCP extensibility is now a first-class architecture requirement. The live schema confirms that connector lifecycle management is a genuine missing layer; it must be added without replacing the existing registry, Agent Core, RAG, security, n8n, billing or ledger foundations. The next safe coding increment is the connector manifest/validation contract, followed by a generic API executor, after the current execution test gate is observable.
+
+
+## 8. Additional live-schema correction (verified after initial draft)
+A separate read-only query of `information_schema.columns` confirmed:
+- `tool_registry.secret_ref` exists;
+- `workflow_registry.credential_ref` exists.
+
+These are existing nullable text reference fields and should be reused/understood before adding any secret-reference storage. They do not prove a configured vault, encryption, rotation or access-control lifecycle.
+
+A separate read-only query of `supabase_migrations.schema_migrations` confirmed exactly seven applied DANG migrations, ending at `20261126151030 dang_rls_policy_performance_and_fk_indexes`. The repository's billing migration source files are not in this live ledger. The live schema inventory has no public billing/usage/ledger tables. Correct status: billing application code and migration source are present, but live financial persistence is not verified/applied in the canonical database. Do not use it as an assumed production-ready connector metering store.
