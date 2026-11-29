@@ -1,7 +1,7 @@
 # ADR — Provider-Neutral Tool Registry with Legacy n8n Compatibility
 
 Date: 2026-11-30
-Status: Proposed, source/schema implementation not yet applied
+Status: Accepted; registry compatibility implemented in Phase 133 and target-reference contract partially implemented in Phase 134
 Branch: `feature/operation-ledger-outbox`
 
 ## Context
@@ -12,7 +12,7 @@ The existing n8n implementation and exported workflow inventory are valuable pro
 
 ## Decision
 
-Use an additive, per-tool provider target in the existing JSON `tool_registry.config` object. Preserve the current n8n resolution path as the legacy default.
+Use an additive, per-tool provider target in the existing JSON `tool_registry.config` object. Preserve the current n8n resolution path as the legacy default. Phase 133 implements provider-conditional registry lookup; Phase 134 adds typed target references and versioned payload compatibility. API/MCP adapters and runtime target catalogs remain future work.
 
 ### Compatibility rules
 
@@ -75,7 +75,7 @@ A future MCP tool may use:
 }
 ```
 
-These are proposed JSON contracts, not evidence that the current registry or database already accepts them. The referenced targets must be resolved from trusted server-side configuration/secret stores; never accept endpoint URLs, bearer tokens, API keys, or arbitrary headers directly from a model-generated tool call.
+The provider-neutral registry accepts the `execution_provider` and `execution_target_ref` values from the existing JSON config for non-n8n tools. The typed execution contract and durable payload support are implemented in Phase 134. API/MCP target resolution and adapters are not yet implemented. The referenced targets must be resolved from trusted server-side configuration/secret stores; never accept endpoint URLs, bearer tokens, API keys, or arbitrary headers directly from a model-generated tool call.
 
 ## Incremental implementation sequence
 
@@ -116,3 +116,9 @@ These are proposed JSON contracts, not evidence that the current registry or dat
 - Old durable operation payload versions remain readable.
 - Timeout, malformed response, and lost response produce a non-terminal/unknown outcome, not a blind retry.
 - CI, disposable PostgreSQL replay, and provider contract tests pass before rollout.
+
+
+## Implementation references
+
+- Phase 133: `docs/architecture/PHASE_133_PROVIDER_NEUTRAL_REGISTRY_COMPATIBILITY_2026-11-30.md`
+- Phase 134: `docs/architecture/PHASE_134_VERSIONED_PROVIDER_TARGET_REFERENCES_2026-11-30.md`
