@@ -84,8 +84,6 @@ alter table public.agent_operations enable row level security;
 alter table public.agent_outbox enable row level security;
 revoke all on public.agent_operations from public, anon, authenticated;
 revoke all on public.agent_outbox from public, anon, authenticated;
-grant all on public.agent_operations to service_role;
-grant all on public.agent_outbox to service_role;
 
 create or replace function public.accept_agent_operation(
     p_organization_id uuid,
