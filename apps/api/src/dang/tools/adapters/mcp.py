@@ -120,9 +120,9 @@ class McpTarget:
 class McpFunctionExecutor:
     """Execute only explicitly bound tools on a tenant-scoped MCP HTTP endpoint.
 
-    This initial adapter supports the Streamable HTTP JSON response mode. SSE
-    responses are rejected closed; production egress policy is still required
-    to prevent DNS rebinding between resolution and connection.
+    Supports Streamable HTTP JSON and SSE response modes. Production egress
+    policy is still required to prevent DNS rebinding between resolution and
+    connection.
     """
 
     def __init__(
@@ -253,6 +253,7 @@ class McpFunctionExecutor:
         session_id: str | None = None,
         notification: bool = False,
         idempotency_key: str | None = None,
+        expected_id: int | None = None,
     ) -> tuple[dict[str, Any] | None, str | None]:
         if len(body) > target.max_request_bytes:
             raise ValueError("MCP request exceeds the configured limit")
@@ -281,25 +282,96 @@ class McpFunctionExecutor:
             if response.status_code != 200:
                 raise ValueError("MCP endpoint returned an unexpected HTTP status")
             content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
-            if content_type != "application/json":
-                raise ValueError(
-                    "MCP endpoint must return application/json in this adapter version"
-                )
             length = response.headers.get("content-length")
             if length is not None and int(length) > target.max_response_bytes:
                 raise ValueError("MCP response exceeds the configured limit")
-            chunks: list[bytes] = []
-            total = 0
-            async for chunk in response.aiter_bytes():
-                total += len(chunk)
-                if total > target.max_response_bytes:
-                    raise ValueError("MCP response exceeds the configured limit")
-                chunks.append(chunk)
-            decoded = json.loads(b"".join(chunks))
+            if content_type == "application/json":
+                chunks: list[bytes] = []
+                total = 0
+                async for chunk in response.aiter_bytes():
+                    total += len(chunk)
+                    if total > target.max_response_bytes:
+                        raise ValueError("MCP response exceeds the configured limit")
+                    chunks.append(chunk)
+                decoded = json.loads(b"".join(chunks))
+            elif content_type == "text/event-stream" and expected_id is not None:
+                decoded = await self._read_sse_response(
+                    response,
+                    max_bytes=target.max_response_bytes,
+                    expected_id=expected_id,
+                )
+            else:
+                raise ValueError("MCP endpoint returned an unsupported response content type")
             json.dumps(decoded, allow_nan=False)
             if not isinstance(decoded, dict) or decoded.get("jsonrpc") != "2.0":
                 raise ValueError("MCP response is not a JSON-RPC 2.0 object")
             return decoded, returned_session
+
+    @staticmethod
+    async def _read_sse_response(
+        response: httpx.Response,
+        *,
+        max_bytes: int,
+        expected_id: int,
+    ) -> dict[str, Any]:
+        buffer = bytearray()
+        data_lines: list[str] = []
+        event_name = "message"
+        total_bytes = 0
+
+        def finish_event() -> dict[str, Any] | None:
+            nonlocal data_lines, event_name
+            result = None
+            if data_lines and event_name in {"", "message"}:
+                result = json.loads("\\n".join(data_lines))
+                if not isinstance(result, dict):
+                    raise ValueError("MCP SSE message is not a JSON object")
+                if result.get("id") != expected_id:
+                    result = None
+            data_lines = []
+            event_name = "message"
+            return result
+
+        def process_line(raw_line: bytes) -> dict[str, Any] | None:
+            nonlocal event_name
+            if raw_line.endswith(b"\\r"):
+                raw_line = raw_line[:-1]
+            line = raw_line.decode("utf-8")
+            if not line:
+                return finish_event()
+            if line.startswith(":"):
+                return None
+            field_name, separator, field_value = line.partition(":")
+            if separator and field_value.startswith(" "):
+                field_value = field_value[1:]
+            if field_name == "event":
+                event_name = field_value
+            elif field_name == "data":
+                data_lines.append(field_value)
+            return None
+
+        async for chunk in response.aiter_bytes():
+            total_bytes += len(chunk)
+            if total_bytes > max_bytes:
+                raise ValueError("MCP SSE response exceeds the configured limit")
+            buffer.extend(chunk)
+            while True:
+                newline = buffer.find(b"\\n")
+                if newline < 0:
+                    break
+                raw_line = bytes(buffer[:newline])
+                del buffer[: newline + 1]
+                message = process_line(raw_line)
+                if message is not None:
+                    return message
+        if buffer:
+            message = process_line(bytes(buffer))
+            if message is not None:
+                return message
+        message = finish_event()
+        if message is None:
+            raise ValueError("MCP SSE stream ended without the matching JSON-RPC response")
+        return message
 
     @staticmethod
     def _result(response: dict[str, Any] | None, request_id: int) -> dict[str, Any]:
@@ -388,7 +460,7 @@ class McpFunctionExecutor:
                         },
                     )
                     initialize_response, session_id = await self._post(
-                        client, target, initialize_body
+                        client, target, initialize_body, expected_id=1
                     )
                     initialize_result = self._result(initialize_response, 1)
                     if initialize_result.get("protocolVersion") != _MCP_PROTOCOL_VERSION:
@@ -423,7 +495,11 @@ class McpFunctionExecutor:
                             2 + page_index, "tools/list", list_params
                         )
                         list_response, session_id = await self._post(
-                            client, target, list_body, session_id=session_id
+                            client,
+                            target,
+                            list_body,
+                            session_id=session_id,
+                            expected_id=2 + page_index,
                         )
                         listed = self._result(list_response, 2 + page_index)
                         page_tools = listed.get("tools")
@@ -477,6 +553,7 @@ class McpFunctionExecutor:
                         call_body,
                         session_id=session_id,
                         idempotency_key=idempotency_key,
+                        expected_id=100,
                     )
                     call_result = self._result(call_response, 100)
                     if call_result.get("isError") is True:
