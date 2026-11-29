@@ -430,3 +430,74 @@ def test_ingestion_rejects_unsafe_extraction_concurrency_limit():
             repository=RepositoryFake(),
             max_concurrent_extractions=5,
         )
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("filename", "content_type", "image_format"),
+    [
+        ("inventory.jpg", "image/jpeg", "JPEG"),
+        ("inventory.jpeg", "image/jpeg", "JPEG"),
+        ("inventory.png", "image/png", "PNG"),
+    ],
+)
+async def test_image_ocr_text_flows_through_scan_chunk_embedding_and_persistence(
+    filename, content_type, image_format
+):
+    from PIL import Image
+
+    image_buffer = io.BytesIO()
+    Image.new("RGB", (8, 8), "white").save(image_buffer, format=image_format)
+    image_bytes = image_buffer.getvalue()
+    events = []
+
+    class OrderedScanner:
+        async def scan(self, content):
+            events.append(("scan", content))
+
+    class OCRFake:
+        def extract_image(self, content, *, languages, expected_format=None):
+            events.append(("ocr", content, languages, expected_format))
+            return "Inventory item: کابل شبکه Cat6"
+
+    class TrackingEmbeddings:
+        async def embed_documents(self, texts):
+            events.append(("embed", list(texts)))
+            return [[0.01] * 4 for _ in texts]
+
+    repository = RepositoryFake()
+
+    class TrackingRepository(RepositoryFake):
+        async def replace_document_chunks(self, **kwargs):
+            events.append(("persist", kwargs))
+            await super().replace_document_chunks(**kwargs)
+
+    repository = TrackingRepository()
+    pipeline = KnowledgeIngestionPipeline(
+        extractor=ImageOCRDocumentTextExtractor(
+            ocr_provider=OCRFake(),
+            ocr_languages="eng+fas+ara",
+        ),
+        chunker=TokenAwareChunker(
+            tokenizer=CharacterCodec(), chunk_tokens=128, overlap_tokens=8
+        ),
+        embeddings=TrackingEmbeddings(),
+        repository=repository,
+        embedding_dimensions=4,
+        malware_scanner=OrderedScanner(),
+    )
+
+    result = await pipeline.ingest(
+        organization_id=uuid4(),
+        document_id=uuid4(),
+        filename=filename,
+        content=image_bytes,
+        content_type=content_type,
+    )
+
+    assert result.chunk_count == 1
+    assert [event[0] for event in events] == ["scan", "ocr", "embed", "persist"]
+    assert events[1][2:] == ("eng+fas+ara", image_format)
+    persisted_text = repository.calls[0]["chunks"][0]["content"]
+    assert persisted_text == "Inventory item: کابل شبکه Cat6"
