@@ -542,6 +542,7 @@ declare
     v_operation_id uuid;
 begin
     if p_resolution not in ('succeeded', 'final_failure', 'cancelled')
+       or (p_result is not null and jsonb_typeof(p_result) <> 'object')
        or length(btrim(coalesce(p_reason, ''))) not between 1 and 1000 then
         raise exception 'Invalid unknown-outcome resolution';
     end if;
