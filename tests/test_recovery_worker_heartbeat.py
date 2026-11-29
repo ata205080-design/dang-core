@@ -38,6 +38,7 @@ class PersistenceFake:
                 if self.renew_outcome == RunLeaseOutcome.ACQUIRED
                 else None
             ),
+            worker_id=kwargs["worker_id"],
         )
 
     async def release_run_lease(self, **kwargs):
@@ -201,3 +202,51 @@ def test_worker_validates_heartbeat_interval():
             lease_seconds=15,
             heartbeat_interval_seconds=15,
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "wrong_field",
+    ["worker_id", "lease_token", "run_id"],
+)
+async def test_worker_stops_when_renewal_confirms_wrong_lease_identity(wrong_field):
+    org_id, run_id = uuid4(), uuid4()
+    persistence = PersistenceFake()
+
+    original_renew = persistence.renew_run_lease
+
+    async def mismatched_renew(**kwargs):
+        lease = await original_renew(**kwargs)
+        if wrong_field == "worker_id":
+            return RunLease(
+                outcome=RunLeaseOutcome.ACQUIRED,
+                run_id=lease.run_id,
+                lease_token=lease.lease_token,
+                worker_id="different-worker",
+            )
+        if wrong_field == "lease_token":
+            return RunLease(
+                outcome=RunLeaseOutcome.ACQUIRED,
+                run_id=lease.run_id,
+                lease_token=uuid4(),
+                worker_id=lease.worker_id,
+            )
+        return RunLease(
+            outcome=RunLeaseOutcome.ACQUIRED,
+            run_id=uuid4(),
+            lease_token=lease.lease_token,
+            worker_id=lease.worker_id,
+        )
+
+    persistence.renew_run_lease = mismatched_renew
+    coordinator = CoordinatorFake(delay=0.2)
+    handler = HandlerFake(delay=0.2)
+
+    result = await make_worker(persistence, coordinator, handler).run_once(
+        organization_id=org_id,
+        run_id=run_id,
+    )
+
+    assert result.outcome == "lease_unconfirmed"
+    assert handler.cancelled is True
+    assert len(persistence.released) == 1
