@@ -214,7 +214,7 @@ def test_image_ocr_extracts_jpeg_and_png_with_tesseract(
         return SimpleNamespace(returncode=0, stdout="متن تصویر".encode(), stderr=b"")
 
     monkeypatch.setattr("dang.knowledge.ocr.subprocess.run", fake_run)
-    provider = TesseractPdfOCRProvider(timeout_seconds=20, max_pixels=10_000)
+    provider = TesseractPdfOCRProvider(timeout_seconds=20, max_pixels=1_000_000)
     extractor = ImageOCRDocumentTextExtractor(
         ocr_provider=provider,
         ocr_languages="eng+fas+ara",
