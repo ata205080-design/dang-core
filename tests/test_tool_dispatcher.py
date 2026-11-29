@@ -28,9 +28,11 @@ class ApprovalRepo:
 class FakeExecutor:
     def __init__(self):
         self.calls = 0
+        self.payloads = []
 
     async def execute(self, payload):
         self.calls += 1
+        self.payloads.append(payload)
         return SimpleNamespace(
             status="succeeded",
             result={"count": 3},
@@ -59,6 +61,7 @@ def setup():
         allowed_roles={"operator"},
         risk_level=RiskLevel.LOW,
         workflow_id="wf-inventory-read",
+        registry_record_id=uuid4(),
         input_schema={
             "type": "object",
             "properties": {"warehouse_id": {"type": "string"}},
@@ -89,6 +92,24 @@ async def test_dispatch_executes_and_returns_executor_result(setup):
     assert result.status == ExecutionStatus.SUCCEEDED
     assert result.result == {"count": 3}
     assert executor.calls == 1
+    sent = executor.payloads[0]
+    assert sent["actor"] == {
+        "user_id": str(context.user_id),
+        "role": context.role,
+        "verified": True,
+        "tenant_id": str(context.organization_id),
+    }
+    assert sent["registry_resolution"] == {
+        "verified": True,
+        "source": "trusted_core_registry",
+        "organization_id": str(context.organization_id),
+        "tool_id": "inventory.read",
+        "tool_version": "1.0.0",
+        "workflow_id": "wf-inventory-read",
+        "enabled": True,
+        "approved": True,
+        "registry_record_id": str((await dispatcher._registry.get(context.organization_id, "inventory.read")).registry_record_id),
+    }
 
 
 @pytest.mark.asyncio
