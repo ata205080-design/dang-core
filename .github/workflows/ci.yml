@@ -5,6 +5,7 @@ on:
     branches:
       - feature/tool-execution-core
       - feature/google-rag-ingestion-completion
+      - integration/dang-backend-safe-consolidation-2026-11-29
       - main
   push:
     branches:
