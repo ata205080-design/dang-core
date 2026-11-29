@@ -3,7 +3,7 @@
 **Status:** Preliminary read-only findings; no implementation changes.
 **Date:** 2026-11-29
 **Branch:** `integration/dang-backend-safe-consolidation-2026-11-29`
-**Baseline commit:** `7f228e6d37ee6446b68a4f236aa9dab0e5b763d1`
+**Baseline commit:** `e3f579fd1d476e54080b7a032a837cdd0ca1d6aa`
 
 ## 1. Existing tool execution persistence
 
