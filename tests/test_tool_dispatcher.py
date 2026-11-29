@@ -108,7 +108,9 @@ async def test_dispatch_executes_and_returns_executor_result(setup):
         "workflow_id": "wf-inventory-read",
         "enabled": True,
         "approved": True,
-        "registry_record_id": str((await dispatcher._registry.get(context.organization_id, "inventory.read")).registry_record_id),
+        "registry_record_id": str(
+            (await dispatcher._registry.get(context.organization_id, "inventory.read")).registry_record_id
+        ),
     }
 
 
