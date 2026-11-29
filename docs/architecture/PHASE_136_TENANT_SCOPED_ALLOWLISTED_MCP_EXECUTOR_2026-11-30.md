@@ -93,4 +93,4 @@ The value of `DANG_MCP_SECRET_INVENTORY` must be supplied separately by the serv
 
 - Source files and tests were read back from the target branch.
 - Tests, Ruff, protocol interoperability, and live MCP integration have not been run successfully.
-- GitHub Actions run `46311931856` for the integrated source/test branch completed as failed; job `141500045641` returned an empty steps list and no job log URL. The failure reason is therefore unknown. No test-pass claim is made for this phase.
+- The latest integrated test-triggered GitHub Actions run observed, `46312391593`, completed as failed; job `141501533876` returned `steps: null` and no job log URL. The failure reason is therefore unknown. No test-pass claim is made for this phase.
