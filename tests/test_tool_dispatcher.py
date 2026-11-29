@@ -316,7 +316,7 @@ async def test_dispatch_rejects_executor_result_outside_output_schema(setup):
 
 
 @pytest.mark.asyncio
-async def test_executor_transport_timeout_is_non_terminal_and_not_replayed(setup):
+async def test_in_memory_executor_timeout_is_non_terminal_and_replayed_as_accepted(setup):
     context, dispatcher, request, executor = setup
 
     async def timeout_execute(payload):
