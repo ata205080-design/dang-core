@@ -18,7 +18,7 @@ Added `apps/api/src/dang/tools/adapters/api.py`:
 - Requires HTTPS, exact hostname equality, port 443, no userinfo, query, fragment, IP-literal host, path traversal, or encoded traversal separators.
 - Restricts authentication header names to `Authorization` or `X-...`; rejects CR/LF and short/oversized secrets.
 - Performs DNS resolution before each request and rejects any non-public resolved address.
-- Disables redirects and ambient proxy settings, applies connection/request timeouts, validates trusted UUID context and finite JSON, sends the existing idempotency key, and bounds request and response bytes to at most 4 MiB each.
+- Disables redirects and ambient proxy settings, applies connection/request timeouts, validates trusted UUID and tool identity fields plus finite JSON, sends the existing idempotency key, and bounds request and response bytes to at most 4 MiB each.
 - Validates successful response bodies against the shared `ExecutorResult` contract.
 - Treats non-2xx, malformed/oversized responses, timeouts, and transport errors as non-terminal `accepted` outcomes requiring reconciliation; it does not blindly retry after an uncertain side-effect boundary.
 - Hides the configured authentication secret from the target object's representation.
