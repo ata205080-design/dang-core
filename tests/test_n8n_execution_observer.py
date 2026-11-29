@@ -147,7 +147,7 @@ def test_observer_rejects_unsafe_or_malformed_api_base_urls(base_url):
         N8nExecutionObserver(base_url=base_url, api_key="test-api-key")
 
 
-@pytest.mark.parametrize("api_key", ["", "   ", "key\\nforged: value", "key\\rforged: value"])
+@pytest.mark.parametrize("api_key", ["", "   ", "key\nforged: value", "key\rforged: value"])
 def test_observer_rejects_blank_or_multiline_api_keys(api_key):
     with pytest.raises(ValueError):
         N8nExecutionObserver(base_url="https://n8n.example.test", api_key=api_key)
