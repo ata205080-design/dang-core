@@ -16,12 +16,13 @@ from dang.providers.openai_compatible import OpenAICompatibleProvider
 from dang.providers.routing import ModelRouter, ModelRoutingPolicy
 from dang.tools.adapters.n8n import N8nAdapter
 from dang.tools.approvals import ApprovalStore
-from dang.tools.dispatcher import ToolDispatcher
+from dang.tools.dispatcher import ToolDispatcher, ToolExecutor
 from dang.tools.idempotency import InMemoryIdempotencyStore
 from dang.tools.operation_handler import SupabaseToolOperationHandler
 from dang.tools.operation_ledger import SupabaseOperationLedger
 from dang.tools.operation_worker import OperationOutboxWorker
 from dang.tools.supabase_execution_persistence import SupabaseExecutionPersistence
+from dang.tools.registry import ToolRegistry
 from dang.tools.supabase_registry import SupabaseToolRegistry
 
 
@@ -167,25 +168,35 @@ def build_agent_core_runtime(
     *,
     supabase_client: SupabaseRestClient,
     knowledge_runtime: KnowledgeRuntime,
+    tool_registry: ToolRegistry | None = None,
+    tool_executor: ToolExecutor | None = None,
 ) -> AgentCore:
-    webhook_url = os.getenv("DANG_N8N_WEBHOOK_URL", "").strip()
-    shared_secret = os.getenv("DANG_N8N_SHARED_SECRET", "")
-    if not webhook_url or len(shared_secret) < 32:
-        raise RuntimeError(
-            "DANG_N8N_WEBHOOK_URL and a 32-character DANG_N8N_SHARED_SECRET are required"
-        )
+    if (tool_registry is None) != (tool_executor is None):
+        raise ValueError("Custom tool registry and executor must be injected together")
 
     model_router, routing_policy = build_model_router_from_environment()
-    registry = SupabaseToolRegistry(supabase_client)
+    if tool_registry is None:
+        webhook_url = os.getenv("DANG_N8N_WEBHOOK_URL", "").strip()
+        shared_secret = os.getenv("DANG_N8N_SHARED_SECRET", "")
+        if not webhook_url or len(shared_secret) < 32:
+            raise RuntimeError(
+                "DANG_N8N_WEBHOOK_URL and a 32-character DANG_N8N_SHARED_SECRET are required"
+            )
+        registry = SupabaseToolRegistry(supabase_client)
+        executor = N8nAdapter(
+            webhook_url=webhook_url,
+            shared_secret=shared_secret,
+        )
+    else:
+        registry = tool_registry
+        executor = tool_executor
+
     persistence = SupabaseExecutionPersistence(supabase_client)
     dispatcher = ToolDispatcher(
         registry=registry,
         idempotency=InMemoryIdempotencyStore(),
         approvals=_UnavailableApprovalStore(),
-        executor=N8nAdapter(
-            webhook_url=webhook_url,
-            shared_secret=shared_secret,
-        ),
+        executor=executor,
         execution_persistence=persistence,
     )
     planner = Planner(
