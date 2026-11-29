@@ -77,6 +77,6 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Added a code-injected, explicit allowlist of async local tool functions; no dynamic imports or shell execution.
 - Added strict payload/identity checks, bounded execution timeout, JSON output validation, and no-fallback behavior.
 - Ambiguous timeout/exception/invalid-output outcomes remain non-terminal and require reconciliation to avoid unsafe replay after possible side effects.
-- Adapter is source-only and not yet wired into runtime; no business tools were registered or enabled.
-- Tests added but not executed successfully; CI runner capacity remains unresolved.
+- Adapter is source-only and not wired into the default runtime; explicit custom registry/executor injection is already supported. No default local catalog or business tools were registered or enabled.
+- Tests added but not executed successfully; CI runner capacity remains unresolved. Handler exceptions are conservatively ambiguous and require reconciliation.
 - Report: `docs/architecture/PHASE_131_ALLOWLISTED_LOCAL_TOOL_EXECUTOR_2026-11-29.md`.
