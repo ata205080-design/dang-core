@@ -14,6 +14,7 @@ Harden the candidate transactional outbox worker against active-lease redelivery
 3. If an operation is already running under another worker, the outbox event is rescheduled for after the active lease instead of being acknowledged and discarded.
 4. The worker now treats a failed/lost lease renewal as an execution safety failure: it cancels the handler task, attempts a fenced transition to `unknown_outcome`, and acknowledges the event only after the outcome is quarantined or the fencing check proves this worker no longer owns it.
 5. Added a regression test for handler cancellation and quarantine after lease-renewal loss.
+6. The worker now routes by the relational outbox row's `operation_id`, rejects mismatched payload IDs, and retries unsupported event types instead of trusting arbitrary event payload metadata. Regression tests cover both checks.
 
 ## Runtime integration audit
 
