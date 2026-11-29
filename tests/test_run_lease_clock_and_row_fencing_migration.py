@@ -27,8 +27,9 @@ def test_step_transition_locks_the_exact_tenant_run_lease_before_accepting_token
     assert "l.organization_id = new.organization_id" in trigger_body
     assert "l.run_id = new.run_id" in trigger_body
     assert "l.lease_token = new.lease_token" in trigger_body
+    assert "select l.expires_at" in trigger_body
     assert "for update" in trigger_body
-    assert "if not found then" in trigger_body
+    assert "if not found or v_expires_at <= clock_timestamp()" in trigger_body
 
 
 def test_recovery_candidate_discovery_uses_the_same_wall_clock_expiry():
