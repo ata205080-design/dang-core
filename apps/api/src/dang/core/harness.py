@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -116,7 +117,7 @@ class HarnessSnapshot(BaseModel):
             raise ValueError("Harness checkpoint must contain finite JSON values") from exc
         if len(encoded) > 65_536:
             raise ValueError("Harness checkpoint exceeds the 64 KiB limit")
-        return value
+        return copy.deepcopy(value)
 
 
 class HarnessTransitionError(ValueError):
@@ -141,7 +142,8 @@ def transition_run(
     elif error_code is not None:
         raise HarnessTransitionError("HARNESS_UNEXPECTED_ERROR_CODE")
 
-    return snapshot.model_copy(update={
+    return HarnessSnapshot.model_validate({
+        **snapshot.model_dump(),
         "state": target,
         "version": snapshot.version + 1,
         "updated_at": datetime.now(UTC),
@@ -169,7 +171,8 @@ def save_checkpoint(
     if current_step_id is not None and not current_step_id.strip():
         raise HarnessTransitionError("HARNESS_STEP_ID_INVALID")
 
-    return snapshot.model_copy(update={
+    return HarnessSnapshot.model_validate({
+        **snapshot.model_dump(),
         "version": snapshot.version + 1,
         "checkpoint_version": snapshot.checkpoint_version + 1,
         "checkpoint": checkpoint,
