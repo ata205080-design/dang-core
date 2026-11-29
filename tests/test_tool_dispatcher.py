@@ -131,7 +131,10 @@ async def test_dispatch_supports_custom_tool_without_legacy_workflow_id():
     result = await dispatcher.dispatch(request, context)
 
     assert result.status == ExecutionStatus.SUCCEEDED
+    assert executor.payloads[0]["tool"]["execution_provider"] == "local"
     assert executor.payloads[0]["tool"]["workflow_id"] is None
+
+
 @pytest.mark.asyncio
 async def test_duplicate_request_does_not_execute_twice(setup):
     context, dispatcher, request, executor = setup
