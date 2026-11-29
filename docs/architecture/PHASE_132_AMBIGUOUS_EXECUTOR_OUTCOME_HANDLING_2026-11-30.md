@@ -32,6 +32,8 @@ The in-memory test proves only process-local replay behavior. In the durable pat
 
 The canonical historical migration sources required to verify that RPC are not currently available in the repository. Therefore this phase does **not** claim that cross-process or post-lease automatic replay is fully prevented. A durable unknown-outcome/quarantine transition and reconciliation path must be verified against the exact canonical SQL before production use. Do not invent or apply a replacement migration.
 
+The separate transactional operation-outbox path was also read-checked: `SupabaseToolOperationHandler` maps a dispatcher `ACCEPTED` result to `unknown_outcome`, and `OperationOutboxWorker` treats that status as terminal, quarantines the outbox event, and does not blindly retry it. This is the safer durable execution route already present in the branch. The remaining lease-expiry caveat above applies to direct synchronous dispatch using the execution-idempotency RPC, outside that operation-outbox lifecycle.
+
 ## Validation status
 
 - GitHub read-back confirmed the changed dispatcher and test files contain the intended edits.
