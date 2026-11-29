@@ -130,3 +130,15 @@ The connected n8n instance context reports 19 manual executions of the Central E
 - GitHub CI: runner acquisition failure remains unresolved; test results are not available.
 
 No source implementation or live provider resource was changed in this continuation; only audit and operational documentation was updated.
+
+
+## Supabase membership-policy compatibility check — 2026-11-29
+
+Read-only inspection of the live `pg_policies` catalog confirms:
+- `organization_members_select` allows an authenticated user to read their own membership row (`user_id = auth.uid()`) or lets owner/admin/manager roles read organization membership through `private.has_org_role`.
+- INSERT and UPDATE membership policies restrict administration to owner/admin and prevent direct assignment/update of the owner role.
+- DELETE is limited to owner/admin and prevents deleting an owner membership.
+- Organization SELECT requires `private.is_org_member(id)`; organization UPDATE requires owner/admin.
+- The Cloudflare Agent route queries membership with both requested organization ID and the Auth-derived user ID, then requires exactly one active membership. This is compatible with the self-row RLS branch and avoids relying on the broader manager-read branch.
+
+This supports the intended least-privilege membership lookup design at the policy-contract level. A real user-token request is still required to prove the live REST/RLS path. No RLS policy was changed.
