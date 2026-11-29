@@ -57,3 +57,15 @@ python scripts/assemble_cloudflare_test_worker.py --output ./dang-gateway-test-a
 The script does not deploy anything and never copies a local `.dev.vars` file. Review the output and configure test-only values separately before any approved test deployment.
 
 The Cloudflare-compatible `postgres.js` adapter and all local runtime modules imported by `worker.js` are tracked under `src/`. The historical multipart capture is retained as provenance, not as the deploy source of record. CI checks that every relative Worker runtime import resolves to a tracked file.
+
+
+
+## Live route reconciliation — 2026-11-29
+
+The currently deployed test Worker source was fetched from Cloudflare and compared byte-for-byte with this repository's `worker.js` on the integration branch; the files match exactly (21,440 bytes). Current live bindings include `DANG_SUPABASE_URL` and `DANG_SUPABASE_PUBLISHABLE_KEY`, both configured for the DANG project ref `xxcofgrqofonjqrckkze`, as well as the existing HMAC, n8n, Durable Object, and test Hyperdrive bindings. This supersedes the older binding audit above that said the Supabase bindings were absent.
+
+Important route distinction:
+- `POST /v1/agent/execute` uses Supabase Auth and a same-token RLS membership lookup. This is the intended DANG agent route.
+- `POST /v1/conversations[/<uuid>/messages]` still uses the hardcoded Neon Auth issuer/JWKS and Neon test database. This is a legacy path and is not approved as the canonical DANG identity/data path. Do not delete it until all callers, especially any mobile client outside this repository, are identified.
+
+The Worker workers.dev subdomain is enabled; custom route metadata is empty. The configured n8n destination remains `/webhook-test/dang-agent-core`. No live code, binding, route, secret, Durable Object, or deployment was changed during this inspection.
