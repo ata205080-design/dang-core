@@ -50,3 +50,19 @@ This is a deterministic contract defect in the current draft graph, not a produc
 
 ## Outcome
 The next smallest safe repair is preserving the verified input envelope through WF-041's resolver-only request builder. Execution remains blocked by design until adapters and durable persistence are connected. No existing module was replaced and no live workflow state was changed.
+
+
+## Post-audit draft repairs (2026-11-29)
+Two narrowly scoped changes were applied to existing **draft-only** n8n workflows after the findings above:
+
+1. WF-041 / `Build Model Resolution Request`: the resolver request now spreads the incoming object before adding resolver-specific fields. It preserves the original user request as `originalRequest`, while setting the model-router `request` object. This retains tenant/requester context, validation, risk, approval request/decision, requested tools, registry and idempotency data across WF-041 → WF-013 → WF-045/WF-042.
+2. WF-040 / `DANG Prepare Executor Contract`: the node now sets top-level `idempotencyKey` from an existing explicit key, else the canonical runtime contract idempotency key, else the verified ingress `requestId`. This makes the existing request idempotency value available to WF-043's strict preflight.
+
+Both updates were read back from n8n and the exact code was verified. Both workflows remain `active=false`, publication status `not_published`, and `activeVersionId=null`. No workflow execution, activation, or publication was performed. WF-040 update reported only a pre-existing canvas grouping warning; no new graph validation warnings were returned for WF-041.
+
+### Remaining blockers after the draft repairs
+- No safe positive execution was run; therefore preservation is source-verified but not runtime-E2E verified.
+- WF-043 still explicitly blocks with `BLOCKED_ADAPTER_NOT_CONFIGURED` after preflight because a concrete adapter and persistent idempotency store are not connected. The idempotency-key mapping does not bypass this fail-closed condition.
+- High-risk approval remains fail-closed unless an action hash and a valid, tenant/request/requester-bound, distinct approver decision with valid timestamps are supplied. No approval store/UI or decision provenance was proven in this audit.
+- WF-046 has no durable queue store or atomic claim; WF-047 has no durable lease/scheduler; WF-048 has no persistent audit append.
+- Contract regression tests and a positive E2E through a disposable tenant remain required before any workflow can be considered ready.
