@@ -152,5 +152,5 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Added optional `local_tools` injection to the default Supabase runtime. Only server-code-provided async callables are accepted by the existing LocalFunctionExecutor allowlist.
 - Local tools can now be registered without n8n/API/MCP; no dynamic imports or database/model-selected Python function names are used.
 - Local tool injection is rejected alongside custom registry/executor injection to avoid silently mixing trust boundaries.
-- Added runtime tests for local-only registration and incompatible injection combinations. Tests/Ruff remain unverified.
+- Added runtime tests for local-only registration and incompatible injection combinations. Latest Actions run `46312940983` failed with `steps: null` and no job log URL; root cause remains unknown, so Tests/Ruff are unverified.
 - Report: `docs/architecture/PHASE_138_LOCAL_TOOL_RUNTIME_REGISTRATION_2026-11-30.md`.
