@@ -68,7 +68,8 @@ async def test_local_executor_rejects_non_local_or_malformed_payload():
     malformed["actor"]["role"] = ""
 
     assert wrong_provider.error_code == "LOCAL_PAYLOAD_INVALID"
-    assert malformed and (await executor.execute(malformed)).error_code == "LOCAL_PAYLOAD_INVALID"
+    malformed_result = await executor.execute(malformed)
+    assert malformed_result.error_code == "LOCAL_PAYLOAD_INVALID"
 
 
 @pytest.mark.asyncio
