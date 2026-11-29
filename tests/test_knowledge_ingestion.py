@@ -7,9 +7,9 @@ import httpx
 import pytest
 from docx import Document
 from openpyxl import Workbook
+from PIL import Image
 from pptx import Presentation
 from pptx.util import Inches
-from PIL import Image
 
 from dang.knowledge.embeddings import TextEmbeddingInferenceProvider
 from dang.knowledge.extractors import DocumentTextExtractor
@@ -46,6 +46,8 @@ class ImageOCRFake:
     def extract_image(self, content, *, suffix, languages):
         self.calls.append((content, suffix, languages))
         return "Recognized image text"
+
+
 class ScannerFake:
     def __init__(self, error=None):
         self.calls = []
@@ -174,19 +176,27 @@ def test_pptx_extractor_rejects_mismatched_content_type():
 
 
 
-def test_image_ocr_extractor_supports_png_and_passes_language_and_suffix():
+@pytest.mark.parametrize(
+    ("image_format", "filename", "content_type", "suffix"),
+    [
+        ("PNG", "notice.png", "image/png", ".png"),
+        ("JPEG", "notice.jpg", "image/jpeg", ".jpg"),
+        ("JPEG", "notice.jpeg", "image/jpeg", ".jpeg"),
+    ],
+)
+def test_image_ocr_extractor_supports_jpeg_and_png(
+    image_format, filename, content_type, suffix
+):
     buffer = io.BytesIO()
-    Image.new("RGB", (32, 24), "white").save(buffer, format="PNG")
+    Image.new("RGB", (32, 24), "white").save(buffer, format=image_format)
     content = buffer.getvalue()
     provider = ImageOCRFake()
     extractor = OCRDocumentTextExtractor(
         ocr_provider=None, image_ocr_provider=provider, ocr_languages="eng+fas"
     )
-    result = extractor.extract(
-        content=content, filename="notice.png", content_type="image/png"
-    )
+    result = extractor.extract(content=content, filename=filename, content_type=content_type)
     assert result == "Recognized image text"
-    assert provider.calls == [(content, ".png", "eng+fas")]
+    assert provider.calls == [(content, suffix, "eng+fas")]
 
 
 def test_image_ocr_extractor_rejects_mismatched_content_type():
@@ -199,6 +209,7 @@ def test_image_ocr_extractor_rejects_mismatched_content_type():
         extractor.extract(
             content=buffer.getvalue(), filename="notice.png", content_type="image/jpeg"
         )
+
 
 def test_tesseract_image_ocr_rejects_filename_magic_mismatch(monkeypatch):
     monkeypatch.setattr("dang.knowledge.ocr.shutil.which", lambda _: "/usr/bin/tesseract")
@@ -216,6 +227,8 @@ def test_tesseract_image_ocr_enforces_pixel_limit_before_subprocess(monkeypatch)
     provider = TesseractImageOCRProvider(max_pixels=1_000_000)
     with pytest.raises(ValueError, match="pixel limit"):
         provider.extract_image(buffer.getvalue(), suffix=".png", languages="eng")
+
+
 def test_office_extractor_rejects_high_compression_ratio_archive():
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
