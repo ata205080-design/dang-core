@@ -67,6 +67,7 @@ def _registry_client(
 @pytest.mark.asyncio
 async def test_registry_loads_tool_and_organization_workflow():
     organization_id = uuid4()
+    registry_record_id = uuid4()
     requests = []
 
     def handler(request):
@@ -77,7 +78,7 @@ async def test_registry_loads_tool_and_organization_workflow():
                 200,
                 json=[
                     {
-                        "id": str(uuid4()),
+                        "id": str(registry_record_id),
                         "organization_id": str(organization_id),
                         "tool_key": "inventory.read",
                         "description": "Read inventory",
@@ -122,7 +123,11 @@ async def test_registry_loads_tool_and_organization_workflow():
     assert tool is not None
     assert tool.tool_id == "inventory.read"
     assert tool.workflow_id == "wf-123"
-    assert tool.registry_record_id is not None
+    assert tool.registry_record_id == registry_record_id
+    assert requests[0].url.params["select"] == (
+        "id,organization_id,tool_key,description,is_enabled,risk_level,"
+        "required_roles,config"
+    )
     assert tool.version == "1.2.0"
     assert tool.risk_level == RiskLevel.LOW
     assert tool.allowed_roles == {"operator"}
