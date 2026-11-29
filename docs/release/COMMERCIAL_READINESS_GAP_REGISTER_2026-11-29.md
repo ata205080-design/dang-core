@@ -71,3 +71,12 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Report: `docs/architecture/PHASE_130_PROVIDER_NEUTRAL_EXECUTOR_RESULT_CONTRACT_2026-11-29.md`.
 - Source read-back verified. Automated test execution remains unproven: the latest GitHub Actions job reported `steps: []` and `runner_id: 0`; do not interpret this as a test pass or source-level test failure.
 - Next: run tests/Ruff on a functioning runner, then implement an allowlist-backed local executor. API/MCP adapters and n8n-independent registry configuration remain pending.
+
+## Phase 131 — Allowlisted local tool executor
+
+- Added a code-injected, explicit allowlist of async local tool functions; no dynamic imports or shell execution.
+- Added strict payload/identity checks, bounded execution timeout, JSON output validation, and no-fallback behavior.
+- Ambiguous timeout/exception/invalid-output outcomes remain non-terminal and require reconciliation to avoid unsafe replay after possible side effects.
+- Adapter is source-only and not yet wired into runtime; no business tools were registered or enabled.
+- Tests added but not executed successfully; CI runner capacity remains unresolved.
+- Report: `docs/architecture/PHASE_131_ALLOWLISTED_LOCAL_TOOL_EXECUTOR_2026-11-29.md`.
