@@ -171,6 +171,11 @@ def build_agent_core_runtime(
     tool_registry: ToolRegistry | None = None,
     tool_executor: ToolExecutor | None = None,
 ) -> AgentCore:
+    """Build Agent Core; custom registry/executor pairs replace the default n8n path.
+
+    Injected registries must enforce organization scoping and return only trusted,
+    policy-complete tool definitions. The default production path remains Supabase+n8n.
+    """
     if (tool_registry is None) != (tool_executor is None):
         raise ValueError("Custom tool registry and executor must be injected together")
 
