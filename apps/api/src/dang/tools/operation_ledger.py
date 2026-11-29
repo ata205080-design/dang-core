@@ -328,6 +328,35 @@ class SupabaseOperationLedger:
             raise TypeError("Expired operation reconciliation RPC returned a non-integer result")
         return result
 
+    async def resolve_unknown_operation(
+        self,
+        *,
+        organization_id: UUID,
+        operation_id: UUID,
+        resolver_user_id: UUID,
+        resolution: str,
+        reason: str,
+        result: dict[str, Any] | None = None,
+    ) -> bool:
+        if resolution not in {"succeeded", "final_failure", "cancelled"}:
+            raise ValueError("Unknown outcomes can only be resolved to a terminal state")
+        if not reason.strip() or len(reason.strip()) > 1000:
+            raise ValueError("Resolution reason must contain between 1 and 1000 characters")
+        saved = await self._client.rpc(
+            "resolve_unknown_agent_operation",
+            {
+                "p_organization_id": str(organization_id),
+                "p_operation_id": str(operation_id),
+                "p_resolver_user_id": str(resolver_user_id),
+                "p_resolution": resolution,
+                "p_result": result,
+                "p_reason": reason.strip(),
+            },
+        )
+        if not isinstance(saved, bool):
+            raise TypeError("Unknown-outcome resolution RPC returned a non-boolean result")
+        return saved
+
     async def complete_operation(
         self,
         *,
