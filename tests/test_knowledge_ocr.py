@@ -28,8 +28,10 @@ class OCRFake:
         self.output = output
         self.calls = []
 
-    def extract_pdf_page(self, content, page_index, *, languages):
-        self.calls.append((content, page_index, languages))
+    def extract_pdf_page(
+        self, content, page_index, *, languages, timeout_seconds=None
+    ):
+        self.calls.append((content, page_index, languages, timeout_seconds))
         return f"{self.output} {page_index}"
 
 
@@ -49,6 +51,7 @@ def test_ocr_extractor_recognizes_scanned_pdf_pages_and_preserves_page_order():
     assert text == "Recognized policy text 0\nRecognized policy text 1"
     assert [call[1] for call in ocr.calls] == [0, 1]
     assert all(call[2] == "eng+fas+ara" for call in ocr.calls)
+    assert all(call[3] is not None and call[3] <= 180 for call in ocr.calls)
 
 
 def test_ocr_extractor_enforces_scanned_page_limit():
@@ -82,7 +85,9 @@ def test_ocr_extractor_enforces_total_document_timeout(monkeypatch):
 
 def test_ocr_extractor_fails_closed_when_local_ocr_engine_is_unavailable():
     class UnavailableOCR:
-        def extract_pdf_page(self, content, page_index, *, languages):
+        def extract_pdf_page(
+            self, content, page_index, *, languages, timeout_seconds=None
+        ):
             raise OCRProviderUnavailableError("Tesseract unavailable")
 
     extractor = OCRDocumentTextExtractor(ocr_provider=UnavailableOCR())
