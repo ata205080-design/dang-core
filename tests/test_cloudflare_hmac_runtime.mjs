@@ -69,11 +69,15 @@ const body = {
 
 const consumed = new Set();
 const consumedIdempotencyKeys = new Set();
+const replayScopes = [];
 const env = {
   DANG_GATEWAY_HMAC_KEY: secret,
   DANG_SUPABASE_URL: "https://example.supabase.co",
   DANG_REPLAY: {
-    idFromName: (name) => name,
+    idFromName: (name) => {
+      replayScopes.push(name);
+      return name;
+    },
     get: (_scope) => ({
       fetch: async (_url, init) => {
         const payload = JSON.parse(init.body);
@@ -111,6 +115,7 @@ assert.equal(accepted.identity.tenantId, tenantId);
 assert.equal(accepted.identity.userId, identity.userId);
 assert.equal(accepted.identity.role, identity.role);
 assert.equal(consumed.size, 1);
+assert.equal(replayScopes[0], tenantId + "|" + identity.userId, "replay Durable Object must be scoped by authenticated tenant and user");
 
 const replay = await verifyGatewayProof(env, body);
 assert.equal(replay.verified, false);
@@ -226,4 +231,4 @@ await guard.alarm();
 assert.equal(replayRows.size, 1, "alarm cleanup must retain unexpired proofs");
 assert.equal(replayJtis.has(secondJti), true);
 
-console.log("HMAC + replay runtime checks passed: request binding, invalid signature, expiry, one-time JTI, and Durable Object insert-once behavior.");
+console.log("HMAC + replay runtime checks passed: request binding, invalid signature, expiry, tenant/user scope, one-time JTI, idempotency uniqueness, and bounded cleanup.");
