@@ -90,6 +90,44 @@ async def test_hybrid_search_fuses_dense_and_lexical_rankings_and_scopes_tenant(
 
 
 @pytest.mark.asyncio
+async def test_hybrid_search_enforces_requested_document_scope_across_channels():
+    organization_id = uuid4()
+    requested_document_id, other_document_id = uuid4(), uuid4()
+    permitted = replace(
+        hit(organization_id, uuid4()),
+        document_id=requested_document_id,
+    )
+    dense_foreign_document = replace(
+        hit(organization_id, uuid4()),
+        document_id=other_document_id,
+    )
+    lexical_foreign_document = replace(
+        hit(organization_id, uuid4()),
+        document_id=other_document_id,
+    )
+    repository = RepositoryFake(
+        dense=[permitted, dense_foreign_document],
+        lexical=[lexical_foreign_document],
+    )
+    service = HybridKnowledgeSearch(
+        repository=repository,
+        embeddings=EmbeddingsFake(),
+        reranker=RerankerFake(),
+    )
+
+    result = await service.search(
+        organization_id=organization_id,
+        query="find the policy",
+        document_id=requested_document_id,
+    )
+
+    assert [item.chunk_id for item in result.hits] == [permitted.chunk_id]
+    assert all(item.document_id == requested_document_id for item in result.hits)
+    assert repository.calls[0][1]["document_id"] == requested_document_id
+    assert repository.calls[1][1]["document_id"] == requested_document_id
+
+
+@pytest.mark.asyncio
 async def test_hybrid_search_degrades_to_available_channel():
     organization_id, chunk_id = uuid4(), uuid4()
     repository = RepositoryFake(
