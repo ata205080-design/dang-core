@@ -22,7 +22,7 @@ class OCRProviderUnavailableError(RuntimeError):
 
 
 class ImageOCRProvider(Protocol):
-    def extract_image(self, content: bytes, *, languages: str) -> str: ...
+    def extract_image(self, content: bytes, *, suffix: str, languages: str) -> str: ...
 
 
 class PdfOCRProvider(Protocol):
@@ -53,7 +53,10 @@ class TesseractImageOCRProvider:
         self._max_pixels = max_pixels
         self._max_output_bytes = max_output_bytes
 
-    def extract_image(self, content: bytes, *, languages: str) -> str:
+    def extract_image(self, content: bytes, *, suffix: str, languages: str) -> str:
+        expected_format = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG"}.get(suffix)
+        if expected_format is None:
+            raise ValueError("Unsupported image filename extension")
         if not re.fullmatch(r"[A-Za-z0-9_+-]{2,64}", languages):
             raise ValueError("OCR language configuration is invalid")
         executable = shutil.which(self._binary)
@@ -61,8 +64,8 @@ class TesseractImageOCRProvider:
             raise OCRProviderUnavailableError("Tesseract OCR binary is unavailable")
         try:
             with Image.open(io.BytesIO(content)) as source:
-                if source.format not in {"JPEG", "PNG"}:
-                    raise ValueError("Only JPEG and PNG image content is supported")
+                if source.format != expected_format:
+                    raise ValueError("Image content does not match its filename extension")
                 if getattr(source, "is_animated", False):
                     raise ValueError("Animated images are not supported")
                 if source.width < 1 or source.height < 1 or source.width * source.height > self._max_pixels:
@@ -214,8 +217,12 @@ class OCRDocumentTextExtractor(DocumentTextExtractor):
         self._max_ocr_pages = max_ocr_pages
         self._max_ocr_seconds = max_ocr_seconds
 
-    def _extract_image(self, content: bytes) -> str:
-        result = self._image_ocr_provider.extract_image(content, languages=self._ocr_languages)
+    def _extract_image(self, content: bytes, *, suffix: str) -> str:
+        if self._image_ocr_provider is None:
+            raise ValueError("Image OCR is not configured")
+        result = self._image_ocr_provider.extract_image(
+            content, suffix=suffix, languages=self._ocr_languages
+        )
         if not result.strip():
             raise ValueError("Image contains no extractable text")
         return result
