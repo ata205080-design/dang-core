@@ -181,6 +181,9 @@ def build_knowledge_runtime(
         chunk_tokens=chunk_tokens,
         overlap_tokens=overlap_tokens,
     )
+    max_concurrent_extractions = _integer_setting(
+        "DANG_KNOWLEDGE_MAX_CONCURRENT_EXTRACTIONS", 2, minimum=1, maximum=4
+    )
     ingestion = KnowledgeIngestionPipeline(
         extractor=extractor,
         chunker=chunker,
@@ -190,6 +193,7 @@ def build_knowledge_runtime(
         malware_scanner=scanner,
         pdf_ocr=pdf_ocr,
         language_detector=language_detector,
+        max_concurrent_extractions=max_concurrent_extractions,
     )
     search = HybridKnowledgeSearch(
         repository=repository,
