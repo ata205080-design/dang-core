@@ -40,6 +40,7 @@ class FakeLedger:
         self.completed_outbox = []
         self.failed_outbox = []
         self.complete_result = True
+        self.renew_result = "valid"
 
     async def reconcile_expired_operations(self, *, limit):
         return 0
@@ -72,6 +73,8 @@ class FakeLedger:
         )
 
     async def renew_operation_lease(self, **kwargs):
+        if self.renew_result is None:
+            return None
         return datetime.now(UTC) + timedelta(seconds=60)
 
     async def complete_operation(self, **kwargs):
@@ -248,3 +251,33 @@ async def test_worker_quarantines_invalid_retry_delay():
     assert report.quarantined == 1
     assert ledger.completed_operations[0]["status"] == "unknown_outcome"
     assert ledger.completed_operations[0]["error_code"] == "HANDLER_RETURNED_INVALID_RETRY_DELAY"
+
+@pytest.mark.asyncio
+async def test_worker_stops_handler_and_quarantines_when_lease_renewal_is_lost():
+    ledger = FakeLedger()
+    ledger.renew_result = None
+
+    class BlockingHandler:
+        def __init__(self):
+            self.started = False
+            self.cancelled = False
+
+        async def execute(self, operation):
+            self.started = True
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                self.cancelled = True
+                raise
+
+    handler = BlockingHandler()
+    report = await OperationOutboxWorker(
+        ledger=ledger, handler=handler, worker_id="worker-1", lease_seconds=15
+    ).run_once()
+
+    assert report.quarantined == 1
+    assert handler.started is True
+    assert handler.cancelled is True
+    assert ledger.completed_operations[0]["status"] == "unknown_outcome"
+    assert ledger.completed_operations[0]["error_code"] == "OPERATION_LEASE_LOST_DURING_EXECUTION"
+    assert len(ledger.completed_outbox) == 1
