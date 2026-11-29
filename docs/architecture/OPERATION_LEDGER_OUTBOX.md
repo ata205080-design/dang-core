@@ -14,6 +14,10 @@ The request fingerprint is versioned and stored as a SHA-256 hex digest. The API
 
 Acceptance additionally requires an active membership row for the supplied actor in the supplied organization. The operation payload is stored server-side and is not readable by `anon` or `authenticated`. Both new tables have RLS enabled, client privileges revoked, and service-role-only RPC access.
 
+## Legacy dispatcher compatibility
+
+The existing ToolDispatcher fingerprint now includes the authenticated actor as defense-in-depth. Its legacy `execution_idempotency` table still has the older organization-plus-key uniqueness constraint, so a different actor reusing that legacy key receives a conflict rather than an independent operation. The new operation ledger is the first persistence contract with the full actor-and-operation scoped uniqueness key.
+
 ## Atomic acceptance
 
 `accept_agent_operation` inserts the operation row and its `agent.operation.accepted` outbox event in one PostgreSQL function transaction. If either insert fails, neither record commits. A duplicate request does not create another outbox event because the operation's scoped unique constraint is the acceptance gate.
