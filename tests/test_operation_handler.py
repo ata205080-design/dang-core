@@ -144,9 +144,6 @@ async def test_handler_rebuilds_trusted_context_from_ledger_and_live_membership(
     assert context.permissions == {"tool:inventory.adjust:execute"}
 
 
-
-
-
 @pytest.mark.asyncio
 async def test_handler_rejects_when_execution_target_changed_after_acceptance():
     operation, _, _ = make_operation()
