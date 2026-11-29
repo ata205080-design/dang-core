@@ -52,8 +52,9 @@ def build_pdf_ocr_components(
 ) -> tuple[DocumentTextExtractor, OCRmyPDFProcessor | None]:
     normalized_engine = engine.strip().lower()
     if normalized_engine == "ocrmypdf":
-        extractor = OCRDocumentTextExtractor(
-            ocr_provider=None,
+        extractor = DocumentTextExtractor(
+            max_bytes=max(max_input_bytes, max_output_bytes),
+            max_expanded_bytes=max_expanded_bytes,
             image_ocr_provider=TesseractImageOCRProvider(
                 binary=tesseract_binary,
                 timeout_seconds=min(timeout_seconds, 60),
@@ -61,10 +62,6 @@ def build_pdf_ocr_components(
                 max_output_bytes=min(max_output_bytes, 2_000_000),
             ),
             ocr_languages=languages,
-            max_ocr_pages=max_pages,
-            max_ocr_seconds=timeout_seconds,
-            max_bytes=max(max_input_bytes, max_output_bytes),
-            max_expanded_bytes=max_expanded_bytes,
         )
         processor = OCRmyPDFProcessor(
             executable=ocrmypdf_binary,
