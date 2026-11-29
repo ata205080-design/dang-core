@@ -150,7 +150,7 @@ class ApiFunctionExecutor:
         execution = payload.get("execution")
         actor = payload.get("actor")
         if (
-            payload.get("contract_version") != "1.1"
+            payload.get("contract_version") not in {"1.1", "1.2"}
             or not isinstance(tool, dict)
             or set(tool)
             != {
