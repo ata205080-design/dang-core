@@ -124,3 +124,48 @@ def test_n8n_result_rejects_conflicting_or_unknown_outcomes() -> None:
         N8nResult(status="accepted", result={"done": True})
     with pytest.raises(ValidationError):
         N8nResult(status="completed")
+
+
+@pytest.mark.asyncio
+async def test_n8n_adapter_uses_trusted_per_tool_timeout() -> None:
+    observed: dict[str, object] = {}
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        observed["timeout"] = request.extensions["timeout"]
+        return httpx.Response(200, json={"status": "succeeded", "result": {"ok": True}})
+
+    adapter = N8nAdapter(
+        webhook_url="https://n8n.example/webhook/dang-tool-execute",
+        shared_secret=SECRET,
+        timeout_seconds=30,
+        transport=httpx.MockTransport(handle),
+    )
+    result = await adapter.execute_with_timeout(
+        {"contract_version": "1.0"},
+        timeout_seconds=47,
+    )
+
+    assert result.status == "succeeded"
+    assert observed["timeout"] == {
+        "connect": 5,
+        "read": 47,
+        "write": 47,
+        "pool": 47,
+    }
+
+
+@pytest.mark.asyncio
+async def test_n8n_adapter_rejects_unbounded_per_tool_timeout() -> None:
+    adapter = N8nAdapter(
+        webhook_url="https://n8n.example/webhook/dang-tool-execute",
+        shared_secret=SECRET,
+        transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"status": "accepted"})
+        ),
+    )
+    for timeout_seconds in (0, 301):
+        with pytest.raises(ValueError, match="between 1 and 300"):
+            await adapter.execute_with_timeout(
+                {"contract_version": "1.0"},
+                timeout_seconds=timeout_seconds,
+            )
