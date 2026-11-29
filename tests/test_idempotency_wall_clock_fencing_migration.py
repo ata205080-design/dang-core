@@ -9,13 +9,13 @@ MIGRATION = Path(
 
 def _function_body(sql: str, function_name: str) -> str:
     match = re.search(
-        rf"create\\s+or\\s+replace\\s+function\\s+public\\.{function_name}"
-        rf".*?\\bas\\s+\\$\\$(.*?)\\$\\$;",
+        rf"create\s+or\s+replace\s+function\s+public\.{function_name}"
+        rf".*?\bas\s+\$\$(.*?)\$\$;",
         sql,
         flags=re.IGNORECASE | re.DOTALL,
     )
     assert match is not None, f"missing function: {function_name}"
-    return re.sub(r"\\s+", " ", match.group(1).lower())
+    return re.sub(r"\s+", " ", match.group(1).lower())
 
 
 def test_all_idempotency_lease_decisions_use_wall_clock_not_transaction_time():
