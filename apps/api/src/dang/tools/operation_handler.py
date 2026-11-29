@@ -50,14 +50,20 @@ class SupabaseToolOperationHandler:
             or set(payload) != SupabaseToolOperationHandler._PAYLOAD_KEYS
         ):
             raise ValueError("Operation payload does not match the supported contract")
-        if payload.get("contract_version") != "1.0":
+        contract_version = payload.get("contract_version")
+        if contract_version not in {"1.0", "1.1"}:
             raise ValueError("Operation payload contract version is unsupported")
         tool = payload.get("tool")
         execution = payload.get("execution")
         arguments = payload.get("input")
+        expected_tool_keys = (
+            {"tool_id", "version"}
+            if contract_version == "1.0"
+            else {"tool_id", "version", "execution_provider", "workflow_id"}
+        )
         if (
             not isinstance(tool, dict)
-            or set(tool) != {"tool_id", "version", "execution_provider", "workflow_id"}
+            or set(tool) != expected_tool_keys
             or not isinstance(execution, dict)
             or set(execution) != {"idempotency_key", "approval_id"}
             or not isinstance(arguments, dict)
@@ -73,12 +79,20 @@ class SupabaseToolOperationHandler:
             or not tool_id
             or not isinstance(tool_version, str)
             or not tool_version
-            or execution_provider not in {"local", "api", "mcp", "n8n"}
             or (
-                workflow_id is not None
+                contract_version == "1.1"
+                and execution_provider not in {"local", "api", "mcp", "n8n"}
+            )
+            or (
+                contract_version == "1.1"
+                and workflow_id is not None
                 and (not isinstance(workflow_id, str) or not workflow_id)
             )
-            or (execution_provider == "n8n" and not workflow_id)
+            or (
+                contract_version == "1.1"
+                and execution_provider == "n8n"
+                and not workflow_id
+            )
             or not isinstance(idempotency_key, str)
             or not 16 <= len(idempotency_key) <= 200
         ):
@@ -173,7 +187,7 @@ class SupabaseToolOperationHandler:
                 status="final_failure",
                 error_code="TOOL_NOT_FOUND_OR_DISABLED",
             )
-        if (
+        if execution_provider is not None and (
             tool.execution_provider != execution_provider
             or tool.workflow_id != workflow_id
         ):
