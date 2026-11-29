@@ -196,8 +196,16 @@ class RecoveryWorker:
                 outcome=lease.outcome.value,
                 detail="Run was not claimed; no recovery action was attempted",
             )
-        if lease.lease_token is None:
-            raise ValueError("Acquired run lease did not include a fencing token")
+        if (
+            lease.run_id != run_id
+            or lease.worker_id != self._worker_id
+            or lease.lease_token is None
+        ):
+            # Do not release a malformed/mismatched response: it may identify
+            # another worker's lease, and release must never target that lease.
+            raise ValueError(
+                "Acquired run lease did not confirm the requested run, worker, and fencing token"
+            )
 
         try:
             return await self._run_with_heartbeat(
