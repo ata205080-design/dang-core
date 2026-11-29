@@ -160,3 +160,17 @@ This is source-level implementation, not a live end-to-end pass. The test Worker
 ## Runtime test coverage — 2026-11-28
 
 A Node runtime harness now executes the Worker signing and verification functions directly. It verifies request-digest tampering, invalid HMAC signatures, expired claims, successful one-time proof acceptance and duplicate-JTI rejection. It also executes the `GatewayReplayGuard` class against a transactional SQLite-storage mock to verify insert-once behavior and alarm scheduling. This validates the code paths in isolation; it does not replace a real Cloudflare deployment test of Durable Objects, bindings, credential header matching or the Supabase token path.
+
+
+
+## Live test Worker reconciliation — 2026-11-29 (supersedes earlier binding snapshot)
+
+The deployed `dang-gateway-test` Worker source was retrieved read-only and compared byte-for-byte with `deploy/cloudflare/test-gateway/worker.js` on the integration branch: both are 21,440 bytes and match exactly. The live Worker currently has the Supabase URL and publishable-key bindings configured; these match DANG project `xxcofgrqofonjqrckkze`. This supersedes the earlier 2026-11-28 note that those two bindings were absent.
+
+The deployed source contains two distinct identity routes:
+- `POST /v1/agent/execute`: Supabase Auth `/auth/v1/user` plus RLS-protected `organization_members` lookup using the same bearer token. Role and department are taken from the membership row, and a short-lived HMAC proof is sent to n8n.
+- `POST /v1/conversations[/<uuid>/messages]`: legacy Neon Auth EdDSA/JWKS verification and Neon Hyperdrive database function `dang.accept_gateway_context`.
+
+The first route is aligned to the DANG canonical Supabase project. The second remains a separate legacy Neon-backed path and must not be used as the approved DANG runtime path without an explicit architecture decision. Do not remove it until callers/mobile references are inventoried. The test Worker has its workers.dev subdomain enabled, but no custom routes; the n8n target is still the `webhook-test` URL. The Worker remains test-only and no live configuration or code was changed.
+
+The current Cloudflare test Worker now has the expected Supabase bindings, but this still does not prove a valid real-user request. The remaining release gate is a disposable positive E2E test with a real Supabase test user and active membership, followed by HMAC/JTI/replay validation and n8n test-webhook response validation.
