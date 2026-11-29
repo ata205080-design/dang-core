@@ -286,7 +286,7 @@ begin
     end if;
 
     update public.agent_outbox
-       set status = case when attempt_count >= p_max_attempts
+       set status = case when attempt_count >= least(max_attempts, p_max_attempts)
                          then 'dead_letter' else 'pending' end,
            available_at = now() + make_interval(secs => p_retry_delay_seconds),
            lease_token = null,
