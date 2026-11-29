@@ -19,7 +19,8 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Phase 125: bounded JPG/JPEG/PNG OCR source implementation and regression coverage added; test execution remains unverified.
 - Phase 126: provider-neutral registry/executor injection seam; default Supabase+n8n path preserved.
 - Phase 127: allowlisted provider target, fail-closed router and durable target binding; concrete non-n8n adapters and DB-backed provider configuration remain outstanding.
-- Phase 128: CI baseline-migration check now runs in strict mode and has unit coverage; actual CI execution remains unverified.
+- Phase 128: CI baseline-migration check now runs in strict mode and has unit coverage; latest observed run still failed without job-step details.
+- Phase 129: Tesseract image/PDF OCR output is file-backed and read with a strict byte cap; option-like language arguments are rejected. Test execution remains unverified.
 - PPTX support: added bounded PowerPoint slide text/table extraction, declared python-pptx dependency, and added two focused tests. Source files were fetched back from GitHub to verify the changes.
 
 ## Launch blockers
@@ -32,18 +33,18 @@ This repository is the DANG backend/core repository. The repository tree contain
 | Personal assistant | Public Agent API requires organization_id and active membership | Add separately authorized personal scope without requiring organization membership |
 | Assistant modes | Personal assistant, customer responder and combined mode are not explicit server-owned modes in reviewed API | Add server-owned assistant profile/mode policy |
 | Model preferences | Provider policy is environment-driven in reviewed runtime factory | Add trusted user/tenant model policy and local-only controls |
-| Knowledge formats | PDF, DOCX, XLSX, CSV, TXT, Markdown, HTML and PPTX extraction; bounded JPG/JPEG/PNG OCR source added | Run extractor/OCR tests and verify Tesseract language packs/runtime in CI and staging |
+| Knowledge formats | PDF, DOCX, XLSX, CSV, TXT, Markdown, HTML and PPTX extraction; JPG/JPEG/PNG OCR source; Tesseract output byte caps and argument validation added | Run extractor/OCR tests and verify Tesseract language packs/runtime in CI and staging |
 | Knowledge scale | 10 MiB default upload; 50-page default PDF OCR; image OCR capped at 20M pixels by default and 2 MiB OCR output; no 100-page benchmark evidence | Run representative 100-page digital/scanned tests and image memory/latency benchmarks |
 | Billing | Google Play verification and RTDN source paths exist | Validate exact SQL functions, RLS, Play staging lifecycle, duplicate/replay and refund/cancel cases |
 | Account deletion | Inventory-first executor and ten resource groups exist in code manifest | Reconcile every resource against canonical schema, storage, billing, knowledge and retention duties |
 | Workers | Knowledge worker has a polling entrypoint; operation worker has protected batch endpoint | Deploy/monitor each worker separately; operation worker needs an approved autonomous trigger |
 | Mobile client | No mobile UI/client source in this repository | Integrate and release the separate mobile client against versioned API contracts |
-| CI | Latest Actions jobs for the PPTX commits concluded failure with zero reported steps; log download returned BlobNotFound | Restore runner availability and obtain a real test/lint/SQL run before merge |
+| CI | Latest Actions jobs (including run 46304141444) concluded failure with `steps: null` and no job log URL; root cause is not identifiable from available evidence | Restore runner/log visibility and obtain a real test/lint/SQL run before merge |
 
 ## Safe next implementation order
 
 1. Recover canonical baseline migrations while continuing schema-independent backend work.
-2. Finish document extraction: PPTX test execution, JPG/PNG OCR, and large-file capacity controls.
+2. Finish document extraction: execute PPTX/JPG/PNG OCR tests, validate language packs, and benchmark large-file capacity.
 3. Decouple n8n from runtime construction and generic tool contracts using a provider-neutral execution target.
 4. Implement personal scope and server-owned assistant profiles/modes.
 5. Complete durable multi-step execution and the operation worker scheduling/monitoring design.
