@@ -21,9 +21,14 @@ class RiskLevel(StrEnum):
 class ExternalExecutionUncertain(RuntimeError):
     """The remote side effect may have started, but its outcome was not confirmed."""
 
-    def __init__(self, message: str = "External execution outcome is uncertain") -> None:
+    def __init__(
+        self,
+        message: str = "External execution outcome is uncertain",
+        *,
+        code: str = "EXTERNAL_EXECUTION_UNCERTAIN",
+    ) -> None:
         super().__init__(message)
-        self.code = "EXTERNAL_EXECUTION_UNCERTAIN"
+        self.code = code
 
 
 class ExecutionStatus(StrEnum):
