@@ -106,24 +106,35 @@ class KnowledgeIngestionWorker:
             raise ValueError("Knowledge job filename metadata is invalid")
         if content_type is not None and not isinstance(content_type, str):
             raise ValueError("Knowledge job content type metadata is invalid")
-        content = await self._client.download_storage_object(
-            bucket=KNOWLEDGE_BUCKET,
-            object_path=job.source_uri,
-            max_bytes=self._max_file_bytes,
-        )
         lease = KnowledgeWorkerLease(job.job_id, job.lease_token)
-        ingestion_task = asyncio.create_task(
-            self._ingestion.ingest(
-                organization_id=job.organization_id,
-                document_id=job.document_id,
-                filename=filename,
-                content=content,
-                content_type=content_type,
-                worker_lease=lease,
+        heartbeat_task = asyncio.create_task(self._heartbeat(job))
+        download_task = asyncio.create_task(
+            self._client.download_storage_object(
+                bucket=KNOWLEDGE_BUCKET,
+                object_path=job.source_uri,
+                max_bytes=self._max_file_bytes,
             )
         )
-        heartbeat_task = asyncio.create_task(self._heartbeat(job))
+        ingestion_task: asyncio.Task | None = None
         try:
+            done, _ = await asyncio.wait(
+                {download_task, heartbeat_task},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if heartbeat_task in done:
+                await heartbeat_task
+                raise KnowledgeWorkerLeaseLost("Knowledge worker lease was lost")
+            content = download_task.result()
+            ingestion_task = asyncio.create_task(
+                self._ingestion.ingest(
+                    organization_id=job.organization_id,
+                    document_id=job.document_id,
+                    filename=filename,
+                    content=content,
+                    content_type=content_type,
+                    worker_lease=lease,
+                )
+            )
             done, _ = await asyncio.wait(
                 {ingestion_task, heartbeat_task},
                 return_when=asyncio.FIRST_COMPLETED,
@@ -133,10 +144,13 @@ class KnowledgeIngestionWorker:
                 raise KnowledgeWorkerLeaseLost("Knowledge worker lease was lost")
             ingestion_task.result()
         finally:
-            for task in (ingestion_task, heartbeat_task):
+            tasks = [download_task, heartbeat_task]
+            if ingestion_task is not None:
+                tasks.append(ingestion_task)
+            for task in tasks:
                 if not task.done():
                     task.cancel()
-            await asyncio.gather(ingestion_task, heartbeat_task, return_exceptions=True)
+            await asyncio.gather(*tasks, return_exceptions=True)
 
     async def _heartbeat(self, job: KnowledgeIngestionJob) -> None:
         while True:
