@@ -99,16 +99,31 @@ begin
     end if;
 
     if v_row.lease_expires_at <= now() then
+        -- An expired reservation may belong to a worker whose external side
+        -- effect is still running. Never hand this key to another executor
+        -- automatically: quarantine it as accepted/uncertain for reconciliation.
         update public.execution_idempotency
-        set lease_expires_at = now() + interval '2 minutes',
-            lease_token = gen_random_uuid(),
-            request_id = p_request_id,
-            updated_at = now()
-        where id = v_row.id
+           set status = 'accepted',
+               response = jsonb_build_object(
+                   'status', 'accepted',
+                   'error_code', 'IDEMPOTENCY_LEASE_EXPIRED_UNCERTAIN',
+                   'message', 'The previous worker lease expired; the external outcome must be reconciled before any retry'
+               ),
+               updated_at = now()
+         where id = v_row.id
+           and status = 'reserved'
+           and lease_expires_at <= now()
         returning * into v_row;
-        return jsonb_build_object(
-            'outcome', 'acquired', 'record_id', v_row.id, 'lease_token', v_row.lease_token
-        );
+
+        if found then
+            return jsonb_build_object(
+                'outcome', 'in_progress',
+                'response', v_row.response
+            );
+        end if;
+
+        -- Defensive fallback: do not acquire if the row changed concurrently.
+        return jsonb_build_object('outcome', 'in_progress');
     end if;
 
     return jsonb_build_object('outcome', 'in_progress');
