@@ -24,6 +24,7 @@ Complete the missing requester-facing continuation path for an already-approved 
 
 - API continuation rejects a caller without active organization membership before invoking Agent Core.
 - API continuation passes the authenticated identity and requested approval ID to Agent Core.
+- Agent-run API regression test verifies that the pending approval ID is returned to the requester.
 - Dispatcher continuation rejects a different requester before reading the private snapshot.
 - Dispatcher continuation rejects expired approvals before reading the private snapshot.
 - Positive-path dispatcher test verifies the exact approved arguments, original request ID, approval ID, and idempotency key reach the existing executor/persistence path once.
