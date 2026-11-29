@@ -18,6 +18,8 @@ The external side effect may already have completed even when its returned paylo
 
 ## Verification
 
+- Workflow runs `46271327873`, `46271327820`, and `46271327859` failed before any job step started; job records show `runner_id=0`, empty runner names and empty step arrays. No test or lint command ran.
+
 - All modified source/test files were fetched before update, written only on `integration/dang-backend-safe-consolidation-2026-11-29`, and fetched back with exact content matches.
 - No local pytest/Ruff execution is claimed.
 - GitHub Actions runner allocation is still unreliable; runtime verification remains pending.
