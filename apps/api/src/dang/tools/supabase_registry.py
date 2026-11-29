@@ -69,6 +69,16 @@ class SupabaseToolRegistry(ToolRegistry):
             raise ValueError("Tool registry required_roles must be a non-empty array")
 
         workflow_id = None
+        execution_target_ref = config.get("execution_target_ref")
+        if provider == "n8n":
+            if execution_target_ref is not None:
+                raise ValueError("n8n tool config cannot define execution_target_ref")
+        elif (
+            not isinstance(execution_target_ref, str)
+            or not execution_target_ref
+            or len(execution_target_ref) > 128
+        ):
+            raise ValueError("Non-n8n tool config must define a valid execution_target_ref")
         effective_roles = set(tool_roles)
         if provider == "n8n":
             # Backward-compatible legacy path: existing rows without an explicit
@@ -115,6 +125,7 @@ class SupabaseToolRegistry(ToolRegistry):
                 )
             ),
             execution_provider=provider,
+            execution_target_ref=execution_target_ref,
             workflow_id=workflow_id,
             input_schema=input_schema,
             output_schema=config.get("output_schema") or {},
