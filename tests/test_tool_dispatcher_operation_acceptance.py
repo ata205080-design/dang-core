@@ -194,7 +194,7 @@ async def test_accept_operation_creates_approval_request_without_enqueueing_exec
 
 @pytest.mark.asyncio
 async def test_accept_operation_revalidates_approved_snapshot_before_enqueueing():
-    context, _, request, _ = make_setup(
+    context, dispatcher, request, executor = make_setup(
         approval_required=True,
         risk=RiskLevel.HIGH,
     )
@@ -229,11 +229,7 @@ async def test_accept_operation_revalidates_approved_snapshot_before_enqueueing(
         "idempotency_key": request.idempotency_key,
     }
     persistence = ApprovalPersistenceFake(approval=approval, snapshot=expected_snapshot)
-    context, dispatcher, request, executor = make_setup(
-        approval_required=True,
-        risk=RiskLevel.HIGH,
-        persistence=persistence,
-    )
+    dispatcher._execution_persistence = persistence
     request = request.model_copy(update={"approval_id": approval_id})
     ledger = OperationLedgerFake()
 
@@ -246,7 +242,7 @@ async def test_accept_operation_revalidates_approved_snapshot_before_enqueueing(
 
 @pytest.mark.asyncio
 async def test_accept_operation_rejects_approved_snapshot_mismatch():
-    context, _, request, _ = make_setup(
+    context, dispatcher, request, _ = make_setup(
         approval_required=True,
         risk=RiskLevel.HIGH,
     )
@@ -274,12 +270,11 @@ async def test_accept_operation_rejects_approved_snapshot_mismatch():
         approved=True,
         expires_at=datetime.now(UTC) + timedelta(minutes=5),
     )
-    persistence = ApprovalPersistenceFake(approval=approval, snapshot={"arguments": {"changed": True}})
-    context, dispatcher, request, _ = make_setup(
-        approval_required=True,
-        risk=RiskLevel.HIGH,
-        persistence=persistence,
+    persistence = ApprovalPersistenceFake(
+        approval=approval,
+        snapshot={"arguments": {"changed": True}},
     )
+    dispatcher._execution_persistence = persistence
     request = request.model_copy(update={"approval_id": approval_id})
     ledger = OperationLedgerFake()
 
