@@ -132,9 +132,12 @@ jobs:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/dang_test
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_ingestion_bootstrap.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261126266000_dang_knowledge_ingestion_queue.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261126268000_dang_knowledge_worker_completion.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261128125959_dang_knowledge_ingestion_completion.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261128134000_dang_revoke_client_truncate_privileges.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_ingestion_completion.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_ingestion_queue.sql
 
       # This generated candidate is a disposable smoke-test fixture, not the canonical migration history.
       - name: Smoke-test disposable generated schema candidate (not canonical baseline)
