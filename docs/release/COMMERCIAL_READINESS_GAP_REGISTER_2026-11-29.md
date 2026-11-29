@@ -18,6 +18,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Phase 124: Agent Core, memory, and product-mode audit.
 - Phase 125: bounded JPG/JPEG/PNG OCR source implementation and regression coverage added; test execution remains unverified.
 - Phase 126: provider-neutral registry/executor injection seam; default Supabase+n8n path preserved.
+- Phase 127: allowlisted provider target, fail-closed router and durable target binding; concrete non-n8n adapters and DB-backed provider configuration remain outstanding.
 - PPTX support: added bounded PowerPoint slide text/table extraction, declared python-pptx dependency, and added two focused tests. Source files were fetched back from GitHub to verify the changes.
 
 ## Launch blockers
@@ -25,7 +26,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 | Area | Current evidence | Release gate |
 |---|---|---|
 | Database source chain | Seven canonical historical baseline SQL files are missing; migration reconciliation records 33 feature migrations | Recover exact seven source files; replay full chain on disposable DB; validate RLS/RPCs |
-| Tool execution | Phase 126 adds a custom registry/executor injection seam; default Supabase registry still requires `workflow_registry.n8n_workflow_id` | Recover canonical migrations, then add a versioned provider-target registry and tenant-scoped local/API/MCP routing tests without weakening approvals, idempotency, policy or audit |
+| Tool execution | Phases 126–127 add injected registry/executor seams, allowlisted local/API/MCP/n8n target metadata, fail-closed adapter routing and durable target pinning; default Supabase registry still requires `workflow_registry.n8n_workflow_id` | Recover canonical migrations; implement concrete local/API/MCP adapters, secret/OAuth controls, per-tenant provider configuration and end-to-end isolation tests |
 | Durable automation | Durable acceptance is used only for a single independent tool step | Add checkpointed multi-step continuation, approval and retry recovery |
 | Personal assistant | Public Agent API requires organization_id and active membership | Add separately authorized personal scope without requiring organization membership |
 | Assistant modes | Personal assistant, customer responder and combined mode are not explicit server-owned modes in reviewed API | Add server-owned assistant profile/mode policy |
