@@ -32,3 +32,7 @@ This is a CI clarity correction only. The canonical baseline source gate remains
 ## Pull-request trigger coverage
 
 The CI workflow's `push` filter included the safe integration branch, but its `pull_request` target-branch filter did not. Added the safe integration branch to the pull-request filter so a PR targeting this branch receives the same workflow. No workflow was manually dispatched; actual runner execution remains unverified.
+
+## Latest observed workflow metadata
+
+Push-triggered workflow runs were created for commit `5f24a051a90c652b9c4d3aa50ed9146ff361dcd6`, and GitHub marked them failed. Read-only inspection of their job metadata showed `runner_id=0`, empty `runner_name`, and zero steps for each inspected job, including the canonical baseline source gate and the test job. Therefore these failures do not show that Python tests or SQL commands ran and failed. They also do not establish the underlying runner-allocation cause. CI execution remains unverified.
