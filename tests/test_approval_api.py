@@ -9,8 +9,8 @@ from dang.integrations.supabase_identity import (
     AuthenticatedOrganizationUser,
     IdentityAuthorizationError,
 )
-from dang.tools.contracts import ExecutionStatus
 from dang.integrations.supabase_rest import SupabaseRestClient
+from dang.tools.contracts import ExecutionStatus
 
 
 def build_client(handler=None):
