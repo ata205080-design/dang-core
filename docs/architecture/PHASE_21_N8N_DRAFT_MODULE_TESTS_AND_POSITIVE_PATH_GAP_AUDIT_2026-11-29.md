@@ -6,7 +6,7 @@ Branch: integration/dang-backend-safe-consolidation-2026-11-29
 Read-only inspection of the live n8n draft workflows plus isolated n8n test executions using pinned synthetic data. No workflow was activated/published, no external business workflow was invoked, no credentials or secret values were read, and no Supabase, Cloudflare, or production resource was changed. Tests ran against inactive draft workflows and used code-node logic only; the Tool Execution Gateway test intentionally exercised its reject branch.
 
 ## Current live n8n state
-- 102 workflows are visible in the instance context.
+- A complete current inventory returned exactly 102 workflows: 0 active and 102 inactive. All 102 were checked in one search result page; no active production workflow was found at this snapshot.
 - DANG — Central Execution Agent (M7cQ53bNKkUCEHto), DANG Central Agent WF-040 (031Gf0a1eA3gttHj), WF-041 through WF-048, and DANG — Tool Execution Gateway (WdeE1qxaue8yoHeR) are all inactive and not published at inspection time.
 - The central agent has 9 nodes and includes a webhook Header Auth trigger, envelope normalization, Cloudflare /v1/gateway/verify call, verification response binding, a verified gate, and a reject branch.
 - The tool gateway has a Header Auth webhook, strict contract validator, trusted-contract gate, registered child-workflow call, evidence normalizer, and reject branch.
