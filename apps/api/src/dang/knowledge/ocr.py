@@ -10,7 +10,7 @@ from typing import Protocol
 from PIL import Image, ImageOps
 from pypdf import PdfReader
 
-from dang.knowledge.extractors import DocumentTextExtractor
+from dang.knowledge.extractors import DocumentTextExtractor, ImageTextOCRProvider
 
 
 class PDFOCRProcessor(Protocol):
@@ -19,10 +19,6 @@ class PDFOCRProcessor(Protocol):
 
 class OCRProviderUnavailableError(RuntimeError):
     """The local OCR engine could not complete a recognition request."""
-
-
-class ImageOCRProvider(Protocol):
-    def extract_image(self, content: bytes, *, suffix: str, languages: str) -> str: ...
 
 
 class PdfOCRProvider(Protocol):
@@ -214,13 +210,17 @@ class OCRDocumentTextExtractor(DocumentTextExtractor):
         self,
         *,
         ocr_provider: PdfOCRProvider | None,
-        image_ocr_provider: ImageOCRProvider | None = None,
+        image_ocr_provider: ImageTextOCRProvider | None = None,
         ocr_languages: str = "eng+fas+ara",
         max_ocr_pages: int = 50,
         max_ocr_seconds: float = 180.0,
         **limits: int,
     ) -> None:
-        super().__init__(**limits)
+        super().__init__(
+            image_ocr_provider=image_ocr_provider,
+            ocr_languages=ocr_languages,
+            **limits,
+        )
         if not ocr_languages.strip():
             raise ValueError("OCR language configuration is required")
         if not 1 <= max_ocr_pages <= 500:
@@ -228,20 +228,9 @@ class OCRDocumentTextExtractor(DocumentTextExtractor):
         if not 1 <= max_ocr_seconds <= 600:
             raise ValueError("Maximum document OCR time must be between 1 and 600 seconds")
         self._ocr_provider = ocr_provider
-        self._image_ocr_provider = image_ocr_provider
         self._ocr_languages = ocr_languages
         self._max_ocr_pages = max_ocr_pages
         self._max_ocr_seconds = max_ocr_seconds
-
-    def _extract_image(self, content: bytes, *, suffix: str) -> str:
-        if self._image_ocr_provider is None:
-            raise ValueError("Image OCR is not configured")
-        result = self._image_ocr_provider.extract_image(
-            content, suffix=suffix, languages=self._ocr_languages
-        )
-        if not result.strip():
-            raise ValueError("Image contains no extractable text")
-        return result
 
     def _extract_pdf(self, content: bytes) -> str:
         if not content.startswith(b"%PDF-"):
