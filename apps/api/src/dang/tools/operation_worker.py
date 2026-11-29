@@ -140,24 +140,69 @@ class OperationOutboxWorker:
         if operation.outcome != OperationClaimOutcome.ACQUIRED:
             return await self._retry_event(event, "OPERATION_CLAIM_UNEXPECTED_OUTCOME")
 
+        handler_task = asyncio.create_task(self._handler.execute(operation))
         heartbeat = asyncio.create_task(self._renew_operation_lease(operation))
         try:
-            execution = await self._handler.execute(operation)
-        except Exception:  # noqa: BLE001
-            saved = await self._ledger.complete_operation(
-                organization_id=event.organization_id,
-                operation_id=operation_id,
-                lease_token=operation.lease_token,
-                lease_generation=operation.lease_generation,
-                status="unknown_outcome",
-                error_code="HANDLER_OUTCOME_UNKNOWN",
+            done, _ = await asyncio.wait(
+                {handler_task, heartbeat},
+                return_when=asyncio.FIRST_COMPLETED,
             )
-            if saved:
-                return await self._ack_event(event, "quarantined")
-            # A lost fencing lease must never trigger another execution attempt.
-            return await self._ack_event(event, "ignored")
+            if heartbeat in done:
+                try:
+                    await heartbeat
+                except Exception:  # noqa: BLE001
+                    handler_task.cancel()
+                    try:
+                        await handler_task
+                    except asyncio.CancelledError:
+                        pass
+                    except Exception:  # noqa: BLE001
+                        pass
+                    saved = await self._ledger.complete_operation(
+                        organization_id=event.organization_id,
+                        operation_id=operation_id,
+                        lease_token=operation.lease_token,
+                        lease_generation=operation.lease_generation,
+                        status="unknown_outcome",
+                        error_code="OPERATION_LEASE_LOST_DURING_EXECUTION",
+                    )
+                    if saved:
+                        return await self._ack_event(event, "quarantined")
+                    return await self._ack_event(event, "ignored")
+                handler_task.cancel()
+                try:
+                    await handler_task
+                except asyncio.CancelledError:
+                    pass
+                saved = await self._ledger.complete_operation(
+                    organization_id=event.organization_id,
+                    operation_id=operation_id,
+                    lease_token=operation.lease_token,
+                    lease_generation=operation.lease_generation,
+                    status="unknown_outcome",
+                    error_code="OPERATION_HEARTBEAT_STOPPED",
+                )
+                if saved:
+                    return await self._ack_event(event, "quarantined")
+                return await self._ack_event(event, "ignored")
+
+            try:
+                execution = handler_task.result()
+            except Exception:  # noqa: BLE001
+                saved = await self._ledger.complete_operation(
+                    organization_id=event.organization_id,
+                    operation_id=operation_id,
+                    lease_token=operation.lease_token,
+                    lease_generation=operation.lease_generation,
+                    status="unknown_outcome",
+                    error_code="HANDLER_OUTCOME_UNKNOWN",
+                )
+                if saved:
+                    return await self._ack_event(event, "quarantined")
+                return await self._ack_event(event, "ignored")
         finally:
-            heartbeat.cancel()
+            if not heartbeat.done():
+                heartbeat.cancel()
             try:
                 await heartbeat
             except asyncio.CancelledError:
@@ -234,7 +279,7 @@ class OperationOutboxWorker:
                 lease_seconds=self._lease_seconds,
             )
             if renewed is None:
-                return
+                raise RuntimeError("Operation lease ownership was lost")
 
     async def _ack_event(self, event: OutboxLease, result: str) -> str:
         completed = await self._ledger.complete_outbox(
