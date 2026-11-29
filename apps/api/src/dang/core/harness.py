@@ -1,0 +1,179 @@
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Any
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class HarnessState(StrEnum):
+    CREATED = "created"
+    PLANNING = "planning"
+    RUNNING = "running"
+    WAITING_FOR_APPROVAL = "waiting_for_approval"
+    WAITING_FOR_USER = "waiting_for_user"
+    PAUSED = "paused"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    REJECTED = "rejected"
+    CANCELLED = "cancelled"
+    UNKNOWN_OUTCOME = "unknown_outcome"
+
+
+TERMINAL_STATES = frozenset({
+    HarnessState.COMPLETED,
+    HarnessState.FAILED,
+    HarnessState.REJECTED,
+    HarnessState.CANCELLED,
+    HarnessState.UNKNOWN_OUTCOME,
+})
+
+_ALLOWED_TRANSITIONS: dict[HarnessState, frozenset[HarnessState]] = {
+    HarnessState.CREATED: frozenset({HarnessState.PLANNING, HarnessState.CANCELLED}),
+    HarnessState.PLANNING: frozenset({
+        HarnessState.RUNNING, HarnessState.WAITING_FOR_APPROVAL,
+        HarnessState.FAILED, HarnessState.REJECTED, HarnessState.CANCELLED,
+    }),
+    HarnessState.RUNNING: frozenset({
+        HarnessState.WAITING_FOR_APPROVAL, HarnessState.WAITING_FOR_USER,
+        HarnessState.PAUSED, HarnessState.COMPLETED, HarnessState.FAILED,
+        HarnessState.REJECTED, HarnessState.CANCELLED, HarnessState.UNKNOWN_OUTCOME,
+    }),
+    HarnessState.WAITING_FOR_APPROVAL: frozenset({
+        HarnessState.RUNNING, HarnessState.REJECTED, HarnessState.CANCELLED,
+        HarnessState.UNKNOWN_OUTCOME,
+    }),
+    HarnessState.WAITING_FOR_USER: frozenset({
+        HarnessState.RUNNING, HarnessState.PAUSED, HarnessState.CANCELLED,
+    }),
+    HarnessState.PAUSED: frozenset({
+        HarnessState.RUNNING, HarnessState.CANCELLED,
+    }),
+}
+
+
+class HarnessPolicy(BaseModel):
+    """Immutable per-run ceilings; enforcement is performed by the Loop Controller."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    max_wall_time_seconds: int = Field(default=300, ge=1, le=3600)
+    max_steps: int = Field(default=12, ge=1, le=100)
+    max_tool_calls: int = Field(default=20, ge=1, le=200)
+    max_model_calls: int = Field(default=30, ge=1, le=300)
+    max_total_tokens: int = Field(default=100_000, ge=1, le=2_000_000)
+    max_estimated_cost_microusd: int = Field(default=5_000_000, ge=1, le=100_000_000)
+
+
+class HarnessCounters(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    completed_steps: int = Field(default=0, ge=0)
+    tool_calls: int = Field(default=0, ge=0)
+    model_calls: int = Field(default=0, ge=0)
+    total_tokens: int = Field(default=0, ge=0)
+    estimated_cost_microusd: int = Field(default=0, ge=0)
+
+
+class HarnessSnapshot(BaseModel):
+    """Versioned, tenant-bound run state. Persistence is supplied by a later adapter."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    run_id: UUID
+    organization_id: UUID
+    actor_id: UUID
+    request_id: UUID
+    state: HarnessState = HarnessState.CREATED
+    version: int = Field(default=0, ge=0)
+    plan_id: UUID | None = None
+    current_step_id: str | None = Field(default=None, min_length=1, max_length=32)
+    checkpoint_version: int = Field(default=0, ge=0)
+    checkpoint: dict[str, Any] = Field(default_factory=dict)
+    counters: HarnessCounters = Field(default_factory=HarnessCounters)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    last_error_code: str | None = Field(default=None, min_length=1, max_length=128)
+
+    @field_validator("created_at", "updated_at")
+    @classmethod
+    def require_timezone_aware(cls, value: datetime) -> datetime:
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError("Harness timestamps must be timezone-aware")
+        return value
+
+    @field_validator("checkpoint")
+    @classmethod
+    def validate_checkpoint(cls, value: dict[str, Any]) -> dict[str, Any]:
+        try:
+            encoded = json.dumps(
+                value, ensure_ascii=False, allow_nan=False, separators=(",", ":")
+            ).encode("utf-8")
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Harness checkpoint must contain finite JSON values") from exc
+        if len(encoded) > 65_536:
+            raise ValueError("Harness checkpoint exceeds the 64 KiB limit")
+        return value
+
+
+class HarnessTransitionError(ValueError):
+    """Raised when a run transition is stale or not allowed."""
+
+
+def transition_run(
+    snapshot: HarnessSnapshot,
+    target: HarnessState,
+    *,
+    expected_version: int,
+    error_code: str | None = None,
+) -> HarnessSnapshot:
+    """Apply one optimistic, monotonic lifecycle transition without mutating input."""
+    if snapshot.version != expected_version:
+        raise HarnessTransitionError("HARNESS_VERSION_CONFLICT")
+    if target not in _ALLOWED_TRANSITIONS.get(snapshot.state, frozenset()):
+        raise HarnessTransitionError("HARNESS_TRANSITION_NOT_ALLOWED")
+    if target in {HarnessState.FAILED, HarnessState.REJECTED, HarnessState.UNKNOWN_OUTCOME}:
+        if not error_code:
+            raise HarnessTransitionError("HARNESS_TERMINAL_ERROR_CODE_REQUIRED")
+    elif error_code is not None:
+        raise HarnessTransitionError("HARNESS_UNEXPECTED_ERROR_CODE")
+
+    return snapshot.model_copy(update={
+        "state": target,
+        "version": snapshot.version + 1,
+        "updated_at": datetime.now(UTC),
+        "last_error_code": error_code,
+    })
+
+
+def save_checkpoint(
+    snapshot: HarnessSnapshot,
+    checkpoint: dict[str, Any],
+    *,
+    expected_version: int,
+    current_step_id: str | None,
+    plan_id: UUID | None = None,
+) -> HarnessSnapshot:
+    """Create a new immutable checkpoint revision using optimistic concurrency."""
+    if snapshot.version != expected_version:
+        raise HarnessTransitionError("HARNESS_VERSION_CONFLICT")
+    if snapshot.state not in {
+        HarnessState.PLANNING, HarnessState.RUNNING,
+        HarnessState.WAITING_FOR_APPROVAL, HarnessState.WAITING_FOR_USER,
+        HarnessState.PAUSED,
+    }:
+        raise HarnessTransitionError("HARNESS_CHECKPOINT_STATE_NOT_ALLOWED")
+    if current_step_id is not None and not current_step_id.strip():
+        raise HarnessTransitionError("HARNESS_STEP_ID_INVALID")
+
+    return snapshot.model_copy(update={
+        "version": snapshot.version + 1,
+        "checkpoint_version": snapshot.checkpoint_version + 1,
+        "checkpoint": checkpoint,
+        "current_step_id": current_step_id,
+        "plan_id": plan_id if plan_id is not None else snapshot.plan_id,
+        "updated_at": datetime.now(UTC),
+    })
