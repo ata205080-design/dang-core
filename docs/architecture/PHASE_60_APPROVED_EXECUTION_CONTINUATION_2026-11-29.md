@@ -29,6 +29,7 @@ Complete the missing requester-facing continuation path for an already-approved 
 - Dispatcher continuation rejects expired approvals before reading the private snapshot.
 - Positive-path dispatcher test verifies the exact approved arguments, original request ID, approval ID, and idempotency key reach the existing executor/persistence path once.
 - Malformed snapshot and current tool-version drift are rejected before execution.
+- The snapshot's business arguments are re-hashed against the approval fingerprint before dispatch; tampered arguments and invalid idempotency keys are rejected before reservation or execution.
 - Current role authorization is rechecked; a role that is no longer allowed cannot reserve or execute the operation.
 
 ## Safety boundaries
