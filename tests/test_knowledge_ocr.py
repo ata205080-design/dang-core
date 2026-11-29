@@ -147,6 +147,12 @@ def test_tesseract_provider_rejects_invalid_language_configuration():
             0,
             languages="eng; rm -rf /",
         )
+    with pytest.raises(ValueError, match="language"):
+        provider.extract_pdf_page(
+            make_scanned_pdf(),
+            0,
+            languages="--help",
+        )
 
 
 def test_tesseract_provider_reports_missing_binary_without_running_process(monkeypatch):
