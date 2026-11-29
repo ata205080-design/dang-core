@@ -1,9 +1,10 @@
+from dataclasses import replace
 from uuid import uuid4
 
 import pytest
 
 from dang.guardrails.engine import GuardrailDenied, GuardrailEngine
-from dang.planner.planner import ExecutionPlan, PlannedStep
+from dang.planner.planner import ArgumentBinding, ExecutionPlan, PlannedStep
 from dang.tools.contracts import RiskLevel, ToolDefinition, TrustedExecutionContext
 
 
@@ -176,6 +177,76 @@ async def test_guardrails_deny_missing_permission_and_cross_tenant_tool():
             plan=plan(cross_tenant_tool),
             context=execution_context,
         )
+
+
+@pytest.mark.asyncio
+async def test_guardrails_reject_response_step_before_tool_step():
+    organization_id = uuid4()
+    definition = tool(organization_id=organization_id)
+    execution_context = context().model_copy(update={"organization_id": organization_id})
+    original_tool_step = plan(definition).steps[0]
+    response_step = PlannedStep(
+        step_id="step_2",
+        kind="respond",
+        purpose="Respond too early",
+        arguments={},
+        depends_on=(),
+        tool=None,
+        risk_level=RiskLevel.LOW,
+        approval_required=False,
+    )
+    invalid_plan = ExecutionPlan(
+        plan_id=uuid4(),
+        goal="Invalid response order",
+        steps=(response_step, original_tool_step),
+        final_response_instructions="Summarize",
+    )
+
+    with pytest.raises(GuardrailDenied, match="unique and final"):
+        await GuardrailEngine(
+            tool_registry=RegistryFake(definition)
+        ).evaluate_plan(plan=invalid_plan, context=execution_context)
+
+
+@pytest.mark.asyncio
+async def test_guardrails_reject_duplicate_argument_binding_targets():
+    organization_id = uuid4()
+    definition = tool(organization_id=organization_id)
+    execution_context = context().model_copy(update={"organization_id": organization_id})
+    first_step = plan(definition).steps[0]
+    second_step = PlannedStep(
+        step_id="step_2",
+        kind="tool",
+        purpose="Use prior employee result",
+        arguments={"employee_id": "placeholder"},
+        depends_on=("step_1",),
+        tool=definition,
+        risk_level=RiskLevel.LOW,
+        approval_required=False,
+        bindings=(
+            ArgumentBinding(
+                target_pointer="/employee_id",
+                source_step_id="step_1",
+                source_pointer="/employee_id",
+            ),
+            __import__("dang.planner.planner", fromlist=["ArgumentBinding"]).ArgumentBinding(
+                target_pointer="/employee_id",
+                source_step_id="step_1",
+                source_pointer="/employee_id",
+            ),
+        ),
+    )
+    invalid_plan = ExecutionPlan(
+        plan_id=uuid4(),
+        goal="Duplicate bindings",
+        steps=(first_step, second_step),
+        final_response_instructions="Summarize",
+    )
+
+    with pytest.raises(GuardrailDenied, match="targets must be unique"):
+        await GuardrailEngine(
+            tool_registry=RegistryFake(definition)
+        ).evaluate_plan(plan=invalid_plan, context=execution_context)
 
 
 @pytest.mark.asyncio
