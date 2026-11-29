@@ -62,6 +62,52 @@ class ProviderCapabilities:
 
 
 @dataclass(frozen=True)
+class ProviderUsageReceipt:
+    """Provider-reported usage metadata; not a monetary charge or tenant ledger entry."""
+
+    status: Literal["verified", "missing", "incomplete", "invalid"] = "missing"
+    provider_response_id: str | None = None
+    provider_model_version: str | None = None
+    prompt_token_count: int | None = None
+    candidates_token_count: int | None = None
+    total_token_count: int | None = None
+    cached_content_token_count: int | None = None
+    thoughts_token_count: int | None = None
+    tool_use_prompt_token_count: int | None = None
+    traffic_type: str | None = None
+
+    def __post_init__(self) -> None:
+        counts = (
+            self.prompt_token_count,
+            self.candidates_token_count,
+            self.total_token_count,
+            self.cached_content_token_count,
+            self.thoughts_token_count,
+            self.tool_use_prompt_token_count,
+        )
+        if any(value is not None and (type(value) is not int or value < 0) for value in counts):
+            raise ValueError("Provider usage token counts must be non-negative integers")
+        if self.status == "verified":
+            if any(
+                value is None
+                for value in (
+                    self.prompt_token_count,
+                    self.candidates_token_count,
+                    self.total_token_count,
+                )
+            ):
+                raise ValueError("Verified provider usage requires prompt, candidate and total counts")
+            known_components = (
+                self.prompt_token_count
+                + self.candidates_token_count
+                + (self.tool_use_prompt_token_count or 0)
+                + (self.thoughts_token_count or 0)
+            )
+            if self.total_token_count < known_components:
+                raise ValueError("Provider total token count is smaller than its reported components")
+
+
+@dataclass(frozen=True)
 class GenerationResponse:
     content: str
     provider_id: str
@@ -69,6 +115,7 @@ class GenerationResponse:
     input_tokens: int | None = None
     output_tokens: int | None = None
     finish_reason: str | None = None
+    usage_receipt: ProviderUsageReceipt | None = None
 
 
 class LLMProvider(Protocol):
