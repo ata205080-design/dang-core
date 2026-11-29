@@ -119,7 +119,8 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261128134000_dang_revoke_client_truncate_privileges.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_ingestion_completion.sql
 
-      - name: Test generated Supabase baseline on isolated PostgreSQL
+      # This generated candidate is a disposable smoke-test fixture, not the canonical migration history.
+      - name: Smoke-test disposable generated schema candidate (not canonical baseline)
         env:
           PGPASSWORD: postgres
         run: |
