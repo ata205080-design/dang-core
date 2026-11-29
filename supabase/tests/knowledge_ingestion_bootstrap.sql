@@ -12,7 +12,7 @@ create table auth.users (id uuid primary key);
 
 create function auth.role() returns text
 language sql stable
-as $ select coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), current_user) $;
+as $$ select coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), current_user) $$;
 
 create function auth.uid() returns uuid
 language sql stable
