@@ -125,7 +125,7 @@ class ToolDispatcher:
             )
 
         payload = {
-            "contract_version": "1.2",
+            "contract_version": "1.2" if tool.execution_provider != "n8n" else "1.1",
             "request_id": str(context.request_id),
             "trace_id": str(context.trace_id),
             "tool": {
@@ -133,7 +133,11 @@ class ToolDispatcher:
                 "version": tool.version,
                 "execution_provider": tool.execution_provider,
                 "workflow_id": tool.workflow_id,
-                "execution_target_ref": tool.execution_target_ref,
+                **(
+                    {"execution_target_ref": tool.execution_target_ref}
+                    if tool.execution_provider != "n8n"
+                    else {}
+                ),
             },
             "input": request.arguments,
             "execution": {
@@ -173,7 +177,11 @@ class ToolDispatcher:
                             "version": tool.version,
                             "execution_provider": tool.execution_provider,
                             "workflow_id": tool.workflow_id,
-                            "execution_target_ref": tool.execution_target_ref,
+                            **(
+                                {"execution_target_ref": tool.execution_target_ref}
+                                if tool.execution_provider != "n8n"
+                                else {}
+                            ),
                             "organization_id": str(context.organization_id),
                             "actor_user_id": str(context.user_id),
                             "arguments": request.arguments,
@@ -200,7 +208,11 @@ class ToolDispatcher:
                                     "version": tool.version,
                                     "execution_provider": tool.execution_provider,
                                     "workflow_id": tool.workflow_id,
-                                    "execution_target_ref": tool.execution_target_ref,
+                                    **(
+                                {"execution_target_ref": tool.execution_target_ref}
+                                if tool.execution_provider != "n8n"
+                                else {}
+                            ),
                                     "organization_id": str(context.organization_id),
                                     "actor_user_id": str(context.user_id),
                                     "arguments": request.arguments,
@@ -231,7 +243,11 @@ class ToolDispatcher:
                         "version": tool.version,
                         "execution_provider": tool.execution_provider,
                         "workflow_id": tool.workflow_id,
-                        "execution_target_ref": tool.execution_target_ref,
+                        **(
+                                {"execution_target_ref": tool.execution_target_ref}
+                                if tool.execution_provider != "n8n"
+                                else {}
+                            ),
                         "organization_id": str(context.organization_id),
                         "actor_user_id": str(context.user_id),
                         "arguments": request.arguments,
@@ -357,7 +373,11 @@ class ToolDispatcher:
                 "version": tool.version,
                 "execution_provider": tool.execution_provider,
                 "workflow_id": tool.workflow_id,
-                "execution_target_ref": tool.execution_target_ref,
+                **(
+                                {"execution_target_ref": tool.execution_target_ref}
+                                if tool.execution_provider != "n8n"
+                                else {}
+                            ),
                 "organization_id": str(context.organization_id),
                 "actor_user_id": str(context.user_id),
                 "arguments": request.arguments,
