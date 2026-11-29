@@ -28,7 +28,7 @@ class AuthenticatedOrganizationUser:
 
 
 class SupabaseIdentityProvider:
-    """Verifies the access token and resolves an active organization membership."""
+    """Verifies user identity and resolves active organization membership."""
 
     _ALLOWED_ROLES = frozenset({"owner", "admin", "manager", "operator", "viewer"})
 
@@ -57,6 +57,62 @@ class SupabaseIdentityProvider:
             raise IdentityAuthenticationError(
                 "Supabase Auth returned an invalid user ID"
             ) from exc
+
+    async def resolve_active_membership(
+        self,
+        *,
+        organization_id: UUID,
+        user_id: UUID,
+    ) -> AuthenticatedOrganizationUser:
+        """Resolve current membership with the trusted server-side service credential.
+
+        This method is intended for background workers that cannot use a caller's
+        access token. It never accepts a role or permission claim from the job
+        payload; the active membership row is the sole role source.
+        """
+        if organization_id.int == 0 or user_id.int == 0:
+            raise IdentityAuthorizationError("Organization or user identity is invalid")
+        try:
+            membership = await self._client.select_one(
+                "organization_members",
+                {
+                    "select": "organization_id,user_id,role,status",
+                    "organization_id": f"eq.{organization_id}",
+                    "user_id": f"eq.{user_id}",
+                    "status": "eq.active",
+                    "limit": "1",
+                },
+            )
+        except httpx.HTTPStatusError as exc:
+            raise IdentityProviderUnavailableError(
+                "Service-side membership verification is unavailable"
+            ) from exc
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            raise IdentityProviderUnavailableError(
+                "Service-side membership verification is unavailable"
+            ) from exc
+
+        if membership is None:
+            raise IdentityAuthorizationError("Active organization membership is required")
+        try:
+            member_org_id = UUID(membership["organization_id"])
+            member_user_id = UUID(membership["user_id"])
+            role = membership["role"]
+            status = membership["status"]
+        except (KeyError, TypeError, ValueError) as exc:
+            raise IdentityProviderUnavailableError("Membership record is invalid") from exc
+        if (
+            member_org_id != organization_id
+            or member_user_id != user_id
+            or status != "active"
+            or role not in self._ALLOWED_ROLES
+        ):
+            raise IdentityAuthorizationError("Active organization membership is required")
+        return AuthenticatedOrganizationUser(
+            user_id=user_id,
+            organization_id=organization_id,
+            role=role,
+        )
 
     async def authenticate(
         self,
