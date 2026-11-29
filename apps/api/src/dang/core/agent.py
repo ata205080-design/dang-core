@@ -58,6 +58,7 @@ class AgentRunResult:
     response: str | None = None
     error_code: str | None = None
     knowledge_sources: tuple[KnowledgeSourceReference, ...] = ()
+    approval_id: UUID | None = None
 
 
 class AgentCore:
@@ -87,6 +88,15 @@ class AgentCore:
         self._knowledge_search = knowledge_search
         self._max_knowledge_hits = max_knowledge_hits
         self._max_knowledge_context_chars = max_knowledge_context_chars
+
+    async def resume_approved(
+        self, *, approval_id: UUID, context: TrustedExecutionContext
+    ) -> ToolExecutionResult:
+        """Resume a previously approved immutable tool execution without replanning."""
+        return await self._dispatcher.resume_approved(
+            approval_id=approval_id,
+            context=context,
+        )
 
     async def handle(
         self,
@@ -243,6 +253,7 @@ class AgentCore:
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
+                    approval_id=result.approval_id,
                 )
             if result.status == ExecutionStatus.ACCEPTED:
                 return AgentRunResult(
