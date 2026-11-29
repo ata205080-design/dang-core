@@ -105,7 +105,12 @@ class OperationOutboxWorker:
             OperationClaimOutcome.FINAL_FAILURE,
             OperationClaimOutcome.UNKNOWN_OUTCOME,
         }:
-            return await self._ack_event(event, "quarantined" if operation.outcome == OperationClaimOutcome.UNKNOWN_OUTCOME else "ignored")
+            ack_result = (
+                "quarantined"
+                if operation.outcome == OperationClaimOutcome.UNKNOWN_OUTCOME
+                else "ignored"
+            )
+            return await self._ack_event(event, ack_result)
 
         if operation.outcome == OperationClaimOutcome.NOT_CLAIMABLE:
             if operation.status in self._TERMINAL or operation.status == "running":
