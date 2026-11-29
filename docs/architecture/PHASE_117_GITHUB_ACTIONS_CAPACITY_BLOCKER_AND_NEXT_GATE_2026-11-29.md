@@ -14,6 +14,11 @@ Its only job, `rtdn-ordering`, failed with:
 - no runner name
 - no downloadable job log (`BlobNotFound`)
 
+The same failure signature was observed again on the Phase 117 report commit `71b837a8b5d9cd2538fc546a90b98fea746423e3`:
+- DANG Python CI run `46290174844`: both jobs had `runner_id: 0`, empty steps, and completed within about one second.
+- Python Quality run `46290174848`: both jobs had `runner_id: 0`, empty steps, and completed within about one to two seconds.
+- Google Play RTDN Ordering SQL run `46290174830`: same no-runner failure pattern.
+
 The same failure signature was observed for DANG Python CI and Python Quality on the preceding commits:
 - `46289661472`
 - `46289661459`
