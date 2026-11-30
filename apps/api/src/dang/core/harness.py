@@ -216,11 +216,9 @@ def resume_run(
     Callers must supply organization, actor, and role from verified server-side
     identity context, never from the request body.
     """
-    from dang.core.harness import HarnessTransitionError
-
     if organization_id != snapshot.organization_id:
         raise HarnessTransitionError("HARNESS_TENANT_SCOPE_MISMATCH")
-    privileged = actor_role in {"owner", "admin", "manager"}
+    privileged = actor_role.strip().lower() in {"owner", "admin", "manager"}
     if actor_id != snapshot.actor_id and not privileged:
         raise HarnessTransitionError("HARNESS_ACTOR_NOT_AUTHORIZED")
     if snapshot.version != expected_version:
