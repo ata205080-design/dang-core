@@ -88,7 +88,7 @@ async def test_worker_claims_run_handles_safe_pending_step_and_releases_lease():
     assert result.plan.run_id == plan.run_id
     assert result.plan.organization_id == organization_id
     assert len(handler.calls) == 1
-    assert persistence.released == []
+    assert len(persistence.released) == 1
     assert persistence.released[0]["lease_token"] == handler.calls[0][1].lease_token
 
 
@@ -335,7 +335,7 @@ async def test_worker_blocks_on_unexpected_checkpoint_store_failure():
     assert result.detail == "HARNESS_CHECKPOINT_STORE_UNAVAILABLE"
     assert handler.calls == []
     assert handler.harness_calls == []
-    assert persistence.released == []
+    assert len(persistence.released) == 1
 
 
 @pytest.mark.asyncio
@@ -361,7 +361,7 @@ async def test_worker_propagates_checkpoint_cancellation_without_releasing_lease
 
     assert handler.calls == []
     assert handler.harness_calls == []
-    assert len(persistence.released) == 1
+    assert persistence.released == []
 
 
 
