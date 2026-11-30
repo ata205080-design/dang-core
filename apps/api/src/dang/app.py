@@ -667,6 +667,27 @@ def create_app(
                 reason=body.reason,
                 result=body.result,
             )
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in {400, 422}:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Operation resolution request is invalid",
+                ) from exc
+            if exc.response.status_code in {401, 403}:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Operation resolution is not authorized",
+                ) from exc
+            if exc.response.status_code == 409:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Operation is not awaiting unknown-outcome resolution",
+                ) from exc
+            logger.exception("Unknown operation resolution failed")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Operation resolution service is unavailable",
+            ) from exc
         except httpx.HTTPError as exc:
             logger.exception("Unknown operation resolution failed")
             raise HTTPException(
