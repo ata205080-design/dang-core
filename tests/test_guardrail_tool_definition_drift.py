@@ -142,6 +142,7 @@ async def test_guardrails_reject_tool_definition_drift(change):
             context=make_context(),
         )
 
+
 class UnavailableRegistry:
     async def get(self, organization_id, tool_id):
         raise RuntimeError("registry unavailable")
@@ -200,7 +201,6 @@ async def test_guardrails_reject_arguments_that_no_longer_match_registered_schem
         match="Tool action failed current authorization or schema validation",
     ):
         await engine.evaluate_plan(plan=invalid_plan, context=make_context())
-
 
 
 @pytest.mark.asyncio
