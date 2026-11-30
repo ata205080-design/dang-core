@@ -15,6 +15,9 @@ def test_v1_aggregator_preserves_existing_endpoint_paths() -> None:
     assert "/v1/approvals" in paths
     assert "/v1/agent/run" in paths
     assert "/v1/operations/accept" in paths
+    assert "/v1/operations/{operation_id}" in paths
+    assert "/v1/operations/{operation_id}/resolve" in paths
+    assert "/internal/operations/run-batch" in paths
     assert "/health" in paths
 
 
