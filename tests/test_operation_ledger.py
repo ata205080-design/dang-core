@@ -410,3 +410,35 @@ async def test_get_operation_status_rejects_nested_secret_bearing_results():
             operation_id=operation_id,
             access_token="user-access-token",
         )
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("expires_at", "message"),
+    [
+        (datetime.now().isoformat(), "timezone-aware"),
+        ((datetime.now(UTC) - timedelta(seconds=1)).isoformat(), "future"),
+    ],
+)
+async def test_operation_lease_renewal_rejects_naive_or_expired_expiry(
+    expires_at, message
+):
+    def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                "outcome": "acquired",
+                "lease_generation": 7,
+                "lease_expires_at": expires_at,
+            },
+        )
+
+    with pytest.raises(ValueError, match=message):
+        await SupabaseOperationLedger(make_client(handler)).renew_operation_lease(
+            organization_id=uuid4(),
+            operation_id=uuid4(),
+            worker_id="worker-a",
+            lease_token=uuid4(),
+            lease_generation=7,
+        )
