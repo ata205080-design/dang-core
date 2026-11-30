@@ -113,3 +113,15 @@ The resume migration is `20261130150000_dang_durable_run_atomic_resume.sql`. It 
 
 - Static read-back confirms the new bounds and tests are present. Python Quality run `46500170277` retry attempt 2 again ended with `runner_id: 0`, empty steps, and no logs. PostgreSQL/Python execution remains blocked before runner allocation; no test pass is claimed.
 - AgentCore remains intentionally disconnected until the PostgreSQL 17 and Python suites can run successfully against the ordered disposable schema.
+
+## Phase 171 — PostgreSQL 17 CI alignment
+
+- Expanded the dedicated Durable Run PostgreSQL Contract pull-request branch filter to include `feature/**`, matching PR #7's feature-branch base while preserving `main`.
+- Upgraded the PostgreSQL service used by Python Quality from `pgvector/pgvector:pg16` to `pgvector/pg17`, so its full Python/SQL job targets the same PostgreSQL major version as the dedicated Durable Run contract.
+- Read-back confirmed both workflow files contain the intended PostgreSQL 17 and feature-branch settings.
+
+### Validation gate
+
+- The commit-triggered Python Quality, Squid Egress Proxy Runtime, and Google Play RTDN Ordering SQL jobs still terminate with empty step lists and no logs. The dedicated Durable Run PostgreSQL workflow did not appear in the run list for this commit; its execution is not claimed.
+- Local execution remains unavailable because the container cannot resolve `github.com`. PostgreSQL replay, pytest, Ruff, and proxy runtime validation remain unverified.
+- No production Supabase changes, deployment, external activation, AgentCore wiring, or merge occurred.
