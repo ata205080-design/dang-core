@@ -35,3 +35,17 @@ The tokenizer is loaded from disk and never downloaded at application startup. T
 `DANG_RERANKER_BASE_URL` optionally enables the TEI `/rerank` cross-encoder adapter. `DANG_RERANKER_BATCH_SIZE` defaults to 16 (maximum 32) (the candidate ceiling is fixed at 200). `DANG_RERANKER_API_KEY` is optional; `DANG_RERANKER_ALLOW_INSECURE_HTTP` defaults to `false` and must only be enabled for an internal, un-published reranker service. If the reranker fails or returns invalid data, the search keeps validated RRF results and adds `reranker` to `degraded_sources`.
 
 The runtime exposes the source document and chunk identifiers used in the model context. Reranking can change order and relevance scores but cannot inject chunks that were not in the original tenant-scoped retrieval set.
+
+
+## Durable ingestion worker lifecycle
+
+Document uploads are written to the Supabase-backed ingestion queue. The queue is the durable source of truth; an in-process scheduler is only a poll trigger.
+
+The FastAPI application can run the configured `KnowledgeIngestionWorker` through an opt-in APScheduler job:
+
+- `DANG_KNOWLEDGE_WORKER_ENABLED=false` by default
+- `DANG_KNOWLEDGE_WORKER_INTERVAL_SECONDS=5` (1–300)
+- `DANG_KNOWLEDGE_WORKER_BATCH_SIZE=10` (1–50; the worker also caps work by its configured concurrency)
+- `DANG_KNOWLEDGE_WORKER_LEASE_SECONDS` and `DANG_KNOWLEDGE_WORKER_HEARTBEAT_SECONDS` control the fenced job lease
+
+When the scheduler is disabled, uploads can be queued but are not processed by this FastAPI process; operate a separate worker process or explicitly enable the in-process scheduler after validating Supabase storage, ClamAV, tokenizer, OCR binaries/language packs, and the embedding endpoint. The scheduler starts and stops with the FastAPI lifespan and does not replace database-backed claims, leases, heartbeats, or retries.
