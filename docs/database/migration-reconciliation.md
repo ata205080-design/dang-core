@@ -229,3 +229,20 @@ The prior suspension sequence saved a Harness checkpoint and then called `releas
 ### Remaining lifecycle gate
 
 Suspension is now designed to leave the run non-claimable. Resume remains intentionally unimplemented: it must authenticate the actor, validate organization membership and exact checkpoint version, require an idempotency key, acquire a fresh fencing token, record an audit event, and only then transition the run back to `running`. No generic claim may resume a waiting run.
+## Phase 164 — Authenticated idempotent durable resume (2026-11-30)
+
+### Implemented source changes
+
+- Added `20261130150000_dang_durable_run_atomic_resume.sql` and the service-role-only `agent_run_resume_requests` idempotency table.
+- Added `resume_agent_run(...)`: serializes tenant/idempotency keys, locks the run, checks the exact actor and active organization membership, accepts only `waiting_for_user` and `paused`, validates checkpoint and Harness snapshot versions, rotates to a fresh lease token, restores the snapshot/run to `running`, stores the idempotency result, and appends one `agent_run.resumed` audit event in the same transaction.
+- Replays with the same key and identical identity/version/worker return the same still-active fencing token; changed parameters or expired/replaced leases fail closed. Generic resume explicitly excludes `waiting_for_approval`.
+- Added the Python Supabase persistence adapter and coordinator method. The actor must match the run owner and be supplied from verified server authentication context; the database independently checks active membership and ownership.
+- Added coordinator and adapter regression tests plus disposable PostgreSQL SQL coverage for fresh fencing, version advancement, idempotent replay, audit uniqueness, stale-version rejection, foreign-actor rejection, and approval-gate separation.
+- Added the resume migration and SQL test to `.github/workflows/python-quality.yml` after the atomic suspension migration.
+- Updated `docs/architecture/DURABLE_RUN_IDENTITY.md` with the complete suspend/resume contract.
+
+### Validation and deployment status
+
+- Source changes and tests are committed, but no test result is claimed as passing; GitHub Actions jobs continue to fail before any steps are executed.
+- The migration is source-only and unapplied to the canonical project `xxcofgrqofonjqrckkze`. No Production data, schema, migration ledger, deployment, or external provider was changed.
+- AgentCore remains disconnected. The next gate is successful ordered replay of the full feature migration chain on a disposable PostgreSQL database, followed by CI test results and a review of approval-specific resume before integration.
