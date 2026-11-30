@@ -90,7 +90,11 @@ assert_public_fqdn "$ALLOWED_TEST_FQDN"
 assert_public_fqdn "$BLOCKED_TEST_FQDN"
 
 echo "[3/7] Start isolated loopback Squid runtime"
-run_squid -N -d1 -f "$TEST_CONFIG" > "$TMP_DIR/squid.log" 2>&1 &
+if [[ "$EUID" -eq 0 ]]; then
+  "$SQUID_BIN" -N -d1 -f "$TEST_CONFIG" > "$TMP_DIR/squid.log" 2>&1 &
+else
+  sudo "$SQUID_BIN" -N -d1 -f "$TEST_CONFIG" > "$TMP_DIR/squid.log" 2>&1 &
+fi
 SQUID_PID=$!
 
 ready=false
