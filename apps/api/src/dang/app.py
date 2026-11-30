@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-from dataclasses import asdict
-from hmac import compare_digest
 from uuid import uuid4
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI
 
 from dang.api.v1.actions import build_actions_router
 from dang.api.v1.agents import build_agent_router
 from dang.api.v1.router import router as api_v1_router
+from dang.api.v1.runs import build_runs_router
 from dang.audio.runtime import AudioRuntime, build_audio_runtime
 from dang.billing.service import BillingService
 from dang.conversations.runtime_factory import build_conversation_memory_service
@@ -199,20 +198,11 @@ def create_app(
             operation_worker_key=operation_worker_key,
         )
     )
-
-    @application.post(
-        "/internal/recovery/run-batch",
-        tags=["internal"],
-        include_in_schema=False,
+    application.include_router(
+        build_runs_router(
+            recovery_batch_runner=recovery_batch_runner,
+            recovery_webhook_key=recovery_webhook_key,
+        )
     )
-    async def run_recovery_batch(
-        x_dang_recovery_key: str | None = Header(default=None),
-    ) -> dict:
-        if recovery_batch_runner is None or not recovery_webhook_key:
-            raise HTTPException(status_code=503, detail="Recovery runner is not configured")
-        if not x_dang_recovery_key or not compare_digest(x_dang_recovery_key, recovery_webhook_key):
-            raise HTTPException(status_code=401, detail="Unauthorized")
-        result = await recovery_batch_runner.run_batch()
-        return asdict(result)
 
     return application
