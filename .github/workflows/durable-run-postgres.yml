@@ -2,7 +2,9 @@ name: Durable Run PostgreSQL Contract
 
 on:
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - "feature/**"
     paths:
       - "supabase/migrations/**"
       - "supabase/tests/durable_run_*.sql"
