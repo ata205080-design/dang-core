@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 
+from dang.core.config import Settings, get_settings
 from dang.audio.contracts import (
     AudioAnalysis,
     AudioInput,
@@ -132,31 +132,19 @@ class AudioRuntime:
         return await self.understanding.analyze(audio, prompt)
 
 
-def _required_setting(name: str) -> str:
-    value = os.getenv(name, "").strip()
-    if not value:
-        raise RuntimeError(f"{name} must be configured when DANG_AUDIO_ENABLED is true")
-    return value
 
-
-def _integer_setting(name: str, default: int, *, minimum: int, maximum: int) -> int:
-    raw_value = os.getenv(name, str(default))
-    try:
-        value = int(raw_value)
-    except ValueError as exc:
-        raise RuntimeError(f"{name} must be an integer") from exc
-    if not minimum <= value <= maximum:
-        raise RuntimeError(f"{name} must be between {minimum} and {maximum}")
-    return value
-
-
-def build_audio_runtime() -> AudioRuntime:
+def build_audio_runtime(settings: Settings | None = None) -> AudioRuntime:
     """Build Google-only audio model adapters using server-side credentials."""
-    project_id = _required_setting("GOOGLE_CLOUD_PROJECT")
-    region = _required_setting("GOOGLE_CLOUD_REGION")
+    settings = settings or get_settings()
+    project_id = settings.google_cloud_project.strip()
+    region = settings.google_cloud_region.strip()
+    if not project_id:
+        raise RuntimeError("GOOGLE_CLOUD_PROJECT must be configured when DANG_AUDIO_ENABLED is true")
+    if not region:
+        raise RuntimeError("GOOGLE_CLOUD_REGION must be configured when DANG_AUDIO_ENABLED is true")
     token_source: GoogleAccessTokenSource = GoogleADCAuthTokenSource()
 
-    stt_model = os.getenv("DANG_AUDIO_STT_MODEL", "gemini-3.5-transcribe").strip()
+    stt_model = settings.dang_audio_stt_model.strip()
     if stt_model == "gemini-3.5-transcribe":
         transcriber: SpeechToTextProvider = GoogleGemini35Transcribe(
             project_id=project_id,
@@ -166,16 +154,13 @@ def build_audio_runtime() -> AudioRuntime:
     elif stt_model == "chirp_3":
         transcriber = GoogleChirp3SpeechToText(
             project_id=project_id,
-            region=os.getenv("DANG_CHIRP3_REGION", region).strip(),
+            region=settings.dang_chirp3_region.strip() or region,
             token_source=token_source,
         )
     else:
         raise RuntimeError("DANG_AUDIO_STT_MODEL must be gemini-3.5-transcribe or chirp_3")
 
-    tts_model_id = os.getenv(
-        "DANG_AUDIO_TTS_MODEL",
-        "gemini-3.8-flash-lite-tts",
-    ).strip()
+    tts_model_id = settings.dang_audio_tts_model.strip()
     if tts_model_id not in {
         "gemini-3.8-flash-tts",
         "gemini-3.8-flash-lite-tts",
@@ -192,20 +177,17 @@ def build_audio_runtime() -> AudioRuntime:
     )
     legacy_tts = GoogleGeminiTextToSpeech(
         project_id=project_id,
-        region=os.getenv("DANG_CLOUD_TTS_REGION", region).strip(),
+        region=settings.dang_cloud_tts_region.strip() or region,
         token_source=token_source,
     )
     gemini_api_key = (
-        os.getenv("GEMINI_API_KEY", "").strip()
-        or os.getenv("DANG_LLM_GEMINI_API_KEY", "").strip()
+        settings.gemini_api_key.get_secret_value().strip()
+        or settings.dang_llm_gemini_api_key.get_secret_value().strip()
     )
     understanding = (
         GoogleGeminiAudioUnderstanding(
             api_key=gemini_api_key,
-            model=os.getenv(
-                "DANG_AUDIO_UNDERSTANDING_MODEL",
-                "gemini-3.8-flash",
-            ).strip(),
+            model=settings.dang_audio_understanding_model.strip(),
         )
         if gemini_api_key
         else None
@@ -224,10 +206,5 @@ def build_audio_runtime() -> AudioRuntime:
         legacy_tts=legacy_tts,
         understanding=understanding,
         tts_model_id=tts_model_id,
-        max_upload_bytes=_integer_setting(
-            "DANG_AUDIO_MAX_UPLOAD_BYTES",
-            14 * 1024 * 1024,
-            minimum=1024,
-            maximum=14 * 1024 * 1024,
-        ),
+        max_upload_bytes=settings.dang_audio_max_upload_bytes,
     )
