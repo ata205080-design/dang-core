@@ -86,3 +86,17 @@ The resume migration is `20261130150000_dang_durable_run_atomic_resume.sql`. It 
 - PostgreSQL 17 execution is still unverified: the latest workflow jobs terminate before reporting executable steps (`steps: null`, no logs). This is a runner/provisioning-level observation, not a SQL pass or a source-level failure diagnosis.
 - The historical seven-file baseline remains unrecovered; the disposable bootstrap fixture is not promoted as a substitute for those canonical migrations.
 - AgentCore remains intentionally disconnected until ordered PostgreSQL replay, Python tests, and the authenticated end-to-end lifecycle are verified.
+
+
+## Phase 169 — Snapshot version range hardening
+
+- Added an explicit PostgreSQL `integer` upper bound to suspension snapshot versions before the SQL cast, while retaining strict digit-only validation.
+- Resume now rejects `expected_snapshot_version >= 2147483647` before incrementing the persisted version, preventing integer overflow in the atomic JSON snapshot update and replay comparison.
+- Mirrored the same upper bound in the Python coordinator and Supabase persistence adapter so invalid versions fail before an RPC call.
+- Added SQL negative cases for out-of-range suspension and resume versions, plus Python coordinator/adapter validation cases.
+
+### Validation gate
+
+- Source read-back confirms the SQL, Python, and test changes are present on the feature branch.
+- GitHub Actions continues to fail before executing job steps. The latest Durable Run PostgreSQL job and Python Quality job expose no step list/logs; therefore PostgreSQL, pytest, and Ruff remain unverified.
+- No production database, deployment, merge, or AgentCore runtime wiring was changed.
