@@ -55,7 +55,7 @@ class N8nExecutionObserver:
             or parsed.password is not None
             or parsed.query
             or parsed.fragment
-            or not parsed.path.startswith("/")
+            or (parsed.path and not parsed.path.startswith("/"))
             or "\\" in parsed.path
             or any(part in {".", ".."} for part in parsed.path.split("/"))
             or re.search(r"%(?:2e|2f|5c)", parsed.path, flags=re.IGNORECASE)
