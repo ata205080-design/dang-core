@@ -350,9 +350,17 @@ class DurableRunCoordinator:
             raise DurableRunActorNotAuthorized("DURABLE_RUN_ACTOR_NOT_AUTHORIZED")
         if record.status not in {"waiting_for_user", "paused"}:
             return DurableRunStart(outcome="not_claimable", record=record)
-        if not isinstance(expected_checkpoint_version, int) or expected_checkpoint_version < 1:
+        if (
+            not isinstance(expected_checkpoint_version, int)
+            or isinstance(expected_checkpoint_version, bool)
+            or expected_checkpoint_version < 1
+        ):
             raise ValueError("Checkpoint version must be positive")
-        if not isinstance(expected_snapshot_version, int) or expected_snapshot_version < 0:
+        if (
+            not isinstance(expected_snapshot_version, int)
+            or isinstance(expected_snapshot_version, bool)
+            or expected_snapshot_version < 0
+        ):
             raise ValueError("Snapshot version must be non-negative")
         if (
             not isinstance(idempotency_key, str)
@@ -390,7 +398,11 @@ class DurableRunCoordinator:
                 or checkpoint.get("actor_id") != str(record.actor_id)
                 or checkpoint.get("request_id") != str(record.request_id)
                 or checkpoint.get("state") != HarnessState.RUNNING.value
+                or not isinstance(checkpoint.get("version"), int)
+                or isinstance(checkpoint.get("version"), bool)
                 or checkpoint.get("version") != expected_snapshot_version + 1
+                or not isinstance(checkpoint.get("checkpoint_version"), int)
+                or isinstance(checkpoint.get("checkpoint_version"), bool)
                 or checkpoint.get("checkpoint_version") != expected_checkpoint_version
             ):
                 raise DurableRunStoreContractError("DURABLE_RUN_RESUME_CHECKPOINT_INVALID")
