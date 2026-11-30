@@ -25,6 +25,7 @@ begin
        or p_lease_token is null
        or p_worker_id is null
        or length(btrim(p_worker_id)) not between 1 and 128
+       or p_status is null
        or p_status not in ('succeeded', 'failed')
        or (p_error_code is not null and length(p_error_code) > 128)
        or (p_result_summary is not null and length(p_result_summary) > 4000)
