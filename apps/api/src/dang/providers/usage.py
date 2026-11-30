@@ -5,7 +5,11 @@ from contextvars import ContextVar, Token
 from dataclasses import dataclass
 from typing import Iterator
 
-from dang.providers.contracts import GenerationRequest, GenerationResponse, ProviderCapabilities
+from dang.providers.contracts import (
+    GenerationRequest,
+    GenerationResponse,
+    ProviderCapabilities,
+)
 
 
 @dataclass(frozen=True)
@@ -23,7 +27,7 @@ class ModelUsageSummary:
 
 
 class ModelUsageCollector:
-    """Request-local usage accumulator; stores metadata only, never prompts or outputs."""
+    """Request-local usage accumulator; stores metadata, never prompt/output text."""
 
     def __init__(self) -> None:
         self._model_calls = 0
