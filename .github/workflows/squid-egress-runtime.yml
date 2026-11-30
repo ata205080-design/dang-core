@@ -1,0 +1,81 @@
+name: Squid Egress Proxy Runtime
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "feature/**"
+  pull_request:
+    branches:
+      - "feature/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: squid-egress-{${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  squid-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SQUID_IMAGE: ubuntu/squid:latest
+      PROXY_URL: http://127.0.0.1:3128
+      ALLOWED_TEST_FQDN: example.com
+      BLOCKED_TEST_FQDN: example.net
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Pull and record the Squid test image
+        run: |
+          docker pull "$SQUID_IMAGE"
+          docker image inspect "$SQUID_IMAGE" --format 'Squid image ID: {{.Id}}{{println}}Repo digests: {{json .RepoDigests}}'
+
+      - name: Start isolated Squid proxy on a private Docker network
+        run: |
+          docker network create --driver bridge --subnet 172.30.0.0/16 dang-egress-test
+          printf '%s\n' "$ALLOWED_TEST_FQDN" > "$RUNNER_TEMP/allowed_domains.txt"
+          docker run --detach \
+            --name dang-squid-test \
+            --network dang-egress-test \
+            --ip 172.30.0.2 \
+            --publish 127.0.0.1:3128:3128 \
+            --volume "$GITHUB_WORKSPACE/deploy/egress-proxy/squid.conf:/etc/squid/squid.conf:ro" \
+            --volume "$RUNNER_TEMP/allowed_domains.txt:/etc/squid/allowed_domains.txt:ro" \
+            --entrypoint squid \
+            "$SQUID_IMAGE" -N -d1 -f /etc/squid/squid.conf
+
+      - name: Wait for proxy readiness
+        run: |
+          ready=false
+          for attempt in $(seq 1 30); do
+            status="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+              --connect-timeout 2 --max-time 5 \
+              --proxy "$PROXY_URL" --noproxy "" "https://$ALLOWED_TEST_FQDN/" || true)"
+            if [[ "$status" =~ ^[1-5][0-9][0-9]$ ]]; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$ready" != true ]]; then
+            docker logs dang-squid-test
+            echo "Squid did not become ready" >&2
+            exit 1
+          fi
+
+      - name: Run Squid config and live proxy security probes
+        run: bash scripts/validate_egress_proxy.sh
+
+      - name: Capture Squid logs
+        if: always()
+        run: docker logs dang-squid-test || true
+
+      - name: Remove isolated test resources
+        if: always()
+        run: |
+          docker rm --force dang-squid-test || true
+          docker network rm dang-egress-test || true
