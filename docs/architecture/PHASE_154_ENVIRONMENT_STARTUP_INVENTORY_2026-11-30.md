@@ -90,3 +90,10 @@ Tests were added to `tests/test_core_config.py` for defaults, valid configured v
 - Egress acknowledgement remains opt-in and does not prove proxy enforcement.
 - Dynamic API/MCP secret lookup remains server-side and is not copied into logs or this inventory.
 - Durable Run creation/checkpoint integration remains a separate unresolved execution-lifecycle gate.
+
+
+## Validation follow-up
+
+The first test draft expected invalid scheduler limits to fail during `get_settings()`. A review found that the initial range checks were only in the explicit runtime-requirements method, so they would not satisfy that contract. A field validator was added to reject out-of-range values while constructing `Settings`; runtime validation retains its defensive checks. This correction is committed, but execution of the Python tests is still pending.
+
+A GitHub Actions run associated with the latest Phase 154 update reported a failed Squid Egress Proxy Runtime job. The job-step endpoint returned no steps and the log endpoint returned `BlobNotFound`, so there is no usable evidence to attribute the failure to code or runner infrastructure. It is not counted as a Python test result and does not establish a passing CI gate.
