@@ -25,6 +25,7 @@ class KnowledgeRuntimeFake:
 
 def configure_gemini(monkeypatch) -> None:
     monkeypatch.setenv("DANG_EGRESS_POLICY_ENFORCED", "true")
+    monkeypatch.setenv("DANG_EGRESS_PROXY_URL", "http://127.0.0.1:3128")
     monkeypatch.setenv("DANG_LLM_GEMINI_API_KEY", "test-key")
     monkeypatch.setenv("DANG_LLM_GEMINI_MODEL", "gemini-test")
     monkeypatch.setenv("DANG_LLM_LANGUAGES", "fa,en,ar")
