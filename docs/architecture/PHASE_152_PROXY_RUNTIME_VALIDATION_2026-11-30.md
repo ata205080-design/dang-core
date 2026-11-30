@@ -163,3 +163,26 @@ The test source now additionally asserts that the denial helper distinguishes
 CONNECT denial (`CONNECT=403`) from plain HTTP denial
 (`CONNECT=000 HTTP=403`), and that all four denial scenarios call the correct
 mode. These are source-level assertions only; pytest remains unexecuted.
+
+
+## Follow-up CI evidence — latest head `b52df575` (2026-11-30)
+
+The latest branch head was rechecked after the earlier runner diagnosis. All relevant workflows still fail before reporting any executed step:
+
+| Workflow | Run ID | Job ID | Runner assignment | Steps | Job logs |
+|---|---:|---:|---|---:|---|
+| Squid Egress Proxy Runtime (PR) | 46440369085 | 141923459471 | no runner reported | 0 / null | unavailable (`BlobNotFound`) |
+| Python Quality (PR) | 46440369052 | 141923458721 | no runner reported | 0 / null | unavailable (`BlobNotFound`) |
+| Google Play RTDN Ordering SQL (push) | 46440361614 | 141923429826 | no runner reported | 0 / null | unavailable (`BlobNotFound`) |
+| Squid Egress Proxy Runtime (push) | 46440361419 | 141923437766 | no runner reported | 0 / null | unavailable (`BlobNotFound`) |
+| Python Quality (push) | 46440361414 | 141923429132 | no runner reported | 0 / null | unavailable (`BlobNotFound`) |
+
+This confirms the runner-allocation blocker persists on the current head and also affects the unrelated SQL workflow. The metadata does not identify the precise account/repository setting responsible. No pytest, Ruff, SQL replay, Docker, or Squid command can be claimed as executed in these runs.
+
+## Reproducibility finding — CI image is not pinned
+
+The current runtime workflow sets `SQUID_IMAGE=ubuntu/squid:latest`. This is a moving tag and does not provide reproducible image identity. Before treating a CI runtime pass as release evidence, select and pin the approved Squid image by immutable digest (and record its version/digest). The deployment must use the same image identity. Do not guess a version or digest, and do not infer production readiness from a test against an unpinned image.
+
+## Current gate decision
+
+Phase 152 remains **NOT VERIFIED**. Required blockers are: (1) restore GitHub-hosted runner assignment, (2) pin the approved Squid image by digest and align deployment/test image identity, and (3) execute and retain evidence for all mandatory manual network-isolation gates listed above. Keep `DANG_EGRESS_POLICY_ENFORCED=false`.
