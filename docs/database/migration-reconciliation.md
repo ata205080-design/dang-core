@@ -171,3 +171,7 @@ The original seven migration SQL files have not been recovered from accessible G
 ### Phase 161 outcome
 
 Historical-source recovery is blocked on the external authoritative source (original workspace, verified backup, or archived source control). No new DDL, migration, production data write, or Supabase branch was created. The existing strict migration-baseline gate remains the correct fail-closed release control.
+### Latest-head CI evidence — Phase 161
+
+- For head `d21e0063df1d6346dbe54b9c6f40a3e9fa4d4e0c`, Python Quality run `46491771580`, Squid Egress Proxy Runtime run `46491771586`, and Google Play RTDN Ordering SQL run `46491758851` completed as failures with job `steps: null`.
+- No checkout, test, lint, or SQL migration replay is proven to have started. The current CI runner problem remains unresolved; do not treat this as a source test failure or a passing validation.
