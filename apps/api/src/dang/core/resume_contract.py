@@ -7,6 +7,7 @@ from uuid import UUID
 from jsonschema import Draft202012Validator, ValidationError
 from pydantic import BaseModel, ConfigDict, Field
 
+from dang.planner.bindings import get_json_pointer, parse_json_pointer
 from dang.planner.planner import (
     ArgumentBinding,
     ExecutionPlan,
@@ -189,6 +190,7 @@ def restore_resume_envelope(
         plan_id = UUID(raw_plan["plan_id"])
         steps: list[PlannedStep] = []
         seen_ids: set[str] = set()
+        prior_tool_steps: set[str] = set()
         for raw in raw_plan["steps"]:
             step_id = raw["step_id"]
             if step_id in seen_ids:
@@ -213,14 +215,29 @@ def restore_resume_envelope(
                     raise ResumeContractError("RESUME_APPROVAL_REQUIREMENT_CHANGED")
             elif kind != "respond":
                 raise ResumeContractError("RESUME_STEP_KIND_INVALID")
-            bindings = tuple(
-                ArgumentBinding(
-                    target_pointer=item["target_pointer"],
-                    source_step_id=item["source_step_id"],
-                    source_pointer=item["source_pointer"],
+            raw_bindings = raw.get("bindings", [])
+            if kind == "respond" and (raw.get("tool_id") is not None or raw["arguments"] or raw_bindings):
+                raise ResumeContractError("RESUME_RESPOND_STEP_INVALID")
+            bindings_list: list[ArgumentBinding] = []
+            binding_targets: set[str] = set()
+            for item in raw_bindings:
+                source_step_id = item["source_step_id"]
+                target_pointer = item["target_pointer"]
+                if source_step_id not in dependencies or source_step_id not in prior_tool_steps:
+                    raise ResumeContractError("RESUME_BINDING_SOURCE_INVALID")
+                if target_pointer in binding_targets:
+                    raise ResumeContractError("RESUME_BINDING_TARGET_DUPLICATE")
+                parse_json_pointer(item["source_pointer"])
+                get_json_pointer(raw["arguments"], target_pointer)
+                binding_targets.add(target_pointer)
+                bindings_list.append(
+                    ArgumentBinding(
+                        target_pointer=target_pointer,
+                        source_step_id=source_step_id,
+                        source_pointer=item["source_pointer"],
+                    )
                 )
-                for item in raw.get("bindings", [])
-            )
+            bindings = tuple(bindings_list)
             steps.append(
                 PlannedStep(
                     step_id=step_id,
@@ -234,6 +251,8 @@ def restore_resume_envelope(
                     bindings=bindings,
                 )
             )
+            if kind == "tool":
+                prior_tool_steps.add(step_id)
         plan = ExecutionPlan(
             plan_id=plan_id,
             goal=raw_plan["goal"],
