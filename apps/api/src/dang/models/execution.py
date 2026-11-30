@@ -29,7 +29,9 @@ class ModelExecutionRoute:
         if not self.model_id.strip() or not self.adapter_id.strip():
             raise ValueError("Model and adapter IDs are required")
         if self.lifecycle_status not in {"ga", "preview", "unspecified"}:
-            raise ValueError("Retired or unknown lifecycle states cannot be registered for execution")
+            raise ValueError(
+                "Retired or unknown lifecycle states cannot be registered for execution"
+            )
 
 
 class ModelNotExecutableError(LookupError):
