@@ -156,7 +156,10 @@ def test_operation_resolution_maps_database_rejections_to_client_status(
     organization_id, operation_id = uuid4(), uuid4()
     response = httpx.Response(
         database_status,
-        request=httpx.Request("POST", "https://project.supabase.co/rest/v1/rpc/resolve_unknown_agent_operation"),
+        request=httpx.Request(
+            "POST",
+            "https://project.supabase.co/rest/v1/rpc/resolve_unknown_agent_operation",
+        ),
     )
     error = httpx.HTTPStatusError(
         "database rejected operation resolution",
