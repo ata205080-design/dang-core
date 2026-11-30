@@ -161,3 +161,11 @@ The resulting commit's Python Quality run still completed as failure in approxim
 - The same disposable SQL test then expires the first lease, confirms the old fencing token cannot update the unfinished tool step, and confirms the newly claimed lease can take over that step. This now covers checkpoint RPC round-trip and lease takeover in one transaction-scoped test fixture.
 - The SQL test file was read back after the write. Python Quality run #2235 still failed before reporting any job steps (`steps: null`, `logs_url: null`); its log endpoint was unavailable (404). Thus this test has not executed in CI and is not marked passed.
 - Local PostgreSQL tooling was not available in the execution environment, so no local SQL replay is claimed. Next verification requires a functioning disposable PostgreSQL CI runner or an equivalent local PostgreSQL environment.
+
+## Runner-assignment diagnostics — 2026-11-30
+
+- Inspected GitHub Actions run #2235 (run ID `46383336380`) and the subsequent latest-head run #2237 (run ID `46383387481`) through the GitHub REST run/job metadata.
+- Both jobs completed as failure in approximately one second after their recorded start. Both report `runner_id: 0`, an empty `runner_name`, the requested label `ubuntu-latest`, and an empty `steps` array. The run/job records therefore establish that no GitHub-hosted runner was assigned and no workflow step began; they do not establish why runner assignment failed.
+- Run #2237 is attached to current branch head `8813b6582df044a167df8cd54965c3123f95b218`. The current GitHub Status page reports all systems operational and no incident on November 30, 2026; this does not retroactively identify the cause of these individual job failures.
+- Do not modify application code or workflow syntax to compensate for an unassigned runner without further evidence. Python tests, lint, migration replay, and SQL integration tests remain unexecuted/unverified for these runs. Retry only after confirming runner assignment is functioning; preserve the current branch and PR state.
+- No workflow rerun, repository setting change, migration, database mutation, merge, or deployment was performed during this diagnostic.
