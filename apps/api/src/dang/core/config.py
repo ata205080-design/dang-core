@@ -125,6 +125,11 @@ class Settings(BaseSettings):
     dang_embedding_port: int = 8081
 
     google_cloud_project: str = ""
+    google_cloud_model_catalog_location: str = "us-central1"
+    google_play_package_name: str = ""
+    google_play_service_account_json: SecretStr = SecretStr("")
+    google_play_rtdn_audience: str = ""
+    google_play_rtdn_service_account_email: str = ""
     google_cloud_region: str = ""
     dang_chirp3_region: str = ""
     dang_cloud_tts_region: str = ""
