@@ -193,7 +193,8 @@ def restore_resume_envelope(
     for tool in current_tools:
         if (
             tool.enabled
-            and actor_role.strip().lower() in {role.strip().lower() for role in tool.allowed_roles}
+            and actor_role.strip().lower()
+            in {role.strip().lower() for role in tool.allowed_roles}
             and tool.organization_id in {None, organization_id}
         ):
             existing = available.get(tool.tool_id)
