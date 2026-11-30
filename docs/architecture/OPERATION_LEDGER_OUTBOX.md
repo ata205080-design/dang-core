@@ -113,3 +113,13 @@ Configuration:
 The scheduler is opt-in and does not activate itself in any deployment. Multiple scheduler instances may poll, but the database's `FOR UPDATE SKIP LOCKED` claims and operation lease fencing remain the execution authority; deploy only the intended worker capacity and monitor queue age, retries, dead letters, and `unknown_outcome` operations. Do not enable the worker against canonical Supabase until the missing historical baseline migration sources and the operation-ledger migration deployment gates are resolved.
 
 n8n remains an optional provider adapter. It is not required for API, MCP, or explicitly registered local tools, and it is not the scheduler or source of truth.
+
+
+## Manager-authenticated unknown-outcome resolution API (2026-11-30)
+
+- Added `POST /v1/operations/{operation_id}/resolve` to the native FastAPI operations API.
+- The endpoint requires a verified bearer identity and an active `owner`, `admin`, or `manager` membership in the supplied organization. The resolver user ID is always taken from the verified identity, never from the request body.
+- Only terminal resolutions (`succeeded`, `final_failure`, or `cancelled`) are accepted. A non-unknown operation returns HTTP 409; unauthorized roles return HTTP 403.
+- The endpoint delegates to the service-role RPC, which independently rechecks manager membership, tenant scope, unknown-outcome state, result-size/sensitive-key constraints, and writes the audit event in the same database transaction.
+- Added endpoint tests for manager success, operator denial, inactive membership, already-resolved conflict, and missing bearer authentication.
+- These changes are committed to the feature branch. Python execution and CI runner completion remain unverified; this does not authorize a production resolution or database change.
