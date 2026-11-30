@@ -512,6 +512,16 @@ def create_app(
                     status_code=error_status,
                     detail={"code": result.error_code, "operation_id": str(result.operation_id) if result.operation_id else None},
                 )
+        if result.status.value == "rejected":
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={"code": result.error_code or "OPERATION_REJECTED"},
+            )
+        if result.status.value == "failed":
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail={"code": result.error_code or "OPERATION_ACCEPTANCE_FAILED"},
+            )
         response_status = (
             status.HTTP_202_ACCEPTED
             if result.status.value in {"accepted", "awaiting_approval"}
