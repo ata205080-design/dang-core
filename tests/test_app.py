@@ -236,3 +236,48 @@ def test_operation_status_endpoint_rejects_missing_bearer_token():
 
     assert response.status_code == 401
     assert ledger.calls == []
+
+
+def test_operation_scheduler_is_disabled_by_default():
+    application = create_app(supabase_client=object())
+    assert application.state.operation_scheduler is None
+
+
+def test_operation_scheduler_requires_an_operation_worker(monkeypatch):
+    monkeypatch.setenv("DANG_OPERATION_SCHEDULER_ENABLED", "true")
+    with pytest.raises(RuntimeError, match="requires DANG_OPERATION_WORKER_ENABLED"):
+        create_app(supabase_client=object())
+
+
+def test_operation_scheduler_starts_and_stops_with_fastapi_lifespan(monkeypatch):
+    monkeypatch.setenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "k" * 40)
+    monkeypatch.setenv("DANG_OPERATION_SCHEDULER_ENABLED", "true")
+    monkeypatch.setenv("DANG_OPERATION_SCHEDULER_INTERVAL_SECONDS", "60")
+    monkeypatch.setenv("DANG_OPERATION_SCHEDULER_BATCH_SIZE", "7")
+    worker = OperationWorkerFake()
+    application = create_app(
+        supabase_client=object(),
+        agent_core=AgentCoreWithWorkerFake(worker),
+    )
+    scheduler = application.state.operation_scheduler
+    assert scheduler is not None
+
+    with TestClient(application):
+        assert scheduler.running
+        job = scheduler.get_job("dang-operation-outbox-poll")
+        assert job is not None
+        assert job.kwargs == {}
+        assert job.trigger.interval.total_seconds() == 60
+
+    assert not scheduler.running
+
+
+def test_operation_scheduler_rejects_invalid_interval(monkeypatch):
+    monkeypatch.setenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "k" * 40)
+    monkeypatch.setenv("DANG_OPERATION_SCHEDULER_ENABLED", "true")
+    monkeypatch.setenv("DANG_OPERATION_SCHEDULER_INTERVAL_SECONDS", "0")
+    with pytest.raises(RuntimeError, match="DANG_OPERATION_SCHEDULER_INTERVAL_SECONDS"):
+        create_app(
+            supabase_client=object(),
+            agent_core=AgentCoreWithWorkerFake(OperationWorkerFake()),
+        )
