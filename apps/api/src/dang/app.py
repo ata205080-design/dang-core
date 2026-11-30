@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import os
 from dataclasses import asdict
 from hmac import compare_digest
 from typing import Literal
@@ -25,6 +24,7 @@ from dang.conversations.store import (
     SupabaseConversationStore,
 )
 from dang.core.agent import AgentCore
+from dang.core.config import Settings, get_settings
 from dang.core.runtime_factory import build_agent_core_runtime
 from dang.integrations.supabase_identity import (
     AuthenticatedOrganizationUser,
@@ -83,22 +83,17 @@ class OperationResolveBody(BaseModel):
 
 def _configured_recovery_runner(
     supabase_client: SupabaseRestClient,
+    settings: Settings,
 ) -> tuple[RecoveryBatchRunner, str]:
-    n8n_base_url = os.getenv("N8N_API_BASE_URL", "").strip()
-    n8n_api_key = os.getenv("N8N_API_KEY", "")
-    webhook_key = os.getenv("DANG_RECOVERY_WEBHOOK_KEY", "")
+    n8n_base_url = settings.n8n_api_base_url.strip()
+    n8n_api_key = settings.n8n_api_key.get_secret_value()
+    webhook_key = settings.dang_recovery_webhook_key.get_secret_value()
     if not n8n_base_url or not n8n_api_key or not webhook_key:
         raise RuntimeError(
             "DANG_RECOVERY_ENABLED requires N8N_API_BASE_URL, N8N_API_KEY, "
             "and DANG_RECOVERY_WEBHOOK_KEY"
         )
     egress_proxy_url = require_egress_policy_acknowledgement()
-
-    try:
-        batch_limit = int(os.getenv("DANG_RECOVERY_BATCH_LIMIT", "25"))
-        max_concurrency = int(os.getenv("DANG_RECOVERY_MAX_CONCURRENCY", "4"))
-    except ValueError as exc:
-        raise RuntimeError("Recovery batch settings must be integers") from exc
 
     observer = N8nExecutionObserver(
         base_url=n8n_base_url,
@@ -109,9 +104,9 @@ def _configured_recovery_runner(
         supabase_client=supabase_client,
         n8n_observer=observer,
         effect_verifier=ToolEffectVerifierRegistry(),
-        worker_id=os.getenv("DANG_RECOVERY_WORKER_ID", f"recovery-{uuid4()}"),
-        max_concurrency=max_concurrency,
-        batch_limit=batch_limit,
+        worker_id=settings.dang_recovery_worker_id or f"recovery-{uuid4()}",
+        max_concurrency=settings.dang_recovery_max_concurrency,
+        batch_limit=settings.dang_recovery_batch_limit,
     )
     return runner, webhook_key
 
@@ -129,32 +124,35 @@ def create_app(
     conversation_memory_service: ConversationMemoryService | None = None,
 ) -> FastAPI:
     """Create the DANG API application with explicit optional runtime wiring."""
+    settings = get_settings()
     if supabase_client is None:
-        project_url = os.getenv("SUPABASE_URL", "")
-        secret_key = os.getenv("SUPABASE_SECRET_KEY", "")
-        if not project_url or not secret_key:
-            raise RuntimeError("SUPABASE_URL and SUPABASE_SECRET_KEY must be configured")
-        supabase_client = SupabaseRestClient(project_url=project_url, secret_key=secret_key)
+        try:
+            settings.validate_runtime_requirements()
+        except ValueError as exc:
+            raise RuntimeError(str(exc)) from exc
+        supabase_client = SupabaseRestClient(
+            project_url=settings.supabase_url,
+            secret_key=settings.supabase_secret_key.get_secret_value(),
+        )
 
     if recovery_webhook_key is None:
-        recovery_webhook_key = os.getenv("DANG_RECOVERY_WEBHOOK_KEY")
+        recovery_webhook_key = settings.dang_recovery_webhook_key.get_secret_value() or None
 
-    recovery_enabled = os.getenv("DANG_RECOVERY_ENABLED", "").lower() == "true"
+    recovery_enabled = settings.dang_recovery_enabled
     if recovery_batch_runner is None and recovery_enabled:
-        recovery_batch_runner, configured_key = _configured_recovery_runner(supabase_client)
+        recovery_batch_runner, configured_key = _configured_recovery_runner(
+            supabase_client, settings
+        )
         recovery_webhook_key = recovery_webhook_key or configured_key
 
-    knowledge_enabled = os.getenv("DANG_KNOWLEDGE_ENABLED", "").lower() == "true"
+    knowledge_enabled = settings.dang_knowledge_enabled
     if knowledge_runtime is None and knowledge_enabled:
         knowledge_runtime = build_knowledge_runtime(supabase_client=supabase_client)
 
-    audio_enabled_raw = os.getenv("DANG_AUDIO_ENABLED", "false").strip().lower()
-    if audio_enabled_raw not in {"true", "false"}:
-        raise RuntimeError("DANG_AUDIO_ENABLED must be true or false")
-    if audio_runtime is None and audio_enabled_raw == "true":
+    if audio_runtime is None and settings.dang_audio_enabled:
         audio_runtime = build_audio_runtime()
 
-    agent_core_enabled = os.getenv("DANG_AGENT_CORE_ENABLED", "").lower() == "true"
+    agent_core_enabled = settings.dang_agent_core_enabled
     if agent_core is None and agent_core_enabled:
         if knowledge_runtime is None:
             raise RuntimeError(
@@ -165,9 +163,7 @@ def create_app(
             knowledge_runtime=knowledge_runtime,
         )
 
-    conversation_enabled = (
-        os.getenv("DANG_CONVERSATION_MEMORY_ENABLED", "").lower() == "true"
-    )
+    conversation_enabled = settings.dang_conversation_memory_enabled
     if conversation_enabled:
         if not agent_core_enabled and agent_core is None:
             raise RuntimeError(
@@ -186,30 +182,20 @@ def create_app(
     operation_worker = getattr(agent_core, "_operation_worker", None)
     operation_ledger = getattr(agent_core, "_operation_ledger", None)
     operation_worker_key = (
-        os.getenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "")
+        settings.dang_operation_worker_webhook_key.get_secret_value()
         if operation_worker is not None
         else ""
     )
 
-    scheduler_enabled_raw = os.getenv(
-        "DANG_OPERATION_SCHEDULER_ENABLED", "false"
-    ).strip().lower()
-    if scheduler_enabled_raw not in {"true", "false"}:
-        raise RuntimeError("DANG_OPERATION_SCHEDULER_ENABLED must be true or false")
     operation_scheduler = build_operation_scheduler(
         worker=operation_worker,
-        enabled=scheduler_enabled_raw == "true",
+        enabled=settings.dang_operation_scheduler_enabled,
     )
 
     knowledge_worker = getattr(knowledge_runtime, "worker", None)
-    knowledge_worker_enabled_raw = os.getenv(
-        "DANG_KNOWLEDGE_WORKER_ENABLED", "false"
-    ).strip().lower()
-    if knowledge_worker_enabled_raw not in {"true", "false"}:
-        raise RuntimeError("DANG_KNOWLEDGE_WORKER_ENABLED must be true or false")
     knowledge_scheduler = build_knowledge_scheduler(
         worker=knowledge_worker,
-        enabled=knowledge_worker_enabled_raw == "true",
+        enabled=settings.dang_knowledge_worker_enabled,
     )
 
     lifespan = build_lifespan(
