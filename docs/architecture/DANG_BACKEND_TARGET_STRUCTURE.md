@@ -245,3 +245,27 @@ Supabase remains the approved source of truth; no replacement project or migrati
 The service plan in the initial Blueprint is `starter` (paid). A free plan may be selected for a temporary proof-of-concept, with the understanding that free services can spin down after inactivity and are not suitable for dependable production availability.
 
 Operator steps, environment setup, verification, automatic deployment, and rollback are documented in `docs/operations/RENDER_GITHUB_DEPLOYMENT.md`. This architecture change does not itself authorize a production deployment, database writes, external integration activation, or PR merge.
+
+
+## 10. Durable run identity adapter — Phase 146
+
+The feature branch now contains the additive migration
+`20261130120000_dang_durable_run_identity.sql`, the SQL regression test
+`supabase/tests/durable_run_identity.sql`, and the Python
+`SupabaseDurableRunStore` adapter.
+
+The create-or-get RPC binds the unique tenant/request identity to the authenticated
+actor recorded in `agent_runs.user_id` and a versioned SHA-256 request fingerprint.
+It checks active organization membership even when invoked with the trusted
+server-side Supabase credential. Same actor and same fingerprint replay the
+original run; changed actor or fingerprint conflicts; non-members are rejected.
+Legacy rows with no fingerprint are not silently upgraded and cannot be replayed
+through this new contract.
+
+This adapter is intentionally not connected to `AgentCore.handle` yet. The
+canonical baseline SQL sources are still missing, and the GitHub Actions runner
+has not successfully executed the new Python or PostgreSQL tests. AgentCore
+integration remains blocked until the migration replays on disposable PostgreSQL,
+the RPC and adapter tests pass, and concurrent create-or-get is proven with
+independent database sessions. No canonical Supabase migration or production
+write is authorized by this phase.
