@@ -76,7 +76,8 @@ begin
        or p_expected_checkpoint_version is null
        or p_expected_checkpoint_version < 1
        or p_expected_snapshot_version is null
-       or p_expected_snapshot_version < 0 then
+       or p_expected_snapshot_version < 0
+       or p_expected_snapshot_version >= 2147483647 then
         raise exception 'Invalid durable run resume request'
             using errcode = '22023';
     end if;
