@@ -248,3 +248,91 @@ def test_invalid_worker_and_lease_configuration_are_rejected():
         DurableRunCoordinator(store=store, worker_id=" ")
     with pytest.raises(ValueError):
         DurableRunCoordinator(store=store, worker_id="api-1", lease_seconds=5)
+
+
+@pytest.mark.asyncio
+async def test_acquired_lease_from_different_worker_fails_closed():
+    class WrongWorkerStore(FakeDurableRunStore):
+        async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+            return RunLease(
+                outcome=RunLeaseOutcome.ACQUIRED,
+                run_id=run_id,
+                lease_token=uuid4(),
+                worker_id="unexpected-worker",
+                expires_at=datetime.now(UTC) + timedelta(seconds=lease_seconds),
+            )
+
+    coordinator = DurableRunCoordinator(store=WrongWorkerStore(), worker_id="api-1")
+    with pytest.raises(DurableRunLeaseUnavailable, match="FENCE_MISSING"):
+        await coordinator.begin(
+            organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+            user_request="Check inventory", language="en",
+        )
+
+
+@pytest.mark.asyncio
+async def test_expired_acquired_lease_fails_closed():
+    class ExpiredLeaseStore(FakeDurableRunStore):
+        async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+            return RunLease(
+                outcome=RunLeaseOutcome.ACQUIRED,
+                run_id=run_id,
+                lease_token=uuid4(),
+                worker_id=worker_id,
+                expires_at=datetime.now(UTC) - timedelta(seconds=1),
+            )
+
+    coordinator = DurableRunCoordinator(store=ExpiredLeaseStore(), worker_id="api-1")
+    with pytest.raises(DurableRunLeaseUnavailable, match="ALREADY_EXPIRED"):
+        await coordinator.begin(
+            organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+            user_request="Check inventory", language="en",
+        )
+
+
+@pytest.mark.asyncio
+async def test_naive_acquired_lease_expiry_fails_closed():
+    class NaiveLeaseStore(FakeDurableRunStore):
+        async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+            return RunLease(
+                outcome=RunLeaseOutcome.ACQUIRED,
+                run_id=run_id,
+                lease_token=uuid4(),
+                worker_id=worker_id,
+                expires_at=datetime.now(),
+            )
+
+    coordinator = DurableRunCoordinator(store=NaiveLeaseStore(), worker_id="api-1")
+    with pytest.raises(DurableRunLeaseUnavailable, match="NOT_TIMEZONE_AWARE"):
+        await coordinator.begin(
+            organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+            user_request="Check inventory", language="en",
+        )
+
+
+@pytest.mark.asyncio
+async def test_existing_run_owned_by_another_actor_fails_before_claim():
+    org, actor, request_id = uuid4(), uuid4(), uuid4()
+    store = FakeDurableRunStore()
+    await store.create_or_get_run(
+        organization_id=org,
+        actor_id=uuid4(),
+        request_id=request_id,
+        request_fingerprint=request_fingerprint(
+            user_request="Check inventory",
+            language="en",
+            data_classification="internal",
+        ),
+    )
+    coordinator = DurableRunCoordinator(store=store, worker_id="api-1")
+
+    with pytest.raises(DurableRunIdentityConflict):
+        await coordinator.begin(
+            organization_id=org,
+            actor_id=actor,
+            request_id=request_id,
+            user_request="Check inventory",
+            language="en",
+        )
+
+    assert store.claim_calls == []
