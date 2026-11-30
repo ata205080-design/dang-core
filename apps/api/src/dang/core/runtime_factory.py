@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from uuid import UUID
 
 from dang.core.agent import AgentCore
+from dang.core.harness import HarnessPolicy
 from dang.core.responder import LLMFinalResponseGenerator
 from dang.guardrails.engine import GuardrailEngine
 from dang.integrations.supabase_identity import SupabaseIdentityProvider
@@ -47,6 +48,54 @@ def _csv_setting(name: str) -> frozenset[str]:
     if not values:
         raise RuntimeError(f"{name} must list the enabled language codes")
     return values
+
+
+def _bounded_int_setting(
+    name: str, *, default: int, minimum: int, maximum: int
+) -> int:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise RuntimeError(f"{name} must be an integer") from exc
+    if not minimum <= value <= maximum:
+        raise RuntimeError(f"{name} must be between {minimum} and {maximum}")
+    return value
+
+
+def build_harness_policy_from_environment() -> HarnessPolicy:
+    """Load bounded Agent execution limits from trusted server configuration."""
+    return HarnessPolicy(
+        max_wall_time_seconds=_bounded_int_setting(
+            "DANG_HARNESS_MAX_WALL_TIME_SECONDS", default=300, minimum=1, maximum=3600
+        ),
+        max_steps=_bounded_int_setting(
+            "DANG_HARNESS_MAX_STEPS", default=12, minimum=1, maximum=100
+        ),
+        max_tool_calls=_bounded_int_setting(
+            "DANG_HARNESS_MAX_TOOL_CALLS", default=20, minimum=1, maximum=200
+        ),
+        max_model_calls=_bounded_int_setting(
+            "DANG_HARNESS_MAX_MODEL_CALLS", default=30, minimum=1, maximum=300
+        ),
+        max_total_tokens=_bounded_int_setting(
+            "DANG_HARNESS_MAX_TOTAL_TOKENS", default=100_000, minimum=1, maximum=2_000_000
+        ),
+        max_estimated_cost_microusd=_bounded_int_setting(
+            "DANG_HARNESS_MAX_COST_MICROUSD",
+            default=5_000_000,
+            minimum=1,
+            maximum=100_000_000,
+        ),
+        require_usage_metadata=_bool_setting(
+            "DANG_HARNESS_REQUIRE_USAGE_METADATA", False
+        ),
+        require_cost_metadata=_bool_setting(
+            "DANG_HARNESS_REQUIRE_COST_METADATA", False
+        ),
+    )
 
 
 def _optional_cost_setting(name: str) -> int | None:
@@ -473,4 +522,5 @@ def build_agent_core_runtime(
         operation_ledger=operation_ledger,
         operation_worker=operation_worker,
         knowledge_search=knowledge_runtime.search,
+        harness_policy=build_harness_policy_from_environment(),
     )
