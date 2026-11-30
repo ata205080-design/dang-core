@@ -715,3 +715,69 @@ async def test_agent_core_returns_completed_harness_snapshot_on_success():
     assert result.harness_snapshot.state == HarnessState.COMPLETED
     assert result.harness_snapshot.counters.model_calls == 2
     assert result.harness_snapshot.counters.tool_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_agent_core_enforces_model_call_budget_before_final_response():
+    response_step = PlannedStep(
+        step_id="step_1",
+        kind="respond",
+        purpose="Answer a question",
+        arguments={},
+        depends_on=(),
+        tool=None,
+        risk_level=RiskLevel.LOW,
+        approval_required=False,
+    )
+    plan = ExecutionPlan(
+        plan_id=uuid4(),
+        goal="Answer a question",
+        steps=(response_step,),
+        final_response_instructions="Answer briefly",
+    )
+    responder = ResponderFake()
+    core = AgentCore(
+        tool_registry=CatalogFake([]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=DispatcherFake([]),
+        responder=responder,
+        harness_policy=HarnessPolicy(max_model_calls=1),
+    )
+    result = await core.handle(
+        user_request="Explain RAG",
+        context=make_context(),
+        language="en",
+    )
+    assert result.status == "paused"
+    assert result.error_code == "LOOP_MODEL_CALL_LIMIT"
+    assert responder.calls == []
+    assert result.harness_snapshot.state == HarnessState.PAUSED
+
+
+@pytest.mark.asyncio
+async def test_agent_core_marks_failed_tool_run_terminal_in_harness():
+    definition = make_tool()
+    plan = make_plan(definition)
+    context = make_context()
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=DispatcherFake([
+            ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.FAILED,
+                error_code="TOOL_FAILED",
+            )
+        ]),
+        responder=ResponderFake(),
+    )
+    result = await core.handle(
+        user_request="Run a tool",
+        context=context,
+        language="en",
+    )
+    assert result.status == "failed"
+    assert result.harness_snapshot.state == HarnessState.FAILED
+    assert result.harness_snapshot.last_error_code == "TOOL_FAILED"
