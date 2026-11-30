@@ -66,6 +66,7 @@ class DurableRunStore(Protocol):
 
 
 _TERMINAL_STATUSES = frozenset({"succeeded", "blocked", "failed", "cancelled"})
+_CLAIMABLE_STATUSES = frozenset({"queued", "running"})
 
 
 def request_fingerprint(
@@ -146,6 +147,8 @@ class DurableRunCoordinator:
             raise DurableRunIdentityConflict("DURABLE_RUN_IDENTITY_CONFLICT")
         if record.status in _TERMINAL_STATUSES:
             return DurableRunStart(outcome="terminal", record=record)
+        if record.status not in _CLAIMABLE_STATUSES:
+            return DurableRunStart(outcome="not_claimable", record=record)
         lease = await self._store.claim_run(
             organization_id=organization_id,
             run_id=record.run_id,
