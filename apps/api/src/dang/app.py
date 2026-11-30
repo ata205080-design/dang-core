@@ -342,8 +342,21 @@ def create_app(
             except httpx.HTTPError:
                 logger.exception("Assistant response could not be persisted")
 
+        harness_snapshot = getattr(result, "harness_snapshot", None)
+        harness_payload = None
+        if harness_snapshot is not None:
+            harness_payload = {
+                "run_id": str(harness_snapshot.run_id),
+                "state": harness_snapshot.state.value,
+                "version": harness_snapshot.version,
+                "checkpoint_version": harness_snapshot.checkpoint_version,
+                "current_step_id": harness_snapshot.current_step_id,
+                "counters": harness_snapshot.counters.model_dump(),
+            }
+
         return {
             "status": result.status,
+            "harness": harness_payload,
             "plan_id": str(result.plan.plan_id),
             "conversation_id": str(conversation_id) if conversation_id else None,
             "request_id": str(request_id),
