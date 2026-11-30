@@ -94,9 +94,13 @@ def main() -> None:
     if not os.getenv("PGHOST") or not os.getenv("PGDATABASE"):
         raise RuntimeError("PGHOST and PGDATABASE must identify a disposable PostgreSQL database")
 
-    sql(
-        f"""
-        insert into auth.users(id) values ('{ACTOR_ID}'::uuid);
+    try:
+        sql(
+            f"""
+            drop trigger if exists test_pause_operation_acceptance on public.agent_operations;
+            drop trigger if exists test_pause_operation_claim on public.agent_operations;
+            drop trigger if exists test_pause_outbox_claim on public.agent_outbox;
+            insert into auth.users(id) values ('{ACTOR_ID}'::uuid);
         insert into public.organizations(id) values ('{ORG_ID}'::uuid);
         insert into public.organization_members(organization_id, user_id, role, status)
         values ('{ORG_ID}'::uuid, '{ACTOR_ID}'::uuid, 'operator', 'active');
@@ -139,10 +143,8 @@ def main() -> None:
         create trigger test_pause_outbox_claim
         before update on public.agent_outbox
         for each row execute function public.test_pause_outbox_claim();
-        """
-    )
-
-    try:
+            """
+        )
         # Force two transactions to overlap while the first insert holds the unique key.
         first = launch(acceptance_sql(f"request-a-{uuid.uuid4().hex}"))
         second = launch(acceptance_sql(f"request-b-{uuid.uuid4().hex}"))
