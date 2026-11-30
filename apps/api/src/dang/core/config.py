@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     dang_agent_core_enabled: bool = False
     dang_conversation_memory_enabled: bool = False
     dang_operation_scheduler_enabled: bool = False
+    dang_operation_scheduler_interval_seconds: int = 5
+    dang_operation_scheduler_batch_size: int = 25
     dang_knowledge_worker_enabled: bool = False
     dang_operation_worker_webhook_key: SecretStr = SecretStr("")
 
@@ -88,6 +90,10 @@ class Settings(BaseSettings):
             raise ValueError("DANG_RECOVERY_BATCH_LIMIT must be positive")
         if self.dang_recovery_max_concurrency < 1:
             raise ValueError("DANG_RECOVERY_MAX_CONCURRENCY must be positive")
+        if not 1 <= self.dang_operation_scheduler_interval_seconds <= 300:
+            raise ValueError("DANG_OPERATION_SCHEDULER_INTERVAL_SECONDS must be between 1 and 300")
+        if not 1 <= self.dang_operation_scheduler_batch_size <= 100:
+            raise ValueError("DANG_OPERATION_SCHEDULER_BATCH_SIZE must be between 1 and 100")
 
 
 def get_settings() -> Settings:
