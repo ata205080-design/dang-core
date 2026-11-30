@@ -144,3 +144,39 @@ def test_agent_platform_catalog_uses_supported_endpoint_host_patterns():
         _agent_platform_catalog_host("us-central1")
         == "https://us-central1-aiplatform.googleapis.com"
     )
+
+
+
+def test_catalog_reports_when_pagination_safety_cap_is_reached():
+    async def run():
+        calls = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            calls.append(request.url.params.get("pageToken"))
+            return httpx.Response(
+                200,
+                json={
+                    "models": [
+                        {
+                            "name": "models/gemini-3.8-flash",
+                            "supportedGenerationMethods": ["generateContent"],
+                        }
+                    ],
+                    "nextPageToken": "continue",
+                },
+            )
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        service = GoogleModelCatalogService(
+            api_key="developer-api-test-key",
+            client=client,
+        )
+        try:
+            catalog = await service.list_catalog()
+        finally:
+            await client.aclose()
+
+        assert len(calls) == 20
+        assert catalog["pagination_truncated_sources"] == ["gemini_developer_api"]
+
+    asyncio.run(run())
