@@ -7,8 +7,8 @@ from dang.integrations.clamav import ClamAVScanner
 from dang.integrations.ocrmypdf import OCRmyPDFProcessor
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.embeddings import TextEmbeddingInferenceProvider
-from dang.knowledge.google import GoogleGeminiEmbeddingProvider, GoogleGeminiLanguageDetector
 from dang.knowledge.extractors import DocumentTextExtractor
+from dang.knowledge.google import GoogleGeminiEmbeddingProvider, GoogleGeminiLanguageDetector
 from dang.knowledge.ingestion import KnowledgeIngestionPipeline, TokenAwareChunker
 from dang.knowledge.ocr import (
     OCRDocumentTextExtractor,
