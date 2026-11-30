@@ -208,7 +208,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 ## Phase 143 — Durable Harness checkpoint store
 
 - Added `SupabaseHarnessCheckpointStore` using the existing tenant-scoped run-step RPCs; it appends versioned Harness snapshots to `agent_run_steps` under the caller's active lease token.
-- Snapshot writes are capped below the existing 64 KiB database limit, reject common secret-bearing keys, and use strict tenant/run validation on restore.
+- Snapshot writes are capped below the existing 64 KiB database limit, reject common secret-bearing keys, reject stale snapshot versions, and use strict tenant/run validation on restore.
 - Latest checkpoint corruption, unsupported schema, uncommitted checkpoint, or failed write stops recovery; the store does not silently fall back to older state.
 - Added tests for round-trip, append ordering, lease requirement, missing run, write rejection, secret/size limits, corruption, and tenant mismatch.
 - RecoveryWorker can optionally restore the latest checkpoint while holding its run lease and pass it to a Harness-aware handler. It defers rather than executing when a checkpoint exists but the handler cannot consume it, and blocks on corrupt checkpoint state. The foreground AgentCore path and a production Harness-aware resume handler remain unwired.
