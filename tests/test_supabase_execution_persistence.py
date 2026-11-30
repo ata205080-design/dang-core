@@ -405,7 +405,8 @@ async def test_complete_run_calls_fenced_terminal_rpc_and_checks_boolean():
 @pytest.mark.parametrize(
     ("overrides", "message"),
     [
-        ({"status": "running"}, "succeeded or failed"),
+        ({"status": "running"}, "succeeded, failed, blocked, or cancelled"),
+        ({"status": "blocked", "error_code": None}, "requires an error code"),
         ({"status": "succeeded", "error_code": "BAD"}, "cannot include an error code"),
         ({"worker_id": " "}, "Worker ID"),
         ({"lease_token": "not-a-uuid"}, "UUID fencing token"),
