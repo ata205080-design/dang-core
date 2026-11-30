@@ -49,6 +49,19 @@ def _csv_setting(name: str) -> frozenset[str]:
     return values
 
 
+def _optional_cost_setting(name: str) -> int | None:
+    raw = os.getenv(name)
+    if raw is None or not raw.strip():
+        return None
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise RuntimeError(f"{name} must be a non-negative integer") from exc
+    if value < 0:
+        raise RuntimeError(f"{name} must be a non-negative integer")
+    return value
+
+
 def _bool_setting(name: str, default: bool) -> bool:
     raw = os.getenv(name)
     if raw is None:
@@ -263,6 +276,8 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
             max_output_tokens=max_output_tokens,
             cost_rank=1,
             latency_rank=2,
+            input_cost_microusd_per_1k_tokens=_optional_cost_setting("DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K"),
+            output_cost_microusd_per_1k_tokens=_optional_cost_setting("DANG_LLM_GEMINI_OUTPUT_COST_MICROUSD_PER_1K"),
         )
         providers["gemini"] = GeminiProvider(
             model=gemini_model,
@@ -286,6 +301,8 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
             max_output_tokens=max_output_tokens,
             cost_rank=3,
             latency_rank=2,
+            input_cost_microusd_per_1k_tokens=_optional_cost_setting("DANG_LLM_OPENAI_INPUT_COST_MICROUSD_PER_1K"),
+            output_cost_microusd_per_1k_tokens=_optional_cost_setting("DANG_LLM_OPENAI_OUTPUT_COST_MICROUSD_PER_1K"),
         )
         providers["openai"] = OpenAICompatibleProvider(
             base_url=openai_base,
@@ -310,6 +327,8 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
             max_output_tokens=max_output_tokens,
             cost_rank=2,
             latency_rank=4,
+            input_cost_microusd_per_1k_tokens=_optional_cost_setting("DANG_LLM_OLLAMA_INPUT_COST_MICROUSD_PER_1K"),
+            output_cost_microusd_per_1k_tokens=_optional_cost_setting("DANG_LLM_OLLAMA_OUTPUT_COST_MICROUSD_PER_1K"),
         )
         providers["ollama"] = OllamaProvider(
             base_url=ollama_base,
