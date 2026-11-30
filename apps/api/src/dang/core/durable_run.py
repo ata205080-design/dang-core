@@ -9,6 +9,27 @@ from uuid import UUID
 
 from dang.core.harness import HarnessSnapshot, HarnessState
 
+_DURABLE_TERMINAL_STATUS_BY_HARNESS_STATE = {
+    HarnessState.COMPLETED: "succeeded",
+    HarnessState.FAILED: "failed",
+    HarnessState.REJECTED: "blocked",
+    HarnessState.CANCELLED: "cancelled",
+    HarnessState.UNKNOWN_OUTCOME: "blocked",
+}
+
+
+def durable_terminal_status(state: HarnessState) -> Literal[
+    "succeeded", "failed", "blocked", "cancelled"
+]:
+    """Map terminal Harness outcomes onto the canonical agent_runs status set.
+
+    UNKNOWN_OUTCOME is conservatively persisted as blocked: it must never be
+    represented as success or replayed as a fresh tool execution.
+    """
+    if not isinstance(state, HarnessState) or state not in _DURABLE_TERMINAL_STATUS_BY_HARNESS_STATE:
+        raise ValueError("Harness state is not a supported terminal outcome")
+    return _DURABLE_TERMINAL_STATUS_BY_HARNESS_STATE[state]
+
 from dang.tools.supabase_execution_persistence import (
     RunLease,
     RunLeaseOutcome,
