@@ -141,3 +141,64 @@ async def test_guardrails_reject_tool_definition_drift(change):
             plan=make_plan(planned_tool),
             context=make_context(),
         )
+
+
+
+class UnavailableRegistry:
+    async def get(self, organization_id, tool_id):
+        raise RuntimeError("registry unavailable")
+
+
+class MissingRegistry:
+    async def get(self, organization_id, tool_id):
+        return None
+
+
+@pytest.mark.asyncio
+async def test_guardrails_fail_closed_when_registry_is_unavailable():
+    tool = make_tool()
+    engine = GuardrailEngine(tool_registry=UnavailableRegistry())
+
+    with pytest.raises(GuardrailDenied, match="Current tool policy could not be loaded"):
+        await engine.evaluate_plan(plan=make_plan(tool), context=make_context())
+
+
+@pytest.mark.asyncio
+async def test_guardrails_reject_tool_missing_from_active_organization():
+    tool = make_tool()
+    engine = GuardrailEngine(tool_registry=MissingRegistry())
+
+    with pytest.raises(
+        GuardrailDenied,
+        match="Tool is no longer available to the active organization",
+    ):
+        await engine.evaluate_plan(plan=make_plan(tool), context=make_context())
+
+
+@pytest.mark.asyncio
+async def test_guardrails_reject_arguments_that_no_longer_match_registered_schema():
+    tool = make_tool()
+    plan = make_plan(tool)
+    invalid_step = PlannedStep(
+        step_id="step_1",
+        kind="tool",
+        purpose="Read the current quantity",
+        arguments={"sku": "SKU-100", "unexpected": True},
+        depends_on=(),
+        tool=tool,
+        risk_level=tool.risk_level,
+        approval_required=tool.approval_required,
+    )
+    invalid_plan = ExecutionPlan(
+        plan_id=plan.plan_id,
+        goal=plan.goal,
+        steps=(invalid_step,),
+        final_response_instructions=plan.final_response_instructions,
+    )
+    engine = GuardrailEngine(tool_registry=RegistryFake(tool))
+
+    with pytest.raises(
+        GuardrailDenied,
+        match="Tool action failed current authorization or schema validation",
+    ):
+        await engine.evaluate_plan(plan=invalid_plan, context=make_context())
