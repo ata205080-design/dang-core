@@ -28,6 +28,7 @@ class GeminiProvider(_HTTPProvider):
         base_url: str = "https://generativelanguage.googleapis.com/v1beta",
         timeout_seconds: float = 60.0,
         client=None,
+        allow_preview_models: bool = False,
     ) -> None:
         if not api_key.strip():
             raise ValueError("Gemini API key is required")
@@ -98,7 +99,10 @@ class GeminiProvider(_HTTPProvider):
                 ).lower()
                 retired_markers = ("retired", "deprecated", "end_of_life", "discontinued")
                 preview_markers = ("preview", "experimental", "-exp", "_exp")
-                if any(marker in lifecycle or marker in descriptive_text for marker in retired_markers):
+                if any(
+                    marker in lifecycle or marker in descriptive_text
+                    for marker in retired_markers
+                ):
                     raise ProviderRejectedError(
                         "Gemini model is retired or deprecated"
                     )
