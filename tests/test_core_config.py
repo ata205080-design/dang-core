@@ -14,7 +14,7 @@ def test_settings_can_be_constructed_without_loading_process_environment() -> No
 
     assert settings.dang_audio_enabled is False
     assert settings.dang_operation_worker_enabled is False
-    assert settings.dang_operation_worker_id == "dang-operation-worker-01"
+    assert settings.dang_operation_worker_id == "dang-operation-worker"
     assert settings.dang_operation_scheduler_enabled is False
     assert settings.dang_operation_scheduler_interval_seconds == 5
     assert settings.dang_operation_scheduler_batch_size == 25
