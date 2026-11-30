@@ -109,3 +109,8 @@ A second bounded batch moved the native operation worker's enablement, worker ID
 The API-managed knowledge scheduler now receives its interval and batch limit from the validated `Settings` snapshot, matching the operation scheduler pattern. The scheduler no longer reads process environment directly. Bounds are interval 1–300 seconds and batch size 1–50; defaults preserve the scheduler's prior fallback values (5 seconds and 10 items). The `.env.example` still explicitly sets a batch size of 4, so that configured value remains effective. Focused Settings tests and a new scheduler unit-test module were added; neither has been executed yet.
 
 The standalone `knowledge.worker_main` remains a separate process contract. Its polling delay and standalone batch default are not silently aliased to API scheduler settings in this pass. Further worker-specific centralization requires reconciling those two execution modes and their existing `.env.example` values first.
+
+
+## Egress startup gate configuration centralization
+
+The API's recovery and Agent Core startup paths now pass `DANG_EGRESS_POLICY_ENFORCED` and `DANG_EGRESS_PROXY_URL` from the already validated `Settings` snapshot into the egress acknowledgement gate. The gate retains its no-argument environment fallback for standalone callers and existing tests. Explicit settings take precedence over ambient process environment. This does **not** prove that Squid is running or enforcing policy; Phase 152's practical proxy validation remains open. Tests were added for explicit settings precedence and fail-closed behavior, but have not yet been executed.
