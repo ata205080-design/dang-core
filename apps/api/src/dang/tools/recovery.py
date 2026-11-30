@@ -78,6 +78,10 @@ class RunRecoveryCoordinator:
             )
 
         for step in steps:
+            # Harness snapshots share the existing append-only run-step table,
+            # but are metadata records, never executable plan steps.
+            if step.get("step_type") == "harness.checkpoint.v1":
+                continue
             index = step["step_index"]
             status = step.get("status")
 
