@@ -170,6 +170,7 @@ def create_app(
         lifespan=lifespan,
     )
     application.add_middleware(RequestContextMiddleware)
+    application.state.settings = settings
     application.state.supabase_rest = supabase_client
     application.state.identity_provider = identity_provider
     application.state.billing_service = BillingService(supabase_client)
