@@ -45,6 +45,18 @@ class CatalogServiceFake:
                     "execution_eligible": False,
                 },
                 {
+                    "id": "gemini-embedding-2",
+                    "surface": "gemini_developer_api",
+                    "capabilities": ["embeddings"],
+                    "execution_eligible": False,
+                },
+                {
+                    "id": "gemini-3.1-flash-lite",
+                    "surface": "gemini_developer_api",
+                    "capabilities": ["generate_content"],
+                    "execution_eligible": False,
+                },
+                {
                     "id": "gemini-3.8-live",
                     "surface": "agent_platform_model_garden",
                     "capabilities": [],
@@ -63,6 +75,12 @@ def test_catalog_marks_only_configured_text_model_as_executable(monkeypatch):
     app = create_app(
         supabase_client=object(),
         identity_provider=IdentityFake(),
+    )
+    app.state.knowledge_runtime = SimpleNamespace(
+        ingestion=SimpleNamespace(
+            _embeddings=SimpleNamespace(model="gemini-embedding-2"),
+            _language_detector=SimpleNamespace(model="gemini-3.1-flash-lite"),
+        )
     )
     app.state.model_router = SimpleNamespace(
         _providers={
@@ -87,9 +105,15 @@ def test_catalog_marks_only_configured_text_model_as_executable(monkeypatch):
     assert response.status_code == 200
     models = response.json()["models"]
     text_model = next(model for model in models if model["id"] == "gemini-3.8-flash")
+    embedding_model = next(model for model in models if model["id"] == "gemini-embedding-2")
+    language_model = next(model for model in models if model["id"] == "gemini-3.1-flash-lite")
     live_model = next(model for model in models if model["id"] == "gemini-3.8-live")
     assert text_model["execution_eligible"] is True
     assert text_model["registered_execution_tasks"] == ["generate_content"]
+    assert embedding_model["execution_eligible"] is True
+    assert embedding_model["registered_execution_tasks"] == ["embeddings"]
+    assert language_model["execution_eligible"] is True
+    assert language_model["registered_execution_tasks"] == ["language_detection"]
     assert live_model["execution_eligible"] is False
     assert live_model["registered_execution_tasks"] == []
 
