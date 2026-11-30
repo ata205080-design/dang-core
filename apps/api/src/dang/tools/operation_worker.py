@@ -6,6 +6,31 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
+_SENSITIVE_RESULT_KEY_PARTS = (
+    "password",
+    "secret",
+    "token",
+    "authorization",
+    "cookie",
+    "credential",
+    "api_key",
+    "apikey",
+)
+
+
+def _contains_sensitive_result_key(value: Any) -> bool:
+    if isinstance(value, dict):
+        for key, child in value.items():
+            normalized = str(key).lower().replace("-", "_")
+            if any(part in normalized for part in _SENSITIVE_RESULT_KEY_PARTS):
+                return True
+            if _contains_sensitive_result_key(child):
+                return True
+    elif isinstance(value, list):
+        return any(_contains_sensitive_result_key(item) for item in value)
+    return False
+
+
 from dang.tools.operation_ledger import (
     OperationClaimOutcome,
     OperationLease,
@@ -235,6 +260,13 @@ class OperationOutboxWorker:
             execution = OperationExecutionResult(
                 status="unknown_outcome",
                 error_code="HANDLER_RETURNED_INVALID_RESULT",
+            )
+        elif execution.result is not None and _contains_sensitive_result_key(execution.result):
+            # The external side effect may already have happened. Do not persist
+            # or retry a secret-bearing result; quarantine for safe inspection.
+            execution = OperationExecutionResult(
+                status="unknown_outcome",
+                error_code="HANDLER_RESULT_CONTAINS_SENSITIVE_FIELD",
             )
 
         saved = await self._ledger.complete_operation(
