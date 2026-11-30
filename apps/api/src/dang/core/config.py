@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     dang_knowledge_worker_enabled: bool = False
     dang_knowledge_worker_interval_seconds: int = 5
     dang_knowledge_worker_batch_size: int = 10
+    dang_knowledge_worker_poll_seconds: float = 2.0
     dang_operation_worker_webhook_key: SecretStr = SecretStr("")
 
     dang_egress_policy_enforced: bool = False
@@ -81,6 +82,15 @@ class Settings(BaseSettings):
                 )
         elif not 1 <= value <= 50:
             raise ValueError("DANG_KNOWLEDGE_WORKER_BATCH_SIZE must be between 1 and 50")
+        return value
+
+    @field_validator("dang_knowledge_worker_poll_seconds")
+    @classmethod
+    def validate_knowledge_worker_poll_seconds(cls, value: float) -> float:
+        if not 0.1 <= value <= 60:
+            raise ValueError(
+                "DANG_KNOWLEDGE_WORKER_POLL_SECONDS must be between 0.1 and 60"
+            )
         return value
 
     @field_validator(
