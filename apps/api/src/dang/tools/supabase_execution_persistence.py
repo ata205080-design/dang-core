@@ -77,6 +77,42 @@ class SupabaseExecutionPersistence:
             worker_id=worker_id, expires_at=expires_at,
         )
 
+    async def create_or_get_run(
+        self, *, organization_id: UUID, actor_id: UUID, request_id: UUID,
+        request_fingerprint: str,
+    ) -> dict:
+        """Atomically create or replay an actor-bound durable run through its RPC."""
+        if not all(isinstance(value, UUID) for value in (organization_id, actor_id, request_id)):
+            raise ValueError("Durable run identity values must be UUIDs")
+        if (
+            not isinstance(request_fingerprint, str)
+            or len(request_fingerprint) != 76
+            or not request_fingerprint.startswith("sha256:v1:")
+            or any(char not in "0123456789abcdef" for char in request_fingerprint[10:])
+        ):
+            raise ValueError("Request fingerprint must be a versioned SHA-256 digest")
+        result = await self._client.rpc(
+            "create_or_get_agent_run",
+            {
+                "p_organization_id": str(organization_id),
+                "p_actor_id": str(actor_id),
+                "p_request_id": str(request_id),
+                "p_request_fingerprint": request_fingerprint,
+            },
+        )
+        if not isinstance(result, dict):
+            raise TypeError("Durable run create-or-get RPC returned an invalid response")
+        if result.get("outcome") not in {"created", "replayed", "conflict", "forbidden", "not_found"}:
+            raise ValueError("Durable run create-or-get RPC returned an unknown outcome")
+        if result["outcome"] in {"created", "replayed"}:
+            required = (
+                "run_id", "organization_id", "actor_id", "request_id",
+                "request_fingerprint", "status",
+            )
+            if any(key not in result for key in required):
+                raise ValueError("Durable run create-or-get RPC omitted required identity fields")
+        return result
+
     async def claim_run(
         self, *, organization_id: UUID, run_id: UUID, worker_id: str,
         lease_seconds: int = 60,
