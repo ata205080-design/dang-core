@@ -1,9 +1,15 @@
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 from dang.app import create_app
-from dang.integrations.supabase_identity import AuthenticatedOrganizationUser
+from dang.integrations.supabase_identity import (
+    AuthenticatedOrganizationUser,
+    IdentityAuthenticationError,
+    IdentityAuthorizationError,
+    IdentityProviderUnavailableError,
+)
 from dang.tools.contracts import ExecutionStatus, ToolExecutionResult
 
 
@@ -69,15 +75,6 @@ def test_operation_accept_endpoint_returns_202_and_approval_id():
     assert trusted_context.organization_id == organization_id
     assert trusted_context.user_id is not None
     assert trusted_context.role == "operator"
-
-
-import pytest
-
-from dang.integrations.supabase_identity import (
-    IdentityAuthenticationError,
-    IdentityAuthorizationError,
-    IdentityProviderUnavailableError,
-)
 
 
 class FailingOperationAcceptIdentityFake:
