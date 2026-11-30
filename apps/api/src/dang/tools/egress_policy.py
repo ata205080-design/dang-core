@@ -4,27 +4,37 @@ import os
 from urllib.parse import urlsplit
 
 
-def require_egress_policy_acknowledgement() -> str:
+def require_egress_policy_acknowledgement(
+    *, enforced: bool | None = None, proxy_url: str | None = None
+) -> str:
     """Return the explicitly configured egress proxy after requiring operator attestation.
 
     This startup gate routes remote tool traffic through the proxy, but does not
     prove that the proxy itself enforces the required destination/IP policy.
     """
-    value = os.getenv("DANG_EGRESS_POLICY_ENFORCED", "false").strip().lower()
-    if value != "true":
+    is_enforced = (
+        os.getenv("DANG_EGRESS_POLICY_ENFORCED", "false").strip().lower() == "true"
+        if enforced is None
+        else enforced
+    )
+    if not is_enforced:
         raise RuntimeError(
             "Remote tool integrations require DANG_EGRESS_POLICY_ENFORCED=true "
             "after connection-time egress controls are deployed and verified"
         )
 
-    proxy_url = os.getenv("DANG_EGRESS_PROXY_URL", "").strip()
-    if not proxy_url:
+    configured_proxy_url = (
+        os.getenv("DANG_EGRESS_PROXY_URL", "").strip()
+        if proxy_url is None
+        else proxy_url.strip()
+    )
+    if not configured_proxy_url:
         raise RuntimeError(
             "Remote tool integrations require DANG_EGRESS_PROXY_URL to route "
             "outbound requests through the controlled egress proxy"
         )
     try:
-        parsed = urlsplit(proxy_url)
+        parsed = urlsplit(configured_proxy_url)
         port = parsed.port
     except ValueError as exc:
         raise RuntimeError("DANG_EGRESS_PROXY_URL is invalid") from exc
@@ -43,4 +53,4 @@ def require_egress_policy_acknowledgement() -> str:
             "DANG_EGRESS_PROXY_URL must be an HTTP(S) proxy URL with an explicit port "
             "and no credentials, path, query, or fragment"
         )
-    return proxy_url
+    return configured_proxy_url
