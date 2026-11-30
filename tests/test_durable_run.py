@@ -28,6 +28,9 @@ class FakeDurableRunStore:
         self.complete_calls: list[dict] = []
         self.suspend_calls: list[dict] = []
         self.suspend_result = True
+        self.resume_calls: list[dict] = []
+        self.checkpoints: dict[UUID, dict] = {}
+        self.resume_idempotency: dict[tuple[UUID, str], RunLease] = {}
         self._leases: dict[UUID, RunLease] = {}
         self._lock = asyncio.Lock()
 
@@ -145,8 +148,60 @@ class FakeDurableRunStore:
         ):
             return False
         self.records[(organization_id, request_id)] = replace(record, status=state)
+        self.checkpoints[run_id] = snapshot
         self._leases.pop(run_id, None)
         return True
+
+    async def resume_run(
+        self, *, organization_id, run_id, actor_id, request_id, worker_id,
+        lease_seconds, expected_checkpoint_version, expected_snapshot_version,
+        idempotency_key,
+    ):
+        self.resume_calls.append({
+            "organization_id": organization_id,
+            "run_id": run_id,
+            "actor_id": actor_id,
+            "request_id": request_id,
+            "worker_id": worker_id,
+            "lease_seconds": lease_seconds,
+            "expected_checkpoint_version": expected_checkpoint_version,
+            "expected_snapshot_version": expected_snapshot_version,
+            "idempotency_key": idempotency_key,
+        })
+        key = (organization_id, idempotency_key)
+        prior = self.resume_idempotency.get(key)
+        if prior is not None:
+            return prior
+        record_key = (organization_id, request_id)
+        record = self.records.get(record_key)
+        snapshot = self.checkpoints.get(run_id)
+        if (
+            record is None
+            or record.actor_id != actor_id
+            or record.status not in {"waiting_for_user", "paused"}
+            or snapshot is None
+            or snapshot.get("checkpoint_version") != expected_checkpoint_version
+            or snapshot.get("version") != expected_snapshot_version
+        ):
+            return RunLease(outcome=RunLeaseOutcome.NOT_CLAIMABLE, run_id=run_id)
+        token = uuid4()
+        expiry = datetime.now(UTC) + timedelta(seconds=lease_seconds)
+        lease = RunLease(
+            outcome=RunLeaseOutcome.ACQUIRED,
+            run_id=run_id,
+            lease_token=token,
+            worker_id=worker_id,
+            expires_at=expiry,
+        )
+        self.resume_idempotency[key] = lease
+        self._leases[run_id] = lease
+        self.records[record_key] = replace(record, status="running")
+        self.checkpoints[run_id] = {
+            **snapshot,
+            "state": "running",
+            "version": expected_snapshot_version + 1,
+        }
+        return lease
 
     async def complete_run(
         self, *, organization_id, run_id, worker_id, lease_token,
@@ -998,3 +1053,133 @@ async def test_suspend_rejects_checkpoint_for_another_tenant_or_run():
 
     assert start.record.run_id in store._leases
     assert store.suspend_calls == []
+
+
+@pytest.mark.asyncio
+async def test_resume_acquires_fresh_fence_and_uses_checkpoint_versions():
+    from dang.core.harness import HarnessSnapshot, HarnessState
+
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-resume")
+    start = await coordinator.begin(
+        organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+        user_request="Wait for user input", language="en",
+    )
+    snapshot = HarnessSnapshot(
+        run_id=start.record.run_id,
+        organization_id=start.record.organization_id,
+        actor_id=start.record.actor_id,
+        request_id=start.record.request_id,
+        state=HarnessState.WAITING_FOR_USER,
+        version=3,
+        checkpoint_version=1,
+    )
+    await coordinator.suspend(start, snapshot=snapshot)
+
+    resumed = await coordinator.resume(
+        replace(start.record, status="waiting_for_user"),
+        actor_id=start.record.actor_id,
+        expected_checkpoint_version=1,
+        expected_snapshot_version=3,
+        idempotency_key="resume-request-1",
+    )
+
+    assert resumed.outcome == "acquired"
+    assert resumed.record.status == "running"
+    assert resumed.lease is not None
+    assert resumed.lease.lease_token != start.lease.lease_token
+    assert store.records[(start.record.organization_id, start.record.request_id)].status == "running"
+    assert store.checkpoints[start.record.run_id]["state"] == "running"
+    assert store.checkpoints[start.record.run_id]["version"] == 4
+    assert store.resume_calls[0]["idempotency_key"] == "resume-request-1"
+
+
+@pytest.mark.asyncio
+async def test_resume_rejects_actor_other_than_authenticated_run_owner():
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-resume")
+    record = DurableRunRecord(
+        run_id=uuid4(),
+        organization_id=uuid4(),
+        actor_id=uuid4(),
+        request_id=uuid4(),
+        request_fingerprint="sha256:v2:" + "a" * 64,
+        status="paused",
+    )
+
+    with pytest.raises(DurableRunActorNotAuthorized):
+        await coordinator.resume(
+            record,
+            actor_id=uuid4(),
+            expected_checkpoint_version=1,
+            expected_snapshot_version=2,
+            idempotency_key="resume-request-2",
+        )
+
+    assert store.resume_calls == []
+
+
+@pytest.mark.asyncio
+async def test_resume_does_not_use_generic_path_for_approval_waits():
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-resume")
+    record = DurableRunRecord(
+        run_id=uuid4(),
+        organization_id=uuid4(),
+        actor_id=uuid4(),
+        request_id=uuid4(),
+        request_fingerprint="sha256:v2:" + "b" * 64,
+        status="waiting_for_approval",
+    )
+
+    result = await coordinator.resume(
+        record,
+        actor_id=record.actor_id,
+        expected_checkpoint_version=1,
+        expected_snapshot_version=1,
+        idempotency_key="resume-request-approval",
+    )
+
+    assert result.outcome == "not_claimable"
+    assert store.resume_calls == []
+
+
+@pytest.mark.asyncio
+async def test_resume_replays_same_idempotency_key_without_new_fence():
+    from dang.core.harness import HarnessSnapshot, HarnessState
+
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-resume")
+    start = await coordinator.begin(
+        organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+        user_request="Pause and resume", language="en",
+    )
+    snapshot = HarnessSnapshot(
+        run_id=start.record.run_id,
+        organization_id=start.record.organization_id,
+        actor_id=start.record.actor_id,
+        request_id=start.record.request_id,
+        state=HarnessState.PAUSED,
+        version=2,
+        checkpoint_version=1,
+    )
+    await coordinator.suspend(start, snapshot=snapshot)
+    record = replace(start.record, status="paused")
+
+    first = await coordinator.resume(
+        record,
+        actor_id=record.actor_id,
+        expected_checkpoint_version=1,
+        expected_snapshot_version=2,
+        idempotency_key="resume-replay-1",
+    )
+    second = await coordinator.resume(
+        record,
+        actor_id=record.actor_id,
+        expected_checkpoint_version=1,
+        expected_snapshot_version=2,
+        idempotency_key="resume-replay-1",
+    )
+
+    assert first.lease.lease_token == second.lease.lease_token
+    assert len(store.resume_idempotency) == 1
