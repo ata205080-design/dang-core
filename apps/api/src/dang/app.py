@@ -74,8 +74,8 @@ def create_app(
     conversation_memory_service: ConversationMemoryService | None = None,
 ) -> FastAPI:
     """Create the DANG API application with explicit optional runtime wiring."""
-    settings = get_settings()
     try:
+        settings = get_settings()
         settings.validate_runtime_requirements(require_supabase=supabase_client is None)
     except ValueError as exc:
         raise RuntimeError(str(exc)) from exc
