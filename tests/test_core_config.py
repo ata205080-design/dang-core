@@ -40,3 +40,23 @@ def test_settings_read_current_environment_on_each_explicit_load(
     assert first.supabase_url == "https://first.example.supabase.co"
     assert second.supabase_url == "https://second.example.supabase.co"
     assert first is not second
+
+
+def test_legacy_feature_flags_only_enable_on_true(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DANG_RECOVERY_ENABLED", "yes")
+    monkeypatch.setenv("DANG_KNOWLEDGE_ENABLED", "1")
+    settings = get_settings()
+
+    assert settings.dang_recovery_enabled is False
+    assert settings.dang_knowledge_enabled is False
+
+
+@pytest.mark.parametrize("value", ["yes", "1", "enabled", ""])
+def test_strict_feature_flags_reject_non_boolean_values(
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+) -> None:
+    monkeypatch.setenv("DANG_AUDIO_ENABLED", value)
+
+    with pytest.raises(ValueError):
+        get_settings()
