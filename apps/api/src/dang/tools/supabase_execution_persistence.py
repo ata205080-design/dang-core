@@ -102,7 +102,9 @@ class SupabaseExecutionPersistence:
         )
         if not isinstance(result, dict):
             raise TypeError("Durable run create-or-get RPC returned an invalid response")
-        if result.get("outcome") not in {"created", "replayed", "conflict", "forbidden", "not_found"}:
+        if result.get("outcome") not in {
+            "created", "replayed", "conflict", "forbidden", "not_found"
+        }:
             raise ValueError("Durable run create-or-get RPC returned an unknown outcome")
         if result["outcome"] in {"created", "replayed"}:
             required = (
