@@ -25,6 +25,7 @@ from dang.conversations.store import (
 )
 from dang.core.agent import AgentCore
 from dang.core.config import Settings, get_settings
+from dang.core.tracing import RequestContextMiddleware
 from dang.core.runtime_factory import build_agent_core_runtime
 from dang.integrations.supabase_identity import (
     AuthenticatedOrganizationUser,
@@ -210,6 +211,7 @@ def create_app(
         redoc_url=None,
         lifespan=lifespan,
     )
+    application.add_middleware(RequestContextMiddleware)
     application.state.supabase_rest = supabase_client
     application.state.identity_provider = identity_provider
     application.state.billing_service = BillingService(supabase_client)
