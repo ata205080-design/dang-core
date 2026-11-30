@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import re
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -52,6 +53,7 @@ class N8nAdapter:
             or not parsed.path.startswith("/")
             or "\\" in parsed.path
             or any(part in {".", ".."} for part in parsed.path.split("/"))
+            or re.search(r"%(?:2e|2f|5c)", parsed.path, flags=re.IGNORECASE)
         ):
             raise ValueError("The n8n webhook URL must be a fixed HTTPS endpoint")
         if (
