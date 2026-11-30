@@ -187,6 +187,7 @@ async def test_n8n_adapter_bounds_response_and_keeps_ambiguous_result_non_termin
         "https://user:pass@n8n.example/webhook/dang",
         "https://n8n.example/webhook/dang?token=secret",
         "https://n8n.example/webhook/../admin",
+        "https://n8n.example/webhook/%2e%2e/admin",
     ],
 )
 def test_n8n_adapter_rejects_unsafe_webhook_url(url: str) -> None:
