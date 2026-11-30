@@ -135,7 +135,8 @@ class DurableRunCoordinator:
         language: str,
         data_classification: str = "internal",
     ) -> DurableRunStart:
-        if not all(isinstance(value, UUID) for value in (organization_id, actor_id, request_id)):
+        identity_values = (organization_id, actor_id, request_id)
+        if not all(isinstance(value, UUID) for value in identity_values):
             raise ValueError("Durable run identity values must be UUIDs")
         fingerprint = request_fingerprint(
             user_request=user_request,
