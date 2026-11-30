@@ -121,11 +121,12 @@ def create_app(
 ) -> FastAPI:
     """Create the DANG API application with explicit optional runtime wiring."""
     settings = get_settings()
+    try:
+        settings.validate_runtime_requirements(require_supabase=supabase_client is None)
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
+
     if supabase_client is None:
-        try:
-            settings.validate_runtime_requirements()
-        except ValueError as exc:
-            raise RuntimeError(str(exc)) from exc
         supabase_client = SupabaseRestClient(
             project_url=settings.supabase_url,
             secret_key=settings.supabase_secret_key.get_secret_value(),
