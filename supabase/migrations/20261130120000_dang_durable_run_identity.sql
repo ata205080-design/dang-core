@@ -30,6 +30,7 @@ begin
     if p_organization_id is null
        or p_actor_id is null
        or p_request_id is null
+       or p_request_fingerprint is null
        or p_request_fingerprint !~ '^sha256:v1:[0-9a-f]{64}$' then
         raise exception 'Invalid durable run identity input'
             using errcode = '22023';
