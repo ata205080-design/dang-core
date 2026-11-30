@@ -71,3 +71,10 @@ The run-step RPC requires an existing `agent_runs` row, and writes of succeeded/
 - Corrected an existing restore-scope test: it previously passed a mismatched request ID to the encoder, which already rejects it, so the test failed before reaching restore. It now encodes a valid result, mutates the persisted payload's request ID, and verifies that restore rejects it.
 - Read-back of the updated source and test files was verified. The latest Python Quality run and its failed-job retry both ended in failure with empty step lists and no retrievable logs; automated test execution therefore remains unverified.
 - No database or production lifecycle changes were made. Foreground run creation/lease acquisition remains blocked on the missing canonical baseline SQL.
+
+## Follow-up hardening — checkpoint tool scope — 2026-11-30
+
+- Encoder now rejects any planned tool that is disabled or explicitly scoped to a different organization before serializing checkpoint state. Organization-global tools remain eligible; restore still rechecks the current actor role and current catalog.
+- Added regression coverage for disabled and cross-tenant tools.
+- A pre-existing test setup defect was found and corrected: the restore request-scope test now mutates a valid serialized result rather than asking the encoder to create an invalid envelope. This ensures the assertion reaches the restore boundary.
+- Current CI runs are consistently failing within seconds with a single check annotation, empty job step arrays, and no downloadable logs. The annotation endpoint is not exposed by the available repository read interface, so the exact runner failure cannot be established. No passing test result is claimed.
