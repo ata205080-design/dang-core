@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import os
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
@@ -14,23 +13,12 @@ class OperationWorker(Protocol):
     async def run_once(self, *, limit: int = 25): ...
 
 
-def _bounded_int_setting(name: str, *, default: int, minimum: int, maximum: int) -> int:
-    raw = os.getenv(name)
-    if raw is None or not raw.strip():
-        return default
-    try:
-        value = int(raw)
-    except ValueError as exc:
-        raise RuntimeError(f"{name} must be an integer") from exc
-    if not minimum <= value <= maximum:
-        raise RuntimeError(f"{name} must be between {minimum} and {maximum}")
-    return value
-
-
 def build_operation_scheduler(
     *,
     worker: OperationWorker | None,
     enabled: bool,
+    interval_seconds: int = 5,
+    batch_size: int = 25,
 ) -> AsyncIOScheduler | None:
     """Build an opt-in poller; Supabase remains the durable source of queued work."""
     if not enabled:
@@ -40,18 +28,10 @@ def build_operation_scheduler(
             "DANG_OPERATION_SCHEDULER_ENABLED requires DANG_OPERATION_WORKER_ENABLED"
         )
 
-    interval_seconds = _bounded_int_setting(
-        "DANG_OPERATION_SCHEDULER_INTERVAL_SECONDS",
-        default=5,
-        minimum=1,
-        maximum=300,
-    )
-    batch_size = _bounded_int_setting(
-        "DANG_OPERATION_SCHEDULER_BATCH_SIZE",
-        default=25,
-        minimum=1,
-        maximum=100,
-    )
+    if type(interval_seconds) is not int or not 1 <= interval_seconds <= 300:
+        raise ValueError("Operation scheduler interval must be between 1 and 300 seconds")
+    if type(batch_size) is not int or not 1 <= batch_size <= 100:
+        raise ValueError("Operation scheduler batch size must be between 1 and 100")
 
     async def poll_operation_outbox() -> None:
         try:
