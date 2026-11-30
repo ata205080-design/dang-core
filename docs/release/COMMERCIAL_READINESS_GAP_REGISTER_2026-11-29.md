@@ -231,3 +231,6 @@ This repository is the DANG backend/core repository. The repository tree contain
 
 
 - Phase 141 follow-up (2026-11-30): AgentCore now transitions Harness snapshots to terminal FAILED/REJECTED states on dependency-not-met, missing-tool-definition, and argument-binding early exits, aligning lifecycle state with the returned run status. Regression tests were added and read back. Automated execution remains unverified; Phase 143 durable integration is still blocked by the missing canonical run-creation contract and must not be claimed complete.
+
+
+- Phase 143 follow-up (2026-11-30): Strict exact-integer validation now rejects boolean step indexes in both Supabase run-step persistence and Harness checkpoint state validation. Regression tests cover read and write boundaries. Source/test read-back only; automated execution remains unverified.
