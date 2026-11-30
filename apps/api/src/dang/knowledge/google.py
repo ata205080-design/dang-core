@@ -149,6 +149,10 @@ class GoogleGeminiLanguageDetector:
             f"{model}:generateContent"
         )
 
+    @property
+    def model(self) -> str:
+        return self._model
+
     def _sample(self, text: str) -> tuple[str, bool]:
         if len(text) <= self._max_input_chars:
             return text, False
