@@ -257,3 +257,8 @@ Suspension is now designed to leave the run non-claimable. Resume remains intent
 - Hardened `suspend_agent_run` to require a numeric Harness snapshot version. On the first checkpoint it must be at least 1; on later suspensions it must be strictly greater than the previously persisted snapshot version, in addition to the checkpoint-version fence.
 - Updated the disposable SQL fixture snapshots to include Harness versions and added a Python coordinator test proving an unversioned snapshot is rejected before the persistence RPC.
 - Removed a duplicated trailing SQL fragment discovered during source review; the suspension migration now contains exactly one transaction and one RPC definition.
+### Phase 164 follow-up — Complete resume idempotency binding
+
+- Resume idempotency now binds the requested lease duration as well as tenant/run/actor/request, worker, checkpoint version, and snapshot version. Reusing a key with a different lease duration is rejected.
+- Snapshot JSON comparisons use null-safe `IS DISTINCT FROM`, so missing `state` or version fields cannot pass the resume checks.
+- The SQL regression fixture now tests lease-duration key reuse, stale snapshot versions, foreign actors, and replay after membership suspension.
