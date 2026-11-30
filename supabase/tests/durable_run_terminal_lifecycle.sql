@@ -86,6 +86,16 @@ begin
     exception when sqlstate '22023' then
         null;
     end;
+
+    begin
+        perform public.complete_agent_run(
+            v_org, v_failure_run, 'worker-terminal', v_failure_token,
+            null, null, null
+        );
+        raise exception 'Null terminal status was accepted as completion';
+    exception when sqlstate '22023' then
+        null;
+    end;
 end;
 $$;
 
