@@ -1,4 +1,5 @@
 from dang.providers.contracts import (
+    ChatMessage,
     GenerationRequest,
     GenerationResponse,
     ProviderCapabilities,
@@ -7,8 +8,6 @@ from dang.providers.usage import capture_model_usage, record_generation_usage
 
 
 def make_request():
-    from dang.providers.contracts import ChatMessage
-
     return GenerationRequest(
         messages=(ChatMessage("user", "hello"),),
         task="planning",
@@ -30,17 +29,18 @@ def make_capabilities(**overrides):
 
 
 def test_usage_collector_aggregates_tokens_and_estimated_cost_without_prompt_data():
-    request = make_request()
-    capabilities = make_capabilities()
-    response = GenerationResponse(
-        content="private response text",
-        provider_id="test",
-        model_id="test-model",
-        input_tokens=1500,
-        output_tokens=500,
-    )
     with capture_model_usage() as collector:
-        record_generation_usage(request, response, capabilities)
+        record_generation_usage(
+            make_request(),
+            GenerationResponse(
+                content="private response text",
+                provider_id="test",
+                model_id="test-model",
+                input_tokens=1500,
+                output_tokens=500,
+            ),
+            make_capabilities(),
+        )
     summary = collector.summary()
     assert summary.model_calls == 1
     assert summary.input_tokens == 1500
