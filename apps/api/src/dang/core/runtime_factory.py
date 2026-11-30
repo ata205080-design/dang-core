@@ -313,34 +313,46 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
 
     providers = {}
     gemini_key = os.getenv("DANG_LLM_GEMINI_API_KEY", "").strip()
-    gemini_model = os.getenv("DANG_LLM_GEMINI_MODEL", "").strip()
-    if gemini_key or gemini_model:
-        if not gemini_key or not gemini_model:
+    gemini_models_raw = os.getenv("DANG_LLM_GEMINI_MODELS", "").strip()
+    legacy_gemini_model = os.getenv("DANG_LLM_GEMINI_MODEL", "").strip()
+    gemini_models = (
+        [value.strip() for value in gemini_models_raw.split(",") if value.strip()]
+        if gemini_models_raw
+        else ([legacy_gemini_model] if legacy_gemini_model else [])
+    )
+    if gemini_key or gemini_models:
+        if not gemini_key or not gemini_models:
             raise RuntimeError(
-                "Both DANG_LLM_GEMINI_API_KEY and DANG_LLM_GEMINI_MODEL are required"
+                "DANG_LLM_GEMINI_API_KEY and at least one DANG_LLM_GEMINI_MODELS entry are required"
             )
-        capabilities = ProviderCapabilities(
-            provider_id="gemini",
-            model_id=gemini_model,
-            local=False,
-            supported_tasks=tasks,
-            supported_languages=languages,
-            supports_json_schema=True,
-            max_output_tokens=max_output_tokens,
-            cost_rank=1,
-            latency_rank=2,
-            input_cost_microusd_per_1k_tokens=_optional_cost_setting(
-                "DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K"
-            ),
-            output_cost_microusd_per_1k_tokens=_optional_cost_setting(
-                "DANG_LLM_GEMINI_OUTPUT_COST_MICROUSD_PER_1K"
-            ),
-        )
-        providers["gemini"] = GeminiProvider(
-            model=gemini_model,
-            api_key=gemini_key,
-            capabilities=capabilities,
-        )
+        if len(gemini_models) > 100 or len(set(gemini_models)) != len(gemini_models):
+            raise RuntimeError("DANG_LLM_GEMINI_MODELS must contain 1 to 100 unique model IDs")
+        if any(not re.fullmatch(r"gemini-[A-Za-z0-9][A-Za-z0-9._-]{0,127}", model) for model in gemini_models):
+            raise RuntimeError("DANG_LLM_GEMINI_MODELS contains an invalid Gemini model ID")
+        for model in gemini_models:
+            provider_id = "gemini" if len(gemini_models) == 1 else f"gemini:{model}"
+            capabilities = ProviderCapabilities(
+                provider_id=provider_id,
+                model_id=model,
+                local=False,
+                supported_tasks=tasks,
+                supported_languages=languages,
+                supports_json_schema=True,
+                max_output_tokens=max_output_tokens,
+                cost_rank=1,
+                latency_rank=2,
+                input_cost_microusd_per_1k_tokens=_optional_cost_setting(
+                    "DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K"
+                ),
+                output_cost_microusd_per_1k_tokens=_optional_cost_setting(
+                    "DANG_LLM_GEMINI_OUTPUT_COST_MICROUSD_PER_1K"
+                ),
+            )
+            providers[provider_id] = GeminiProvider(
+                model=model,
+                api_key=gemini_key,
+                capabilities=capabilities,
+            )
 
     openai_base = os.getenv("DANG_LLM_OPENAI_BASE_URL", "").strip()
     openai_model = os.getenv("DANG_LLM_OPENAI_MODEL", "").strip()
@@ -411,19 +423,32 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
     ):
         raise RuntimeError("Local-only model policy requires a configured local provider")
 
-    preferred = tuple(
+    preferred_raw = [
         value.strip()
         for value in os.getenv(
             "DANG_LLM_PREFERRED_PROVIDERS", "gemini,ollama,openai"
         ).split(",")
         if value.strip()
+    ]
+    gemini_provider_ids = sorted(
+        provider_id for provider_id in providers if provider_id.startswith("gemini")
     )
+    preferred: list[str] = []
+    for provider_id in preferred_raw:
+        preferred.extend(gemini_provider_ids if provider_id == "gemini" else [provider_id])
     allowed_raw = os.getenv("DANG_LLM_ALLOWED_PROVIDERS", "").strip()
-    allowed = (
-        frozenset(value.strip() for value in allowed_raw.split(",") if value.strip())
-        if allowed_raw
-        else None
-    )
+    if allowed_raw:
+        allowed_values = [
+            value.strip() for value in allowed_raw.split(",") if value.strip()
+        ]
+        allowed_set = set()
+        for provider_id in allowed_values:
+            allowed_set.update(
+                gemini_provider_ids if provider_id == "gemini" else {provider_id}
+            )
+        allowed = frozenset(allowed_set)
+    else:
+        allowed = None
     if allowed is not None and not allowed.issubset(providers):
         raise RuntimeError("DANG_LLM_ALLOWED_PROVIDERS contains an unconfigured provider")
 
