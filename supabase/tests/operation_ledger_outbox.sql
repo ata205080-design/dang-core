@@ -277,22 +277,35 @@ begin
     if v_outbox_first.id is null then
         raise exception 'outbox renewal test event was not claimable';
     end if;
+    update public.agent_outbox
+       set lease_expires_at = clock_timestamp() - interval '1 second'
+     where id = v_outbox_first.id;
+    if public.renew_agent_outbox_lease(v_outbox_first.id, v_outbox_first.lease_token, 60) then
+        raise exception 'expired outbox lease was resurrected';
+    end if;
+    select * into v_outbox_second
+      from public.claim_agent_outbox('outbox-renewal-reclaimed-worker', 1, 30)
+     where id = v_outbox_first.id;
+    if v_outbox_second.id is null
+       or v_outbox_second.lease_token = v_outbox_first.lease_token then
+        raise exception 'expired outbox lease did not receive a fresh fencing token';
+    end if;
     select lease_expires_at into v_outbox_expiry_before
-      from public.agent_outbox where id = v_outbox_first.id;
+      from public.agent_outbox where id = v_outbox_second.id;
     v_outbox_renewed := public.renew_agent_outbox_lease(
-        v_outbox_first.id, v_outbox_first.lease_token, 60
+        v_outbox_second.id, v_outbox_second.lease_token, 60
     );
     if not v_outbox_renewed then
         raise exception 'current outbox lease could not be renewed';
     end if;
-    if (select lease_expires_at from public.agent_outbox where id = v_outbox_first.id)
+    if (select lease_expires_at from public.agent_outbox where id = v_outbox_second.id)
        <= v_outbox_expiry_before then
         raise exception 'outbox lease renewal did not extend expiry';
     end if;
-    if public.renew_agent_outbox_lease(v_outbox_first.id, gen_random_uuid(), 60) then
-        raise exception 'stale outbox token renewed a lease';
+    if public.renew_agent_outbox_lease(v_outbox_second.id, v_outbox_first.lease_token, 60) then
+        raise exception 'stale outbox token renewed a reclaimed lease';
     end if;
-    if not public.complete_agent_outbox(v_outbox_first.id, v_outbox_first.lease_token) then
+    if not public.complete_agent_outbox(v_outbox_second.id, v_outbox_second.lease_token) then
         raise exception 'renewed outbox lease could not be acknowledged';
     end if;
 
