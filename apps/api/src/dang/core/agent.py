@@ -210,7 +210,10 @@ class AgentCore:
                     planning_meter.unmetered_calls
                     + int(planning_meter.model_calls == 0)
                 ),
-                unpriced_model_calls=planning_meter.unpriced_calls,
+                unpriced_model_calls=(
+                    planning_meter.unpriced_calls
+                    + int(planning_meter.model_calls == 0)
+                ),
             ),
             expected_version=run_snapshot.version,
         )
@@ -450,7 +453,10 @@ class AgentCore:
                     response_meter.unmetered_calls
                     + int(response_meter.model_calls == 0)
                 ),
-                unpriced_model_calls=response_meter.unpriced_calls,
+                unpriced_model_calls=(
+                    response_meter.unpriced_calls
+                    + int(response_meter.model_calls == 0)
+                ),
             ),
             expected_version=run_snapshot.version,
         )
