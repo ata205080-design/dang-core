@@ -278,8 +278,9 @@ def test_restore_rejects_success_result_from_another_request():
         organization_id=ORGANIZATION_ID,
         actor_id=ACTOR_ID,
         request_id=REQUEST_ID,
-        completed_results=(("step_1", make_result(uuid4())),),
+        completed_results=(("step_1", make_result()),),
     )
+    payload["completed_steps"][0]["result"]["request_id"] = str(uuid4())
     with pytest.raises(ResumeContractError, match="RESULT_REQUEST_SCOPE_MISMATCH"):
         restore_resume_envelope(
             payload,
