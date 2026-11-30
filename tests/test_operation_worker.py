@@ -122,6 +122,26 @@ async def test_worker_executes_and_acknowledges_successful_operation():
 
 
 @pytest.mark.asyncio
+async def test_worker_does_not_ack_or_retry_when_result_persistence_raises():
+    ledger = FakeLedger()
+    handler = FakeHandler()
+
+    async def fail_completion(**kwargs):
+        raise RuntimeError("database unavailable after external side effect")
+
+    ledger.complete_operation = fail_completion
+
+    with pytest.raises(RuntimeError, match="database unavailable"):
+        await OperationOutboxWorker(
+            ledger=ledger, handler=handler, worker_id="worker-1"
+        ).run_once()
+
+    assert handler.calls == 1
+    assert ledger.completed_outbox == []
+    assert ledger.failed_outbox == []
+
+
+@pytest.mark.asyncio
 async def test_worker_requeues_outbox_after_known_retryable_failure():
     ledger = FakeLedger()
     handler = FakeHandler(OperationExecutionResult(
