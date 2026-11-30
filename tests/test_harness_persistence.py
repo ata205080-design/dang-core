@@ -216,3 +216,17 @@ async def test_checkpoint_store_rejects_stale_snapshot_versions():
         await store.save(stale, lease_token=uuid4())
 
     assert len(persistence.saved) == 1
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_store_rejects_boolean_step_indexes():
+    snapshot = make_snapshot()
+    persistence = PersistenceFake(
+        run_id=snapshot.run_id,
+        steps=[{"step_index": False, "step_type": "tool_execution", "status": "succeeded"}],
+    )
+    with pytest.raises(HarnessPersistenceError, match="RUN_STEPS_NOT_CONTIGUOUS"):
+        await SupabaseHarnessCheckpointStore(persistence).load_latest(
+            organization_id=snapshot.organization_id,
+            run_id=snapshot.run_id,
+        )
