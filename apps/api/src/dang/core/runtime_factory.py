@@ -598,7 +598,10 @@ def build_agent_core_runtime(
         mcp_targets = build_mcp_targets_from_environment()
         egress_proxy_url = None
         if webhook_url or api_targets or mcp_targets:
-            egress_proxy_url = require_egress_policy_acknowledgement()
+            egress_proxy_url = require_egress_policy_acknowledgement(
+                enforced=settings.dang_egress_policy_enforced,
+                proxy_url=settings.dang_egress_proxy_url,
+            )
 
         provider_adapters: dict[str, ToolExecutor] = {}
         if local_tools is not None:
