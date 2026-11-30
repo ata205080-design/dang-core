@@ -112,6 +112,7 @@ def create_app(
         agent_core = build_agent_core_runtime(
             supabase_client=supabase_client,
             knowledge_runtime=knowledge_runtime,
+            settings=settings,
         )
 
     conversation_enabled = settings.dang_conversation_memory_enabled
