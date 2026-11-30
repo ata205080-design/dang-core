@@ -86,7 +86,7 @@ class SupabaseExecutionPersistence:
             raise ValueError("Durable run identity values must be UUIDs")
         if (
             not isinstance(request_fingerprint, str)
-            or len(request_fingerprint) != 76
+            or len(request_fingerprint) != 74
             or not request_fingerprint.startswith("sha256:v1:")
             or any(char not in "0123456789abcdef" for char in request_fingerprint[10:])
         ):
