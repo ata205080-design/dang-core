@@ -113,7 +113,7 @@ def test_resume_envelope_round_trip_uses_current_authorized_tool_catalog():
 
 
 def test_restore_rejects_tool_version_drift():
-    organization_id = uuid4()
+    organization_id = ORGANIZATION_ID
     payload = encode_resume_envelope(
         plan=make_plan(make_tool()),
         organization_id=ORGANIZATION_ID,
