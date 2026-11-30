@@ -81,7 +81,10 @@ def build_harness_policy_from_environment() -> HarnessPolicy:
             "DANG_HARNESS_MAX_MODEL_CALLS", default=30, minimum=1, maximum=300
         ),
         max_total_tokens=_bounded_int_setting(
-            "DANG_HARNESS_MAX_TOTAL_TOKENS", default=100_000, minimum=1, maximum=2_000_000
+            "DANG_HARNESS_MAX_TOTAL_TOKENS",
+            default=100_000,
+            minimum=1,
+            maximum=2_000_000
         ),
         max_estimated_cost_microusd=_bounded_int_setting(
             "DANG_HARNESS_MAX_COST_MICROUSD",
@@ -325,8 +328,12 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
             max_output_tokens=max_output_tokens,
             cost_rank=1,
             latency_rank=2,
-            input_cost_microusd_per_1k_tokens=_optional_cost_setting("DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K"),
-            output_cost_microusd_per_1k_tokens=_optional_cost_setting("DANG_LLM_GEMINI_OUTPUT_COST_MICROUSD_PER_1K"),
+            input_cost_microusd_per_1k_tokens=_optional_cost_setting(
+                "DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K"
+            ),
+            output_cost_microusd_per_1k_tokens=_optional_cost_setting(
+                "DANG_LLM_GEMINI_OUTPUT_COST_MICROUSD_PER_1K"
+            ),
         )
         providers["gemini"] = GeminiProvider(
             model=gemini_model,
@@ -350,8 +357,12 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
             max_output_tokens=max_output_tokens,
             cost_rank=3,
             latency_rank=2,
-            input_cost_microusd_per_1k_tokens=_optional_cost_setting("DANG_LLM_OPENAI_INPUT_COST_MICROUSD_PER_1K"),
-            output_cost_microusd_per_1k_tokens=_optional_cost_setting("DANG_LLM_OPENAI_OUTPUT_COST_MICROUSD_PER_1K"),
+            input_cost_microusd_per_1k_tokens=_optional_cost_setting(
+                "DANG_LLM_OPENAI_INPUT_COST_MICROUSD_PER_1K"
+            ),
+            output_cost_microusd_per_1k_tokens=_optional_cost_setting(
+                "DANG_LLM_OPENAI_OUTPUT_COST_MICROUSD_PER_1K"
+            ),
         )
         providers["openai"] = OpenAICompatibleProvider(
             base_url=openai_base,
@@ -376,8 +387,12 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
             max_output_tokens=max_output_tokens,
             cost_rank=2,
             latency_rank=4,
-            input_cost_microusd_per_1k_tokens=_optional_cost_setting("DANG_LLM_OLLAMA_INPUT_COST_MICROUSD_PER_1K"),
-            output_cost_microusd_per_1k_tokens=_optional_cost_setting("DANG_LLM_OLLAMA_OUTPUT_COST_MICROUSD_PER_1K"),
+            input_cost_microusd_per_1k_tokens=_optional_cost_setting(
+                "DANG_LLM_OLLAMA_INPUT_COST_MICROUSD_PER_1K"
+            ),
+            output_cost_microusd_per_1k_tokens=_optional_cost_setting(
+                "DANG_LLM_OLLAMA_OUTPUT_COST_MICROUSD_PER_1K"
+            ),
         )
         providers["ollama"] = OllamaProvider(
             base_url=ollama_base,
