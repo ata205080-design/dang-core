@@ -92,11 +92,13 @@ class GuardrailEngine:
                 raise GuardrailDenied("Current tool policy could not be loaded") from exc
             if current_tool is None:
                 raise GuardrailDenied("Tool is no longer available to the active organization")
-            if (
-                current_tool.version != step.tool.version
-                or current_tool.input_schema != step.tool.input_schema
-                or current_tool.workflow_id != step.tool.workflow_id
-            ):
+            # The plan was produced from a specific registered tool definition.
+            # Re-check the complete definition, not only its version and input
+            # schema: provider routing, target references, risk, approval policy,
+            # output schema, role grants, and enablement are execution semantics.
+            # A same-version mutation must fail closed rather than silently
+            # redirecting an already planned action.
+            if current_tool != step.tool:
                 raise GuardrailDenied("Tool definition changed after the plan was created")
 
             try:
