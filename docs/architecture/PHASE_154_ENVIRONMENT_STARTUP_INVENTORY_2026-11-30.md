@@ -102,3 +102,10 @@ A GitHub Actions run associated with the latest Phase 154 update reported a fail
 ## Operation worker configuration centralization
 
 A second bounded batch moved the native operation worker's enablement, worker ID, and webhook secret into `Settings`. The strict boolean flag is validated centrally; the secret remains a `SecretStr`. `create_app` passes the same settings snapshot into `build_agent_core_runtime`, which now uses it for worker construction rather than independently reading those three environment variables. Existing disabled-by-default behavior and the 32-character secret requirement remain unchanged. Focused tests cover the default, strict flag parsing, configured worker ID, and secret representation redaction; they are authored but not yet executed.
+
+
+## Knowledge scheduler configuration centralization
+
+The API-managed knowledge scheduler now receives its interval and batch limit from the validated `Settings` snapshot, matching the operation scheduler pattern. The scheduler no longer reads process environment directly. Bounds are interval 1–300 seconds and batch size 1–50; defaults preserve the scheduler's prior fallback values (5 seconds and 10 items). The `.env.example` still explicitly sets a batch size of 4, so that configured value remains effective. Focused Settings tests and a new scheduler unit-test module were added; neither has been executed yet.
+
+The standalone `knowledge.worker_main` remains a separate process contract. Its polling delay and standalone batch default are not silently aliased to API scheduler settings in this pass. Further worker-specific centralization requires reconciling those two execution modes and their existing `.env.example` values first.
