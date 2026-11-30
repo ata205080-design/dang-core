@@ -451,6 +451,8 @@ class DurableRunCoordinator:
             raise DurableRunStoreContractError("DURABLE_RUN_CHECKPOINT_NOT_SUSPENDED")
         if snapshot.checkpoint_version < 1:
             raise DurableRunStoreContractError("DURABLE_RUN_CHECKPOINT_VERSION_REQUIRED")
+        if snapshot.version < 1:
+            raise DurableRunStoreContractError("DURABLE_RUN_SNAPSHOT_VERSION_REQUIRED")
         saved = await self._store.suspend_run(
             organization_id=start.record.organization_id,
             run_id=start.record.run_id,
