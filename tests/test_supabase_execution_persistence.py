@@ -449,3 +449,63 @@ async def test_complete_run_rejects_non_boolean_rpc_response():
             status="failed",
             error_code="TOOL_FAILED",
         )
+
+
+@pytest.mark.asyncio
+async def test_renew_run_lease_preserves_fencing_token_and_worker_identity():
+    organization_id, run_id, lease_token = uuid4(), uuid4(), uuid4()
+    expiry = datetime.now(UTC) + timedelta(seconds=90)
+
+    def handler(request):
+        import json as json_module
+        assert request.url.path.endswith("/rpc/renew_agent_run_lease")
+        payload = json_module.loads(request.read())
+        assert payload == {
+            "p_organization_id": str(organization_id),
+            "p_run_id": str(run_id),
+            "p_worker_id": "worker-1",
+            "p_lease_token": str(lease_token),
+            "p_lease_seconds": 90,
+        }
+        return httpx.Response(200, json={
+            "outcome": "acquired",
+            "lease_token": str(lease_token),
+            "worker_id": "worker-1",
+            "expires_at": expiry.isoformat(),
+        })
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    renewed = await SupabaseExecutionPersistence(client).renew_run_lease(
+        organization_id=organization_id,
+        run_id=run_id,
+        worker_id="worker-1",
+        lease_token=lease_token,
+        lease_seconds=90,
+    )
+    assert renewed.outcome == RunLeaseOutcome.ACQUIRED
+    assert renewed.lease_token == lease_token
+    assert renewed.worker_id == "worker-1"
+    assert renewed.expires_at == expiry
+
+
+@pytest.mark.asyncio
+async def test_renew_run_lease_lost_outcome_has_no_execution_token():
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={"outcome": "lost"})
+        ),
+    )
+    renewed = await SupabaseExecutionPersistence(client).renew_run_lease(
+        organization_id=uuid4(),
+        run_id=uuid4(),
+        worker_id="worker-1",
+        lease_token=uuid4(),
+    )
+    assert renewed.outcome == RunLeaseOutcome.LOST
+    assert renewed.lease_token is None
