@@ -64,6 +64,8 @@ jobs:
         run: pytest -q tests/test_operation_ledger.py tests/test_operation_worker.py tests/test_tool_dispatcher.py tests/test_tool_dispatcher_durable.py
       - name: Apply durable run-step recovery migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126230000_dang_run_step_recovery.sql
+      - name: Apply run-step workflow reference migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126233000_dang_run_step_workflow_reference.sql
       - name: Apply atomic run lease migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126240000_dang_atomic_run_leases.sql
       - name: Apply run-step update lease fencing migration
