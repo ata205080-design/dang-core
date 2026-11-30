@@ -8,9 +8,11 @@ from pydantic import ValidationError
 from dang.core.harness import (
     HarnessSnapshot,
     HarnessState,
+    HarnessUserDecision,
     HarnessTransitionError,
     save_checkpoint,
     transition_run,
+    resume_run,
 )
 
 
@@ -132,3 +134,91 @@ def test_waiting_for_user_can_resume_or_pause_but_not_complete_directly():
 
     with pytest.raises(HarnessTransitionError, match="HARNESS_TRANSITION_NOT_ALLOWED"):
         transition_run(waiting, HarnessState.COMPLETED, expected_version=5)
+
+
+def test_authenticated_actor_can_continue_paused_run_with_current_version():
+    snapshot = make_snapshot(state=HarnessState.PAUSED, version=4)
+    resumed = resume_run(
+        snapshot,
+        decision=HarnessUserDecision.CONTINUE,
+        expected_version=4,
+        organization_id=snapshot.organization_id,
+        actor_id=snapshot.actor_id,
+        actor_role="viewer",
+    )
+    assert resumed.state == HarnessState.RUNNING
+    assert resumed.version == 5
+
+
+def test_authorized_manager_can_replan_waiting_run():
+    snapshot = make_snapshot(state=HarnessState.WAITING_FOR_USER, version=2)
+    replanned = resume_run(
+        snapshot,
+        decision=HarnessUserDecision.REPLAN,
+        expected_version=2,
+        organization_id=snapshot.organization_id,
+        actor_id=uuid4(),
+        actor_role="manager",
+    )
+    assert replanned.state == HarnessState.PLANNING
+
+
+def test_authenticated_actor_can_stop_waiting_run():
+    snapshot = make_snapshot(state=HarnessState.WAITING_FOR_USER)
+    stopped = resume_run(
+        snapshot,
+        decision=HarnessUserDecision.STOP,
+        expected_version=snapshot.version,
+        organization_id=snapshot.organization_id,
+        actor_id=snapshot.actor_id,
+        actor_role="viewer",
+    )
+    assert stopped.state == HarnessState.CANCELLED
+
+
+def test_resume_rejects_cross_tenant_or_unauthorized_actor():
+    snapshot = make_snapshot(state=HarnessState.PAUSED)
+    with pytest.raises(HarnessTransitionError, match="TENANT_SCOPE_MISMATCH"):
+        resume_run(
+            snapshot,
+            decision=HarnessUserDecision.CONTINUE,
+            expected_version=snapshot.version,
+            organization_id=uuid4(),
+            actor_id=snapshot.actor_id,
+            actor_role="viewer",
+        )
+    with pytest.raises(HarnessTransitionError, match="ACTOR_NOT_AUTHORIZED"):
+        resume_run(
+            snapshot,
+            decision=HarnessUserDecision.CONTINUE,
+            expected_version=snapshot.version,
+            organization_id=snapshot.organization_id,
+            actor_id=uuid4(),
+            actor_role="operator",
+        )
+
+
+def test_harness_approval_state_must_use_existing_approval_gate():
+    snapshot = make_snapshot(state=HarnessState.WAITING_FOR_APPROVAL)
+    with pytest.raises(HarnessTransitionError, match="APPROVAL_MUST_USE_APPROVAL_GATE"):
+        resume_run(
+            snapshot,
+            decision=HarnessUserDecision.CONTINUE,
+            expected_version=snapshot.version,
+            organization_id=snapshot.organization_id,
+            actor_id=snapshot.actor_id,
+            actor_role="owner",
+        )
+
+
+def test_resume_rejects_stale_version():
+    snapshot = make_snapshot(state=HarnessState.PAUSED, version=5)
+    with pytest.raises(HarnessTransitionError, match="VERSION_CONFLICT"):
+        resume_run(
+            snapshot,
+            decision=HarnessUserDecision.CONTINUE,
+            expected_version=4,
+            organization_id=snapshot.organization_id,
+            actor_id=snapshot.actor_id,
+            actor_role="viewer",
+        )
