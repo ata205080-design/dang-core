@@ -24,6 +24,7 @@ class FakeDurableRunStore:
         self.lease_outcome = lease_outcome
         self.claim_calls: list[dict] = []
         self.renew_calls: list[dict] = []
+        self.release_calls: list[dict] = []
         self.complete_calls: list[dict] = []
         self._leases: dict[UUID, RunLease] = {}
         self._lock = asyncio.Lock()
@@ -89,6 +90,25 @@ class FakeDurableRunStore:
         )
         self._leases[run_id] = renewed
         return renewed
+
+    async def release_run_lease(
+        self, *, organization_id, run_id, worker_id, lease_token
+    ):
+        self.release_calls.append({
+            "organization_id": organization_id,
+            "run_id": run_id,
+            "worker_id": worker_id,
+            "lease_token": lease_token,
+        })
+        current = self._leases.get(run_id)
+        if (
+            current is None
+            or current.lease_token != lease_token
+            or current.worker_id != worker_id
+        ):
+            return False
+        self._leases.pop(run_id, None)
+        return True
 
     async def complete_run(
         self, *, organization_id, run_id, worker_id, lease_token,
@@ -744,3 +764,50 @@ async def test_coordinator_rejects_success_with_error_code():
         await coordinator.complete(
             start, status="succeeded", error_code="SHOULD_NOT_BE_SET",
         )
+
+
+@pytest.mark.asyncio
+async def test_coordinator_releases_exact_lease_for_suspension():
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
+    start = await coordinator.begin(
+        organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+        user_request="Wait for approval", language="en",
+    )
+
+    await coordinator.release(start)
+
+    assert store.release_calls == [{
+        "organization_id": start.record.organization_id,
+        "run_id": start.record.run_id,
+        "worker_id": "worker-a",
+        "lease_token": start.lease.lease_token,
+    }]
+    assert start.record.run_id not in store._leases
+
+
+@pytest.mark.asyncio
+async def test_coordinator_fails_closed_when_suspension_lease_was_lost():
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
+    start = await coordinator.begin(
+        organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+        user_request="Wait for approval", language="en",
+    )
+    store._leases.pop(start.record.run_id)
+
+    with pytest.raises(DurableRunLeaseUnavailable, match="RELEASE_REJECTED"):
+        await coordinator.release(start)
+
+
+@pytest.mark.asyncio
+async def test_coordinator_cannot_release_without_acquired_lease():
+    store = FakeDurableRunStore(lease_outcome=RunLeaseOutcome.BUSY)
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
+    start = await coordinator.begin(
+        organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+        user_request="Wait for approval", language="en",
+    )
+
+    with pytest.raises(DurableRunLeaseUnavailable, match="LEASE_REQUIRED"):
+        await coordinator.release(start)
