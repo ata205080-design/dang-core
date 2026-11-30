@@ -5,6 +5,7 @@ from dang.providers.contracts import (
     ProviderCapabilities,
 )
 from dang.providers.usage import capture_model_usage, record_generation_usage
+from dang.providers.routing import ModelRouter, ModelRoutingPolicy
 
 
 def make_request():
@@ -66,6 +67,7 @@ def test_usage_collector_marks_missing_token_metadata_as_unmetered():
     summary = collector.summary()
     assert summary.model_calls == 1
     assert summary.unmetered_calls == 1
+    assert summary.unpriced_calls == 1
     assert summary.total_tokens == 0
 
 
@@ -107,3 +109,35 @@ def test_usage_collector_is_context_local():
             )
         assert second.summary().model_calls == 1
         assert first.summary().model_calls == 0
+
+
+def test_model_router_records_successful_provider_usage():
+    class FakeProvider:
+        capabilities = make_capabilities()
+
+        async def generate(self, request):
+            return GenerationResponse(
+                content="ok",
+                provider_id="test",
+                model_id="test-model",
+                input_tokens=20,
+                output_tokens=10,
+            )
+
+    import asyncio
+
+    router = ModelRouter({"test": FakeProvider()})
+
+    async def run():
+        with capture_model_usage() as collector:
+            response = await router.generate(
+                request=make_request(),
+                policy=ModelRoutingPolicy(preferred_provider_ids=("test",)),
+            )
+        return response, collector.summary()
+
+    response, summary = asyncio.run(run())
+    assert response.content == "ok"
+    assert summary.model_calls == 1
+    assert summary.total_tokens == 30
+    assert summary.estimated_cost_microusd == 40
