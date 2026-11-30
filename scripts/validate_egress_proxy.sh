@@ -50,12 +50,17 @@ assert_public_fqdn "$ALLOWED_TEST_FQDN"
 assert_public_fqdn "$BLOCKED_TEST_FQDN"
 
 probe_allowed_https() {
-  local status
-  status="$(curl --silent --show-error --output /dev/null \
-    --write-out '%{http_code}' --connect-timeout 5 --max-time 20 \
+  local result connect_status http_status
+  result="$(curl --silent --show-error --output /dev/null \
+    --write-out '%{http_connect} %{http_code}' --connect-timeout 5 --max-time 20 \
     --proxy "$PROXY_URL" --noproxy "" "https://$ALLOWED_TEST_FQDN/")"
-  [[ "$status" =~ ^[1-5][0-9][0-9]$ ]] || {
-    echo "Allowed HTTPS probe returned unexpected HTTP status: $status" >&2
+  read -r connect_status http_status <<<"$result"
+  [[ "$connect_status" == "200" ]] || {
+    echo "Approved HTTPS destination did not complete proxy CONNECT (expected 200, got: $result)" >&2
+    return 1
+  }
+  [[ "$http_status" =~ ^[1-5][0-9][0-9]$ ]] || {
+    echo "Approved HTTPS destination returned unexpected origin HTTP status: $http_status" >&2
     return 1
   }
 }
