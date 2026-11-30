@@ -23,6 +23,9 @@ class FakeDurableRunStore:
         self.records: dict[tuple[UUID, UUID], DurableRunRecord] = {}
         self.lease_outcome = lease_outcome
         self.claim_calls: list[dict] = []
+        self.renew_calls: list[dict] = []
+        self.complete_calls: list[dict] = []
+        self._leases: dict[UUID, RunLease] = {}
         self._lock = asyncio.Lock()
 
     async def create_or_get_run(
@@ -53,13 +56,58 @@ class FakeDurableRunStore:
         })
         token = uuid4() if self.lease_outcome == RunLeaseOutcome.ACQUIRED else None
         expiry = datetime.now(UTC) + timedelta(seconds=lease_seconds) if token else None
-        return RunLease(
+        lease = RunLease(
             outcome=self.lease_outcome,
             run_id=run_id,
             lease_token=token,
             worker_id=worker_id if token else None,
             expires_at=expiry,
         )
+        if token is not None:
+            self._leases[run_id] = lease
+        return lease
+
+    async def renew_run_lease(
+        self, *, organization_id, run_id, worker_id, lease_token, lease_seconds
+    ):
+        self.renew_calls.append({
+            "organization_id": organization_id,
+            "run_id": run_id,
+            "worker_id": worker_id,
+            "lease_token": lease_token,
+            "lease_seconds": lease_seconds,
+        })
+        current = self._leases.get(run_id)
+        if current is None or current.lease_token != lease_token:
+            return RunLease(outcome=RunLeaseOutcome.LOST, run_id=run_id)
+        renewed = RunLease(
+            outcome=RunLeaseOutcome.ACQUIRED,
+            run_id=run_id,
+            lease_token=lease_token,
+            worker_id=worker_id,
+            expires_at=datetime.now(UTC) + timedelta(seconds=lease_seconds),
+        )
+        self._leases[run_id] = renewed
+        return renewed
+
+    async def complete_run(
+        self, *, organization_id, run_id, worker_id, lease_token,
+        status, error_code, result_summary,
+    ):
+        self.complete_calls.append({
+            "organization_id": organization_id,
+            "run_id": run_id,
+            "worker_id": worker_id,
+            "lease_token": lease_token,
+            "status": status,
+            "error_code": error_code,
+            "result_summary": result_summary,
+        })
+        current = self._leases.get(run_id)
+        if current is None or current.lease_token != lease_token:
+            return False
+        self._leases.pop(run_id, None)
+        return True
 
 
 def test_request_fingerprint_is_explicitly_versioned_and_stable():
@@ -606,4 +654,93 @@ async def test_acquired_lease_with_non_datetime_expiry_fails_closed():
         await coordinator.begin(
             organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
             user_request="Check inventory", language="en",
+        )
+
+
+@pytest.mark.asyncio
+async def test_coordinator_renews_only_the_current_fencing_lease():
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
+    start = await coordinator.begin(
+        organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+        user_request="Check inventory", language="en",
+    )
+
+    renewed = await coordinator.renew(start)
+
+    assert renewed.outcome == RunLeaseOutcome.ACQUIRED
+    assert renewed.lease_token == start.lease.lease_token
+    assert renewed.worker_id == "worker-a"
+    assert store.renew_calls[0]["lease_token"] == start.lease.lease_token
+
+
+@pytest.mark.asyncio
+async def test_coordinator_fails_closed_when_lease_renewal_is_lost():
+    class LostLeaseStore(FakeDurableRunStore):
+        async def renew_run_lease(
+            self, *, organization_id, run_id, worker_id, lease_token, lease_seconds
+        ):
+            return RunLease(outcome=RunLeaseOutcome.LOST, run_id=run_id)
+
+    store = LostLeaseStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
+    start = await coordinator.begin(
+        organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+        user_request="Check inventory", language="en",
+    )
+
+    with pytest.raises(DurableRunLeaseUnavailable, match="LEASE_LOST"):
+        await coordinator.renew(start)
+
+
+@pytest.mark.asyncio
+async def test_coordinator_completes_run_with_its_lease_and_terminal_status():
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
+    start = await coordinator.begin(
+        organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+        user_request="Check inventory", language="en",
+    )
+
+    await coordinator.complete(
+        start, status="failed", error_code="TOOL_TIMEOUT",
+    )
+
+    assert store.complete_calls == [{
+        "organization_id": start.record.organization_id,
+        "run_id": start.record.run_id,
+        "worker_id": "worker-a",
+        "lease_token": start.lease.lease_token,
+        "status": "failed",
+        "error_code": "TOOL_TIMEOUT",
+        "result_summary": None,
+    }]
+    assert start.record.run_id not in store._leases
+
+
+@pytest.mark.asyncio
+async def test_coordinator_rejects_completion_without_an_acquired_lease():
+    store = FakeDurableRunStore(lease_outcome=RunLeaseOutcome.BUSY)
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
+    start = await coordinator.begin(
+        organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+        user_request="Check inventory", language="en",
+    )
+
+    with pytest.raises(DurableRunLeaseUnavailable, match="LEASE_REQUIRED"):
+        await coordinator.complete(start, status="succeeded")
+
+
+@pytest.mark.asyncio
+async def test_coordinator_rejects_success_with_error_code():
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
+    start = await coordinator.begin(
+        organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+        user_request="Check inventory", language="en",
+    )
+
+    with pytest.raises(ValueError, match="cannot include an error code"):
+        await coordinator.complete(
+            start, status="succeeded", error_code="SHOULD_NOT_BE_SET",
         )
