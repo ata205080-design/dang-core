@@ -5,6 +5,8 @@ import pytest
 
 from dang.core.runtime_factory import (
     build_agent_core_runtime,
+    build_api_targets_from_environment,
+    build_mcp_targets_from_environment,
     build_harness_policy_from_environment,
     build_model_router_from_environment,
 )
@@ -502,3 +504,45 @@ def test_model_router_factory_rejects_unbounded_provider_pricing(monkeypatch):
     monkeypatch.setenv("DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K", "9999999999999999")
     with pytest.raises(RuntimeError, match="between 0 and"):
         build_model_router_from_environment()
+
+
+def test_api_and_mcp_target_builders_use_one_settings_secret_snapshot(monkeypatch):
+    configure_gemini(monkeypatch)
+    api_definition = [{
+        "organization_id": "00000000-0000-4000-8000-000000000001",
+        "target_ref": "inventory-api-v1",
+        "url": "https://inventory.example.com/v1/tools/execute",
+        "allowed_hostname": "inventory.example.com",
+        "auth_header_name": "X-API-Key",
+        "secret_env": "DANG_API_SECRET_INVENTORY",
+    }]
+    mcp_definition = [{
+        "organization_id": "00000000-0000-4000-8000-000000000001",
+        "target_ref": "mcp-inventory-v1",
+        "url": "https://mcp.example.com/mcp",
+        "allowed_hostname": "mcp.example.com",
+        "auth_header_name": "Authorization",
+        "secret_env": "DANG_MCP_SECRET_INVENTORY",
+        "tool_bindings": {"inventory.read": "read_stock"},
+    }]
+    monkeypatch.setenv("DANG_API_TARGETS_JSON", json.dumps(api_definition))
+    monkeypatch.setenv("DANG_MCP_TARGETS_JSON", json.dumps(mcp_definition))
+    monkeypatch.setenv("DANG_API_SECRET_INVENTORY", "api-inventory-secret-value")
+    monkeypatch.setenv("DANG_MCP_SECRET_INVENTORY", "mcp-inventory-secret-value")
+    from dang.core.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.delenv("DANG_API_TARGETS_JSON")
+    monkeypatch.delenv("DANG_MCP_TARGETS_JSON")
+    monkeypatch.delenv("DANG_API_SECRET_INVENTORY")
+    monkeypatch.delenv("DANG_MCP_SECRET_INVENTORY")
+
+    api_targets = build_api_targets_from_environment(settings)
+    mcp_targets = build_mcp_targets_from_environment(settings)
+
+    assert len(api_targets) == 1
+    assert len(mcp_targets) == 1
+    api_target = next(iter(api_targets.values()))
+    mcp_target = next(iter(mcp_targets.values()))
+    assert api_target.auth_secret == "api-inventory-secret-value"
+    assert mcp_target.auth_secret == "mcp-inventory-secret-value"
