@@ -88,6 +88,7 @@ def test_recovery_environment_wiring_requires_egress_policy_acknowledgement(monk
 
 def test_recovery_environment_wiring_builds_manual_batch_without_scheduler(monkeypatch):
     monkeypatch.setenv("DANG_EGRESS_POLICY_ENFORCED", "true")
+    monkeypatch.setenv("DANG_EGRESS_PROXY_URL", "http://127.0.0.1:3128")
     monkeypatch.setenv("DANG_RECOVERY_ENABLED", "true")
     monkeypatch.setenv("N8N_API_BASE_URL", "https://n8n.example.test")
     monkeypatch.setenv("N8N_API_KEY", "test-api-key")
