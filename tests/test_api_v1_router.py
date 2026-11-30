@@ -9,7 +9,7 @@ def test_v1_aggregator_preserves_existing_endpoint_paths() -> None:
 
     assert "/v1/audio/transcriptions" in paths
     assert "/v1/knowledge/documents" in paths
-    assert "/v1/billing/subscription" in paths
+    assert "/v1/billing/subscriptions/{organization_id}" in paths
     assert "/v1/models/catalog" in paths
     assert "/v1/privacy/account-deletion" in paths
     assert "/v1/approvals" in paths
