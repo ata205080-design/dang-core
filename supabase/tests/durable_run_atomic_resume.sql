@@ -70,6 +70,16 @@ begin
     if v_resume->>'outcome' <> 'acquired' or v_resume->>'replayed' <> 'false' then
         raise exception 'Valid owner could not resume waiting run';
     end if;
+    begin
+        perform public.resume_agent_run(
+            v_org, v_run, v_user, v_request, 'worker-resume', 60,
+            1, 2147483647, 'resume-overflow-version'
+        );
+        raise exception 'Out-of-range resume snapshot version was accepted';
+    exception
+        when sqlstate '22023' then null;
+    end;
+
     v_new_token := (v_resume->>'lease_token')::uuid;
     if v_new_token = v_old_token then
         raise exception 'Resume did not issue a fresh fencing token';
