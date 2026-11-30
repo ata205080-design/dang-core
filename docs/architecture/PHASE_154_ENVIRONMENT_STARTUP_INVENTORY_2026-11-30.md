@@ -124,3 +124,8 @@ The standalone `knowledge.worker_main` entrypoint now obtains Supabase URL/serve
 ## Latest CI evidence and retry
 
 For commit `f994e5298d55823c3fa3ab2d14bbc343107e54ab`, both the Python Quality and Squid Egress Proxy Runtime workflows initially reported `failure`. Their job-step summaries were empty and the log download returned `BlobNotFound`, so the failure cause is not attributable from available evidence. Both failed jobs were explicitly re-run; the rerun was queued at the time this note was written. No green CI result is claimed.
+
+
+## Security correction — strict egress attestation parsing
+
+When egress configuration was wired through Pydantic Settings, its permissive boolean coercion could have treated values such as `yes` or `1` as an enabled attestation, unlike the original egress gate's exact-`true` contract. `DANG_EGRESS_POLICY_ENFORCED` is now included in the strict boolean validator, and tests cover ambiguous values plus exact `true`. This preserves fail-closed semantics. Tests are authored but not yet executed.
