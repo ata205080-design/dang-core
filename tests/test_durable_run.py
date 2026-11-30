@@ -1117,6 +1117,9 @@ async def test_resume_acquires_fresh_fence_and_uses_checkpoint_versions():
     assert resumed.lease is not None
     assert resumed.lease.lease_token != start.lease.lease_token
     assert resumed.lease.checkpoint_snapshot["version"] == 4
+    assert resumed.snapshot is not None
+    assert resumed.snapshot.state.value == "running"
+    assert resumed.snapshot.version == 4
     assert store.records[(start.record.organization_id, start.record.request_id)].status == "running"
     assert store.checkpoints[start.record.run_id]["state"] == "running"
     assert store.checkpoints[start.record.run_id]["version"] == 4
