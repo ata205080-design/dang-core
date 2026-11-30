@@ -232,9 +232,7 @@ def build_knowledge_runtime(
         reranker = TEIReranker(
             base_url=reranker_url,
             api_key=os.getenv("DANG_RERANKER_API_KEY") or None,
-            allow_insecure_http=(
-                os.getenv("DANG_RERANKER_ALLOW_INSECURE_HTTP", "").lower() == "true"
-            ),
+            allow_insecure_http=_boolean_setting("DANG_RERANKER_ALLOW_INSECURE_HTTP"),
             batch_size=_integer_setting("DANG_RERANKER_BATCH_SIZE", 16, 1, 32),
         )
     search = HybridKnowledgeSearch(
