@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import time
+
 from fastapi import Header, HTTPException, Request, status
 
 from app.core.config import get_settings
@@ -21,7 +22,13 @@ def verify_webhook_signature(
     secret = settings.webhook_signing_secret
     if not secret or not timestamp or not signature:
         return False
+    if not signature.startswith("sha256="):
+        return False
+    supplied = signature.removeprefix("sha256=")
+    if len(supplied) != hashlib.sha256().digest_size * 2:
+        return False
     try:
+        int(supplied, 16)
         sent_at = int(timestamp)
     except ValueError:
         return False
@@ -29,12 +36,27 @@ def verify_webhook_signature(
         return False
     signed = timestamp.encode() + b"." + body
     digest = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
-    supplied = signature.removeprefix("sha256=")
     return hmac.compare_digest(digest, supplied)
 
 
 async def require_signed_webhook(request: Request) -> bytes:
-    body = await request.body()
+    max_bytes = get_settings().webhook_max_body_bytes
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > max_bytes:
+                raise HTTPException(status_code=413, detail="webhook_body_too_large")
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="invalid_content_length") from exc
+
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(status_code=413, detail="webhook_body_too_large")
+        chunks.append(chunk)
+    body = b"".join(chunks)
     if not verify_webhook_signature(
         timestamp=request.headers.get("X-DANG-Timestamp"),
         signature=request.headers.get("X-DANG-Signature"),
