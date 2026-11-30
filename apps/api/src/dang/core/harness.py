@@ -48,10 +48,11 @@ _ALLOWED_TRANSITIONS: dict[HarnessState, frozenset[HarnessState]] = {
         HarnessState.UNKNOWN_OUTCOME,
     }),
     HarnessState.WAITING_FOR_USER: frozenset({
-        HarnessState.RUNNING, HarnessState.PAUSED, HarnessState.CANCELLED,
+        HarnessState.RUNNING, HarnessState.PLANNING,
+        HarnessState.PAUSED, HarnessState.CANCELLED,
     }),
     HarnessState.PAUSED: frozenset({
-        HarnessState.RUNNING, HarnessState.CANCELLED,
+        HarnessState.RUNNING, HarnessState.PLANNING, HarnessState.CANCELLED,
     }),
 }
 
@@ -193,3 +194,53 @@ def save_checkpoint(
         "plan_id": plan_id if plan_id is not None else snapshot.plan_id,
         "updated_at": datetime.now(UTC),
     })
+
+
+class HarnessUserDecision(StrEnum):
+    CONTINUE = "continue"
+    STOP = "stop"
+    REPLAN = "replan"
+
+
+def resume_run(
+    snapshot: HarnessSnapshot,
+    *,
+    decision: HarnessUserDecision,
+    expected_version: int,
+    organization_id: UUID,
+    actor_id: UUID,
+    actor_role: str,
+) -> HarnessSnapshot:
+    """Apply an authenticated user decision to a paused run with tenant/version fencing.
+
+    Callers must supply organization, actor, and role from verified server-side
+    identity context, never from the request body.
+    """
+    from dang.core.harness import HarnessTransitionError
+
+    if organization_id != snapshot.organization_id:
+        raise HarnessTransitionError("HARNESS_TENANT_SCOPE_MISMATCH")
+    privileged = actor_role in {"owner", "admin", "manager"}
+    if actor_id != snapshot.actor_id and not privileged:
+        raise HarnessTransitionError("HARNESS_ACTOR_NOT_AUTHORIZED")
+    if snapshot.version != expected_version:
+        raise HarnessTransitionError("HARNESS_VERSION_CONFLICT")
+    if snapshot.state == HarnessState.WAITING_FOR_APPROVAL:
+        raise HarnessTransitionError("HARNESS_APPROVAL_MUST_USE_APPROVAL_GATE")
+    if snapshot.state not in {HarnessState.PAUSED, HarnessState.WAITING_FOR_USER}:
+        raise HarnessTransitionError("HARNESS_RUN_NOT_RESUMABLE")
+
+    if decision == HarnessUserDecision.STOP:
+        target = HarnessState.CANCELLED
+    elif decision == HarnessUserDecision.CONTINUE:
+        target = HarnessState.RUNNING
+    elif decision == HarnessUserDecision.REPLAN:
+        target = HarnessState.PLANNING
+    else:
+        raise HarnessTransitionError("HARNESS_USER_DECISION_UNSUPPORTED")
+
+    return transition_run(
+        snapshot,
+        target,
+        expected_version=expected_version,
+    )
