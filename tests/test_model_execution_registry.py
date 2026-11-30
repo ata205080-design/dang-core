@@ -85,3 +85,29 @@ def test_model_lifecycle_policy_blocks_retired_and_requires_preview_opt_in():
     assert lifecycle_allows_execution("deprecated") is False
     assert lifecycle_allows_execution("public_preview") is False
     assert lifecycle_allows_execution("experimental", allow_preview=True) is True
+
+
+
+def test_text_generation_capability_excludes_audio_only_and_specialist_models():
+    from dang.models.execution import model_supports_text_generation
+
+    assert model_supports_text_generation(
+        {
+            "name": "models/gemini-3.8-flash",
+            "supportedGenerationMethods": ["generateContent"],
+            "supportedOutputTypes": ["text"],
+        }
+    )
+    assert not model_supports_text_generation(
+        {
+            "name": "models/gemini-3.8-flash-tts",
+            "supportedGenerationMethods": ["generateContent"],
+        }
+    )
+    assert not model_supports_text_generation(
+        {
+            "name": "models/gemini-audio-output",
+            "supportedGenerationMethods": ["generateContent"],
+            "supportedOutputTypes": ["audio"],
+        }
+    )
