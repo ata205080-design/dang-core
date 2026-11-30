@@ -88,7 +88,7 @@ def _configured_recovery_runner(
             "DANG_RECOVERY_ENABLED requires N8N_API_BASE_URL, N8N_API_KEY, "
             "and DANG_RECOVERY_WEBHOOK_KEY"
         )
-    require_egress_policy_acknowledgement()
+    egress_proxy_url = require_egress_policy_acknowledgement()
 
     try:
         batch_limit = int(os.getenv("DANG_RECOVERY_BATCH_LIMIT", "25"))
@@ -96,7 +96,11 @@ def _configured_recovery_runner(
     except ValueError as exc:
         raise RuntimeError("Recovery batch settings must be integers") from exc
 
-    observer = N8nExecutionObserver(base_url=n8n_base_url, api_key=n8n_api_key)
+    observer = N8nExecutionObserver(
+        base_url=n8n_base_url,
+        api_key=n8n_api_key,
+        proxy_url=egress_proxy_url,
+    )
     runner = build_recovery_batch_runner(
         supabase_client=supabase_client,
         n8n_observer=observer,
