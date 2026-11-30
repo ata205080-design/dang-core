@@ -98,7 +98,10 @@ def create_app(
 
     knowledge_enabled = settings.dang_knowledge_enabled
     if knowledge_runtime is None and knowledge_enabled:
-        knowledge_runtime = build_knowledge_runtime(supabase_client=supabase_client, settings=settings)
+        knowledge_runtime = build_knowledge_runtime(
+            supabase_client=supabase_client,
+            settings=settings,
+        )
 
     if audio_runtime is None and settings.dang_audio_enabled:
         audio_runtime = build_audio_runtime(settings)
@@ -107,7 +110,8 @@ def create_app(
     if agent_core is None and agent_core_enabled:
         if knowledge_runtime is None:
             raise RuntimeError(
-                "DANG_AGENT_CORE_ENABLED requires DANG_KNOWLEDGE_ENABLED and a configured knowledge runtime"
+                "DANG_AGENT_CORE_ENABLED requires DANG_KNOWLEDGE_ENABLED "
+                "and a configured knowledge runtime"
             )
         agent_core = build_agent_core_runtime(
             supabase_client=supabase_client,
