@@ -386,3 +386,27 @@ async def test_get_operation_status_rejects_unexpected_internal_fields():
             operation_id=operation_id,
             access_token="user-access-token",
         )
+
+
+
+@pytest.mark.asyncio
+async def test_get_operation_status_rejects_nested_secret_bearing_results():
+    operation_id = uuid4()
+    ledger = SupabaseOperationLedger(make_client(
+        lambda request: httpx.Response(200, json={
+            "operation_id": str(operation_id),
+            "request_id": "request-123",
+            "status": "succeeded",
+            "result": {"details": [{"api-token": "must-not-leak"}]},
+            "error_code": None,
+            "created_at": "2026-11-29T10:00:00+00:00",
+            "updated_at": "2026-11-29T10:00:03+00:00",
+            "completed_at": "2026-11-29T10:00:03+00:00",
+        })
+    ))
+    with pytest.raises(ValueError, match="sensitive field"):
+        await ledger.get_status(
+            organization_id=uuid4(),
+            operation_id=operation_id,
+            access_token="user-access-token",
+        )
