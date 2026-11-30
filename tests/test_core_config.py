@@ -13,6 +13,8 @@ def test_settings_can_be_constructed_without_loading_process_environment() -> No
     )
 
     assert settings.dang_audio_enabled is False
+    assert settings.dang_operation_worker_enabled is False
+    assert settings.dang_operation_worker_id == "dang-operation-worker-01"
     assert settings.dang_operation_scheduler_enabled is False
     assert settings.dang_operation_scheduler_interval_seconds == 5
     assert settings.dang_operation_scheduler_batch_size == 25
@@ -95,3 +97,27 @@ def test_operation_scheduler_settings_accept_configured_values(
 
     assert settings.dang_operation_scheduler_interval_seconds == 15
     assert settings.dang_operation_scheduler_batch_size == 40
+
+
+def test_operation_worker_flag_uses_strict_boolean_parsing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DANG_OPERATION_WORKER_ENABLED", "yes")
+
+    with pytest.raises(ValueError):
+        get_settings()
+
+
+def test_operation_worker_configuration_is_loaded_without_exposing_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DANG_OPERATION_WORKER_ENABLED", "true")
+    monkeypatch.setenv("DANG_OPERATION_WORKER_ID", "worker-test-01")
+    monkeypatch.setenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "x" * 40)
+
+    settings = get_settings()
+
+    assert settings.dang_operation_worker_enabled is True
+    assert settings.dang_operation_worker_id == "worker-test-01"
+    assert settings.dang_operation_worker_webhook_key.get_secret_value() == "x" * 40
+    assert "x" * 40 not in repr(settings)
