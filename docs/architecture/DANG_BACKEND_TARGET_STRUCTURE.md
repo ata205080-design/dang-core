@@ -161,6 +161,20 @@ A structural phase is complete only when:
 - operational defaults remain safe and disabled unless explicitly approved;
 - PR diff and rollback path have been reviewed.
 
-## 7. Immediate next engineering task
+## 7. Phase 153 implementation record
 
-The next code change should be a narrow Phase B extraction plan for configuration and application lifespan, after reviewing the complete `dang/app.py`, environment variable usage, current app factory tests and import entrypoints. Do not split or rewrite the app until that dependency map is complete.
+On the architecture-alignment branch, the first additive structural changes are now present:
+
+- `dang/lifespan.py` owns the existing FastAPI lifespan context manager and preserves the prior scheduler start/stop order and audio-runtime shutdown behavior.
+- `dang/app.py` retains `create_app`, dependency injection, runtime construction and route registration; it delegates only lifecycle management to `build_lifespan`.
+- `dang/main.py` exports the existing `create_app` factory as a side-effect-free ASGI factory entrypoint. It does not instantiate the application during import.
+- `tests/test_lifespan.py` covers scheduler lifecycle order and the disabled-services case.
+- `tests/test_main_entrypoint.py` verifies that the new entrypoint exports the exact existing factory rather than replacing it.
+
+These changes are additive and do not move existing modules. The tests have been authored but are **not yet executed**; no CI pass is claimed.
+
+## 8. Immediate next engineering task
+
+Build a complete environment-variable and startup-dependency inventory before introducing a centralized settings module. Preserve every existing environment variable name, default, validation rule and fail-closed behavior. Then extract settings in small groups with tests; do not bulk-replace `os.getenv` calls across the repository.
+
+After settings are stabilized, introduce a versioned API router while preserving every existing route path, authentication dependency and OpenAPI behavior. Durable Harness and Handoff remain separate critical-path work and must use verified canonical database contracts.
