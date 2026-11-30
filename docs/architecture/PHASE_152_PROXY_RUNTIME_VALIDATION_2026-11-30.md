@@ -141,3 +141,25 @@ regular expression was also exercised independently against 3 accepted and 10
 rejected examples (all expected outcomes passed). These checks validate shell
 syntax and the hostname pattern only; they do not execute pytest, parse the Squid
 configuration, start a proxy, or prove network isolation.
+
+
+## Latest CI evidence — commit `9655fe81`
+
+The additional static regression tests were committed, but the workflows again
+failed before assigning a hosted runner:
+
+| Workflow | Run ID | Job ID | Runner label | Runner ID | Steps |
+|---|---:|---:|---|---:|---:|
+| Squid Egress Proxy Runtime (push) | 46440004272 | 141922155685 | ubuntu-24.04 | 0 | 0 |
+| Squid Egress Proxy Runtime (pull request) | 46440020507 | 141922214883 | ubuntu-24.04 | 0 | 0 |
+| Python Quality (pull request) | 46440020560 | 141922215322 | ubuntu-latest | 0 | 0 |
+
+All three jobs completed as failed within approximately 1–2 seconds, with empty
+runner names and no steps. Attempts to retrieve job logs returned a missing-log
+response, consistent with jobs that never reached a runner. The Actions run
+listing also showed the push and pull-request triggers for the same commit.
+
+The test source now additionally asserts that the denial helper distinguishes
+CONNECT denial (`CONNECT=403`) from plain HTTP denial
+(`CONNECT=000 HTTP=403`), and that all four denial scenarios call the correct
+mode. These are source-level assertions only; pytest remains unexecuted.
