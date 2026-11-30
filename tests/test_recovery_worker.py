@@ -11,8 +11,9 @@ from dang.tools.supabase_execution_persistence import RunLease, RunLeaseOutcome
 
 
 class PersistenceFake:
-    def __init__(self, outcome=RunLeaseOutcome.ACQUIRED):
+    def __init__(self, outcome=RunLeaseOutcome.ACQUIRED, renew_error=None):
         self.outcome = outcome
+        self.renew_error = renew_error
         self.released = []
 
     async def claim_run(self, **kwargs):
@@ -22,6 +23,16 @@ class PersistenceFake:
             outcome=self.outcome,
             run_id=kwargs["run_id"],
             lease_token=uuid4(),
+            worker_id=kwargs["worker_id"],
+        )
+
+    async def renew_run_lease(self, **kwargs):
+        if self.renew_error is not None:
+            raise self.renew_error
+        return RunLease(
+            outcome=RunLeaseOutcome.ACQUIRED,
+            run_id=kwargs["run_id"],
+            lease_token=kwargs["lease_token"],
             worker_id=kwargs["worker_id"],
         )
 
@@ -77,7 +88,7 @@ async def test_worker_claims_run_handles_safe_pending_step_and_releases_lease():
     assert result.plan.run_id == plan.run_id
     assert result.plan.organization_id == organization_id
     assert len(handler.calls) == 1
-    assert len(persistence.released) == 1
+    assert persistence.released == []
     assert persistence.released[0]["lease_token"] == handler.calls[0][1].lease_token
 
 
@@ -136,7 +147,7 @@ async def test_worker_never_auto_retries_failed_external_action():
 
 
 @pytest.mark.asyncio
-async def test_worker_releases_lease_if_handler_raises():
+async def test_worker_leaves_lease_to_expire_if_handler_raises():
     class FailingHandler:
         async def handle(self, *, plan, lease):
             raise RuntimeError("handler failed")
@@ -158,7 +169,7 @@ async def test_worker_releases_lease_if_handler_raises():
             run_id=coordinator.plan.run_id,
         )
 
-    assert len(persistence.released) == 1
+    assert persistence.released == []
 
 
 def test_worker_validates_worker_id_and_lease_duration():
@@ -324,11 +335,11 @@ async def test_worker_blocks_on_unexpected_checkpoint_store_failure():
     assert result.detail == "HARNESS_CHECKPOINT_STORE_UNAVAILABLE"
     assert handler.calls == []
     assert handler.harness_calls == []
-    assert len(persistence.released) == 1
+    assert persistence.released == []
 
 
 @pytest.mark.asyncio
-async def test_worker_propagates_checkpoint_cancellation_and_releases_lease():
+async def test_worker_propagates_checkpoint_cancellation_without_releasing_lease():
     organization_id, run_id = uuid4(), uuid4()
     persistence = PersistenceFake()
     handler = HarnessAwareHandlerFake()
@@ -351,3 +362,33 @@ async def test_worker_propagates_checkpoint_cancellation_and_releases_lease():
     assert handler.calls == []
     assert handler.harness_calls == []
     assert len(persistence.released) == 1
+
+
+
+@pytest.mark.asyncio
+async def test_worker_does_not_release_lease_when_renewal_is_unconfirmed():
+    organization_id, run_id = uuid4(), uuid4()
+    persistence = PersistenceFake(renew_error=TimeoutError("renewal timed out"))
+
+    class SlowHandler:
+        async def handle(self, *, plan, lease):
+            await asyncio.Event().wait()
+
+    worker = RecoveryWorker(
+        persistence=persistence,
+        coordinator=CoordinatorFake(
+            RecoveryPlan(run_id=run_id, action=RecoveryAction.START_PENDING_STEP)
+        ),
+        handler=SlowHandler(),
+        worker_id="recovery-worker-uncertain",
+        heartbeat_interval_seconds=0.01,
+    )
+
+    result = await worker.run_once(
+        organization_id=organization_id,
+        run_id=run_id,
+    )
+
+    assert result.outcome == "lease_unconfirmed"
+    assert "left to expire" in result.detail
+    assert persistence.released == []
