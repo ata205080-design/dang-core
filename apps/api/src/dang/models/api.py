@@ -38,10 +38,16 @@ async def list_model_catalog(
     except IdentityAuthenticationError as exc:
         raise HTTPException(status_code=401, detail="Invalid or expired access token") from exc
     except IdentityAuthorizationError as exc:
-        raise HTTPException(status_code=403, detail="Manager-level organization access is required") from exc
+        raise HTTPException(
+            status_code=403,
+            detail="Manager-level organization access is required",
+        ) from exc
     except IdentityProviderUnavailableError as exc:
         logger.warning("Model catalog identity verification unavailable")
-        raise HTTPException(status_code=502, detail="Identity verification service is unavailable") from exc
+        raise HTTPException(
+            status_code=502,
+            detail="Identity verification service is unavailable",
+        ) from exc
 
     service = GoogleModelCatalogService(
         api_key=os.getenv("GEMINI_API_KEY", ""),
