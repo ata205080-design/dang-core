@@ -482,6 +482,59 @@ begin
 end;
 $$;
 
+-- Prevent sensitive credentials from entering durable operation results, even
+-- when a service-side caller bypasses the Python worker's defensive filter.
+create or replace function public._agent_jsonb_has_sensitive_result_key(
+    p_value jsonb
+) returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $
+declare
+    v_key text;
+    v_child jsonb;
+    v_normalized_key text;
+    v_sensitive_part text;
+    v_sensitive_parts constant text[] := array[
+        'password', 'secret', 'token', 'authorization',
+        'cookie', 'credential', 'api_key', 'apikey'
+    ];
+begin
+    if p_value is null then
+        return false;
+    end if;
+
+    if jsonb_typeof(p_value) = 'object' then
+        for v_key, v_child in
+            select key, value from jsonb_each(p_value)
+        loop
+            v_normalized_key := replace(lower(v_key), '-', '_');
+            foreach v_sensitive_part in array v_sensitive_parts loop
+                if position(v_sensitive_part in v_normalized_key) > 0 then
+                    return true;
+                end if;
+            end loop;
+            if public._agent_jsonb_has_sensitive_result_key(v_child) then
+                return true;
+            end if;
+        end loop;
+    elsif jsonb_typeof(p_value) = 'array' then
+        for v_child in select value from jsonb_array_elements(p_value)
+        loop
+            if public._agent_jsonb_has_sensitive_result_key(v_child) then
+                return true;
+            end if;
+        end loop;
+    end if;
+
+    return false;
+end;
+$;
+
+revoke all on function public._agent_jsonb_has_sensitive_result_key(jsonb)
+    from public, anon, authenticated, service_role;
+
 create or replace function public.complete_agent_operation(
     p_organization_id uuid,
     p_operation_id uuid,
@@ -502,6 +555,7 @@ begin
     ) or (p_result is not null and (
         jsonb_typeof(p_result) is distinct from 'object'
         or octet_length(p_result::text) > 65536
+        or public._agent_jsonb_has_sensitive_result_key(p_result)
     ))
       or p_retry_delay_seconds is null or p_retry_delay_seconds not between 1 and 86400 then
         raise exception 'Invalid operation completion state';
@@ -553,6 +607,7 @@ begin
        or (p_result is not null and (
             jsonb_typeof(p_result) is distinct from 'object'
             or octet_length(p_result::text) > 65536
+             or public._agent_jsonb_has_sensitive_result_key(p_result)
        ))
        or length(btrim(coalesce(p_reason, ''))) not between 1 and 1000 then
         raise exception 'Invalid unknown-outcome resolution';
