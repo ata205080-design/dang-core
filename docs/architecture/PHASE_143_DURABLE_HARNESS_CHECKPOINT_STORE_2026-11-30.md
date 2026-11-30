@@ -93,3 +93,12 @@ This is a source-level correction only. Tests have been added but are not claime
 - Hardened the run-step persistence adapter and Harness checkpoint store to require exact integer step indexes. Python booleans are no longer accepted as integers (False == 0 and True == 1 would otherwise allow malformed JSON metadata to pass contiguous-index checks).
 - The persistence adapter now rejects boolean/invalid indexes on both writes and resume-state reads; the Harness checkpoint store independently applies the same strict check before interpreting stored steps.
 - Added regression tests for boolean indexes at both boundaries. Source and tests were read back from the branch; automated execution is not yet verified.
+
+## Foreground run creation contract remains unresolved — 2026-11-30
+
+- Re-inspected the current AgentCore entry path and tracked migration inventory. TrustedExecutionContext.request_id is a UUID, and AgentCore currently reuses it as HarnessSnapshot.run_id; however, this is only an in-memory identifier assignment.
+- The foreground API does not create an agent_runs row or acquire a run lease before returning the Harness snapshot. The checkpoint adapter explicitly requires both an existing run row and an active lease.
+- The tracked execution/recovery migrations alter or reference agent_runs, but none creates the base table. The migration reconciliation note confirms that the seven canonical baseline SQL source bodies are missing from this repository; the live history contains names/versions, not original SQL bodies.
+- Consequently, no safe source-only adapter can infer the required agent_runs insert columns, defaults, status constraints, or request-id lifecycle from the available tracked source. Do not invent an insert, treat a request UUID as proof of a persisted run, or call checkpoint writes from AgentCore until the exact canonical contract is recovered.
+- The existing run-step and lease RPCs remain usable only for already-created runs. This leaves Phase 143 partially implemented: checkpoint storage and recovery loading exist, but foreground creation, lease ownership, and production plan reconstruction/resume are not integrated.
+- The n8n observer additionally now requires the returned execution ID to be an exact string match; a coercible numeric ID is rejected. Added a negative regression test. Source read-back is pending final verification and CI remains unverified.
