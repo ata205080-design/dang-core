@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from functools import lru_cache
-
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -62,7 +60,6 @@ class Settings(BaseSettings):
             raise ValueError("DANG_RECOVERY_MAX_CONCURRENCY must be positive")
 
 
-@lru_cache(maxsize=1)
 def get_settings() -> Settings:
-    """Return the process settings snapshot; callers decide when to load it."""
+    """Read a fresh validated snapshot for the current process environment."""
     return Settings()
