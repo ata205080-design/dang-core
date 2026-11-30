@@ -1,3 +1,5 @@
+import asyncio
+import base64
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -6,6 +8,7 @@ from dang.app import create_app
 from dang.audio.contracts import (
     AudioAnalysis,
     AudioTranscription,
+    LiveModelEvent,
     SpeechSynthesisResult,
     TranscriptSegment,
 )
@@ -285,3 +288,96 @@ def test_speech_endpoint_defaults_to_auto_language_for_multilingual_text():
     )
     assert response.status_code == 200
     assert tts.calls[0].language == "auto"
+
+
+class LiveSessionFake:
+    def __init__(self):
+        self.received = asyncio.Event()
+        self.audio_chunks = []
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, traceback):
+        return None
+
+    async def send_audio_chunk(self, data, *, sample_rate_hz=16000):
+        self.audio_chunks.append((data, sample_rate_hz))
+        self.received.set()
+
+    async def end_audio_turn(self):
+        return None
+
+    async def receive_events(self):
+        await self.received.wait()
+        yield LiveModelEvent(
+            event_type="input_final",
+            text="سلام",
+            language="fa-IR",
+        )
+
+
+class LiveAudioFake:
+    def __init__(self):
+        self.session = LiveSessionFake()
+
+    def connect(self):
+        return self.session
+
+
+def test_live_websocket_authenticates_tenant_and_streams_pcm_without_persistence():
+    identity = IdentityFake(role="operator")
+    transcriber = TranscriberFake()
+    tts = TTSFake()
+    live_audio = LiveAudioFake()
+    runtime = AudioRuntime(
+        transcriber=transcriber,
+        live_transcriber=object(),
+        live_audio=live_audio,
+        enterprise_tts=tts,
+        legacy_tts=tts,
+        understanding=None,
+        tts_model_id="gemini-3.8-flash-lite-tts",
+    )
+    client = TestClient(
+        create_app(
+            supabase_client=object(),
+            audio_runtime=runtime,
+            identity_provider=identity,
+        )
+    )
+    organization_id = uuid4()
+    with client.websocket_connect(
+        f"/v1/audio/live?organization_id={organization_id}",
+        headers={"Authorization": "Bearer verified-token"},
+    ) as websocket:
+        websocket.send_json(
+            {
+                "type": "audio_chunk",
+                "data": base64.b64encode(b"pcm-frame").decode("ascii"),
+                "sample_rate_hz": 16000,
+            }
+        )
+        event = websocket.receive_json()
+        assert event["type"] == "input_final"
+        assert event["text"] == "سلام"
+        assert event["language"] == "fa-IR"
+        websocket.send_json({"type": "close"})
+
+    assert identity.calls == [("verified-token", organization_id)]
+    assert live_audio.session.audio_chunks == [(b"pcm-frame", 16000)]
+
+
+def test_live_websocket_rejects_viewer_role_before_accepting_session():
+    identity = IdentityFake(role="viewer")
+    client, _, _, _, _, _ = build_audio_client(identity=identity)
+    organization_id = uuid4()
+    try:
+        with client.websocket_connect(
+            f"/v1/audio/live?organization_id={organization_id}",
+            headers={"Authorization": "Bearer verified-token"},
+        ):
+            raise AssertionError("Viewer must not be allowed into live audio")
+    except Exception as exc:
+        assert "4403" in str(exc) or "WebSocketDisconnect" in type(exc).__name__
+    assert identity.calls == [("verified-token", organization_id)]
