@@ -69,7 +69,7 @@ async def list_model_catalog(
             else None
         )
         for model in catalog["models"]:
-            tasks = (
+            tasks = set(
                 registry.capabilities_for(
                     surface=model["surface"],
                     model_id=model["id"],
@@ -77,7 +77,27 @@ async def list_model_catalog(
                 if registry is not None
                 else []
             )
-            model["registered_execution_tasks"] = tasks
+            if (
+                model["surface"] == "gemini_developer_api"
+                and "generate_content" in model.get("capabilities", [])
+            ):
+                model_router = getattr(request.app.state, "model_router", None)
+                providers = getattr(model_router, "_providers", {})
+                for provider in providers.values():
+                    capabilities = getattr(provider, "capabilities", None)
+                    if (
+                        capabilities is not None
+                        and capabilities.provider_id.startswith("gemini")
+                        and capabilities.model_id == model["id"]
+                        and (
+                            "planning" in capabilities.supported_tasks
+                            or "response" in capabilities.supported_tasks
+                            or "*" in capabilities.supported_tasks
+                        )
+                    ):
+                        tasks.add("generate_content")
+                        break
+            model["registered_execution_tasks"] = sorted(tasks)
             model["execution_eligible"] = bool(tasks)
         return catalog
     except HTTPException:
