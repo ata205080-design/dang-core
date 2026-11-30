@@ -173,3 +173,77 @@ async def test_accept_operation_replays_succeeded_operation_without_execution():
     assert result.result == {"updated": True}
     assert len(ledger.calls) == 1
     assert executor.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_accept_operation_enqueues_only_after_matching_second_party_approval():
+    import hashlib
+    import json
+    from datetime import UTC, datetime, timedelta
+
+    from dang.tools.approvals import ApprovalRecord
+
+    context, tool, request, executor = make_setup(
+        risk_level=RiskLevel.HIGH,
+        approval_required=True,
+    )
+    approval_id = uuid4()
+    approval_fingerprint = hashlib.sha256(
+        json.dumps(
+            {
+                "tool_id": tool.tool_id,
+                "version": tool.version,
+                "execution_provider": tool.execution_provider,
+                "workflow_id": tool.workflow_id,
+                "organization_id": str(context.organization_id),
+                "actor_user_id": str(context.user_id),
+                "arguments": request.arguments,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+    ).hexdigest()
+    approval = ApprovalRecord(
+        approval_id=approval_id,
+        organization_id=context.organization_id,
+        request_id=context.request_id,
+        requester_id=context.user_id,
+        approver_id=uuid4(),
+        payload_fingerprint=approval_fingerprint,
+        tool_id=tool.tool_id,
+        tool_version=tool.version,
+        approved=True,
+        expires_at=datetime.now(UTC) + timedelta(minutes=5),
+    )
+
+    class ApprovedPersistenceFake(ApprovalPersistenceFake):
+        async def get_approval(self, *, organization_id, approval_id):
+            return approval
+
+        async def get_approval_execution_snapshot(self, **kwargs):
+            return {
+                "tool_id": tool.tool_id,
+                "tool_version": tool.version,
+                "arguments": request.arguments,
+                "idempotency_key": request.idempotency_key,
+            }
+
+    ledger = OperationLedgerFake()
+    dispatcher = ToolDispatcher(
+        registry=InMemoryToolRegistry([tool]),
+        idempotency=InMemoryIdempotencyStore(),
+        approvals=object(),
+        executor=executor,
+        execution_persistence=ApprovedPersistenceFake(),
+    )
+
+    result = await dispatcher.accept_operation(
+        request.model_copy(update={"approval_id": approval_id}),
+        context,
+        ledger=ledger,
+    )
+
+    assert result.status == ExecutionStatus.ACCEPTED
+    assert len(ledger.calls) == 1
+    assert ledger.calls[0]["payload"]["execution"]["approval_id"] == str(approval_id)
+    assert executor.calls == 0
