@@ -5,7 +5,6 @@ from typing import Any, Protocol
 from uuid import UUID
 
 from dang.core.harness import HarnessSnapshot
-from dang.tools.supabase_execution_persistence import SupabaseExecutionPersistence
 
 
 class HarnessPersistenceError(RuntimeError):
@@ -72,7 +71,7 @@ class SupabaseHarnessCheckpointStore:
     create runs, acquire leases, or alter the database schema.
     """
 
-    def __init__(self, persistence: SupabaseExecutionPersistence | RunStepPersistence):
+    def __init__(self, persistence: RunStepPersistence):
         self._persistence = persistence
 
     @staticmethod
