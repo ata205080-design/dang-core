@@ -30,6 +30,9 @@ def test_settings_can_be_constructed_without_loading_process_environment() -> No
     assert settings.dang_harness_max_cost_microusd == 5_000_000
     assert settings.dang_harness_require_usage_metadata is False
     assert settings.dang_harness_require_cost_metadata is False
+    assert settings.dang_llm_max_output_tokens == 8192
+    assert settings.dang_llm_preferred_providers == "gemini,ollama,openai"
+    assert settings.dang_llm_allow_cloud is True
 
 
 def test_recovery_requires_its_existing_credentials_when_enabled() -> None:
@@ -278,3 +281,48 @@ def test_settings_capture_only_managed_dynamic_api_and_mcp_secrets(
     assert "mcp-secret-value-123456" not in repr(settings)
     with pytest.raises(ValueError, match="managed namespace"):
         settings.get_dynamic_secret("SUPABASE_SERVICE_ROLE_KEY")
+
+
+@pytest.mark.parametrize("value", ["0", "65537", "not-an-integer"])
+def test_llm_max_output_tokens_are_bounded_and_typed(
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+) -> None:
+    monkeypatch.setenv("DANG_LLM_MAX_OUTPUT_TOKENS", value)
+
+    with pytest.raises(ValueError):
+        get_settings()
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "DANG_LLM_GEMINI_PREVIEW_MODELS_ENABLED",
+        "DANG_LLM_REQUIRE_LOCAL",
+        "DANG_LLM_ALLOW_CLOUD",
+    ],
+)
+def test_llm_policy_flags_require_exact_booleans(
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+) -> None:
+    monkeypatch.setenv(name, "yes")
+
+    with pytest.raises(ValueError):
+        get_settings()
+
+
+def test_llm_provider_credentials_are_secret_strings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DANG_LLM_GEMINI_API_KEY", "gemini-private-key")
+    monkeypatch.setenv("GEMINI_API_KEY", "legacy-gemini-key")
+    monkeypatch.setenv("DANG_LLM_OPENAI_API_KEY", "openai-private-key")
+
+    settings = get_settings()
+
+    assert settings.dang_llm_gemini_api_key.get_secret_value() == "gemini-private-key"
+    assert settings.gemini_api_key.get_secret_value() == "legacy-gemini-key"
+    assert settings.dang_llm_openai_api_key.get_secret_value() == "openai-private-key"
+    assert "gemini-private-key" not in repr(settings)
+    assert "openai-private-key" not in repr(settings)
