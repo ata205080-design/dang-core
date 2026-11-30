@@ -27,7 +27,7 @@ The Blueprint intentionally starts optional AI, knowledge, audio, recovery, and 
    - `SUPABASE_SECRET_KEY`: the server-side secret key for that same project. Never use a publishable/anon key here, and never put this value in source code, commits, logs, or client apps.
 6. Create the Blueprint. Render provisions the Python environment, installs the project, and runs the start command. Watch the build and deploy logs.
 7. When deployment reports healthy, open the service URL and verify `/health` returns HTTP 200. Then verify `/docs` loads and perform authenticated API smoke tests using a test account and test organization.
-8. After the initial deployment, each commit pushed to the selected branch triggers an automatic deploy. Render keeps the previous successful deploy serving traffic if a new build or health check fails.
+8. After the initial deployment, each commit pushed to the selected branch triggers an automatic deploy **after the linked GitHub CI checks pass**. Render keeps the previous successful deploy serving traffic if a new build or health check fails.
 9. Keep production secrets in Render's Environment settings. When adding a new secret later, add it manually in Render and redeploy; do not commit it to `.env`, `.env.example`, or `render.yaml`.
 
 ## Important operational constraints
