@@ -910,7 +910,7 @@ async def test_suspend_rejects_checkpoint_for_another_tenant_or_run():
         state=HarnessState.PAUSED,
     )
 
-    with pytest.raises(Exception, match="CHECKPOINT_SCOPE_MISMATCH"):
+    with pytest.raises(DurableRunStoreContractError, match="CHECKPOINT_SCOPE_MISMATCH"):
         await coordinator.suspend(
             start, snapshot=snapshot, checkpoint_store=FakeCheckpointStore()
         )
