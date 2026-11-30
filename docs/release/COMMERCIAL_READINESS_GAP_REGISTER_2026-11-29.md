@@ -242,3 +242,10 @@ This repository is the DANG backend/core repository. The repository tree contain
 - n8n observer identity hardening (2026-11-30): returned execution ID must be an exact string match; coercible non-string IDs are rejected. Added regression test and documentation. Source write/read-back still needs final verification; CI remains unverified.
 
 - Canonical migration recovery search (2026-11-30): checked main and all ten listed repository branches, then queried commit history for each of the seven exact missing baseline migration paths. No authoritative SQL file or historical commit was found in the repository. Recovery requires an external authoritative backup/source; do not synthesize SQL from the live schema.
+
+
+## Canonical Supabase read-only verification — 2026-11-30
+
+The manifest identifies canonical project `xxcofgrqofonjqrckkze`; this exact reference was verified against the Supabase project metadata (name DANG, region eu-central-1, status ACTIVE_HEALTHY). Read-only live inspection confirmed the seven baseline migration versions listed in this report and the public `agent_runs` table. It did **not** find public `agent_run_steps` or `agent_run_leases` relations, nor public RPC functions matching `agent_run%`, `run_lease%`, or `run_step%`. The live `agent_runs.status` check currently allows queued/running/succeeded/blocked/failed/cancelled; it does not show the later feature status `awaiting_approval`.
+
+This means the Phase 143 checkpoint adapter's required run-step and lease-fencing database contracts are not present in the canonical database at this inspection time. The later feature migrations that define those contracts remain unapplied according to the live migration ledger. The existing `agent_runs` table alone is insufficient to save or restore checkpoints. No DDL, data write, migration, or function execution was performed; only project metadata, migration inventory, table catalog, and PostgreSQL catalog SELECTs were read.
