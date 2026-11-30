@@ -133,6 +133,29 @@ async def test_accept_operation_persists_versioned_snapshot_without_calling_exec
 
 
 @pytest.mark.asyncio
+async def test_accept_operation_fingerprint_is_stable_across_new_request_and_trace_ids():
+    context, dispatcher, request, executor = make_setup()
+    ledger = OperationLedgerFake()
+
+    first = await dispatcher.accept_operation(request, context, ledger=ledger)
+    retry_context = context.model_copy(
+        update={"request_id": uuid4(), "trace_id": uuid4()}
+    )
+    second = await dispatcher.accept_operation(
+        request,
+        retry_context,
+        ledger=ledger,
+    )
+
+    assert first.status == ExecutionStatus.ACCEPTED
+    assert second.status == ExecutionStatus.ACCEPTED
+    assert len(ledger.calls) == 2
+    assert ledger.calls[0]["request_fingerprint"] == ledger.calls[1]["request_fingerprint"]
+    assert ledger.calls[0]["request_id"] != ledger.calls[1]["request_id"]
+    assert executor.calls == 0
+
+
+@pytest.mark.asyncio
 async def test_accept_operation_rejects_policy_denial_before_ledger_acceptance():
     context, dispatcher, request, _ = make_setup()
     context = context.model_copy(update={"permissions": set()})
