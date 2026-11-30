@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 
 import httpx
@@ -46,28 +45,6 @@ class _UnavailableApprovalStore(ApprovalStore):
         return None
 
 
-def _csv_setting(name: str) -> frozenset[str]:
-    raw = os.getenv(name, "")
-    values = frozenset(value.strip().lower() for value in raw.split(",") if value.strip())
-    if not values:
-        raise RuntimeError(f"{name} must list the enabled language codes")
-    return values
-
-
-def _bounded_int_setting(
-    name: str, *, default: int, minimum: int, maximum: int
-) -> int:
-    raw = os.getenv(name)
-    if raw is None or not raw.strip():
-        return default
-    try:
-        value = int(raw)
-    except ValueError as exc:
-        raise RuntimeError(f"{name} must be an integer") from exc
-    if not minimum <= value <= maximum:
-        raise RuntimeError(f"{name} must be between {minimum} and {maximum}")
-    return value
-
 
 def build_harness_policy_from_environment(
     settings: Settings | None = None,
@@ -89,9 +66,8 @@ def build_harness_policy_from_environment(
     )
 
 
-def _optional_cost_setting(name: str) -> int | None:
-    raw = os.getenv(name)
-    if raw is None or not raw.strip():
+def _optional_cost_value(name: str, raw: str) -> int | None:
+    if not raw.strip():
         return None
     try:
         value = int(raw)
@@ -100,16 +76,6 @@ def _optional_cost_setting(name: str) -> int | None:
     if not 0 <= value <= 1_000_000_000_000:
         raise RuntimeError(f"{name} must be between 0 and 1000000000000")
     return value
-
-
-def _bool_setting(name: str, default: bool) -> bool:
-    raw = os.getenv(name)
-    if raw is None:
-        return default
-    normalized = raw.strip().lower()
-    if normalized not in {"true", "false"}:
-        raise RuntimeError(f"{name} must be true or false")
-    return normalized == "true"
 
 
 def build_api_targets_from_environment(
@@ -375,27 +341,36 @@ def _discover_gemini_generate_models(
     return unique_models
 
 
-def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPolicy]:
-    languages = _csv_setting("DANG_LLM_LANGUAGES")
+def build_model_router_from_environment(
+    settings: Settings | None = None,
+) -> tuple[ModelRouter, ModelRoutingPolicy]:
+    try:
+        settings = settings or get_settings()
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
+    languages = frozenset(
+        value.strip().lower()
+        for value in settings.dang_llm_languages.split(",")
+        if value.strip()
+    )
+    if not languages:
+        raise RuntimeError("DANG_LLM_LANGUAGES must list the enabled language codes")
     tasks = frozenset({"planning", "response", "summarization"})
-    max_output_tokens = int(os.getenv("DANG_LLM_MAX_OUTPUT_TOKENS", "8192"))
-    if not 1 <= max_output_tokens <= 65536:
-        raise RuntimeError("DANG_LLM_MAX_OUTPUT_TOKENS is outside the supported range")
+    max_output_tokens = settings.dang_llm_max_output_tokens
 
     providers = {}
-    gemini_key = os.getenv("DANG_LLM_GEMINI_API_KEY", "").strip()
-        or os.getenv("GEMINI_API_KEY", "").strip()
-    gemini_models_raw = os.getenv("DANG_LLM_GEMINI_MODELS", "").strip()
-    legacy_gemini_model = os.getenv("DANG_LLM_GEMINI_MODEL", "").strip()
+    gemini_key = (
+        settings.dang_llm_gemini_api_key.get_secret_value().strip()
+        or settings.gemini_api_key.get_secret_value().strip()
+    )
+    gemini_models_raw = settings.dang_llm_gemini_models.strip()
+    legacy_gemini_model = settings.dang_llm_gemini_model.strip()
     gemini_models = (
         [value.strip() for value in gemini_models_raw.split(",") if value.strip()]
         if gemini_models_raw
         else ([legacy_gemini_model] if legacy_gemini_model else [])
     )
-    allow_preview_models = _bool_setting(
-        "DANG_LLM_GEMINI_PREVIEW_MODELS_ENABLED",
-        False,
-    )
+    allow_preview_models = settings.dang_llm_gemini_preview_models_enabled
     if len(gemini_models) == 1 and gemini_models[0].lower() in {"all", "*"}:
         if not gemini_key:
             raise RuntimeError("DANG_LLM_GEMINI_API_KEY is required for dynamic Gemini discovery")
@@ -427,11 +402,13 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
                 max_output_tokens=max_output_tokens,
                 cost_rank=1,
                 latency_rank=2,
-                input_cost_microusd_per_1k_tokens=_optional_cost_setting(
-                    "DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K"
+                input_cost_microusd_per_1k_tokens=_optional_cost_value(
+                    "DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K",
+                    settings.dang_llm_gemini_input_cost_microusd_per_1k,
                 ),
-                output_cost_microusd_per_1k_tokens=_optional_cost_setting(
-                    "DANG_LLM_GEMINI_OUTPUT_COST_MICROUSD_PER_1K"
+                output_cost_microusd_per_1k_tokens=_optional_cost_value(
+                    "DANG_LLM_GEMINI_OUTPUT_COST_MICROUSD_PER_1K",
+                    settings.dang_llm_gemini_output_cost_microusd_per_1k,
                 ),
             )
             providers[provider_id] = GeminiProvider(
@@ -441,9 +418,9 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
                 allow_preview_models=allow_preview_models,
             )
 
-    openai_base = os.getenv("DANG_LLM_OPENAI_BASE_URL", "").strip()
-    openai_model = os.getenv("DANG_LLM_OPENAI_MODEL", "").strip()
-    openai_key = os.getenv("DANG_LLM_OPENAI_API_KEY", "").strip() or None
+    openai_base = settings.dang_llm_openai_base_url.strip()
+    openai_model = settings.dang_llm_openai_model.strip()
+    openai_key = settings.dang_llm_openai_api_key.get_secret_value().strip() or None
     if openai_base or openai_model or openai_key:
         if not openai_base or not openai_model:
             raise RuntimeError("DANG_LLM_OPENAI_BASE_URL and DANG_LLM_OPENAI_MODEL are required")
@@ -457,11 +434,13 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
             max_output_tokens=max_output_tokens,
             cost_rank=3,
             latency_rank=2,
-            input_cost_microusd_per_1k_tokens=_optional_cost_setting(
-                "DANG_LLM_OPENAI_INPUT_COST_MICROUSD_PER_1K"
+            input_cost_microusd_per_1k_tokens=_optional_cost_value(
+                "DANG_LLM_OPENAI_INPUT_COST_MICROUSD_PER_1K",
+                settings.dang_llm_openai_input_cost_microusd_per_1k,
             ),
-            output_cost_microusd_per_1k_tokens=_optional_cost_setting(
-                "DANG_LLM_OPENAI_OUTPUT_COST_MICROUSD_PER_1K"
+            output_cost_microusd_per_1k_tokens=_optional_cost_value(
+                "DANG_LLM_OPENAI_OUTPUT_COST_MICROUSD_PER_1K",
+                settings.dang_llm_openai_output_cost_microusd_per_1k,
             ),
         )
         providers["openai"] = OpenAICompatibleProvider(
@@ -472,8 +451,8 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
             capabilities=capabilities,
         )
 
-    ollama_base = os.getenv("DANG_LLM_OLLAMA_BASE_URL", "").strip()
-    ollama_model = os.getenv("DANG_LLM_OLLAMA_MODEL", "").strip()
+    ollama_base = settings.dang_llm_ollama_base_url.strip()
+    ollama_model = settings.dang_llm_ollama_model.strip()
     if ollama_base or ollama_model:
         if not ollama_base or not ollama_model:
             raise RuntimeError("DANG_LLM_OLLAMA_BASE_URL and DANG_LLM_OLLAMA_MODEL are required")
@@ -487,11 +466,13 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
             max_output_tokens=max_output_tokens,
             cost_rank=2,
             latency_rank=4,
-            input_cost_microusd_per_1k_tokens=_optional_cost_setting(
-                "DANG_LLM_OLLAMA_INPUT_COST_MICROUSD_PER_1K"
+            input_cost_microusd_per_1k_tokens=_optional_cost_value(
+                "DANG_LLM_OLLAMA_INPUT_COST_MICROUSD_PER_1K",
+                settings.dang_llm_ollama_input_cost_microusd_per_1k,
             ),
-            output_cost_microusd_per_1k_tokens=_optional_cost_setting(
-                "DANG_LLM_OLLAMA_OUTPUT_COST_MICROUSD_PER_1K"
+            output_cost_microusd_per_1k_tokens=_optional_cost_value(
+                "DANG_LLM_OLLAMA_OUTPUT_COST_MICROUSD_PER_1K",
+                settings.dang_llm_ollama_output_cost_microusd_per_1k,
             ),
         )
         providers["ollama"] = OllamaProvider(
@@ -503,8 +484,8 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
     if not providers:
         raise RuntimeError("At least one DANG LLM provider must be configured")
 
-    require_local = _bool_setting("DANG_LLM_REQUIRE_LOCAL", False)
-    allow_cloud = _bool_setting("DANG_LLM_ALLOW_CLOUD", True)
+    require_local = settings.dang_llm_require_local
+    allow_cloud = settings.dang_llm_allow_cloud
     if (require_local or not allow_cloud) and not any(
         provider.capabilities.local for provider in providers.values()
     ):
@@ -512,9 +493,7 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
 
     preferred_raw = [
         value.strip()
-        for value in os.getenv(
-            "DANG_LLM_PREFERRED_PROVIDERS", "gemini,ollama,openai"
-        ).split(",")
+        for value in settings.dang_llm_preferred_providers.split(",")
         if value.strip()
     ]
     gemini_provider_ids = [
@@ -523,7 +502,7 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
     preferred: list[str] = []
     for provider_id in preferred_raw:
         preferred.extend(gemini_provider_ids if provider_id == "gemini" else [provider_id])
-    allowed_raw = os.getenv("DANG_LLM_ALLOWED_PROVIDERS", "").strip()
+    allowed_raw = settings.dang_llm_allowed_providers.strip()
     if allowed_raw:
         allowed_values = [
             value.strip() for value in allowed_raw.split(",") if value.strip()
@@ -575,7 +554,7 @@ def build_agent_core_runtime(
             "Local tool functions can only be injected with the default Supabase registry"
         )
 
-    model_router, routing_policy = build_model_router_from_environment()
+    model_router, routing_policy = build_model_router_from_environment(settings)
     if tool_registry is None:
         webhook_url = settings.dang_n8n_webhook_url.strip()
         shared_secret = settings.dang_n8n_shared_secret.get_secret_value()
