@@ -9,7 +9,10 @@ from dang.core.harness import HarnessCounters, HarnessPolicy, HarnessSnapshot, H
 from dang.core.loop_controller import (
     LoopDecision,
     LoopObservation,
+    LoopUsageDelta,
+    apply_loop_decision,
     evaluate_loop,
+    record_trusted_usage,
 )
 
 
@@ -111,3 +114,57 @@ def test_loop_rejects_naive_or_pre_creation_clock():
         evaluate_loop(snapshot, now=datetime.now())
     with pytest.raises(ValueError, match="precede run creation"):
         evaluate_loop(snapshot, now=snapshot.created_at - timedelta(seconds=1))
+
+
+def test_trusted_usage_is_counted_and_versioned():
+    snapshot = make_snapshot()
+    updated = record_trusted_usage(
+        snapshot,
+        LoopUsageDelta(
+            completed_steps=1, tool_calls=2, model_calls=1,
+            total_tokens=500, estimated_cost_microusd=120,
+        ),
+        expected_version=snapshot.version,
+    )
+    assert updated.version == snapshot.version + 1
+    assert updated.counters.completed_steps == 1
+    assert updated.counters.tool_calls == 2
+    assert updated.counters.model_calls == 1
+    assert updated.counters.total_tokens == 500
+    assert updated.counters.estimated_cost_microusd == 120
+    assert snapshot.counters.total_tokens == 0
+
+
+def test_usage_metering_rejects_stale_version_and_non_running_state():
+    snapshot = make_snapshot()
+    with pytest.raises(ValueError, match="HARNESS_VERSION_CONFLICT"):
+        record_trusted_usage(snapshot, LoopUsageDelta(tool_calls=1), expected_version=99)
+
+    waiting = snapshot.model_copy(update={"state": HarnessState.PAUSED})
+    with pytest.raises(ValueError, match="HARNESS_USAGE_STATE_NOT_RUNNING"):
+        record_trusted_usage(waiting, LoopUsageDelta(tool_calls=1), expected_version=waiting.version)
+
+
+def test_loop_budget_decision_pauses_harness():
+    snapshot = make_snapshot(policy=HarnessPolicy(max_tool_calls=1), counters=HarnessCounters(tool_calls=1))
+    evaluation = evaluate_loop(snapshot)
+    updated = apply_loop_decision(snapshot, evaluation, expected_version=snapshot.version)
+    assert updated.state == HarnessState.PAUSED
+    assert updated.version == snapshot.version + 1
+
+
+def test_repeated_action_decision_waits_for_user_review():
+    snapshot = make_snapshot()
+    evaluation = evaluate_loop(
+        snapshot,
+        LoopObservation(recent_action_fingerprints=("same", "same", "same")),
+    )
+    updated = apply_loop_decision(snapshot, evaluation, expected_version=snapshot.version)
+    assert updated.state == HarnessState.WAITING_FOR_USER
+
+
+def test_continue_decision_does_not_mutate_running_snapshot():
+    snapshot = make_snapshot()
+    evaluation = evaluate_loop(snapshot)
+    updated = apply_loop_decision(snapshot, evaluation, expected_version=snapshot.version)
+    assert updated is snapshot
