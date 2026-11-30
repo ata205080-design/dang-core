@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from dang.audio.runtime import AudioRuntime
 from dang.models.catalog import GoogleModelCatalogService
 from dang.integrations.supabase_identity import (
     IdentityAuthenticationError,
@@ -60,7 +61,25 @@ async def list_model_catalog(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail="Google model catalog is not configured",
             )
-        return await service.list_catalog()
+        catalog = await service.list_catalog()
+        audio_runtime = getattr(request.app.state, "audio_runtime", None)
+        registry = (
+            audio_runtime.execution_registry()
+            if isinstance(audio_runtime, AudioRuntime)
+            else None
+        )
+        for model in catalog["models"]:
+            tasks = (
+                registry.capabilities_for(
+                    surface=model["surface"],
+                    model_id=model["id"],
+                )
+                if registry is not None
+                else []
+            )
+            model["registered_execution_tasks"] = tasks
+            model["execution_eligible"] = bool(tasks)
+        return catalog
     except HTTPException:
         raise
     except Exception as exc:
