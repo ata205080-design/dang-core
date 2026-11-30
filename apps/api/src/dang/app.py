@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import asdict
 from hmac import compare_digest
 from uuid import uuid4
+
 from fastapi import FastAPI, Header, HTTPException
 
 from dang.api.v1.actions import build_actions_router
