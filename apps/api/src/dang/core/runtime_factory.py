@@ -69,39 +69,20 @@ def _bounded_int_setting(
     return value
 
 
-def build_harness_policy_from_environment() -> HarnessPolicy:
-    """Load bounded Agent execution limits from trusted server configuration."""
+def build_harness_policy_from_environment(
+    settings: Settings | None = None,
+) -> HarnessPolicy:
+    """Build bounded Agent execution limits from one validated settings snapshot."""
+    settings = settings or get_settings()
     return HarnessPolicy(
-        max_wall_time_seconds=_bounded_int_setting(
-            "DANG_HARNESS_MAX_WALL_TIME_SECONDS", default=300, minimum=1, maximum=3600
-        ),
-        max_steps=_bounded_int_setting(
-            "DANG_HARNESS_MAX_STEPS", default=12, minimum=1, maximum=100
-        ),
-        max_tool_calls=_bounded_int_setting(
-            "DANG_HARNESS_MAX_TOOL_CALLS", default=20, minimum=1, maximum=200
-        ),
-        max_model_calls=_bounded_int_setting(
-            "DANG_HARNESS_MAX_MODEL_CALLS", default=30, minimum=1, maximum=300
-        ),
-        max_total_tokens=_bounded_int_setting(
-            "DANG_HARNESS_MAX_TOTAL_TOKENS",
-            default=100_000,
-            minimum=1,
-            maximum=2_000_000
-        ),
-        max_estimated_cost_microusd=_bounded_int_setting(
-            "DANG_HARNESS_MAX_COST_MICROUSD",
-            default=5_000_000,
-            minimum=1,
-            maximum=100_000_000,
-        ),
-        require_usage_metadata=_bool_setting(
-            "DANG_HARNESS_REQUIRE_USAGE_METADATA", False
-        ),
-        require_cost_metadata=_bool_setting(
-            "DANG_HARNESS_REQUIRE_COST_METADATA", False
-        ),
+        max_wall_time_seconds=settings.dang_harness_max_wall_time_seconds,
+        max_steps=settings.dang_harness_max_steps,
+        max_tool_calls=settings.dang_harness_max_tool_calls,
+        max_model_calls=settings.dang_harness_max_model_calls,
+        max_total_tokens=settings.dang_harness_max_total_tokens,
+        max_estimated_cost_microusd=settings.dang_harness_max_cost_microusd,
+        require_usage_metadata=settings.dang_harness_require_usage_metadata,
+        require_cost_metadata=settings.dang_harness_require_cost_metadata,
     )
 
 
@@ -674,5 +655,5 @@ def build_agent_core_runtime(
         operation_ledger=operation_ledger,
         operation_worker=operation_worker,
         knowledge_search=knowledge_runtime.search,
-        harness_policy=build_harness_policy_from_environment(),
+        harness_policy=build_harness_policy_from_environment(settings),
     )
