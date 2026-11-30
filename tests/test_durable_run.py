@@ -924,6 +924,7 @@ async def test_suspend_atomically_persists_waiting_state_before_lease_release():
         actor_id=start.record.actor_id,
         request_id=start.record.request_id,
         state=HarnessState.WAITING_FOR_USER,
+        version=1,
         checkpoint_version=1,
     )
 
@@ -988,6 +989,7 @@ async def test_suspended_run_cannot_be_reclaimed_by_begin_without_resume():
         actor_id=start.record.actor_id,
         request_id=start.record.request_id,
         state=HarnessState.PAUSED,
+        version=1,
         checkpoint_version=1,
     )
     await coordinator.suspend(start, snapshot=snapshot)
@@ -1022,6 +1024,7 @@ async def test_suspend_keeps_lease_when_atomic_store_transition_is_rejected():
         actor_id=start.record.actor_id,
         request_id=start.record.request_id,
         state=HarnessState.WAITING_FOR_USER,
+        version=1,
         checkpoint_version=1,
     )
 
@@ -1074,6 +1077,7 @@ async def test_suspend_rejects_unversioned_harness_snapshot():
         actor_id=start.record.actor_id,
         request_id=start.record.request_id,
         state=HarnessState.WAITING_FOR_USER,
+        version=1,
         checkpoint_version=1,
     )
 
@@ -1100,6 +1104,7 @@ async def test_suspend_rejects_checkpoint_for_another_tenant_or_run():
         actor_id=start.record.actor_id,
         request_id=start.record.request_id,
         state=HarnessState.PAUSED,
+        version=1,
         checkpoint_version=1,
     )
 
