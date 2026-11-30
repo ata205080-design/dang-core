@@ -6,6 +6,7 @@ from dang.models.execution import (
     ModelExecutionRegistry,
     ModelExecutionRoute,
     ModelNotExecutableError,
+    lifecycle_allows_execution,
 )
 
 
@@ -74,3 +75,13 @@ def test_registry_rejects_duplicate_routes_and_retired_models():
             adapter_id="retired-adapter",
             lifecycle_status="retired",
         )
+
+
+
+def test_model_lifecycle_policy_blocks_retired_and_requires_preview_opt_in():
+    assert lifecycle_allows_execution("ga") is True
+    assert lifecycle_allows_execution("unspecified") is True
+    assert lifecycle_allows_execution("retired") is False
+    assert lifecycle_allows_execution("deprecated") is False
+    assert lifecycle_allows_execution("public_preview") is False
+    assert lifecycle_allows_execution("experimental", allow_preview=True) is True
