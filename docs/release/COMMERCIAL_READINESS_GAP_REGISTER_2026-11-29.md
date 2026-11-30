@@ -222,3 +222,5 @@ This repository is the DANG backend/core repository. The repository tree contain
 
 
 - Phase 143 follow-up (2026-11-30): strict parity checks were added to the persisted Agent plan restore path. Restore now rejects malformed plan fields, invalid step IDs, duplicate/self/forward dependencies, invalid step text, malformed bindings, and invalid respond-step tool references; it rechecks the current authorized tool version/risk/schema/approval contract. Negative regression tests were added. Source read-back was verified; automated execution remains unverified. This does not resolve the missing canonical run creation schema or wire foreground AgentCore checkpoint persistence.
+
+- Phase 143 CI update: Actions run 46374253798 failed on the latest source commit; the test job had no step list/log artifact, and retry attempt 2 failed the same way with no retrievable logs. No pass is claimed; root cause remains undetermined.
