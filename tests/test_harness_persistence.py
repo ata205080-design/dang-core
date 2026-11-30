@@ -202,3 +202,17 @@ async def test_restore_does_not_fall_back_when_latest_checkpoint_is_uncommitted(
             organization_id=snapshot.organization_id,
             run_id=snapshot.run_id,
         )
+
+
+@pytest.mark.asyncio
+async def test_checkpoint_store_rejects_stale_snapshot_versions():
+    snapshot = make_snapshot(version=5)
+    persistence = PersistenceFake(run_id=snapshot.run_id)
+    store = SupabaseHarnessCheckpointStore(persistence)
+    await store.save(snapshot, lease_token=uuid4())
+
+    stale = snapshot.model_copy(update={"version": 4})
+    with pytest.raises(HarnessPersistenceError, match="VERSION_STALE"):
+        await store.save(stale, lease_token=uuid4())
+
+    assert len(persistence.saved) == 1
