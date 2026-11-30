@@ -26,7 +26,7 @@ begin
 
     v_replay := public.create_or_get_agent_run(v_org, v_actor, v_request, v_fingerprint);
     if v_replay->>'outcome' <> 'replayed'
-       or v_replay->>'run_id' <> v_result->>'run_id' then
+       or (v_replay->>'run_id') <> (v_result->>'run_id') then
         raise exception 'Expected replay to return the original run, got %', v_replay;
     end if;
 
@@ -40,6 +40,27 @@ begin
     v_result := public.create_or_get_agent_run(v_org, v_second_actor, v_request, v_fingerprint);
     if v_result->>'outcome' <> 'conflict' then
         raise exception 'A different active actor must not replay another actor run, got %', v_result;
+    end if;
+
+    begin
+        perform public.create_or_get_agent_run(v_org, v_actor, gen_random_uuid(), null);
+        raise exception 'A null request fingerprint must be rejected';
+    exception when sqlstate '22023' then
+        null;
+    end;
+
+    if has_function_privilege(
+        'anon', 'public.create_or_get_agent_run(uuid,uuid,uuid,text)', 'EXECUTE'
+    ) or has_function_privilege(
+        'authenticated', 'public.create_or_get_agent_run(uuid,uuid,uuid,text)', 'EXECUTE'
+    ) then
+        raise exception 'Client roles must not execute the durable run RPC';
+    end if;
+
+    if not has_function_privilege(
+        'service_role', 'public.create_or_get_agent_run(uuid,uuid,uuid,text)', 'EXECUTE'
+    ) then
+        raise exception 'The trusted service role must execute the durable run RPC';
     end if;
 
     v_result := public.create_or_get_agent_run(
