@@ -29,3 +29,41 @@ def test_health_route_reports_liveness_without_exposing_runtime_details() -> Non
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "service": "dang-core-api"}
+
+
+
+def test_application_has_no_duplicate_http_method_and_path_pairs() -> None:
+    app = create_app(supabase_client=object())
+    registered = [
+        (route.path, method)
+        for route in app.routes
+        if hasattr(route, "methods")
+        for method in route.methods
+    ]
+
+    assert len(registered) == len(set(registered))
+
+
+def test_router_factory_does_not_mutate_global_routes_between_app_instances() -> None:
+    first = create_app(supabase_client=object())
+    second = create_app(supabase_client=object())
+
+    first_routes = {
+        (route.path, tuple(sorted(route.methods)))
+        for route in first.routes
+        if hasattr(route, "methods")
+    }
+    second_routes = {
+        (route.path, tuple(sorted(route.methods)))
+        for route in second.routes
+        if hasattr(route, "methods")
+    }
+
+    assert first_routes == second_routes
+    assert len(first_routes) == len(
+        [
+            (route.path, tuple(sorted(route.methods)))
+            for route in first.routes
+            if hasattr(route, "methods")
+        ]
+    )
