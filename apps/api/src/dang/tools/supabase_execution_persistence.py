@@ -55,15 +55,23 @@ class SupabaseExecutionPersistence:
             outcome = RunLeaseOutcome(payload["outcome"])
         except (KeyError, ValueError) as exc:
             raise ValueError("Run lease RPC returned an unknown outcome") from exc
-        token = UUID(payload["lease_token"]) if payload.get("lease_token") else None
-        worker_id = payload.get("worker_id")
-        expires_at = (
-            datetime.fromisoformat(payload["expires_at"])
-            if payload.get("expires_at")
-            else None
-        )
-        if outcome == RunLeaseOutcome.ACQUIRED and (token is None or expires_at is None):
-            raise ValueError("Acquired run lease is missing its fencing token or expiry")
+        try:
+            token = UUID(payload["lease_token"]) if payload.get("lease_token") else None
+            worker_id = payload.get("worker_id")
+            expires_at = (
+                datetime.fromisoformat(payload["expires_at"])
+                if payload.get("expires_at")
+                else None
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Run lease RPC returned malformed token or expiry data") from exc
+        if outcome == RunLeaseOutcome.ACQUIRED:
+            if token is None or expires_at is None:
+                raise ValueError("Acquired run lease is missing its fencing token or expiry")
+            if not isinstance(worker_id, str) or not worker_id.strip():
+                raise ValueError("Acquired run lease is missing its worker identity")
+            if expires_at.tzinfo is None or expires_at.utcoffset() is None:
+                raise ValueError("Acquired run lease expiry must be timezone-aware")
         return RunLease(
             outcome=outcome, run_id=run_id, lease_token=token,
             worker_id=worker_id, expires_at=expires_at,
