@@ -135,7 +135,6 @@ def test_egress_proxy_rejects_wildcards_and_non_fqdn_allowlist_values(value):
     assert not EXACT_FQDN.fullmatch(value)
 
 
-
 def test_proxy_denial_probe_requires_explicit_403_for_each_protocol_mode():
     script = (ROOT / "scripts" / "validate_egress_proxy.sh").read_text(encoding="utf-8")
 
