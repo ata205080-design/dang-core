@@ -237,3 +237,6 @@ This repository is the DANG backend/core repository. The repository tree contain
 
 
 - Operation worker follow-up (2026-11-30): Accepted external tool executions now retain the provider workflow execution ID in the operation result while remaining quarantined as unknown_outcome; no blind retry is introduced. Automated provider polling/reconciliation is still missing. Optional worker composition and an authenticated internal batch endpoint exist, but no production worker/scheduler was activated. Regression test added; CI execution unverified.
+
+- Phase 143 run-creation re-audit (2026-11-30): confirmed TrustedExecutionContext.request_id is UUID-shaped but AgentCore only reuses it as an in-memory Harness run ID; foreground API has no agent_runs insert or run-lease acquisition. Tracked execution migrations require an existing agent_runs row and do not create the base table. Seven canonical baseline SQL source bodies remain missing, so do not infer insert schema or wire checkpoint writes until authoritative SQL is recovered.
+- n8n observer identity hardening (2026-11-30): returned execution ID must be an exact string match; coercible non-string IDs are rejected. Added regression test and documentation. Source write/read-back still needs final verification; CI remains unverified.
