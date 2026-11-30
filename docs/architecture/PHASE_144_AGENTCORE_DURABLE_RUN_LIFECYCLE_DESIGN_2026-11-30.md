@@ -131,3 +131,10 @@ Consequences:
 ## Latest CI observation — 2026-11-30
 
 The workflow run for commit `97fb76c7c66c59cbbe3399d7860ce78dbc947764` (run `46386604503`) completed as failure in approximately two seconds. Its job reports `runner_id=0`, empty runner name and an empty steps array. No workflow step began. The latest commit `3e1b2faac8d2762ddbdcf96d480a8ed1bfb17e64` has no run returned by the connected commit-runs query. No test pass/fail conclusion can be drawn from this CI evidence.
+
+
+## Fail-closed state handling — 2026-11-30
+
+The domain coordinator now only attempts lease acquisition for the verified claimable run states `queued` and `running`. Terminal states return without a claim; unknown or unsupported states (including `awaiting_approval`, which is not part of the live status CHECK) return `not_claimable` without attempting a lease. A focused fake-store test covers this rule.
+
+Latest workflow observation for commit `239beaf165825fe128ff22eba52fef58160a60ad`: run `46387078466` failed before any step began. Job `141740000870` has `runner_id=0`, empty runner name and no steps. This is another runner-assignment failure, not evidence that pytest or Ruff ran. Do not treat it as a code-test failure or a pass.
