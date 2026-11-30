@@ -36,10 +36,10 @@ from dang.integrations.supabase_identity import (
 )
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.api import router as knowledge_router
-from dang.models.api import router as models_router
 from dang.knowledge.runtime import KnowledgeRuntime
 from dang.knowledge.runtime_factory import build_knowledge_runtime
 from dang.knowledge.scheduler import build_knowledge_scheduler
+from dang.models.api import router as models_router
 from dang.privacy.api import router as privacy_router
 from dang.tools.adapters.n8n_observer import N8nExecutionObserver
 from dang.tools.approval_api import router as approval_router
