@@ -12,34 +12,37 @@ or unrelated application networking.
 
 ## Implemented
 
-- Added a fail-closed startup check requiring
-  `DANG_EGRESS_POLICY_ENFORCED=true` before the environment-configured API,
-  MCP, or n8n tool adapters can be enabled.
+- Added a fail-closed startup check requiring both
+  `DANG_EGRESS_POLICY_ENFORCED=true` and a valid `DANG_EGRESS_PROXY_URL` before
+  environment-configured API, MCP, or n8n tool adapters can be enabled.
+- Wired API, MCP, n8n webhook, and n8n recovery HTTPX clients to use the explicit
+  proxy while retaining `trust_env=False`; ambient proxy variables are not used.
 - Applied the same gate before constructing the environment-configured n8n
   recovery observer.
-- The setting defaults to false and is documented in `.env.example`.
+- The attestation defaults to false and the proxy URL defaults to empty in `.env.example`.
 - Added focused tests for default-deny behavior, strict boolean parsing, and
   runtime/recovery wiring.
 
 ## Security limitation
 
-The setting is an operator attestation only. It does not install a firewall,
-proxy, DNS pinning transport, or connection-time IP filter. Setting it to true
-without independently deployed and verified network controls defeats the
-operational protection intended by this gate. Do not set it to true until the
-deployment platform enforces outbound destinations at connection time.
+The setting is an operator attestation only. The code routes requests through
+`DANG_EGRESS_PROXY_URL`, but it does not install the proxy or prove that the
+proxy enforces a firewall ACL, DNS pinning, or connection-time IP filtering.
+Setting the attestation to true without independently deployed and verified
+proxy policy defeats the intended protection. Do not set it to true until the
+proxy enforces outbound destinations at connection time.
 
-The required network policy must deny loopback, private, link-local, multicast,
-reserved, and cloud metadata ranges; permit only approved destinations and
-ports; apply to IPv4 and IPv6; prevent redirects from escaping policy; and cover
-all worker processes and container/network namespaces. Prefer a controlled
-egress proxy or firewall with auditable policy and DNS-rebinding resistance.
+The required proxy/network policy must deny loopback, private, link-local,
+multicast, reserved, and cloud metadata ranges; permit only approved destinations
+and ports; apply to IPv4 and IPv6; prevent redirects from escaping policy; and
+cover all worker processes and container/network namespaces. It must resolve and
+validate destinations at connection time to resist DNS rebinding.
 
 ## Not implemented / not claimed
 
-- No connection-time DNS pinning or custom HTTPX transport was introduced.
-- No firewall, egress proxy, deployment policy, or runtime network namespace was
-  configured or verified.
+- No connection-time DNS pinning or custom HTTPX resolver/transport was introduced.
+- No egress proxy instance, firewall ACL, deployment policy, or runtime network
+  namespace was configured or verified; the proxy URL must be supplied by deployment.
 - Custom injected executors remain the caller's responsibility.
 - No production integration was activated, no migration was applied, and no
   deployment or PR merge was performed.
