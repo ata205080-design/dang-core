@@ -68,3 +68,13 @@ This file and the migration are repository artifacts only; they do not prove tha
 - When the downstream dispatcher reports ACCEPTED, the handler keeps the operation in the conservative unknown_outcome hold state (acceptance is not completion) and now persists workflow_execution_id in the operation result when the provider supplied one. It does not retry the side effect.
 - This preserves the external reference for status inspection/manual reconciliation. Automated polling/reconciliation of that provider execution is not yet connected to this operation worker path.
 - Added a regression test for accepted provider work with an execution ID. Source/test read-back only; automated execution remains unverified.
+
+
+## Lease and result-boundary hardening (2026-11-30)
+
+- The SQL completion and manual unknown-outcome resolution RPCs recursively reject result objects containing credential-like keys (including nested objects and arrays). The private helper is not directly executable by API roles; it is called inside the definer RPCs. This is a key-name guard, not content-based secret detection.
+- An operation left in `running` without a lease expiry is treated as an ambiguous outcome and quarantined. Both direct claim recovery and the periodic expired-operation reconciler include this malformed-but-possible state; it is never returned to the execution queue.
+- The worker validates the claimed operation/tenant/worker identity, lease fencing token and generation, and a timezone-aware expiry with scheduling headroom before invoking the handler.
+- The Supabase adapter rejects renewed lease timestamps that are naive or already expired. This prevents a malformed renewal response from being treated as continued ownership.
+- SQL regression cases cover nested sensitive result keys on both result-writing RPCs and a running operation with all lease fields cleared. Python regression cases cover invalid claimed lease metadata and invalid renewed expiry values.
+- These source changes have been read back from the feature branch. SQL replay and Python test execution are still unverified; the migration has not been applied to any database.
