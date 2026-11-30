@@ -79,12 +79,6 @@ class DurableRunStart:
     lease: RunLease | None = None
 
 
-class DurableRunCheckpointStore(Protocol):
-    async def save(
-        self, snapshot: HarnessSnapshot, *, lease_token: UUID
-    ) -> HarnessSnapshot: ...
-
-
 class DurableRunStore(Protocol):
     """Persistence boundary; implementations must make create-or-get atomic.
 
@@ -126,6 +120,20 @@ class DurableRunStore(Protocol):
         worker_id: str,
         lease_seconds: int,
     ) -> RunLease: ...
+
+    async def suspend_run(
+        self,
+        *,
+        organization_id: UUID,
+        run_id: UUID,
+        actor_id: UUID,
+        request_id: UUID,
+        worker_id: str,
+        lease_token: UUID,
+        state: str,
+        checkpoint_version: int,
+        snapshot: dict,
+    ) -> bool: ...
 
 
 _TERMINAL_STATUSES = frozenset({"succeeded", "blocked", "failed", "cancelled"})
@@ -314,9 +322,14 @@ class DurableRunCoordinator:
         start: DurableRunStart,
         *,
         snapshot: HarnessSnapshot,
-        checkpoint_store: DurableRunCheckpointStore,
     ) -> None:
-        """Commit a waiting checkpoint before relinquishing the active run lease."""
+        """Atomically persist the waiting state/checkpoint and release its lease.
+
+        A checkpoint-only write followed by a separate lease release is unsafe:
+        the run row would remain claimable as running. The store must perform
+        the checkpoint, waiting-status transition, and exact-token lease release
+        in one database transaction.
+        """
         lease = start.lease
         if (
             start.outcome != "acquired"
@@ -338,10 +351,21 @@ class DurableRunCoordinator:
             HarnessState.PAUSED,
         }:
             raise DurableRunStoreContractError("DURABLE_RUN_CHECKPOINT_NOT_SUSPENDED")
-        saved = await checkpoint_store.save(snapshot, lease_token=lease.lease_token)
-        if saved != snapshot:
-            raise DurableRunStoreContractError("DURABLE_RUN_CHECKPOINT_SAVE_UNCONFIRMED")
-        await self.release(start)
+        if snapshot.checkpoint_version < 1:
+            raise DurableRunStoreContractError("DURABLE_RUN_CHECKPOINT_VERSION_REQUIRED")
+        saved = await self._store.suspend_run(
+            organization_id=start.record.organization_id,
+            run_id=start.record.run_id,
+            actor_id=start.record.actor_id,
+            request_id=start.record.request_id,
+            worker_id=self._worker_id,
+            lease_token=lease.lease_token,
+            state=snapshot.state.value,
+            checkpoint_version=snapshot.checkpoint_version,
+            snapshot=snapshot.model_dump(mode="json"),
+        )
+        if saved is not True:
+            raise DurableRunLeaseUnavailable("DURABLE_RUN_SUSPENSION_REJECTED")
 
     async def release(self, start: DurableRunStart) -> None:
         """Relinquish the exact lease after a durable suspension checkpoint is saved.
@@ -492,4 +516,29 @@ class SupabaseDurableRunStore:
             run_id=run_id,
             worker_id=worker_id,
             lease_seconds=lease_seconds,
+        )
+
+    async def suspend_run(
+        self,
+        *,
+        organization_id: UUID,
+        run_id: UUID,
+        actor_id: UUID,
+        request_id: UUID,
+        worker_id: str,
+        lease_token: UUID,
+        state: str,
+        checkpoint_version: int,
+        snapshot: dict,
+    ) -> bool:
+        return await self._persistence.suspend_run(
+            organization_id=organization_id,
+            run_id=run_id,
+            actor_id=actor_id,
+            request_id=request_id,
+            worker_id=worker_id,
+            lease_token=lease_token,
+            state=state,
+            checkpoint_version=checkpoint_version,
+            snapshot=snapshot,
         )
