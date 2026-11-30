@@ -24,6 +24,7 @@ class KnowledgeRuntimeFake:
 
 
 def configure_gemini(monkeypatch) -> None:
+    monkeypatch.setenv("DANG_EGRESS_POLICY_ENFORCED", "true")
     monkeypatch.setenv("DANG_LLM_GEMINI_API_KEY", "test-key")
     monkeypatch.setenv("DANG_LLM_GEMINI_MODEL", "gemini-test")
     monkeypatch.setenv("DANG_LLM_LANGUAGES", "fa,en,ar")
@@ -62,6 +63,22 @@ def test_agent_runtime_factory_starts_without_external_execution_provider(monkey
 
     assert isinstance(runtime._dispatcher._executor, ProviderRoutingExecutor)
     assert runtime._dispatcher._executor._adapters == {}
+
+
+
+def test_agent_runtime_factory_fails_closed_for_remote_tools_without_egress_policy(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv("DANG_EGRESS_POLICY_ENFORCED", "false")
+    monkeypatch.setenv(
+        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
+    )
+    monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "s" * 40)
+
+    with pytest.raises(RuntimeError, match="DANG_EGRESS_POLICY_ENFORCED=true"):
+        build_agent_core_runtime(
+            supabase_client=object(),
+            knowledge_runtime=KnowledgeRuntimeFake(),
+        )
 
 
 def test_agent_runtime_factory_rejects_partial_n8n_configuration(monkeypatch):
