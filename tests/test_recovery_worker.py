@@ -2,6 +2,9 @@ from uuid import uuid4
 
 import pytest
 
+from dang.core.harness import HarnessSnapshot, HarnessState
+from dang.core.harness_persistence import HarnessPersistenceError
+
 from dang.tools.recovery import RecoveryAction, RecoveryPlan
 from dang.tools.recovery_worker import RecoveryWorker
 from dang.tools.supabase_execution_persistence import RunLease, RunLeaseOutcome
@@ -168,3 +171,130 @@ def test_worker_validates_worker_id_and_lease_duration():
             handler=HandlerFake(),
             worker_id=" ",
         )
+
+
+class CheckpointStoreFake:
+    def __init__(self, snapshot=None, error=None):
+        self.snapshot = snapshot
+        self.error = error
+        self.calls = []
+
+    async def load_latest(self, *, organization_id, run_id):
+        self.calls.append((organization_id, run_id))
+        if self.error is not None:
+            raise self.error
+        return self.snapshot
+
+
+class HarnessAwareHandlerFake(HandlerFake):
+    def __init__(self):
+        super().__init__()
+        self.harness_calls = []
+
+    async def handle_with_harness(self, *, plan, lease, harness_snapshot):
+        self.harness_calls.append((plan, lease, harness_snapshot))
+        return "resumed-from-checkpoint"
+
+
+def make_harness_snapshot(*, organization_id, run_id):
+    return HarnessSnapshot(
+        run_id=run_id,
+        organization_id=organization_id,
+        actor_id=uuid4(),
+        request_id=uuid4(),
+        state=HarnessState.PAUSED,
+        version=4,
+        checkpoint={"cursor": "step-2"},
+    )
+
+
+@pytest.mark.asyncio
+async def test_worker_restores_checkpoint_and_passes_it_to_harness_aware_handler():
+    organization_id, run_id = uuid4(), uuid4()
+    snapshot = make_harness_snapshot(
+        organization_id=organization_id,
+        run_id=run_id,
+    )
+    checkpoint_store = CheckpointStoreFake(snapshot=snapshot)
+    persistence = PersistenceFake()
+    handler = HarnessAwareHandlerFake()
+    worker = RecoveryWorker(
+        persistence=persistence,
+        coordinator=CoordinatorFake(
+            RecoveryPlan(run_id=run_id, action=RecoveryAction.CONTINUE_AFTER_COMPLETED)
+        ),
+        handler=handler,
+        worker_id="recovery-worker-harness",
+        checkpoint_store=checkpoint_store,
+    )
+
+    result = await worker.run_once(
+        organization_id=organization_id,
+        run_id=run_id,
+    )
+
+    assert result.outcome == "handled"
+    assert result.harness_snapshot == snapshot
+    assert len(handler.harness_calls) == 1
+    assert handler.harness_calls[0][2] == snapshot
+    assert handler.calls == []
+    assert len(persistence.released) == 1
+
+
+@pytest.mark.asyncio
+async def test_worker_does_not_resume_checkpoint_with_legacy_handler():
+    organization_id, run_id = uuid4(), uuid4()
+    snapshot = make_harness_snapshot(
+        organization_id=organization_id,
+        run_id=run_id,
+    )
+    handler = HandlerFake()
+    persistence = PersistenceFake()
+    worker = RecoveryWorker(
+        persistence=persistence,
+        coordinator=CoordinatorFake(
+            RecoveryPlan(run_id=run_id, action=RecoveryAction.START_PENDING_STEP)
+        ),
+        handler=handler,
+        worker_id="recovery-worker-harness",
+        checkpoint_store=CheckpointStoreFake(snapshot=snapshot),
+    )
+
+    result = await worker.run_once(
+        organization_id=organization_id,
+        run_id=run_id,
+    )
+
+    assert result.outcome == "deferred"
+    assert result.harness_snapshot == snapshot
+    assert "cannot consume it" in result.detail
+    assert handler.calls == []
+    assert len(persistence.released) == 1
+
+
+@pytest.mark.asyncio
+async def test_worker_blocks_execution_when_checkpoint_restore_is_corrupt():
+    organization_id, run_id = uuid4(), uuid4()
+    persistence = PersistenceFake()
+    handler = HarnessAwareHandlerFake()
+    worker = RecoveryWorker(
+        persistence=persistence,
+        coordinator=CoordinatorFake(
+            RecoveryPlan(run_id=run_id, action=RecoveryAction.START_PENDING_STEP)
+        ),
+        handler=handler,
+        worker_id="recovery-worker-harness",
+        checkpoint_store=CheckpointStoreFake(
+            error=HarnessPersistenceError("HARNESS_CHECKPOINT_SNAPSHOT_INVALID")
+        ),
+    )
+
+    result = await worker.run_once(
+        organization_id=organization_id,
+        run_id=run_id,
+    )
+
+    assert result.outcome == "blocked_checkpoint"
+    assert "SNAPSHOT_INVALID" in result.detail
+    assert handler.harness_calls == []
+    assert len(persistence.released) == 1
