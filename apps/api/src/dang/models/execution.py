@@ -28,8 +28,8 @@ class ModelExecutionRoute:
     def __post_init__(self) -> None:
         if not self.model_id.strip() or not self.adapter_id.strip():
             raise ValueError("Model and adapter IDs are required")
-        if self.lifecycle_status not in {"ga", "preview"}:
-            raise ValueError("Only explicitly approved GA or preview routes may execute")
+        if self.lifecycle_status not in {"ga", "preview", "unspecified"}:
+            raise ValueError("Retired or unknown lifecycle states cannot be registered for execution")
 
 
 class ModelNotExecutableError(LookupError):
