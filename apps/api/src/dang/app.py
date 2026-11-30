@@ -5,6 +5,7 @@ import os
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from hmac import compare_digest
+from typing import Literal
 from uuid import UUID, uuid4
 
 import httpx
@@ -64,6 +65,15 @@ class OperationAcceptBody(BaseModel):
     organization_id: UUID
     request_id: UUID | None = None
     request: ToolExecutionRequest
+
+
+class OperationResolveBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    organization_id: UUID
+    resolution: Literal["succeeded", "final_failure", "cancelled"]
+    reason: str = Field(min_length=1, max_length=1000)
+    result: dict | None = None
 
 
 def _configured_recovery_runner(
@@ -601,6 +611,83 @@ def create_app(
         if operation is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Operation not found")
         return operation
+
+    @application.post(
+        "/v1/operations/{operation_id}/resolve",
+        tags=["operations"],
+    )
+    async def resolve_unknown_operation(
+        operation_id: UUID,
+        body: OperationResolveBody,
+        credentials: HTTPAuthorizationCredentials | None = Depends(agent_bearer),  # noqa: B008
+    ) -> dict:
+        if operation_ledger is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Operation resolution is not configured",
+            )
+        if credentials is None or not credentials.credentials:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Bearer access token is required",
+            )
+        try:
+            identity = await identity_provider.authenticate(
+                access_token=credentials.credentials,
+                organization_id=body.organization_id,
+            )
+        except IdentityAuthenticationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired access token",
+            ) from exc
+        except IdentityAuthorizationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Active organization membership is required",
+            ) from exc
+        except IdentityProviderUnavailableError as exc:
+            logger.exception("Operation resolution identity verification failed")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Identity verification service is unavailable",
+            ) from exc
+
+        if identity.role not in {"owner", "admin", "manager"}:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="An active organization manager is required",
+            )
+        try:
+            resolved = await operation_ledger.resolve_unknown_operation(
+                organization_id=identity.organization_id,
+                operation_id=operation_id,
+                resolver_user_id=identity.user_id,
+                resolution=body.resolution,
+                reason=body.reason,
+                result=body.result,
+            )
+        except httpx.HTTPError as exc:
+            logger.exception("Unknown operation resolution failed")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Operation resolution service is unavailable",
+            ) from exc
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Operation resolution request is invalid",
+            ) from exc
+        if not resolved:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Operation is not awaiting unknown-outcome resolution",
+            )
+        return {
+            "operation_id": str(operation_id),
+            "status": body.resolution,
+            "resolved": True,
+        }
 
     @application.post(
         "/internal/operations/run-batch",
