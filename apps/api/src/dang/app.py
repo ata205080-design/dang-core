@@ -150,6 +150,8 @@ def create_app(
     knowledge_scheduler = build_knowledge_scheduler(
         worker=knowledge_worker,
         enabled=settings.dang_knowledge_worker_enabled,
+        interval_seconds=settings.dang_knowledge_worker_interval_seconds,
+        batch_size=settings.dang_knowledge_worker_batch_size,
     )
 
     lifespan = build_lifespan(
