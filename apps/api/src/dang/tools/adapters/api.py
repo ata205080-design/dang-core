@@ -108,6 +108,7 @@ class ApiFunctionExecutor:
         targets: Mapping[tuple[UUID, str], ApiTarget],
         *,
         transport: httpx.AsyncBaseTransport | None = None,
+        proxy_url: str | None = None,
         resolver: Callable[..., Any] = socket.getaddrinfo,
     ) -> None:
         if not targets:
@@ -127,6 +128,7 @@ class ApiFunctionExecutor:
                 raise ValueError("API targets must use valid references and ApiTarget values")
         self._targets = dict(targets)
         self._transport = transport
+        self._proxy_url = proxy_url
         self._resolver = resolver
 
     @staticmethod
@@ -255,6 +257,7 @@ class ApiFunctionExecutor:
                 follow_redirects=False,
                 trust_env=False,
                 transport=self._transport,
+                proxy=self._proxy_url,
             ) as client:
                 async with client.stream(
                     "POST", target.url, content=body, headers=headers
