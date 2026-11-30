@@ -10,7 +10,7 @@ Branch: `feature/operation-ledger-outbox`
 - Each write requires a caller-supplied UUID lease token. The existing database trigger and RPC contract enforce active run-lease fencing at the write boundary.
 - The next append index is derived from the tenant-scoped, contiguous run-step state. A single active lease owner is required to avoid concurrent index allocation.
 - Snapshots are JSON encoded, schema-versioned, capped at 60 KiB (below the database 64 KiB row-payload guard), and restored through Pydantic validation.
-- Restore validates the requested run ID and organization against the snapshot, and fails closed if the latest checkpoint is corrupt, unsupported, or not committed. It never silently falls back to an older checkpoint.
+- Restore validates the requested run ID and organization against the snapshot, and fails closed if the latest checkpoint is corrupt, unsupported, or not committed. It never silently falls back to an older checkpoint. Save rejects stale or duplicate snapshot versions before appending.
 - Checkpoint dictionaries reject common credential-bearing key names (password, secret, token, authorization, cookie, credential, API key).
 - Added tests for round-trip restore, append index allocation, missing run/lease, rejected writes, oversized/secret payloads, corrupt latest checkpoint, and tenant mismatch.
 - RecoveryWorker can optionally restore the latest checkpoint while holding its run lease and pass it to a Harness-aware recovery handler. If a checkpoint exists but the handler cannot consume it, execution is deferred. If restore is corrupt or unavailable, execution is blocked and the lease is released.
@@ -26,7 +26,7 @@ The run-step RPC requires an existing `agent_runs` row, and writes of succeeded/
 ## Explicit limitations
 
 - The adapter is not yet wired into the foreground AgentCore request path. RecoveryWorker can restore and hand the snapshot to an explicitly Harness-aware handler, but no production handler currently reconstructs the full plan and resumes the remaining AgentCore steps.
-- The current application request path still lacks a verified, wired run-creation call that creates the `agent_runs` row before the API run. The seven canonical baseline migration SQL bodies are missing, so the exact run table creation/status contract cannot be reconstructed safely.
+- The current application request path still lacks a verified, wired run-creation call that creates the `agent_runs` row before the API run. A read-only check of all available branches and Git history found none of the seven original baseline SQL files; the exact run table creation/status contract cannot be reconstructed safely.
 - A run's plan, current execution cursor, prior tool outputs, and pending approvals still need a canonical, bounded resume envelope and orchestrator integration. Do not serialize credentials, raw authorization data, or unrestricted tool payloads into a checkpoint.
 - Existing feature migrations are source-only. The canonical database migration gate remains blocked until all seven exact baseline SQL files are recovered and the complete chain is replayed and reviewed.
 - No migration, database mutation, worker activation, merge, or deployment was performed.
