@@ -9,11 +9,18 @@ from uuid import UUID
 
 from dang.core.responder import FinalResponseGenerator
 from dang.core.harness import (
-    HarnessPolicy, HarnessSnapshot, HarnessState, transition_run,
+    HarnessPolicy,
+    HarnessSnapshot,
+    HarnessState,
+    transition_run,
 )
 from dang.core.loop_controller import (
-    LoopDecision, LoopObservation, LoopUsageDelta, apply_loop_decision,
-    evaluate_loop, record_trusted_usage,
+    LoopDecision,
+    LoopObservation,
+    LoopUsageDelta,
+    apply_loop_decision,
+    evaluate_loop,
+    record_trusted_usage,
 )
 from dang.guardrails.engine import GuardrailDecision, GuardrailEngine
 from dang.knowledge.contracts import KnowledgeSearchResult
@@ -215,7 +222,7 @@ class AgentCore:
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
-            harness_snapshot=run_snapshot,
+                    harness_snapshot=run_snapshot,
                     error_code="DEPENDENCY_NOT_MET",
                 )
             if step.tool is None:
@@ -225,7 +232,6 @@ class AgentCore:
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
-
                     harness_snapshot=run_snapshot,
                     error_code="TOOL_DEFINITION_MISSING",
                 )
@@ -273,7 +279,9 @@ class AgentCore:
             idempotency_key = hashlib.sha256(canonical_input.encode("utf-8")).hexdigest()
             fingerprint_input = json.dumps(
                 {"tool_id": step.tool.tool_id, "arguments": resolved_arguments},
-                sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
             )
             action_fingerprint = hashlib.sha256(
                 fingerprint_input.encode("utf-8")
@@ -318,7 +326,10 @@ class AgentCore:
             results.append((step.step_id, result))
             run_snapshot = record_trusted_usage(
                 run_snapshot,
-                LoopUsageDelta(completed_steps=1, tool_calls=1),
+                LoopUsageDelta(
+                    completed_steps=int(result.status == ExecutionStatus.SUCCEEDED),
+                    tool_calls=1,
+                ),
                 expected_version=run_snapshot.version,
             )
 
@@ -328,7 +339,8 @@ class AgentCore:
                 continue
             if result.status == ExecutionStatus.AWAITING_APPROVAL:
                 run_snapshot = transition_run(
-                    run_snapshot, HarnessState.WAITING_FOR_APPROVAL,
+                        run_snapshot,
+                    HarnessState.WAITING_FOR_APPROVAL,
                     expected_version=run_snapshot.version,
                 )
                 return AgentRunResult(
@@ -371,7 +383,6 @@ class AgentCore:
                 guardrails=guardrail_decision,
                 step_results=tuple(results),
                 knowledge_sources=knowledge_sources,
-
                 harness_snapshot=run_snapshot,
                 error_code=result.error_code,
             )
