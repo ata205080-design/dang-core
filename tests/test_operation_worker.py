@@ -44,11 +44,13 @@ class FakeLedger:
         self.renew_result = "valid"
         self.renewed_outbox = []
         self.renew_outbox_result = True
+        self.claimed_outbox_lease_seconds = None
 
     async def reconcile_expired_operations(self, *, limit):
         return 0
 
-    async def claim_outbox(self, *, worker_id, limit):
+    async def claim_outbox(self, *, worker_id, limit, lease_seconds=60):
+        self.claimed_outbox_lease_seconds = lease_seconds
         return self.events
 
     async def claim_operation(
@@ -262,6 +264,7 @@ async def test_worker_does_not_redeliver_after_handler_error_and_lost_lease():
     assert handler.calls == 1
     assert ledger.completed_operations[0]["status"] == "unknown_outcome"
     assert ledger.completed_outbox
+    assert ledger.claimed_outbox_lease_seconds == 60
     assert ledger.failed_outbox == []
 
 
