@@ -52,3 +52,11 @@ Source and tests were read back from the target branch. GitHub Actions jobs asso
 ## Non-actions
 
 No SQL migration, Supabase mutation, n8n workflow/configuration change, worker activation, secret change, merge, deployment, or release was performed.
+
+
+## Follow-up — terminal lifecycle parity (2026-11-30)
+
+- Corrected three pre-dispatch early-return paths in AgentCore so the Harness state matches the returned run status: unmet dependencies transition to FAILED, missing tool definitions transition to REJECTED, and argument-binding failures transition to FAILED.
+- Each transition records the same bounded error code returned by AgentRunResult; no tool dispatch is added to these paths.
+- Added regression coverage for dependency failure, missing tool definition, and argument-binding failure terminal snapshots.
+- Source and tests were read back from the target branch. Automated test execution is not verified; no passing CI claim is made.
