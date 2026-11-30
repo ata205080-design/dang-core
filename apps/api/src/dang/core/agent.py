@@ -131,6 +131,13 @@ class AgentCore:
         conversation_context: str = "",
         access_token: str | None = None,
     ) -> AgentRunResult:
+        run_snapshot = HarnessSnapshot(
+            run_id=context.request_id,
+            organization_id=context.organization_id,
+            actor_id=context.user_id,
+            request_id=context.request_id,
+            policy=self._harness_policy,
+        )
         tools = await self._tool_registry.list_available(context.organization_id)
         effective_permissions = set(context.permissions)
         effective_permissions.update(
@@ -175,15 +182,10 @@ class AgentCore:
             )
             knowledge_sources = tuple(source_references)
 
-        run_snapshot = HarnessSnapshot(
-            run_id=trusted_context.request_id,
-            organization_id=trusted_context.organization_id,
-            actor_id=trusted_context.user_id,
-            request_id=trusted_context.request_id,
-            policy=self._harness_policy,
-        )
         run_snapshot = transition_run(
-            run_snapshot, HarnessState.PLANNING, expected_version=run_snapshot.version
+            run_snapshot,
+            HarnessState.PLANNING,
+            expected_version=run_snapshot.version,
         )
 
         with capture_model_usage() as planning_usage:
