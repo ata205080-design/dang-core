@@ -460,9 +460,13 @@ class DurableRunCoordinator:
             HarnessState.PAUSED,
         }:
             raise DurableRunStoreContractError("DURABLE_RUN_CHECKPOINT_NOT_SUSPENDED")
-        if not 1 <= snapshot.checkpoint_version <= 2147483647:
+        if snapshot.checkpoint_version < 1:
+            raise DurableRunStoreContractError("DURABLE_RUN_CHECKPOINT_VERSION_REQUIRED")
+        if snapshot.checkpoint_version > 2147483647:
             raise DurableRunStoreContractError("DURABLE_RUN_CHECKPOINT_VERSION_OUT_OF_RANGE")
-        if not 1 <= snapshot.version <= 2147483647:
+        if snapshot.version < 1:
+            raise DurableRunStoreContractError("DURABLE_RUN_SNAPSHOT_VERSION_REQUIRED")
+        if snapshot.version > 2147483647:
             raise DurableRunStoreContractError("DURABLE_RUN_SNAPSHOT_VERSION_OUT_OF_RANGE")
         saved = await self._store.suspend_run(
             organization_id=start.record.organization_id,
