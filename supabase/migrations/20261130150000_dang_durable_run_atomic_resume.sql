@@ -12,6 +12,7 @@ create table public.agent_run_resume_requests (
     actor_id uuid not null references auth.users(id) on delete cascade,
     request_id text not null,
     worker_id text not null check (length(btrim(worker_id)) between 1 and 128),
+    lease_seconds integer not null check (lease_seconds between 15 and 300),
     expected_checkpoint_version integer not null check (expected_checkpoint_version >= 1),
     expected_snapshot_version integer not null check (expected_snapshot_version >= 0),
     request_fingerprint text not null check (request_fingerprint ~ '^[0-9a-f]{64}$'),
@@ -101,6 +102,7 @@ begin
                     'actor_id', p_actor_id,
                     'request_id', p_request_id,
                     'worker_id', btrim(p_worker_id),
+                    'lease_seconds', p_lease_seconds,
                     'checkpoint_version', p_expected_checkpoint_version,
                     'snapshot_version', p_expected_snapshot_version
                 )::text,
@@ -123,6 +125,7 @@ begin
            or v_prior.actor_id <> p_actor_id
            or v_prior.request_id <> p_request_id::text
            or v_prior.worker_id <> btrim(p_worker_id)
+           or v_prior.lease_seconds <> p_lease_seconds
            or v_prior.expected_checkpoint_version <> p_expected_checkpoint_version
            or v_prior.expected_snapshot_version <> p_expected_snapshot_version
            or v_prior.request_fingerprint <> v_fingerprint
@@ -263,11 +266,11 @@ begin
 
     insert into public.agent_run_resume_requests (
         organization_id, idempotency_key, run_id, actor_id, request_id,
-        worker_id, expected_checkpoint_version, expected_snapshot_version,
+        worker_id, lease_seconds, expected_checkpoint_version, expected_snapshot_version,
         request_fingerprint, lease_token, lease_expires_at
     ) values (
         p_organization_id, btrim(p_idempotency_key), p_run_id, p_actor_id,
-        p_request_id::text, btrim(p_worker_id), p_expected_checkpoint_version,
+        p_request_id::text, btrim(p_worker_id), p_lease_seconds, p_expected_checkpoint_version,
         p_expected_snapshot_version, v_fingerprint, v_token, v_expires_at
     );
 
