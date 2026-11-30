@@ -84,3 +84,22 @@ The existing single-independent-tool durable-acceptance condition is intentional
 ## Acceptance gate
 
 Phase 144 cannot be marked implemented or passed until the run lifecycle coordinator is integrated, crash-window tests pass, full disposable migration replay passes, and recovery is proven to resume safely under a newly acquired lease.
+
+
+## Implementation checkpoint — 2026-11-30
+
+The first domain-level coordinator contract and fake-store tests have been added on the working branch:
+
+- `apps/api/src/dang/core/durable_run.py`
+  - typed `DurableRunStore` protocol with atomic create-or-get and lease-claim boundaries;
+  - immutable `DurableRunRecord` and `DurableRunStart` results;
+  - server-side request fingerprint derived from request text, language and data classification;
+  - tenant, actor, request ID and fingerprint equality checks on returned records;
+  - terminal-run short circuit;
+  - execution lease required before returning an acquired outcome; missing or mismatched fencing token fails closed.
+- `tests/test_durable_run.py`
+  - fake-store coverage for acquisition, duplicate request identity, changed-payload conflict, terminal duplicate, busy/not-claimable leases, concurrent create-or-get identity, missing fencing token, and invalid worker/lease configuration.
+
+This is deliberately a domain contract plus fake adapter only. It is **not wired into AgentCore or the runtime**, and no Supabase create/get-or-create adapter exists yet. The canonical database does not currently prove a persisted request-fingerprint column/contract, so no database adapter was guessed or implemented.
+
+The latest test commit was read back from GitHub. A workflow run was returned for the immediately preceding commit, but its job exposed no steps; the latest commit currently has no workflow run returned by the connected commit-runs query. Therefore these tests are **not verified as executed or passing**. Static review found no lines over the configured 100-character Ruff limit; this is not a substitute for running Ruff or pytest.
