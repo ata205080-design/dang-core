@@ -21,7 +21,7 @@ Requires a Supabase bearer token and active organization membership with role `o
 - `GOOGLE_CLOUD_PROJECT`: enables Agent Platform Model Garden discovery.
 - `GOOGLE_CLOUD_MODEL_CATALOG_LOCATION`: Agent Platform Model Garden location; defaults to `us-central1`. ADC must have permission to list publisher models.
 - `DANG_LLM_GEMINI_API_KEY`: enables configured Gemini text generation providers.
-- `DANG_LLM_GEMINI_MODELS`: comma-separated model IDs, or `all` to discover every API-key-visible Gemini model advertising `generateContent` at startup. Preview/experimental models are excluded unless `DANG_LLM_GEMINI_PREVIEW_MODELS_ENABLED=true`; retired/deprecated models are excluded. Each selected model is checked with Developer API `models.get` on first use. Startup discovery fails closed if Google is unreachable or the pagination safety cap is exceeded. The legacy single-model setting `DANG_LLM_GEMINI_MODEL` remains supported.
+- `DANG_LLM_GEMINI_MODELS`: comma-separated model IDs, or `all` to discover every API-key-visible Gemini model advertising `generateContent` and suitable for text output at startup. Preview/experimental models are excluded unless `DANG_LLM_GEMINI_PREVIEW_MODELS_ENABLED=true`; retired/deprecated models are excluded. Each selected model is checked with Developer API `models.get` on first use. Startup discovery fails closed if Google is unreachable or the pagination safety cap is exceeded. The legacy single-model setting `DANG_LLM_GEMINI_MODEL` remains supported.
 
 ## Safety and metadata limits
 
@@ -53,4 +53,4 @@ DANG_LLM_PREFERRED_PROVIDERS=gemini
 DANG_LLM_ALLOWED_PROVIDERS=gemini
 ```
 
-Each configured model is a separate router candidate. The legacy single model setting remains compatible. The router keeps the configured model order when `gemini` is the preferred provider group. Model IDs must be supplied as bare `gemini-...` IDs, not resource paths. The model catalog and the `all` selector are dynamic. Only models that Google lists for this API key and that advertise `generateContent` are registered; preview models require explicit opt-in and retired models are filtered.
+Each configured model is a separate router candidate. The legacy single model setting remains compatible. The router keeps the configured model order when `gemini` is the preferred provider group. Model IDs must be supplied as bare `gemini-...` IDs, not resource paths. The model catalog and the `all` selector are dynamic. Only models that Google lists for this API key, advertise `generateContent`, and pass the text-output capability filter are registered; preview models require explicit opt-in and retired models are filtered.
