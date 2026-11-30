@@ -211,5 +211,6 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Snapshot writes are capped below the existing 64 KiB database limit, reject common secret-bearing keys, and use strict tenant/run validation on restore.
 - Latest checkpoint corruption, unsupported schema, uncommitted checkpoint, or failed write stops recovery; the store does not silently fall back to older state.
 - Added tests for round-trip, append ordering, lease requirement, missing run, write rejection, secret/size limits, corruption, and tenant mismatch.
-- The store is not yet wired into AgentCore/RecoveryWorker. Run creation and full restart-safe orchestration remain blocked by missing exact canonical baseline SQL sources and an unverified run-creation call path.
+- RecoveryWorker can optionally restore the latest checkpoint while holding its run lease and pass it to a Harness-aware handler. It defers rather than executing when a checkpoint exists but the handler cannot consume it, and blocks on corrupt checkpoint state. The foreground AgentCore path and a production Harness-aware resume handler remain unwired.
+- Run creation and full restart-safe orchestration remain blocked by missing exact canonical baseline SQL sources and an unverified run-creation call path.
 - Report: `docs/architecture/PHASE_143_DURABLE_HARNESS_CHECKPOINT_STORE_2026-11-30.md`.
