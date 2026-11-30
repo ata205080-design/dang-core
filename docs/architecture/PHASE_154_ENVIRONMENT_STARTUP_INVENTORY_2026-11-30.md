@@ -156,3 +156,8 @@ The model router now accepts the same validated `Settings` snapshot as Agent Cor
 ## Knowledge ingestion, OCR, embedding and reranker configuration centralization
 
 The Knowledge runtime factory now accepts the validated Settings snapshot and no longer reads process environment directly. Centralized fields cover embedding provider/endpoint/key/transport opt-in/dimensions/batch size, tokenizer and chunk limits, upload and archive expansion limits, ClamAV host/port/timeout, OCR engine/languages/timeouts/output/pages/DPI/image-pixel limits and binary paths, Gemini embedding/language models, reranker endpoint/key/transport opt-in/batch size, and knowledge worker identity/lease/heartbeat/concurrency. Existing defaults and environment variable names are retained. The FastAPI app passes its startup snapshot into `build_knowledge_runtime`; the standalone `worker_main` still has a separate process-level batch-size and `LOG_LEVEL` contract which is not silently changed here. Tests were updated to validate central parsing and bounds; execution remains pending.
+
+
+## Google audio runtime configuration centralization
+
+The Google audio runtime now accepts the API startup Settings snapshot rather than reading process environment directly. Centralized values include Google Cloud project/region, Chirp region, Cloud TTS region, STT/TTS/understanding model IDs, and the 1 KiB–14 MiB audio upload bound. Gemini keys are reused from the same `SecretStr` settings already used by the model router. FastAPI passes the same Settings object into audio runtime construction. Focused tests cover missing project/region and configuration bounds; execution remains pending.
