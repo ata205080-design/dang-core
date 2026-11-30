@@ -60,3 +60,11 @@ The adapter and worker are not wired into the production runtime or a scheduled 
 5. Obtain explicit approval before applying this migration to canonical Supabase or activating any n8n workflow.
 
 This file and the migration are repository artifacts only; they do not prove that the migration has been applied or that the new worker flow is live.
+
+
+## Runtime follow-up — accepted external execution references (2026-11-30)
+
+- The optional runtime factory now composes the ledger, trusted tool-operation handler, and outbox worker when DANG_OPERATION_WORKER_ENABLED is explicitly enabled; the internal run-batch endpoint also requires its separate configured worker key. This is opt-in wiring, not evidence that a worker or scheduler is active in production.
+- When the downstream dispatcher reports ACCEPTED, the handler keeps the operation in the conservative unknown_outcome hold state (acceptance is not completion) and now persists workflow_execution_id in the operation result when the provider supplied one. It does not retry the side effect.
+- This preserves the external reference for status inspection/manual reconciliation. Automated polling/reconciliation of that provider execution is not yet connected to this operation worker path.
+- Added a regression test for accepted provider work with an execution ID. Source/test read-back only; automated execution remains unverified.
