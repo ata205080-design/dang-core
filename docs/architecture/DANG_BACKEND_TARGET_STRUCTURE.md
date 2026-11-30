@@ -27,49 +27,32 @@ The following is the logical target. It is not an instruction to create empty fi
 
 ```text
 dang-core/
-├── apps/api/
-│   ├── src/dang/
-│   │   ├── main.py
-│   │   ├── lifespan.py
-│   │   ├── core/
-│   │   ├── api/v1/
-│   │   ├── harness/
-│   │   ├── agents/
-│   │   ├── guardrails/
-│   │   ├── models/
-│   │   ├── knowledge/
-│   │   ├── memory/
-│   │   ├── tools/
-│   │   ├── workflows/
-│   │   ├── billing/
-│   │   ├── audit/
-│   │   ├── operations/
-│   │   ├── db/
-│   │   ├── schemas/
-│   │   └── utils/
-│   └── pyproject.toml
-├── worker/
-│   ├── main.py
-│   ├── tasks/
-│   └── scheduler.py
+├── apps/
+│   └── api/
+│       └── src/dang/                 # FastAPI application package
+├── worker/                           # Separate worker processes; cloud services
 ├── tests/
 │   ├── unit/
 │   ├── integration/
 │   ├── security/
 │   └── fixtures/
 ├── infra/
-│   ├── docker/
-│   ├── redis/
+│   ├── cloud/
+│   │   └── render/                   # Cloud deployment notes/configuration
+│   ├── redis/                        # Only if separately approved and required
 │   ├── deployment/
 │   └── monitoring/
+├── deploy/
+│   └── egress-proxy/                 # Independently deployed Squid proxy artifacts
 ├── scripts/
 ├── docs/
+│   ├── architecture/
+│   └── operations/
 ├── .github/workflows/
 ├── .env.example
-├── Dockerfile
-├── docker-compose.yml
+├── pyproject.toml                    # Root package metadata; installs apps/api/src
 ├── README.md
-└── render.yaml
+└── render.yaml                       # Native Python Render Blueprint
 ```
 
 The package-level target names and responsibilities are specified in the user-approved architecture tree. New files should be introduced only when an existing module cannot safely own that responsibility.
@@ -100,7 +83,7 @@ The inventory below is based on the actual repository tree at the baseline commi
 | Schemas/contracts | Domain `contracts.py` files and Pydantic models in existing modules | Distributed by bounded context; do not create a second schema source of truth |
 | Worker | `knowledge/worker_main.py`, knowledge worker, operation worker/scheduler, privacy worker, recovery worker | Existing specialized workers; consolidate entrypoints only after lifecycle and deployment behavior are tested |
 | Tests | Existing flat `tests/test_*.py` suite | Existing suite; reorganize only with pytest collection/import parity checks |
-| Infrastructure | `deploy/egress-proxy/*`, `.github/workflows/*`, scripts | Existing deployment/security artifacts; Docker/Redis/monitoring scaffolding is not yet a verified runtime |
+| Infrastructure | `deploy/egress-proxy/*`, `render.yaml`, `.github/workflows/*`, scripts | Native Python cloud deployment is defined; Redis, workers, proxy and monitoring remain separate infrastructure work |
 
 ### Confirmed gaps (not to be papered over with empty files)
 
