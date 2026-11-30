@@ -110,3 +110,71 @@ def evaluate_loop(
         observed_at=observed_at,
     )
 
+
+
+class LoopUsageDelta(BaseModel):
+    """Trusted metering delta from provider/tool adapters; never model-authored."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    completed_steps: int = Field(default=0, ge=0, le=100)
+    tool_calls: int = Field(default=0, ge=0, le=200)
+    model_calls: int = Field(default=0, ge=0, le=300)
+    total_tokens: int = Field(default=0, ge=0, le=2_000_000)
+    estimated_cost_microusd: int = Field(default=0, ge=0, le=100_000_000)
+
+
+def record_trusted_usage(snapshot: HarnessSnapshot, delta: LoopUsageDelta) -> HarnessSnapshot:
+    """Return a new run snapshot with metering from trusted runtime adapters."""
+    from dang.core.harness import HarnessCounters
+
+    current = snapshot.counters
+    updated = HarnessCounters(
+        completed_steps=current.completed_steps + delta.completed_steps,
+        tool_calls=current.tool_calls + delta.tool_calls,
+        model_calls=current.model_calls + delta.model_calls,
+        total_tokens=current.total_tokens + delta.total_tokens,
+        estimated_cost_microusd=current.estimated_cost_microusd
+        + delta.estimated_cost_microusd,
+    )
+    return HarnessSnapshot.model_validate(
+        {
+            **snapshot.model_dump(),
+            "counters": updated.model_dump(),
+            "version": snapshot.version + 1,
+            "updated_at": datetime.now(UTC),
+        }
+    )
+
+
+def apply_loop_decision(
+    snapshot: HarnessSnapshot,
+    evaluation: LoopEvaluation,
+    *,
+    expected_version: int,
+) -> HarnessSnapshot:
+    """Translate a loop decision into a safe Harness lifecycle transition."""
+    from dang.core.harness import HarnessState, transition_run
+
+    if evaluation.decision == LoopDecision.CONTINUE:
+        if snapshot.state != HarnessState.RUNNING:
+            raise ValueError("LOOP_CONTINUE_REQUIRES_RUNNING_STATE")
+        return snapshot
+    if evaluation.decision == LoopDecision.PAUSE_FOR_BUDGET:
+        target = HarnessState.PAUSED
+        error_code = None
+    elif evaluation.decision in {
+        LoopDecision.PAUSE_FOR_REVIEW,
+        LoopDecision.STOP_REPEATED_ACTION,
+    }:
+        target = HarnessState.WAITING_FOR_USER
+        error_code = None
+    else:
+        raise ValueError("LOOP_DECISION_UNSUPPORTED")
+
+    return transition_run(
+        snapshot,
+        target,
+        expected_version=expected_version,
+        error_code=error_code,
+    )
