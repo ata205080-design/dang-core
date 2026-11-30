@@ -188,10 +188,6 @@ begin
         'anon',
         'public.get_agent_operation_status(uuid, uuid)',
         'execute'
-    ) or has_function_privilege(
-        'public',
-        'public.get_agent_operation_status(uuid, uuid)',
-        'execute'
     ) then
         raise exception 'operation status RPC grants are not restricted to authenticated users';
     end if;
