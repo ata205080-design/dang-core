@@ -258,12 +258,18 @@ def restore_resume_envelope(
             if (
                 not isinstance(raw_dependencies, list)
                 or len(raw_dependencies) > 11
-                or any(not isinstance(item, str) or len(item) > 32 for item in raw_dependencies)
+                or any(
+                    not isinstance(item, str) or len(item) > 32
+                    for item in raw_dependencies
+                )
                 or len(set(raw_dependencies)) != len(raw_dependencies)
             ):
                 raise ResumeContractError("RESUME_PLAN_DEPENDENCY_INVALID")
             dependencies = tuple(raw_dependencies)
-            if any(dependency not in seen_ids - {step_id} for dependency in dependencies):
+            if any(
+                dependency not in seen_ids - {step_id}
+                for dependency in dependencies
+            ):
                 raise ResumeContractError("RESUME_PLAN_DEPENDENCY_INVALID")
             seen_ids.add(step_id)
             if not isinstance(raw["approval_required"], bool):
@@ -273,7 +279,10 @@ def restore_resume_envelope(
             kind = raw["kind"]
             tool = None
             if kind == "tool":
-                if not isinstance(raw["tool_id"], str) or not isinstance(raw["tool_version"], str):
+                if (
+                    not isinstance(raw["tool_id"], str)
+                    or not isinstance(raw["tool_version"], str)
+                ):
                     raise ResumeContractError("RESUME_PLAN_TOOL_REFERENCE_INVALID")
                 tool = available.get(raw["tool_id"])
                 if tool is None or tool.version != raw["tool_version"]:
