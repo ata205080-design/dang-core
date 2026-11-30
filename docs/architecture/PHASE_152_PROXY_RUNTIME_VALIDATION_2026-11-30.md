@@ -213,3 +213,20 @@ regression tests in the branch, but those tests have not executed in CI.
 
 **Gate remains closed:** do not enable production egress enforcement, start
 production queue workers, deploy, or merge based on these unexecuted tests.
+
+
+## Squid image pin — 2026-11-30
+
+The CI image has now been changed from the mutable `ubuntu/squid:latest` tag
+to Canonical's multi-platform stable manifest digest:
+
+`ubuntu/squid@sha256:51e524f1b8c72b5ce15c288ba0b1618771cee09dc1a317b0dd7d81dc4f441312`
+
+The digest is listed for Canonical's `ubuntu/squid:7.2-26.04_stable` image
+on Docker Hub. The CI runner is Ubuntu 24.04 x86_64, so Docker selects the
+linux/amd64 platform manifest from this pinned index. This resolves the
+mutable-tag reproducibility issue for the CI image; it does not prove that the
+image has been pulled or that the Squid probes have passed. The deployment
+image must be reviewed and pinned to the same approved digest before release.
+
+Source: Canonical's verified Docker Hub image tags and stable image manifest.
