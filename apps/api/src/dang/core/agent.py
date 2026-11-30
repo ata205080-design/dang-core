@@ -30,6 +30,7 @@ from dang.planner.bindings import (
     set_json_pointer,
 )
 from dang.planner.planner import ExecutionPlan, Planner
+from dang.providers.usage import capture_model_usage
 from dang.tools.contracts import (
     ExecutionStatus,
     ToolExecutionRequest,
