@@ -104,3 +104,10 @@ This is a source-level correction only. Tests have been added but are not claime
 - The n8n observer additionally now requires the returned execution ID to be an exact string match; a coercible numeric ID is rejected. Added a negative regression test. Source read-back is pending final verification and CI remains unverified.
 
 - Baseline-source recovery search (2026-11-30): checked the repository default branch and all ten currently listed branches for the seven manifest migration filenames; none contains those SQL files. Queried GitHub commit history by each exact migration path; no prior commit was returned. This repository's visible branch/history set therefore does not provide an authoritative source to restore from. Continue to treat the missing baseline as a hard blocker; do not reconstruct from the live schema or from later migrations.
+
+
+## Canonical Supabase read-only verification — 2026-11-30
+
+The manifest identifies canonical project `xxcofgrqofonjqrckkze`; this exact reference was verified against the Supabase project metadata (name DANG, region eu-central-1, status ACTIVE_HEALTHY). Read-only live inspection confirmed the seven baseline migration versions listed in this report and the public `agent_runs` table. It did **not** find public `agent_run_steps` or `agent_run_leases` relations, nor public RPC functions matching `agent_run%`, `run_lease%`, or `run_step%`. The live `agent_runs.status` check currently allows queued/running/succeeded/blocked/failed/cancelled; it does not show the later feature status `awaiting_approval`.
+
+This means the Phase 143 checkpoint adapter's required run-step and lease-fencing database contracts are not present in the canonical database at this inspection time. The later feature migrations that define those contracts remain unapplied according to the live migration ledger. The existing `agent_runs` table alone is insufficient to save or restore checkpoints. No DDL, data write, migration, or function execution was performed; only project metadata, migration inventory, table catalog, and PostgreSQL catalog SELECTs were read.
