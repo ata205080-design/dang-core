@@ -256,12 +256,13 @@ class RecoveryWorker:
             raise ValueError("Acquired run lease did not include a fencing token")
 
         try:
-            return await self._run_with_heartbeat(
+            result = await self._run_with_heartbeat(
                 organization_id=organization_id,
                 run_id=run_id,
                 lease=lease,
             )
         except LeaseOwnershipLost:
+            # The lease may already belong to another worker. Never release it.
             return RecoveryWorkerResult(
                 outcome="lease_lost",
                 detail=(
@@ -270,17 +271,24 @@ class RecoveryWorker:
                 ),
             )
         except LeaseRenewalUnconfirmed:
+            # A timeout is ambiguous: releasing could let another worker repeat
+            # an external side effect that cancellation did not actually stop.
+            # Leave the lease to expire naturally instead.
             return RecoveryWorkerResult(
                 outcome="lease_unconfirmed",
                 detail=(
                     "Lease renewal could not be confirmed; recovery stopped. "
-                    "Observe the external execution before considering a retry."
+                    "The lease was left to expire; observe the external execution "
+                    "before considering a retry."
                 ),
             )
-        finally:
-            await self._persistence.release_run_lease(
-                organization_id=organization_id,
-                run_id=run_id,
-                worker_id=self._worker_id,
-                lease_token=lease.lease_token,
-            )
+
+        # Only a normally completed recovery path releases its lease. Exceptions
+        # and task cancellation leave it fenced until natural expiry.
+        await self._persistence.release_run_lease(
+            organization_id=organization_id,
+            run_id=run_id,
+            worker_id=self._worker_id,
+            lease_token=lease.lease_token,
+        )
+        return result
