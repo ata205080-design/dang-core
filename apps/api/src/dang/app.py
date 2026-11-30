@@ -1,11 +1,8 @@
 from __future__ import annotations
 
-import logging
 from dataclasses import asdict
 from hmac import compare_digest
 from uuid import uuid4
-
-import httpx
 from fastapi import FastAPI, Header, HTTPException
 
 from dang.api.v1.actions import build_actions_router
@@ -32,6 +29,7 @@ from dang.tools.operation_scheduler import build_operation_scheduler
 from dang.tools.recovery_batch import RecoveryBatchRunner
 from dang.tools.recovery_runtime import build_recovery_batch_runner
 from dang.tools.recovery_verifiers import ToolEffectVerifierRegistry
+
 
 def _configured_recovery_runner(
     supabase_client: SupabaseRestClient,
