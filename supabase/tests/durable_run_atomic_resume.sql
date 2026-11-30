@@ -119,7 +119,7 @@ begin
 
     v_resume := public.resume_agent_run(
         v_org, v_run, v_user, v_request, 'worker-resume', 60,
-        1, 6, 'resume-idempotency-002'
+        1, 6, 'resume-idempotency-001'
     );
     if v_resume->>'outcome' <> 'lost' then
         raise exception 'Reused idempotency key with changed snapshot version was not rejected';
@@ -211,7 +211,7 @@ begin
 
     v_resume := public.resume_agent_run(
         v_org, v_run, gen_random_uuid(), v_request, 'worker-resume',
-        60, 1, 8, 'foreign-actor-resume'
+        60, 1, 7, 'resume-idempotency-001'
     );
     if v_resume->>'outcome' <> 'lost' then
         raise exception 'Foreign actor reused another actor resume idempotency key';
