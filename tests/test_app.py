@@ -467,6 +467,7 @@ class KnowledgeWorkerFake:
 
 
 def test_knowledge_worker_scheduler_is_disabled_by_default(monkeypatch):
+    monkeypatch.setenv("DANG_KNOWLEDGE_ENABLED", "false")
     from types import SimpleNamespace
 
     monkeypatch.delenv("DANG_KNOWLEDGE_WORKER_ENABLED", raising=False)
@@ -478,12 +479,14 @@ def test_knowledge_worker_scheduler_is_disabled_by_default(monkeypatch):
 
 
 def test_knowledge_worker_scheduler_requires_a_configured_worker(monkeypatch):
+    monkeypatch.setenv("DANG_KNOWLEDGE_ENABLED", "false")
     monkeypatch.setenv("DANG_KNOWLEDGE_WORKER_ENABLED", "true")
     with pytest.raises(RuntimeError, match="requires a configured knowledge worker"):
         create_app(supabase_client=object())
 
 
 def test_knowledge_worker_scheduler_starts_and_stops_with_fastapi_lifespan(monkeypatch):
+    monkeypatch.setenv("DANG_KNOWLEDGE_ENABLED", "false")
     from types import SimpleNamespace
 
     monkeypatch.setenv("DANG_KNOWLEDGE_WORKER_ENABLED", "true")
@@ -506,6 +509,7 @@ def test_knowledge_worker_scheduler_starts_and_stops_with_fastapi_lifespan(monke
 
 
 def test_knowledge_worker_scheduler_poll_uses_configured_batch_size(monkeypatch):
+    monkeypatch.setenv("DANG_KNOWLEDGE_ENABLED", "false")
     import asyncio
     from types import SimpleNamespace
 
