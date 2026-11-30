@@ -477,15 +477,21 @@ def build_agent_core_runtime(
             provider_adapters["n8n"] = N8nAdapter(
                 webhook_url=webhook_url,
                 shared_secret=shared_secret,
+                proxy_url=egress_proxy_url,
             )
         api_targets = build_api_targets_from_environment()
         if api_targets:
-            provider_adapters["api"] = ApiFunctionExecutor(api_targets)
+            provider_adapters["api"] = ApiFunctionExecutor(
+                api_targets, proxy_url=egress_proxy_url
+            )
         mcp_targets = build_mcp_targets_from_environment()
+        egress_proxy_url = None
         if webhook_url or api_targets or mcp_targets:
-            require_egress_policy_acknowledgement()
+            egress_proxy_url = require_egress_policy_acknowledgement()
         if mcp_targets:
-            provider_adapters["mcp"] = McpFunctionExecutor(mcp_targets)
+            provider_adapters["mcp"] = McpFunctionExecutor(
+                mcp_targets, proxy_url=egress_proxy_url
+            )
         executor = ProviderRoutingExecutor(provider_adapters)
     else:
         if tool_executor is None:
