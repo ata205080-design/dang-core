@@ -112,6 +112,13 @@ class Settings(BaseSettings):
     dang_knowledge_worker_lease_seconds: int = 600
     dang_knowledge_worker_heartbeat_seconds: float = 120.0
     dang_knowledge_worker_concurrency: int = 4
+    dang_model_dir: str = "./models/bge-m3"
+    dang_embedding_device: str = "cpu"
+    dang_embedding_max_length: int = 1024
+    dang_embedding_server_batch_size: int = 8
+    dang_embedding_use_fp16: bool = True
+    dang_embedding_bind: str = "127.0.0.1"
+    dang_embedding_port: int = 8081
 
     google_cloud_project: str = ""
     google_cloud_region: str = "eu"
@@ -171,6 +178,9 @@ class Settings(BaseSettings):
         "dang_reranker_batch_size",
         "dang_knowledge_worker_lease_seconds",
         "dang_knowledge_worker_concurrency",
+        "dang_embedding_max_length",
+        "dang_embedding_server_batch_size",
+        "dang_embedding_port",
         "dang_audio_max_upload_bytes",
     )
     @classmethod
@@ -201,6 +211,9 @@ class Settings(BaseSettings):
             "dang_reranker_batch_size": (1, 32),
             "dang_knowledge_worker_lease_seconds": (30, 1800),
             "dang_knowledge_worker_concurrency": (1, 10),
+            "dang_embedding_max_length": (1, 8192),
+            "dang_embedding_server_batch_size": (1, 32),
+            "dang_embedding_port": (1, 65535),
             "dang_audio_max_upload_bytes": (1024, 14 * 1024 * 1024),
         }
         minimum, maximum = bounds[info.field_name]
@@ -251,6 +264,7 @@ class Settings(BaseSettings):
         "dang_llm_allow_cloud",
         "dang_embedding_allow_insecure_http",
         "dang_reranker_allow_insecure_http",
+        "dang_embedding_use_fp16",
         mode="before",
     )
     @classmethod
