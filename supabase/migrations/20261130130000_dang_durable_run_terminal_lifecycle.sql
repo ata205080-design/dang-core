@@ -26,10 +26,11 @@ begin
        or p_worker_id is null
        or length(btrim(p_worker_id)) not between 1 and 128
        or p_status is null
-       or p_status not in ('succeeded', 'failed')
+       or p_status not in ('succeeded', 'failed', 'blocked', 'cancelled')
        or (p_error_code is not null and length(p_error_code) > 128)
        or (p_result_summary is not null and length(p_result_summary) > 4000)
-       or (p_status = 'succeeded' and p_error_code is not null) then
+       or (p_status = 'succeeded' and p_error_code is not null)
+       or (p_status <> 'succeeded' and nullif(btrim(p_error_code), '') is null) then
         raise exception 'Invalid durable run completion request'
             using errcode = '22023';
     end if;
@@ -77,6 +78,6 @@ grant execute on function public.complete_agent_run(uuid, uuid, text, uuid, text
     to service_role;
 
 comment on function public.complete_agent_run(uuid, uuid, text, uuid, text, text, text) is
-    'Atomically completes a running tenant run and expires its lease, requiring the current worker fencing token.';
+    'Atomically completes a running tenant run as succeeded, failed, blocked, or cancelled and expires its lease, requiring the current worker fencing token.';
 
 commit;
