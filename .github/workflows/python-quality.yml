@@ -57,6 +57,16 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_knowledge_schema.sql
       - name: Apply tool execution persistence migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126180000_dang_tool_execution_persistence.sql
+      - name: Apply approval request creation migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126183000_dang_approval_request_creation.sql
+      - name: Apply approval decision migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126190000_dang_approval_decisions.sql
+      - name: Apply approval inbox migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126200000_dang_approval_inbox.sql
+      - name: Apply private approval execution payload migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126210000_dang_private_approval_execution_payloads.sql
+      - name: Apply execution idempotency lease fencing migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126220000_dang_idempotency_lease_fencing.sql
       - name: Apply transactional operation ledger and outbox migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129100000_dang_operation_ledger_transactional_outbox.sql
       - name: Test operation acceptance atomicity, actor scope, outbox delivery, and lease fencing
@@ -71,6 +81,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126233000_dang_run_step_workflow_reference.sql
       - name: Apply atomic run lease migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126240000_dang_atomic_run_leases.sql
+      - name: Apply recoverable run candidate discovery migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126250000_dang_recovery_candidate_source.sql
       - name: Apply run-step update lease fencing migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128180000_dang_run_step_update_lease_fencing.sql
       - name: Apply run-step lease takeover migration
