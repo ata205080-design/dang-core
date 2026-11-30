@@ -47,8 +47,8 @@ The script:
    configuration and allowlist template.
 2. Confirms an approved HTTPS FQDN can reach an HTTP endpoint through the
    running proxy.
-3. Resolves both test FQDNs from the test host before probing, so an unresolvable blocked hostname cannot masquerade as a policy denial.
-4. Requires an explicit HTTP 403 from Squid for the unapproved FQDN, metadata IP literal `169.254.169.254`, plain HTTP, and CONNECT to TCP/444; generic timeouts or connection failures do not count as a pass.
+3. Resolves both test FQDNs from the test host and requires every returned IPv4/IPv6 address to be globally routable, so DNS failure or a private-address answer cannot masquerade as an allowlist denial.
+4. Forces curl to use the configured proxy even when `NO_PROXY` is set. It requires HTTP 403 specifically on the proxy CONNECT handshake for the unapproved FQDN, metadata IP literal `169.254.169.254`, and CONNECT to TCP/444; plain HTTP must receive HTTP 403 from the proxy. Generic timeouts, origin-server errors, or connection failures do not count as a pass.
 
 A successful run proves only these specific checks. It is not a full network
 isolation or DNS-rebinding security attestation.
