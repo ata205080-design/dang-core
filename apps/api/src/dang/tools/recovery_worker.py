@@ -319,10 +319,21 @@ class RecoveryWorker:
 
         # Only a normally completed recovery path releases its lease. Exceptions
         # and task cancellation leave it fenced until natural expiry.
-        await self._persistence.release_run_lease(
+        released = await self._persistence.release_run_lease(
             organization_id=organization_id,
             run_id=run_id,
             worker_id=self._worker_id,
             lease_token=lease.lease_token,
         )
+        if released is not True:
+            return RecoveryWorkerResult(
+                outcome="lease_release_unconfirmed",
+                plan=result.plan,
+                detail=(
+                    "Recovery work completed, but the database did not confirm "
+                    "lease release. Do not retry this operation until its recorded "
+                    "execution outcome has been inspected."
+                ),
+                harness_snapshot=result.harness_snapshot,
+            )
         return result
