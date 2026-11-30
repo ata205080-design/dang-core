@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -40,6 +40,34 @@ class Settings(BaseSettings):
 
     dang_egress_policy_enforced: bool = False
     dang_egress_proxy_url: str = ""
+
+    @field_validator(
+        "dang_recovery_enabled",
+        "dang_knowledge_enabled",
+        "dang_agent_core_enabled",
+        "dang_conversation_memory_enabled",
+        mode="before",
+    )
+    @classmethod
+    def preserve_legacy_opt_in_boolean_semantics(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.lower() == "true"
+        return value
+
+    @field_validator(
+        "dang_audio_enabled",
+        "dang_operation_scheduler_enabled",
+        "dang_knowledge_worker_enabled",
+        mode="before",
+    )
+    @classmethod
+    def validate_explicit_boolean_flags(cls, value: object) -> object:
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            if normalized not in {"true", "false"}:
+                raise ValueError("Boolean settings must be exactly true or false")
+            return normalized == "true"
+        return value
 
     def validate_runtime_requirements(self) -> None:
         """Validate only requirements activated by the selected runtime flags."""
