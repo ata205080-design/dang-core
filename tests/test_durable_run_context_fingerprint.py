@@ -57,7 +57,7 @@ def test_fingerprint_rejects_non_string_context(
 
 def test_fingerprint_never_contains_raw_prompt_or_context() -> None:
     fingerprint = _fingerprint()
-    assert fingerprint.startswith("sha256:v1:")
+    assert fingerprint.startswith("sha256:v2:")
     assert "Summarize the stock position" not in fingerprint
     assert "Warehouse A" not in fingerprint
     assert "north warehouse" not in fingerprint
