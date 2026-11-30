@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+from contextlib import asynccontextmanager
 from dataclasses import asdict
 from hmac import compare_digest
 from uuid import UUID, uuid4
@@ -40,6 +41,7 @@ from dang.tools.contracts import TrustedExecutionContext
 from dang.tools.recovery_batch import RecoveryBatchRunner
 from dang.tools.recovery_runtime import build_recovery_batch_runner
 from dang.tools.recovery_verifiers import ToolEffectVerifierRegistry
+from dang.tools.operation_scheduler import build_operation_scheduler
 
 logger = logging.getLogger(__name__)
 agent_bearer = HTTPBearer(auto_error=False)
@@ -145,11 +147,32 @@ def create_app(
     if identity_provider is None:
         identity_provider = SupabaseIdentityProvider(supabase_client)
 
+    scheduler_enabled_raw = os.getenv("DANG_OPERATION_SCHEDULER_ENABLED", "false").strip().lower()
+    if scheduler_enabled_raw not in {"true", "false"}:
+        raise RuntimeError("DANG_OPERATION_SCHEDULER_ENABLED must be true or false")
+    operation_scheduler = build_operation_scheduler(
+        worker=operation_worker,
+        enabled=scheduler_enabled_raw == "true",
+    )
+
+    @asynccontextmanager
+    async def lifespan(_application: FastAPI):
+        if operation_scheduler is not None:
+            operation_scheduler.start()
+            logger.info("DANG operation outbox scheduler started")
+        try:
+            yield
+        finally:
+            if operation_scheduler is not None and operation_scheduler.running:
+                operation_scheduler.shutdown(wait=False)
+                logger.info("DANG operation outbox scheduler stopped")
+
     application = FastAPI(
         title="DANG Core API",
         version="0.1.0",
         docs_url="/docs",
         redoc_url=None,
+        lifespan=lifespan,
     )
     application.state.supabase_rest = supabase_client
     application.state.identity_provider = identity_provider
@@ -166,6 +189,7 @@ def create_app(
     )
     application.state.operation_worker = operation_worker
     application.state.operation_ledger = operation_ledger
+    application.state.operation_scheduler = operation_scheduler
     application.state.conversation_store = conversation_store
     application.state.conversation_memory_service = conversation_memory_service
     application.include_router(approval_router)
