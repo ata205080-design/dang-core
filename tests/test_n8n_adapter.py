@@ -198,5 +198,5 @@ def test_n8n_adapter_rejects_gateway_secret_with_newlines() -> None:
     with pytest.raises(ValueError):
         N8nAdapter(
             webhook_url="https://n8n.example/webhook/dang",
-            shared_secret=SECRET + "\\rInjected: yes",
+            shared_secret=SECRET + "\rInjected: yes",
         )
