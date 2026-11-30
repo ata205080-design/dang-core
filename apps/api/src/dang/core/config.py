@@ -122,9 +122,9 @@ class Settings(BaseSettings):
     dang_embedding_port: int = 8081
 
     google_cloud_project: str = ""
-    google_cloud_region: str = "eu"
-    dang_chirp3_region: str = "eu"
-    dang_cloud_tts_region: str = "eu"
+    google_cloud_region: str = ""
+    dang_chirp3_region: str = ""
+    dang_cloud_tts_region: str = ""
     dang_audio_stt_model: str = "gemini-3.5-transcribe"
     dang_audio_tts_model: str = "gemini-3.8-flash-lite-tts"
     dang_audio_understanding_model: str = "gemini-3.8-flash"
