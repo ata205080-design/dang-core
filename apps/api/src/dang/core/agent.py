@@ -22,7 +22,7 @@ from dang.core.loop_controller import (
     record_trusted_usage,
 )
 from dang.core.responder import FinalResponseGenerator
-from dang.guardrails.engine import GuardrailDecision, GuardrailEngine
+from dang.guardrails.engine import GuardrailDecision, GuardrailDenied, GuardrailEngine
 from dang.knowledge.contracts import KnowledgeSearchResult
 from dang.planner.bindings import (
     ArgumentBindingError,
@@ -227,6 +227,30 @@ class AgentCore:
             plan=plan,
             context=trusted_context,
         )
+        # Treat the guardrail response as an untrusted boundary result: bind it
+        # to this exact plan and its ordered executable steps before dispatch.
+        if guardrail_decision.plan_id != plan.plan_id:
+            raise GuardrailDenied("Guardrail decision is bound to a different plan")
+        if len(guardrail_decision.steps) != len(plan.steps):
+            raise GuardrailDenied("Guardrail decision does not cover the complete plan")
+        for planned_step, guarded_step in zip(
+            plan.steps, guardrail_decision.steps, strict=True
+        ):
+            expected_tool_id = (
+                planned_step.tool.tool_id if planned_step.tool is not None else None
+            )
+            if (
+                guarded_step.step_id != planned_step.step_id
+                or guarded_step.tool_id != expected_tool_id
+            ):
+                raise GuardrailDenied("Guardrail decision step identity does not match the plan")
+        expected_decision_status = (
+            "approval_required"
+            if any(step.approval_required for step in guardrail_decision.steps)
+            else "allowed"
+        )
+        if guardrail_decision.status != expected_decision_status:
+            raise GuardrailDenied("Guardrail decision status conflicts with its step approvals")
         run_snapshot = transition_run(
             run_snapshot, HarnessState.RUNNING, expected_version=run_snapshot.version
         )
