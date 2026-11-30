@@ -3,15 +3,12 @@ from __future__ import annotations
 import logging
 from dataclasses import asdict
 from hmac import compare_digest
-from typing import Literal
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import httpx
-from fastapi import Depends, FastAPI, Header, HTTPException, status
-from fastapi.responses import JSONResponse
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi import FastAPI, Header, HTTPException
 
+from dang.api.v1.actions import build_actions_router
 from dang.api.v1.agents import build_agent_router
 from dang.api.v1.router import router as api_v1_router
 from dang.audio.runtime import AudioRuntime, build_audio_runtime
@@ -23,45 +20,18 @@ from dang.core.agent import AgentCore
 from dang.core.config import Settings, get_settings
 from dang.core.runtime_factory import build_agent_core_runtime
 from dang.core.tracing import RequestContextMiddleware
-from dang.integrations.supabase_identity import (
-    IdentityAuthenticationError,
-    IdentityAuthorizationError,
-    IdentityProviderUnavailableError,
-    SupabaseIdentityProvider,
-)
+from dang.integrations.supabase_identity import SupabaseIdentityProvider
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.runtime import KnowledgeRuntime
 from dang.knowledge.runtime_factory import build_knowledge_runtime
 from dang.knowledge.scheduler import build_knowledge_scheduler
 from dang.lifespan import build_lifespan
 from dang.tools.adapters.n8n_observer import N8nExecutionObserver
-from dang.tools.contracts import ToolExecutionRequest, TrustedExecutionContext
 from dang.tools.egress_policy import require_egress_policy_acknowledgement
 from dang.tools.operation_scheduler import build_operation_scheduler
 from dang.tools.recovery_batch import RecoveryBatchRunner
 from dang.tools.recovery_runtime import build_recovery_batch_runner
 from dang.tools.recovery_verifiers import ToolEffectVerifierRegistry
-
-logger = logging.getLogger(__name__)
-agent_bearer = HTTPBearer(auto_error=False)
-
-
-class OperationAcceptBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    organization_id: UUID
-    request_id: UUID | None = None
-    request: ToolExecutionRequest
-
-
-class OperationResolveBody(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-
-    organization_id: UUID
-    resolution: Literal["succeeded", "final_failure", "cancelled"]
-    reason: str = Field(min_length=1, max_length=1000)
-    result: dict | None = None
-
 
 def _configured_recovery_runner(
     supabase_client: SupabaseRestClient,
@@ -221,6 +191,15 @@ def create_app(
             conversation_memory_service=conversation_memory_service,
         )
     )
+    application.include_router(
+        build_actions_router(
+            agent_core=agent_core,
+            identity_provider=identity_provider,
+            operation_ledger=operation_ledger,
+            operation_worker=operation_worker,
+            operation_worker_key=operation_worker_key,
+        )
+    )
 
     @application.post(
         "/internal/recovery/run-batch",
@@ -236,294 +215,5 @@ def create_app(
             raise HTTPException(status_code=401, detail="Unauthorized")
         result = await recovery_batch_runner.run_batch()
         return asdict(result)
-
-    @application.post("/v1/operations/accept", tags=["operations"])
-    async def accept_operation(
-        body: OperationAcceptBody,
-        credentials: HTTPAuthorizationCredentials | None = Depends(agent_bearer),  # noqa: B008
-    ):
-        if agent_core is None or operation_ledger is None:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Durable operation acceptance is not configured",
-            )
-        if credentials is None or not credentials.credentials:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Bearer access token is required",
-            )
-        try:
-            identity = await identity_provider.authenticate(
-                access_token=credentials.credentials,
-                organization_id=body.organization_id,
-            )
-        except IdentityAuthenticationError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired access token",
-            ) from exc
-        except IdentityAuthorizationError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Active organization membership is required",
-            ) from exc
-        except IdentityProviderUnavailableError as exc:
-            logger.exception("Operation acceptance identity verification failed")
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Identity verification service is unavailable",
-            ) from exc
-
-        context = TrustedExecutionContext(
-            request_id=body.request_id or uuid4(),
-            trace_id=uuid4(),
-            organization_id=identity.organization_id,
-            user_id=identity.user_id,
-            role=identity.role,
-            permissions=set(),
-        )
-        try:
-            result = await agent_core.accept_operation(
-                request=body.request,
-                context=context,
-            )
-        except httpx.HTTPError as exc:
-            logger.exception("Durable operation acceptance failed")
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Operation acceptance service is unavailable",
-            ) from exc
-        except (TypeError, ValueError, RuntimeError) as exc:
-            logger.exception("Durable operation acceptance failed")
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Operation request could not be accepted",
-            ) from exc
-
-        if result.error_code:
-            error_status = {
-                "TOOL_NOT_FOUND": status.HTTP_404_NOT_FOUND,
-                "POLICY_DENIED": status.HTTP_403_FORBIDDEN,
-                "OPERATION_IDEMPOTENCY_CONFLICT": status.HTTP_409_CONFLICT,
-                "INVALID_TOOL_ARGUMENTS": status.HTTP_422_UNPROCESSABLE_ENTITY,
-                "TOOL_VERSION_MISMATCH": status.HTTP_422_UNPROCESSABLE_ENTITY,
-            }.get(result.error_code)
-            if error_status is not None:
-                raise HTTPException(
-                    status_code=error_status,
-                    detail={
-                        "code": result.error_code,
-                        "operation_id": (
-                            str(result.operation_id) if result.operation_id else None
-                        ),
-                    },
-                )
-        if result.status.value == "rejected":
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail={"code": result.error_code or "OPERATION_REJECTED"},
-            )
-        if result.status.value == "failed":
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail={"code": result.error_code or "OPERATION_ACCEPTANCE_FAILED"},
-            )
-        response_status = (
-            status.HTTP_202_ACCEPTED
-            if result.status.value in {"accepted", "awaiting_approval"}
-            else status.HTTP_200_OK
-        )
-        return JSONResponse(
-            status_code=response_status,
-            content=result.model_dump(mode="json"),
-        )
-
-    @application.get(
-        "/v1/operations/{operation_id}",
-        tags=["operations"],
-    )
-    async def get_operation_status(
-        operation_id: UUID,
-        organization_id: UUID,
-        credentials: HTTPAuthorizationCredentials | None = Depends(agent_bearer),  # noqa: B008
-    ) -> dict:
-        if operation_ledger is None:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Operation status is not configured",
-            )
-        if credentials is None or not credentials.credentials:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Bearer access token is required",
-            )
-        try:
-            await identity_provider.authenticate(
-                access_token=credentials.credentials,
-                organization_id=organization_id,
-            )
-            operation = await operation_ledger.get_status(
-                organization_id=organization_id,
-                operation_id=operation_id,
-                access_token=credentials.credentials,
-            )
-        except IdentityAuthenticationError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired access token",
-            ) from exc
-        except IdentityAuthorizationError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Active organization membership is required",
-            ) from exc
-        except IdentityProviderUnavailableError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Identity verification service is unavailable",
-            ) from exc
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code in {401, 403}:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Operation is unavailable",
-                ) from exc
-            logger.exception("Operation status lookup failed")
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Operation status service is unavailable",
-            ) from exc
-        except (httpx.HTTPError, TypeError, ValueError) as exc:
-            logger.exception("Operation status lookup failed")
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Operation status service is unavailable",
-            ) from exc
-        if operation is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Operation not found")
-        return operation
-
-    @application.post(
-        "/v1/operations/{operation_id}/resolve",
-        tags=["operations"],
-    )
-    async def resolve_unknown_operation(
-        operation_id: UUID,
-        body: OperationResolveBody,
-        credentials: HTTPAuthorizationCredentials | None = Depends(agent_bearer),  # noqa: B008
-    ) -> dict:
-        if operation_ledger is None:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Operation resolution is not configured",
-            )
-        if credentials is None or not credentials.credentials:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Bearer access token is required",
-            )
-        try:
-            identity = await identity_provider.authenticate(
-                access_token=credentials.credentials,
-                organization_id=body.organization_id,
-            )
-        except IdentityAuthenticationError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid or expired access token",
-            ) from exc
-        except IdentityAuthorizationError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Active organization membership is required",
-            ) from exc
-        except IdentityProviderUnavailableError as exc:
-            logger.exception("Operation resolution identity verification failed")
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Identity verification service is unavailable",
-            ) from exc
-
-        if identity.role not in {"owner", "admin", "manager"}:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="An active organization manager is required",
-            )
-        try:
-            resolved = await operation_ledger.resolve_unknown_operation(
-                organization_id=identity.organization_id,
-                operation_id=operation_id,
-                resolver_user_id=identity.user_id,
-                resolution=body.resolution,
-                reason=body.reason,
-                result=body.result,
-            )
-        except httpx.HTTPStatusError as exc:
-            if exc.response.status_code in {400, 422}:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="Operation resolution request is invalid",
-                ) from exc
-            if exc.response.status_code in {401, 403}:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Operation resolution is not authorized",
-                ) from exc
-            if exc.response.status_code == 409:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="Operation is not awaiting unknown-outcome resolution",
-                ) from exc
-            logger.exception("Unknown operation resolution failed")
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Operation resolution service is unavailable",
-            ) from exc
-        except httpx.HTTPError as exc:
-            logger.exception("Unknown operation resolution failed")
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="Operation resolution service is unavailable",
-            ) from exc
-        except (TypeError, ValueError) as exc:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Operation resolution request is invalid",
-            ) from exc
-        if not resolved:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Operation is not awaiting unknown-outcome resolution",
-            )
-        return {
-            "operation_id": str(operation_id),
-            "status": body.resolution,
-            "resolved": True,
-        }
-
-    @application.post(
-        "/internal/operations/run-batch",
-        tags=["internal"],
-        include_in_schema=False,
-    )
-    async def run_operation_batch(
-        x_dang_operation_worker_key: str | None = Header(
-            default=None,
-            alias="X-DANG-Operation-Worker-Key",
-        ),
-        limit: int = 25,
-    ) -> dict:
-        if operation_worker is None or len(operation_worker_key) < 32:
-            raise HTTPException(status_code=503, detail="Operation worker is not configured")
-        if (
-            not x_dang_operation_worker_key
-            or not compare_digest(x_dang_operation_worker_key, operation_worker_key)
-        ):
-            raise HTTPException(status_code=401, detail="Unauthorized")
-        try:
-            report = await operation_worker.run_once(limit=limit)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail="Invalid operation batch limit") from exc
-        return asdict(report)
 
     return application
