@@ -107,7 +107,11 @@ class SupabaseHarnessCheckpointStore:
         if not isinstance(steps, list):
             raise HarnessPersistenceError("HARNESS_RUN_STEPS_INVALID")
         for index, step in enumerate(steps):
-            if not isinstance(step, dict) or step.get("step_index") != index:
+            if (
+                not isinstance(step, dict)
+                or type(step.get("step_index")) is not int
+                or step["step_index"] != index
+            ):
                 raise HarnessPersistenceError("HARNESS_RUN_STEPS_NOT_CONTIGUOUS")
         return steps
 
