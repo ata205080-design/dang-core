@@ -92,6 +92,25 @@ async def list_model_catalog(
                 if registry is not None
                 else []
             )
+            if model["surface"] == "gemini_developer_api":
+                knowledge_runtime = getattr(
+                    request.app.state,
+                    "knowledge_runtime",
+                    None,
+                )
+                ingestion = getattr(knowledge_runtime, "ingestion", None)
+                embedding_provider = getattr(ingestion, "_embeddings", None)
+                if (
+                    "embeddings" in model.get("capabilities", [])
+                    and getattr(embedding_provider, "model", None) == model["id"]
+                ):
+                    tasks.add("embeddings")
+                language_detector = getattr(ingestion, "_language_detector", None)
+                if (
+                    "generate_content" in model.get("capabilities", [])
+                    and getattr(language_detector, "model", None) == model["id"]
+                ):
+                    tasks.add("language_detection")
             if (
                 model["surface"] == "gemini_developer_api"
                 and "generate_content" in model.get("capabilities", [])
