@@ -215,3 +215,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Added a bounded, versioned Agent resume envelope that reconstructs plans only against the current tenant/role-authorized tool catalog, checks tool versions and schemas, validates dependencies/bindings, binds results to tenant/actor/request IDs, enforces ordered successful-step prefixes, and refuses to bypass approval-gated steps. This is not yet embedded by AgentCore or consumed by a production recovery handler. Dedicated tests are written but CI remains unverified because Actions exposes no step list or retrievable logs.
 - Run creation and full restart-safe orchestration remain blocked by missing exact canonical baseline SQL sources and an unverified run-creation call path.
 - Report: `docs/architecture/PHASE_143_DURABLE_HARNESS_CHECKPOINT_STORE_2026-11-30.md`.
+
+
+- Phase 143 follow-up: RecoveryWorker now blocks on any checkpoint-store exception and propagates cancellation while releasing the lease. Regression tests cover timeout and cancellation behavior but are not CI-verified.
+- Confirmed foreground API currently creates no `agent_runs` row and claims no run lease; AgentCore's in-memory run ID is the request ID, while checkpoint RPCs require a real existing run row plus active lease. Do not wire writes until the canonical run-creation schema/RPC and missing baseline migrations are recovered.
