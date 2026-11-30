@@ -431,9 +431,9 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
         ).split(",")
         if value.strip()
     ]
-    gemini_provider_ids = sorted(
+    gemini_provider_ids = [
         provider_id for provider_id in providers if provider_id.startswith("gemini")
-    )
+    ]
     preferred: list[str] = []
     for provider_id in preferred_raw:
         preferred.extend(gemini_provider_ids if provider_id == "gemini" else [provider_id])
