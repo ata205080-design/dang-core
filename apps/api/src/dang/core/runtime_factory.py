@@ -109,8 +109,8 @@ def _optional_cost_setting(name: str) -> int | None:
         value = int(raw)
     except ValueError as exc:
         raise RuntimeError(f"{name} must be a non-negative integer") from exc
-    if value < 0:
-        raise RuntimeError(f"{name} must be a non-negative integer")
+    if not 0 <= value <= 1_000_000_000_000:
+        raise RuntimeError(f"{name} must be between 0 and 1000000000000")
     return value
 
 
