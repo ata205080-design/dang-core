@@ -67,16 +67,20 @@ class Settings(BaseSettings):
         "dang_knowledge_worker_batch_size",
     )
     @classmethod
-    def validate_operation_scheduler_bounds(cls, value: int, info) -> int:
-        if info.field_name == "dang_operation_scheduler_interval_seconds" or info.field_name == "dang_knowledge_worker_interval_seconds":
+    def validate_scheduler_bounds(cls, value: int, info) -> int:
+        if info.field_name in {
+            "dang_operation_scheduler_interval_seconds",
+            "dang_knowledge_worker_interval_seconds",
+        }:
             if not 1 <= value <= 300:
+                raise ValueError(f"{info.field_name.upper()} must be between 1 and 300")
+        elif info.field_name == "dang_operation_scheduler_batch_size":
+            if not 1 <= value <= 100:
                 raise ValueError(
-                    f"{info.field_name.upper()} must be between 1 and 300"
+                    "DANG_OPERATION_SCHEDULER_BATCH_SIZE must be between 1 and 100"
                 )
-        elif info.field_name == "dang_operation_scheduler_batch_size" and not 1 <= value <= 100:
-            raise ValueError(
-                "DANG_OPERATION_SCHEDULER_BATCH_SIZE must be between 1 and 100"
-            )
+        elif not 1 <= value <= 50:
+            raise ValueError("DANG_KNOWLEDGE_WORKER_BATCH_SIZE must be between 1 and 50")
         return value
 
     @field_validator(
