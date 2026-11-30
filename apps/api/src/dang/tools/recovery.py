@@ -77,6 +77,21 @@ class RunRecoveryCoordinator:
                 reason="No persisted steps exist; reconstruct the plan before execution",
             )
 
+        executable_steps = [
+            step for step in steps
+            if step.get("step_type") != "harness.checkpoint.v1"
+        ]
+        if not executable_steps:
+            return RecoveryPlan(
+                run_id=run_id,
+                action=RecoveryAction.NO_STEPS,
+                reason=(
+                    "Only Harness checkpoint metadata exists; restore and reconstruct "
+                    "the executable plan before dispatch"
+                ),
+                organization_id=organization_id,
+            )
+
         for step in steps:
             # Harness snapshots share the existing append-only run-step table,
             # but are metadata records, never executable plan steps.
