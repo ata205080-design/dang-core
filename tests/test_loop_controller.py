@@ -168,3 +168,10 @@ def test_continue_decision_does_not_mutate_running_snapshot():
     evaluation = evaluate_loop(snapshot)
     updated = apply_loop_decision(snapshot, evaluation, expected_version=snapshot.version)
     assert updated is snapshot
+
+
+def test_continue_decision_rejects_stale_harness_version():
+    snapshot = make_snapshot()
+    evaluation = evaluate_loop(snapshot)
+    with pytest.raises(ValueError, match="HARNESS_VERSION_CONFLICT"):
+        apply_loop_decision(snapshot, evaluation, expected_version=snapshot.version + 1)
