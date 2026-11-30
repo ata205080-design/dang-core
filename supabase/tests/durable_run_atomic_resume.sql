@@ -7,14 +7,20 @@ declare
     v_user uuid := gen_random_uuid();
     v_run uuid := gen_random_uuid();
     v_approval_run uuid := gen_random_uuid();
+    v_stale_version_run uuid := gen_random_uuid();
     v_request uuid := gen_random_uuid();
     v_approval_request uuid := gen_random_uuid();
+    v_stale_version_request uuid := gen_random_uuid();
     v_claim jsonb;
     v_suspend jsonb;
     v_resume jsonb;
     v_replay jsonb;
     v_approval_resume jsonb;
+    v_stale_version_resume jsonb;
+    v_stale_claim jsonb;
     v_old_token uuid;
+    v_stale_status text;
+    v_stale_expiry timestamptz;
     v_new_token uuid;
     v_status text;
     v_snapshot jsonb;
@@ -28,7 +34,8 @@ begin
     insert into public.agent_runs (id, organization_id, user_id, request_id, status)
     values
         (v_run, v_org, v_user, v_request::text, 'queued'),
-        (v_approval_run, v_org, v_user, v_approval_request::text, 'queued');
+        (v_approval_run, v_org, v_user, v_approval_request::text, 'queued'),
+        (v_stale_version_run, v_org, v_user, v_stale_version_request::text, 'queued');
 
     v_claim := public.claim_agent_run(v_org, v_run, 'worker-resume', 60);
     if v_claim->>'outcome' <> 'acquired' then
@@ -118,6 +125,52 @@ begin
        and target_id = v_run::text;
     if v_audit_count <> 1 then
         raise exception 'Resume must append exactly one audit event despite idempotent replay';
+    end if;
+
+    v_stale_claim := public.claim_agent_run(v_org, v_stale_version_run, 'worker-resume', 60);
+    if v_stale_claim->>'outcome' <> 'acquired' then
+        raise exception 'Could not acquire stale-version test run';
+    end if;
+    v_suspend := public.suspend_agent_run(
+        v_org, v_stale_version_run, v_user, v_stale_version_request,
+        'worker-resume', (v_stale_claim->>'lease_token')::uuid,
+        'waiting_for_user', 1,
+        jsonb_build_object(
+            'run_id', v_stale_version_run,
+            'organization_id', v_org,
+            'actor_id', v_user,
+            'request_id', v_stale_version_request,
+            'state', 'waiting_for_user',
+            'version', 5,
+            'checkpoint_version', 1
+        )
+    );
+    if not v_suspend then
+        raise exception 'Could not suspend stale-version test run';
+    end if;
+    v_stale_version_resume := public.resume_agent_run(
+        v_org, v_stale_version_run, v_user, v_stale_version_request,
+        'worker-resume', 60, 1, 4, 'stale-snapshot-version'
+    );
+    if v_stale_version_resume->>'outcome' <> 'not_claimable' then
+        raise exception 'Stale snapshot version was accepted for resume';
+    end if;
+    select status into v_stale_status
+      from public.agent_runs
+     where organization_id = v_org and id = v_stale_version_run;
+    select expires_at into v_stale_expiry
+      from public.agent_run_leases
+     where organization_id = v_org and run_id = v_stale_version_run;
+    if v_stale_status <> 'waiting_for_user' or v_stale_expiry > now() then
+        raise exception 'Rejected stale-version resume mutated run or lease';
+    end if;
+
+    v_stale_version_resume := public.resume_agent_run(
+        v_org, v_stale_version_run, gen_random_uuid(), v_stale_version_request,
+        'worker-resume', 60, 1, 5, 'foreign-actor-stale-run'
+    );
+    if v_stale_version_resume->>'outcome' <> 'not_claimable' then
+        raise exception 'Foreign actor resumed another member run';
     end if;
 
     v_claim := public.claim_agent_run(v_org, v_approval_run, 'worker-resume', 60);
