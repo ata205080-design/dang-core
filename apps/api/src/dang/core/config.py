@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     dang_knowledge_worker_enabled: bool = False
     dang_knowledge_worker_interval_seconds: int = 5
     dang_knowledge_worker_batch_size: int = 10
+    dang_knowledge_worker_standalone_batch_size: int = Field(
+        default=4, validation_alias="DANG_KNOWLEDGE_WORKER_BATCH_SIZE"
+    )
     dang_knowledge_worker_poll_seconds: float = 2.0
     dang_operation_worker_webhook_key: SecretStr = SecretStr("")
 
@@ -166,6 +169,7 @@ class Settings(BaseSettings):
         "dang_operation_scheduler_batch_size",
         "dang_knowledge_worker_interval_seconds",
         "dang_knowledge_worker_batch_size",
+        "dang_knowledge_worker_standalone_batch_size",
         "dang_harness_max_wall_time_seconds",
         "dang_harness_max_steps",
         "dang_harness_max_tool_calls",
@@ -199,6 +203,7 @@ class Settings(BaseSettings):
             "dang_operation_scheduler_batch_size": (1, 100),
             "dang_knowledge_worker_interval_seconds": (1, 300),
             "dang_knowledge_worker_batch_size": (1, 50),
+            "dang_knowledge_worker_standalone_batch_size": (1, 10),
             "dang_harness_max_wall_time_seconds": (1, 3600),
             "dang_harness_max_steps": (1, 100),
             "dang_harness_max_tool_calls": (1, 200),
