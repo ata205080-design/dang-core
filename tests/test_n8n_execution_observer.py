@@ -1,9 +1,18 @@
 import json
+import socket
 
 import httpx
 import pytest
 
 from dang.tools.adapters.n8n_observer import N8nExecutionObserver
+
+
+def public_resolver(host, port, family, socktype):
+    return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", port))]
+
+
+def private_resolver(host, port, family, socktype):
+    return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("127.0.0.1", port))]
 
 
 def observer(handler):
@@ -12,6 +21,7 @@ def observer(handler):
         base_url="https://n8n.example.test",
         api_key="test-api-key-not-a-real-secret",
         transport=transport,
+        resolver=public_resolver,
     )
 
 
@@ -190,6 +200,7 @@ async def test_observer_bounds_execution_response_size():
         api_key="test-api-key-not-a-real-secret",
         max_response_bytes=64,
         transport=httpx.MockTransport(handle),
+        resolver=public_resolver,
     )
     with pytest.raises(ValueError, match="exceeds configured limit"):
         await limited.get_execution_state(
@@ -249,3 +260,43 @@ def test_observer_requires_minimum_api_key_length():
             base_url="https://n8n.example.test",
             api_key="too-short",
         )
+
+
+
+@pytest.mark.asyncio
+async def test_observer_rejects_private_dns_before_network_request():
+    calls = []
+
+    def handle(request):
+        calls.append(request)
+        return httpx.Response(200, json={"id": "exec-42", "workflowId": "wf-1", "status": "success"})
+
+    guarded = N8nExecutionObserver(
+        base_url="https://n8n.example.test",
+        api_key="test-api-key-not-a-real-secret",
+        transport=httpx.MockTransport(handle),
+        resolver=private_resolver,
+    )
+    with pytest.raises(ValueError, match="non-public IP"):
+        await guarded.get_execution_state(workflow_id="wf-1", execution_id="exec-42")
+    assert calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("workflow_id,execution_id", [(None, "exec-42"), ("wf-1", None), (" ", "exec-42"), ("wf-1", "x" * 257)])
+async def test_observer_rejects_invalid_or_unbounded_identifiers(workflow_id, execution_id):
+    calls = []
+
+    def handle(request):
+        calls.append(request)
+        return httpx.Response(200, json={"id": "exec-42", "workflowId": "wf-1", "status": "success"})
+
+    guarded = N8nExecutionObserver(
+        base_url="https://n8n.example.test",
+        api_key="test-api-key-not-a-real-secret",
+        transport=httpx.MockTransport(handle),
+        resolver=public_resolver,
+    )
+    with pytest.raises(ValueError, match="valid bounded strings"):
+        await guarded.get_execution_state(workflow_id=workflow_id, execution_id=execution_id)
+    assert calls == []
