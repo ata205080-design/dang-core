@@ -23,6 +23,7 @@ declare
     v_foreign_org uuid := gen_random_uuid();
     v_operation_id uuid;
     v_other_operation_id uuid;
+    v_unleased_operation_id uuid;
     v_result jsonb;
     v_status jsonb;
     v_outbox_first public.agent_outbox%rowtype;
@@ -149,6 +150,16 @@ begin
     if v_other_operation_id = v_operation_id then
         raise exception 'actor scope returned the same operation identifier';
     end if;
+
+    v_result := public.accept_agent_operation(
+        v_org, v_actor, 'inventory.adjust', 'missing-lease-0000001',
+        1, repeat('e', 64), 'request-missing-lease',
+        '{"warehouse_id":"WH-1","delta":1}'::jsonb, 5
+    );
+    if v_result->>'outcome' <> 'accepted' then
+        raise exception 'missing-lease test operation was not accepted: %', v_result;
+    end if;
+    v_unleased_operation_id := (v_result->>'operation_id')::uuid;
 
     -- Authenticated users can read their own operation status only.
     perform set_config('request.jwt.claim.sub', v_actor::text, true);
@@ -334,6 +345,27 @@ begin
     ) then
         raise exception 'manager resolution was not audited';
     end if;
+
+    if (public.claim_agent_operation(
+        v_org, v_unleased_operation_id, 'missing-lease-worker', 30
+    )->>'outcome') <> 'acquired' then
+        raise exception 'missing-lease test operation was not initially claimed';
+    end if;
+    update public.agent_operations
+       set lease_token = null,
+           lease_worker_id = null,
+           lease_expires_at = null
+     where organization_id = v_org
+       and id = v_unleased_operation_id;
+    v_claim := public.claim_agent_operation(
+        v_org, v_unleased_operation_id, 'replacement-worker', 30
+    );
+    if v_claim->>'outcome' <> 'unknown_outcome'
+       or (select status from public.agent_operations where id = v_unleased_operation_id)
+          <> 'unknown_outcome' then
+        raise exception 'running operation without a lease was not quarantined: %', v_claim;
+    end if;
+
 
     -- Repeated worker crashes must eventually dead-letter the outbox event.
     select id into v_other_outbox_id
