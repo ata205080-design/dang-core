@@ -1,3 +1,5 @@
+import asyncio
+
 from dang.providers.contracts import (
     ChatMessage,
     GenerationRequest,
@@ -123,8 +125,6 @@ def test_model_router_records_successful_provider_usage():
                 input_tokens=20,
                 output_tokens=10,
             )
-
-    import asyncio
 
     router = ModelRouter({"test": FakeProvider()})
 
