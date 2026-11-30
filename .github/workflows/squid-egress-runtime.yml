@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: squid-egress-{${{ github.ref }}
+  group: squid-egress-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -66,6 +66,9 @@ jobs:
             echo "Squid did not become ready" >&2
             exit 1
           fi
+
+      - name: Check runtime probe shell syntax
+        run: bash -n scripts/validate_egress_proxy.sh
 
       - name: Run Squid config and live proxy security probes
         run: bash scripts/validate_egress_proxy.sh
