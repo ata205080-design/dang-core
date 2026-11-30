@@ -176,7 +176,7 @@ def main() -> None:
         create_app(settings=settings),
         host=settings.dang_embedding_bind,
         port=settings.dang_embedding_port,
-        log_level="info",
+        log_level=settings.log_level.lower(),
     )
 
 
