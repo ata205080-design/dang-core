@@ -133,3 +133,39 @@ async def test_recovery_rejects_missing_run():
     )
     plan = await coordinator.inspect(organization_id=uuid4(), run_id=uuid4())
     assert plan.action == RecoveryAction.BLOCKED_INVALID_STATE
+
+
+@pytest.mark.asyncio
+async def test_recovery_treats_harness_checkpoints_as_metadata_not_plan_steps():
+    coordinator = RunRecoveryCoordinator(
+        persistence=PersistenceFake([
+            {**step(0, "succeeded"), "step_type": "tool_execution"},
+            {
+                **step(1, "succeeded"),
+                "step_type": "harness.checkpoint.v1",
+                "output_snapshot": {"schema_version": 1},
+            },
+            {**step(2, "pending"), "step_type": "tool_execution"},
+        ]),
+        observer=ObserverFake(),
+    )
+    plan = await coordinator.inspect(organization_id=uuid4(), run_id=uuid4())
+    assert plan.action == RecoveryAction.START_PENDING_STEP
+    assert plan.next_step_index == 2
+
+
+@pytest.mark.asyncio
+async def test_recovery_next_step_index_remains_append_position_after_checkpoint():
+    coordinator = RunRecoveryCoordinator(
+        persistence=PersistenceFake([
+            {**step(0, "succeeded"), "step_type": "tool_execution"},
+            {
+                **step(1, "succeeded"),
+                "step_type": "harness.checkpoint.v1",
+            },
+        ]),
+        observer=ObserverFake(),
+    )
+    plan = await coordinator.inspect(organization_id=uuid4(), run_id=uuid4())
+    assert plan.action == RecoveryAction.CONTINUE_AFTER_COMPLETED
+    assert plan.next_step_index == 2
