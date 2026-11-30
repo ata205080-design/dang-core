@@ -147,7 +147,9 @@ def record_trusted_usage(
         total_tokens=current.total_tokens + delta.total_tokens,
         estimated_cost_microusd=current.estimated_cost_microusd
         + delta.estimated_cost_microusd,
-        unmetered_model_calls=current.unmetered_model_calls + delta.unmetered_model_calls,
+        unmetered_model_calls=(
+            current.unmetered_model_calls + delta.unmetered_model_calls
+        ),
         unpriced_model_calls=current.unpriced_model_calls + delta.unpriced_model_calls,
     )
     return HarnessSnapshot.model_validate(
