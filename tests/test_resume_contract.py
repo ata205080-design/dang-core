@@ -523,3 +523,23 @@ def test_encoder_rejects_success_result_that_violates_output_schema():
             request_id=REQUEST_ID,
             completed_results=(("step_1", invalid_result),),
         )
+
+
+def test_encoder_rejects_disabled_or_cross_tenant_plan_tools():
+    disabled_tool = make_tool().model_copy(update={"enabled": False})
+    with pytest.raises(ResumeContractError, match="TOOL_SCOPE_OR_ENABLEMENT_INVALID"):
+        encode_resume_envelope(
+            plan=make_plan(disabled_tool),
+            organization_id=ORGANIZATION_ID,
+            actor_id=ACTOR_ID,
+            request_id=REQUEST_ID,
+        )
+
+    cross_tenant_tool = make_tool(organization_id=uuid4())
+    with pytest.raises(ResumeContractError, match="TOOL_SCOPE_OR_ENABLEMENT_INVALID"):
+        encode_resume_envelope(
+            plan=make_plan(cross_tenant_tool),
+            organization_id=ORGANIZATION_ID,
+            actor_id=ACTOR_ID,
+            request_id=REQUEST_ID,
+        )
