@@ -45,9 +45,11 @@ class ModelUsageCollector:
         output_tokens = response.output_tokens
         if input_tokens is None or output_tokens is None:
             self._unmetered_calls += 1
+            self._unpriced_calls += 1
             return
         if input_tokens < 0 or output_tokens < 0:
             self._unmetered_calls += 1
+            self._unpriced_calls += 1
             return
         self._input_tokens += input_tokens
         self._output_tokens += output_tokens
