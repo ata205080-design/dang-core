@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 
 from dang.guardrails.engine import GuardrailDenied, GuardrailEngine
-from dang.planner.planner import ExecutionPlan, PlannedStep
+from dang.planner.planner import ArgumentBinding, ExecutionPlan, PlannedStep
 from dang.tools.contracts import (
     RiskLevel,
     ToolDefinition,
@@ -234,3 +234,125 @@ async def test_guardrails_reject_tool_owned_by_another_organization():
         match="Tool is no longer available to the active organization",
     ):
         await engine.evaluate_plan(plan=make_plan(tool), context=context)
+
+
+
+@pytest.mark.asyncio
+async def test_guardrails_reject_response_step_before_later_tool_execution():
+    tool = make_tool()
+    response_step = PlannedStep(
+        step_id="step_1",
+        kind="respond",
+        purpose="Respond before the planned action",
+        arguments={},
+        depends_on=(),
+        tool=None,
+        risk_level=RiskLevel.LOW,
+        approval_required=False,
+    )
+    tool_step = PlannedStep(
+        step_id="step_2",
+        kind="tool",
+        purpose="Read the current quantity",
+        arguments={"sku": "SKU-100"},
+        depends_on=(),
+        tool=tool,
+        risk_level=tool.risk_level,
+        approval_required=tool.approval_required,
+    )
+    plan = ExecutionPlan(
+        plan_id=uuid4(),
+        goal="Invalid response ordering",
+        steps=(response_step, tool_step),
+        final_response_instructions="Do not execute after responding",
+    )
+
+    with pytest.raises(
+        GuardrailDenied,
+        match="Response-only step must be the final plan step",
+    ):
+        await GuardrailEngine(tool_registry=RegistryFake(tool)).evaluate_plan(
+            plan=plan,
+            context=make_context(),
+        )
+
+
+@pytest.mark.asyncio
+async def test_guardrails_reject_malformed_binding_source_pointer():
+    tool = make_tool()
+    first_step = PlannedStep(
+        step_id="step_1",
+        kind="tool",
+        purpose="Read the source quantity",
+        arguments={"sku": "SKU-100"},
+        depends_on=(),
+        tool=tool,
+        risk_level=tool.risk_level,
+        approval_required=tool.approval_required,
+    )
+    second_step = PlannedStep(
+        step_id="step_2",
+        kind="tool",
+        purpose="Read a dependent quantity",
+        arguments={"sku": "SKU-200"},
+        depends_on=("step_1",),
+        tool=tool,
+        risk_level=tool.risk_level,
+        approval_required=tool.approval_required,
+        bindings=(
+            ArgumentBinding(
+                target_pointer="/sku",
+                source_step_id="step_1",
+                source_pointer="sku",
+            ),
+        ),
+    )
+    plan = ExecutionPlan(
+        plan_id=uuid4(),
+        goal="Invalid binding pointer",
+        steps=(first_step, second_step),
+        final_response_instructions="Report the result",
+    )
+
+    with pytest.raises(GuardrailDenied, match="Argument binding target is invalid"):
+        await GuardrailEngine(tool_registry=RegistryFake(tool)).evaluate_plan(
+            plan=plan,
+            context=make_context(),
+        )
+
+
+@pytest.mark.asyncio
+async def test_guardrails_reject_duplicate_step_dependencies():
+    tool = make_tool()
+    first_step = PlannedStep(
+        step_id="step_1",
+        kind="tool",
+        purpose="Read the source quantity",
+        arguments={"sku": "SKU-100"},
+        depends_on=(),
+        tool=tool,
+        risk_level=tool.risk_level,
+        approval_required=tool.approval_required,
+    )
+    second_step = PlannedStep(
+        step_id="step_2",
+        kind="tool",
+        purpose="Read a dependent quantity",
+        arguments={"sku": "SKU-200"},
+        depends_on=("step_1", "step_1"),
+        tool=tool,
+        risk_level=tool.risk_level,
+        approval_required=tool.approval_required,
+    )
+    plan = ExecutionPlan(
+        plan_id=uuid4(),
+        goal="Duplicate dependency",
+        steps=(first_step, second_step),
+        final_response_instructions="Report the result",
+    )
+
+    with pytest.raises(GuardrailDenied, match="Plan dependency graph is invalid"):
+        await GuardrailEngine(tool_registry=RegistryFake(tool)).evaluate_plan(
+            plan=plan,
+            context=make_context(),
+        )
