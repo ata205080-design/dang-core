@@ -58,8 +58,8 @@ class N8nAdapter:
             not isinstance(shared_secret, str)
             or len(shared_secret) < 32
             or len(shared_secret) > 4096
-            or "\\r" in shared_secret
-            or "\\n" in shared_secret
+            or "\r" in shared_secret
+            or "\n" in shared_secret
         ):
             raise ValueError("The gateway secret must contain 32 to 4096 safe characters")
         if (
