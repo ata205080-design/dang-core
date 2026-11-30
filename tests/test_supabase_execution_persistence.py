@@ -791,6 +791,7 @@ async def test_resume_run_rejects_invalid_versions_and_idempotency_key_before_rp
     for overrides in (
         {"expected_checkpoint_version": 0},
         {"expected_snapshot_version": -1},
+        {"expected_snapshot_version": 2147483647},
         {"idempotency_key": " "},
     ):
         with pytest.raises(ValueError):
