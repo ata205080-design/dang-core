@@ -58,3 +58,16 @@ Until those lifecycle operations are wired and tested end-to-end, the durable ru
 
 - The atomic suspension contract is implemented by `20261130140000_dang_durable_run_atomic_suspension.sql`. It adds a tenant-scoped `agent_run_checkpoints` table with service-role-only access, expands the run status check with three non-claimable waiting states, and exposes `suspend_agent_run(...)`.
 - `claim_agent_run` continues to claim only `queued` and `running`. A waiting run cannot be claimed until a separate authenticated, version-fenced resume transition is implemented and explicitly invoked.
+
+
+## Atomic resume contract
+
+- Generic resume is limited to actor-owned `waiting_for_user` and `paused` runs. `waiting_for_approval` must pass through the dedicated approval gate and cannot use this RPC.
+- `resume_agent_run(...)` requires the authenticated actor, tenant/run/request identity, expected checkpoint version, expected Harness snapshot version, worker identity, lease duration, and an idempotency key.
+- The database rechecks active organization membership and exact run ownership; managers cannot resume another actor's work as that actor.
+- Resume serializes the tenant/idempotency key, validates the stored checkpoint and both versions, replaces the expired lease with a fresh fencing token, advances the Harness snapshot to `running`, changes the run status to `running`, records a resume-idempotency row, and appends `agent_run.resumed` to the audit log in one transaction.
+- A retry with the same key and identical request returns the same still-active fencing token; reusing the key with changed identity/version/worker data is rejected. If the lease has expired or been replaced, the old idempotency request cannot revive it.
+- The coordinator accepts actor identity only as an explicit argument from the authenticated server context. The database independently validates membership and run ownership.
+- Disposable SQL coverage verifies fresh fencing, monotonic snapshot version, replay behavior, audit uniqueness, stale version rejection, and that approval waits remain non-resumable through the generic path.
+
+The resume migration is `20261130150000_dang_durable_run_atomic_resume.sql`. It is source-only until full ordered disposable replay and CI validation pass; it has not been applied to the canonical Supabase project.
