@@ -33,12 +33,17 @@ def load_baseline_manifest(repo_root: Path) -> tuple[tuple[str, str], ...]:
     return tuple(parsed)
 
 
+def _has_tracked_source(path: Path) -> bool:
+    """A placeholder or empty SQL file is not an authoritative migration source."""
+    return path.is_file() and path.stat().st_size > 0
+
+
 def missing_baseline_sources(repo_root: Path) -> tuple[tuple[str, str], ...]:
     migrations_dir = repo_root / "supabase/migrations"
     return tuple(
         (version, name)
         for version, name in load_baseline_manifest(repo_root)
-        if not (migrations_dir / f"{version}_{name}.sql").is_file()
+        if not _has_tracked_source(migrations_dir / f"{version}_{name}.sql")
     )
 
 
