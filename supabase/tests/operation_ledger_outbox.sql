@@ -85,6 +85,18 @@ begin
         raise exception 'service_role must execute operation acceptance through its RPC';
     end if;
 
+    if has_function_privilege(
+        'authenticated',
+        'public.renew_agent_outbox_lease(uuid, uuid, integer)',
+        'execute'
+    ) or not has_function_privilege(
+        'service_role',
+        'public.renew_agent_outbox_lease(uuid, uuid, integer)',
+        'execute'
+    ) then
+        raise exception 'outbox lease renewal RPC grants are not service-role-only';
+    end if;
+
     -- A failure while inserting the outbox event must roll back the operation row.
     begin
         perform set_config('test.fail_outbox_insert', 'on', true);
