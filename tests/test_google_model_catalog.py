@@ -68,6 +68,8 @@ def test_agent_platform_catalog_keeps_surface_and_actions_separate():
 
     assert model is not None
     assert model["surface"] == "agent_platform_model_garden"
+    assert model["id"] == "gemini-4-flash"
+    assert model["resource_name"] == "publishers/google/models/gemini-4-flash"
     assert model["capabilities"] == ["model_garden_deployable"]
     assert model["availability"] == "model_garden_listed_not_inference_verified"
     assert model["execution_eligible"] is False
@@ -89,6 +91,7 @@ def test_catalog_discovers_both_google_surfaces_without_static_model_ids():
                         ]
                     },
                 )
+            assert request.url.path == "/v1beta1/publishers/google/models"
             assert request.headers["Authorization"] == "Bearer adc-test-token"
             assert request.headers["x-goog-user-project"] == "catalog-test-project"
             return httpx.Response(
