@@ -12,6 +12,7 @@ from dang.core.durable_run import (
     DurableRunIdentityConflict,
     DurableRunLeaseUnavailable,
     DurableRunRecord,
+    DurableRunStoreContractError,
     request_fingerprint,
 )
 from dang.tools.supabase_execution_persistence import RunLease, RunLeaseOutcome
@@ -154,7 +155,6 @@ async def test_malformed_store_record_fails_closed_before_lease_claim():
 
     coordinator = DurableRunCoordinator(store=MalformedRecordStore(), worker_id="api-1")
 
-    from dang.core.durable_run import DurableRunStoreContractError
 
     with pytest.raises(DurableRunStoreContractError, match="RECORD_INVALID"):
         await coordinator.begin(
