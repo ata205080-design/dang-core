@@ -562,7 +562,7 @@ class ToolDispatcher:
             )
 
         payload = {
-            "contract_version": "1.1" if tool.execution_provider != "n8n" else "1.0",
+            "contract_version": "1.2" if tool.execution_provider != "n8n" else "1.0",
             "request_id": str(context.request_id),
             "trace_id": str(context.trace_id),
             "organization_id": str(context.organization_id),
