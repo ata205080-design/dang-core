@@ -97,3 +97,8 @@ Tests were added to `tests/test_core_config.py` for defaults, valid configured v
 The first test draft expected invalid scheduler limits to fail during `get_settings()`. A review found that the initial range checks were only in the explicit runtime-requirements method, so they would not satisfy that contract. A field validator was added to reject out-of-range values while constructing `Settings`; runtime validation retains its defensive checks. This correction is committed, but execution of the Python tests is still pending.
 
 A GitHub Actions run associated with the latest Phase 154 update reported a failed Squid Egress Proxy Runtime job. The job-step endpoint returned no steps and the log endpoint returned `BlobNotFound`, so there is no usable evidence to attribute the failure to code or runner infrastructure. It is not counted as a Python test result and does not establish a passing CI gate.
+
+
+## Operation worker configuration centralization
+
+A second bounded batch moved the native operation worker's enablement, worker ID, and webhook secret into `Settings`. The strict boolean flag is validated centrally; the secret remains a `SecretStr`. `create_app` passes the same settings snapshot into `build_agent_core_runtime`, which now uses it for worker construction rather than independently reading those three environment variables. Existing disabled-by-default behavior and the 32-character secret requirement remain unchanged. Focused tests cover the default, strict flag parsing, configured worker ID, and secret representation redaction; they are authored but not yet executed.
