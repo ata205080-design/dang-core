@@ -145,6 +145,71 @@ def test_request_fingerprint_rejects_malformed_input_types(overrides, message):
 
 
 @pytest.mark.asyncio
+async def test_malformed_store_record_fails_closed_before_lease_claim():
+    class MalformedRecordStore(FakeDurableRunStore):
+        async def create_or_get_run(
+            self, *, organization_id, actor_id, request_id, request_fingerprint
+        ):
+            return {"organization_id": str(organization_id)}
+
+    coordinator = DurableRunCoordinator(store=MalformedRecordStore(), worker_id="api-1")
+
+    from dang.core.durable_run import DurableRunStoreContractError
+
+    with pytest.raises(DurableRunStoreContractError, match="RECORD_INVALID"):
+        await coordinator.begin(
+            organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+            user_request="Check inventory", language="en",
+        )
+
+
+@pytest.mark.asyncio
+async def test_malformed_lease_object_fails_closed():
+    class MalformedLeaseStore(FakeDurableRunStore):
+        async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+            return {"run_id": str(run_id), "outcome": "acquired"}
+
+    coordinator = DurableRunCoordinator(store=MalformedLeaseStore(), worker_id="api-1")
+
+    from dang.core.durable_run import DurableRunStoreContractError
+
+    with pytest.raises(DurableRunStoreContractError, match="LEASE_INVALID"):
+        await coordinator.begin(
+            organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+            user_request="Check inventory", language="en",
+        )
+
+
+@pytest.mark.asyncio
+async def test_malformed_lease_run_identity_fails_closed():
+    class MalformedLeaseIdentityStore(FakeDurableRunStore):
+        async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+            return RunLease(
+                outcome=RunLeaseOutcome.ACQUIRED,
+                run_id="not-a-uuid",
+                lease_token=uuid4(),
+                worker_id=worker_id,
+                expires_at=datetime.now(UTC) + timedelta(seconds=lease_seconds),
+            )
+
+    coordinator = DurableRunCoordinator(
+        store=MalformedLeaseIdentityStore(), worker_id="api-1"
+    )
+    from dang.core.durable_run import DurableRunStoreContractError
+
+    with pytest.raises(DurableRunStoreContractError, match="LEASE_RUN_ID_INVALID"):
+        await coordinator.begin(
+            organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+            user_request="Check inventory", language="en",
+        )
+
+
+def test_durable_run_coordinator_rejects_non_string_worker_id():
+    with pytest.raises(ValueError):
+        DurableRunCoordinator(store=FakeDurableRunStore(), worker_id=None)
+
+
+@pytest.mark.asyncio
 async def test_begin_creates_run_and_claims_fenced_lease():
     org, actor, request_id = uuid4(), uuid4(), uuid4()
     store = FakeDurableRunStore()
