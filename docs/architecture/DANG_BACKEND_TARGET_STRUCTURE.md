@@ -81,8 +81,8 @@ The inventory below is based on the actual repository tree at the baseline commi
 | Target responsibility | Existing implementation to preserve | Alignment status |
 |---|---|---|
 | Application entrypoint and lifecycle | `apps/api/src/dang/app.py` | Combined app factory/lifecycle; split only after lifecycle tests and import compatibility are in place |
-| Core identity and tenant security | `integrations/supabase_identity.py`, `tools/policy.py`, `tools/egress_policy.py` | Implemented across domain packages; central facade/configuration is not yet established |
-| API v1 routing | `audio/api.py`, `billing/api.py`, `knowledge/api.py`, `models/api.py`, `privacy/api.py`, `tools/approval_api.py`, registered in `app.py` | Existing routers; unified `api/v1/router.py` is not yet present |
+| Core identity and tenant security | `core/security.py`, `core/tenant.py`, `core/permissions.py` delegate to `integrations/supabase_identity.py`; `tools/policy.py`, `tools/egress_policy.py` remain authoritative | Core facades and role checks added; full environment/configuration inventory and remaining integrations are still pending |
+| API v1 routing | `api/v1/router.py` aggregates the existing audio, billing, knowledge, model, privacy, approval and health routers; `app.py` retains inline agent/operation handlers | Aggregator added without changing existing route prefixes; extracting remaining inline handlers into bounded routers remains pending |
 | Harness | `core/harness.py`, `core/harness_persistence.py`, `core/durable_run.py`, `core/resume_contract.py` | Existing contracts and checkpoint components; foreground durable-run creation/lease integration remains gated |
 | Agent loop and planning | `core/agent.py`, `core/loop_controller.py`, `planner/planner.py`, `planner/bindings.py` | Existing implementation; do not duplicate under a new `agents/` package |
 | Guardrails | `guardrails/engine.py`, `tools/policy.py`, identity and execution checks | Existing enforcement points; specialized filters should be extracted only with regression coverage |
@@ -104,9 +104,9 @@ The inventory below is based on the actual repository tree at the baseline commi
 
 ### Confirmed gaps (not to be papered over with empty files)
 
-1. No unified settings/configuration module covering all environment variables.
+1. `core/config.py` now centralizes settings used by the app factory, but a repository-wide environment-variable inventory and migration of all remaining consumers are still pending.
 2. App construction and lifespan are currently combined in `dang/app.py`.
-3. No unified versioned API router module; routers are registered by the app factory.
+3. `api/v1/router.py` now aggregates existing endpoint routers; agent, operation and internal worker handlers are still declared in `app.py` and need safe extraction.
 4. Durable Harness checkpoint contracts exist, but foreground AgentCore does not yet create a verified durable run and lease before execution.
 5. Handoff needs an end-to-end implementation and test audit; it must not be inferred from pause/resume types alone.
 6. No dedicated workflow engine or scheduler abstraction independent of the existing operation and knowledge workers.
@@ -178,3 +178,19 @@ These changes are additive and do not move existing modules. The tests have been
 Build a complete environment-variable and startup-dependency inventory before introducing a centralized settings module. Preserve every existing environment variable name, default, validation rule and fail-closed behavior. Then extract settings in small groups with tests; do not bulk-replace `os.getenv` calls across the repository.
 
 After settings are stabilized, introduce a versioned API router while preserving every existing route path, authentication dependency and OpenAPI behavior. Durable Harness and Handoff remain separate critical-path work and must use verified canonical database contracts.
+
+### Phase 153 follow-up — Core and API v1 alignment
+
+The architecture branch now also includes:
+
+- `core/config.py` with Pydantic Settings, secret-safe fields, explicit runtime validation, and feature-flag parsing that preserves the previous opt-in semantics. `app.py` now reads its application-factory settings through this module instead of direct `os.getenv` calls.
+- `core/security.py` and `core/tenant.py` re-export the existing verified Supabase identity and membership contracts; they do not create a second authentication implementation.
+- `core/permissions.py` adds deterministic allowlist checks for the existing organization roles.
+- `core/exceptions.py`, `core/logging.py`, and `core/tracing.py` add shared exception types, explicit logging setup, async-safe correlation context, and request/trace ID middleware. Correlation IDs are observability data only and do not establish identity.
+- `core/dependencies.py` exposes shared FastAPI accessors for the existing Supabase REST client and identity provider.
+- `api/v1/router.py` aggregates the existing audio, knowledge, billing, model catalog, privacy, approvals and health routers. Their original route prefixes and auth dependencies are preserved. Existing agent and operation routes remain on the application factory pending extraction.
+- `api/v1/health.py` owns the existing `/health` liveness contract.
+- New focused tests cover settings semantics, core identity facades, request correlation, router registration, health behavior, lifespan and the ASGI factory.
+
+Validation status: source changes and test files are committed, but this branch has not yet produced a confirmed runner-backed test result. The GitHub commit-run lookup returned no PR-triggered workflow runs for the latest head. Ruff and pytest therefore remain unverified; no passing test claim is made. Keep the PR in Draft.
+
