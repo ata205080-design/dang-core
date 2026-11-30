@@ -47,6 +47,17 @@ def test_egress_proxy_listener_and_cache_policy_remain_restricted():
     assert 'acl allowed_domains dstdomain "/etc/squid/allowed_domains.txt"' in config
 
 
+def test_allowed_https_probe_requires_successful_proxy_connect():
+    script = (ROOT / "scripts" / "validate_egress_proxy.sh").read_text(encoding="utf-8")
+    workflow = (ROOT / ".github" / "workflows" / "squid-egress-runtime.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "%{http_connect} %{http_code}" in script
+    assert '[[ "$connect_status" == "200" ]]' in script
+    assert "%{http_connect} %{http_code}" in workflow
+    assert 'connect_status" == "200"' in workflow
+
+
 def test_egress_proxy_blocks_private_reserved_and_metadata_address_ranges():
     config = PROXY_CONFIG.read_text(encoding="utf-8")
     required_ranges = (
