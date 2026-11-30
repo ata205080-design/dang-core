@@ -76,7 +76,7 @@ A fresh read-only catalog audit confirmed:
 
 The CI workflow uses `tests/sql/bootstrap_knowledge_schema.sql` to create a minimal disposable schema and then applies selected feature migrations. This is useful for feature-level SQL regression tests, but it is not a replay of the canonical seven-migration baseline and must not be represented as proof that the production database can be rebuilt from Git.
 
-The current release requirement is therefore 7 exact baseline SQL files recovered + 33 current feature SQL files reviewed/replayed in timestamp order (40 total source migrations for a clean reconstruction, subject to any newly added migrations). Until that source chain is complete and verified, canonical deployment remains blocked.
+The current release requirement is therefore 7 exact baseline SQL files recovered + 39 current feature SQL files reviewed/replayed in timestamp order (46 total source migrations for a clean reconstruction, subject to any newly added migrations). The branch now includes `20261130120000_dang_durable_run_identity.sql`; it is a feature migration and has not been applied to the canonical project. Until the exact baseline source chain is complete and verified, canonical deployment remains blocked.
 
 ## Baseline gate hardening — 2026-11-30
 
@@ -99,3 +99,19 @@ The seven files must now be obtained from one of these authoritative sources:
 3. An owner-approved source-control repository or archive that can establish provenance and integrity.
 
 A live schema dump may be used for a separate schema-diff/reconciliation exercise, but it must not be relabeled as the original migration history. Until authoritative source files are recovered, no clean-rebuild claim or canonical deployment is permitted.
+
+
+## Phase 146 migration inventory update — 2026-11-30
+
+A fresh recursive tree inventory of `feature/backend-architecture-alignment`
+found 39 timestamped feature migration files. Together with the seven applied
+canonical baseline migrations whose SQL source bodies remain missing, the clean
+reconstruction requirement is now 46 source migrations.
+
+The newest feature migration is
+`20261130120000_dang_durable_run_identity.sql`. Its disposable PostgreSQL
+regression test is `supabase/tests/durable_run_identity.sql`. Both are committed
+to the feature branch and included in the Python Quality workflow after the
+existing run-step lease tests. Neither has been executed successfully by CI at
+the time of this update. This inventory does not change the read-only status of
+the canonical Supabase project or authorize production DDL.
