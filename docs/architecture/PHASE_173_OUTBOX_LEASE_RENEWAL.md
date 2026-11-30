@@ -13,7 +13,7 @@ The operation worker renewed the relational operation lease while a handler was 
 - Direct execution is revoked from PUBLIC, anon, and authenticated; execution is granted only to service_role.
 - The worker now claims the outbox event using the configured operation lease duration and renews the operation lease and outbox lease in the same heartbeat cycle.
 - A lost outbox lease is treated as an unknown operation outcome; the worker does not blindly redeliver a potentially completed external side effect.
-- Added Python adapter/worker tests and SQL coverage for expiry extension, stale-token rejection, and role grants.
+- Added Python adapter/worker tests and SQL coverage for expiry extension, refusal to resurrect an expired lease, fresh fencing after reclaim, stale-token rejection, and role grants.
 - The migration is timestamped `20261129120000`, after operation ledger and operation status API migrations. Both PostgreSQL workflows apply the migrations in that order. Python Quality now applies the operation status API before running the SQL contract that exercises it.
 
 ## Validation
