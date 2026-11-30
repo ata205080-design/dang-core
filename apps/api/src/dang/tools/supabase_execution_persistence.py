@@ -31,6 +31,7 @@ class RunLease:
     lease_token: UUID | None = None
     worker_id: str | None = None
     expires_at: datetime | None = None
+    checkpoint_snapshot: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -72,9 +73,16 @@ class SupabaseExecutionPersistence:
                 raise ValueError("Acquired run lease is missing its worker identity")
             if expires_at.tzinfo is None or expires_at.utcoffset() is None:
                 raise ValueError("Acquired run lease expiry must be timezone-aware")
+        checkpoint_snapshot = payload.get("snapshot")
+        if checkpoint_snapshot is not None and not isinstance(checkpoint_snapshot, dict):
+            raise ValueError("Run lease RPC returned a malformed checkpoint snapshot")
         return RunLease(
-            outcome=outcome, run_id=run_id, lease_token=token,
-            worker_id=worker_id, expires_at=expires_at,
+            outcome=outcome,
+            run_id=run_id,
+            lease_token=token,
+            worker_id=worker_id,
+            expires_at=expires_at,
+            checkpoint_snapshot=checkpoint_snapshot,
         )
 
     async def create_or_get_run(
