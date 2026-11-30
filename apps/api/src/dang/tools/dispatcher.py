@@ -80,6 +80,12 @@ def _restore_validated_replay(
         if replay.status == ExecutionStatus.SUCCEEDED:
             if replay.result is None:
                 raise ValueError("Successful replay is missing its result payload")
+            if _contains_sensitive_result_key(replay.result):
+                return ToolExecutionResult(
+                    request_id=request_id,
+                    status=ExecutionStatus.FAILED,
+                    error_code="IDEMPOTENCY_REPLAY_SENSITIVE_RESULT",
+                )
             if output_schema:
                 validate(instance=replay.result, schema=output_schema)
         return replay
