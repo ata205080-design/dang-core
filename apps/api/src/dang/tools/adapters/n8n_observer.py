@@ -65,8 +65,8 @@ class N8nExecutionObserver:
             not isinstance(api_key, str)
             or not api_key.strip()
             or len(api_key) > 4096
-            or "\\r" in api_key
-            or "\\n" in api_key
+            or "\r" in api_key
+            or "\n" in api_key
         ):
             raise ValueError("n8n API key is invalid")
         if (
@@ -119,12 +119,13 @@ class N8nExecutionObserver:
             content_length = response.headers.get("content-length")
             if content_length is not None:
                 try:
-                    if int(content_length) > self._max_response_bytes:
-                        raise ValueError("n8n execution response exceeds configured limit")
+                    declared_length = int(content_length)
                 except ValueError as exc:
-                    if "exceeds configured limit" in str(exc):
-                        raise
-                    raise ValueError("n8n execution response has invalid Content-Length") from exc
+                    raise ValueError(
+                        "n8n execution response has invalid Content-Length"
+                    ) from exc
+                if declared_length > self._max_response_bytes:
+                    raise ValueError("n8n execution response exceeds configured limit")
             async for chunk in response.aiter_bytes():
                 content.extend(chunk)
                 if len(content) > self._max_response_bytes:
