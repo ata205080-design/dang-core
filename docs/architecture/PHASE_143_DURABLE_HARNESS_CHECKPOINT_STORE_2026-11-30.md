@@ -11,10 +11,10 @@ Branch: `feature/operation-ledger-outbox`
 - The next append index is derived from the tenant-scoped, contiguous run-step state. A single active lease owner is required to avoid concurrent index allocation.
 - The checkpoint payload limit is 48 KiB to leave headroom for PostgreSQL JSONB storage overhead under the existing 64 KiB database guard.
 - Recovery planning explicitly skips `harness.checkpoint.v1` metadata rows while preserving their real step indexes, so snapshots are not mistaken for executable plan steps.
-- Snapshots are JSON encoded, schema-versioned, capped at 60 KiB (below the database 64 KiB row-payload guard), and restored through Pydantic validation.
+- Snapshots are JSON encoded, schema-versioned, capped at 48 KiB (leaving headroom below the database 64 KiB row-payload guard), and restored through Pydantic validation.
 - Restore validates the requested run ID and organization against the snapshot, and fails closed if the latest checkpoint is corrupt, unsupported, or not committed. It never silently falls back to an older checkpoint. Save rejects stale or duplicate snapshot versions before appending.
 - Checkpoint dictionaries reject common credential-bearing key names (password, secret, token, authorization, cookie, credential, API key).
-- Added tests for round-trip restore, append index allocation, missing run/lease, rejected writes, oversized/secret payloads, corrupt latest checkpoint, and tenant mismatch.
+- Added tests for round-trip restore, append index allocation, missing run/lease, rejected writes, oversized/secret payloads, corrupt latest checkpoint, stale versions, and tenant mismatch.
 - RecoveryWorker can optionally restore the latest checkpoint while holding its run lease and pass it to a Harness-aware recovery handler. If a checkpoint exists but the handler cannot consume it, execution is deferred. If restore is corrupt or unavailable, execution is blocked and the lease is released.
 
 ## Existing database contract reused
@@ -29,7 +29,8 @@ The run-step RPC requires an existing `agent_runs` row, and writes of succeeded/
 
 - The adapter is not yet wired into the foreground AgentCore request path. RecoveryWorker can restore and hand the snapshot to an explicitly Harness-aware handler, but no production handler currently reconstructs the full plan and resumes the remaining AgentCore steps.
 - The current application request path still lacks a verified, wired run-creation call that creates the `agent_runs` row before the API run. A read-only check of all available branches and Git history found none of the seven original baseline SQL files; the exact run table creation/status contract cannot be reconstructed safely.
-- A run's plan, current execution cursor, prior tool outputs, and pending approvals still need a canonical, bounded resume envelope and orchestrator integration. Do not serialize credentials, raw authorization data, or unrestricted tool payloads into a checkpoint.
+- Added `resume_contract.py`: a bounded, versioned Agent resume envelope that stores the plan without copying tool definitions, plus only successful prior step results. Restore re-resolves tools against the current tenant/role-authorized catalog, verifies tool version/risk/input/output schemas, validates plan dependencies and bindings, binds the envelope/results to organization, actor and request IDs, and refuses approval-gated steps until the separate approval gate is satisfied. Sensitive fields and payloads above 40 KiB are rejected.
+- The resume envelope is currently a source-level serialization/reconstruction contract. It is not yet written into Harness checkpoints by AgentCore, and no production recovery handler uses it to resume the remaining plan.
 - Existing feature migrations are source-only. The canonical database migration gate remains blocked until all seven exact baseline SQL files are recovered and the complete chain is replayed and reviewed.
 - No migration, database mutation, worker activation, merge, or deployment was performed.
 
@@ -38,6 +39,6 @@ The run-step RPC requires an existing `agent_runs` row, and writes of succeeded/
 1. Recover and verify the seven original baseline SQL sources.
 2. Confirm the canonical `agent_runs` create/status/request-id contract and wire run creation before AgentCore dispatch.
 3. Claim/heartbeat/release the existing run lease around the entire run lifecycle.
-4. Wire foreground run creation to the durable run lifecycle and save sanitized Harness snapshots after each durable boundary, using the active lease token.
-5. Implement a production Harness-aware recovery handler that reconstructs the exact pending plan step without redispatching completed or ambiguous side effects.
+4. Embed the validated resume envelope in Harness checkpoints after each durable boundary, using the active lease token.
+5. Implement a production Harness-aware recovery handler that restores the envelope and reconstructs the exact pending plan step without redispatching completed or ambiguous side effects.
 6. Add API-level authenticated resume and worker integration tests against disposable PostgreSQL, then staging.
