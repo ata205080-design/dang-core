@@ -136,3 +136,12 @@ The feature migration sequence was inspected further. `20261126180000_dang_tool_
 A workflow audit found that `.github/workflows/python-quality.yml` applied `20261126230000_dang_run_step_recovery.sql` and then the run-lease migration, but omitted `20261126233000_dang_run_step_workflow_reference.sql`. That omitted migration adds `workflow_id` and replaces the run-step RPC signature used by the current recovery/checkpoint adapter. The Python Quality workflow now applies this migration in timestamp order between the run-step recovery and atomic run-lease migrations. The workflow file was read back after the branch write.
 
 The resulting commit's Python Quality run still completed as failure in approximately three seconds; GitHub returned `steps: null` and `logs_url: null`. A retry of the previous failed job also completed as failure without logs. Therefore this workflow edit is source-verified but its SQL replay and Python tests remain unverified. No production migration or database change was performed.
+
+
+## Run-step lease takeover correction — 2026-11-30
+
+- The SQL integration test still called `record_agent_run_step` with the pre-`workflow_id` positional signature after the workflow-reference migration replaced that RPC signature. Updated every call in `supabase/tests/run_step_lease_fencing.sql` to pass the explicit nullable workflow ID.
+- The same test exposed a second contract defect: the workflow-reference RPC's upsert predicate required the incoming lease token to equal the row's previous lease token. That prevented a newly claimed, valid lease owner from taking over an unfinished step after the previous lease expired.
+- Added `20261130110000_dang_run_step_lease_takeover.sql` to remove that stale-token equality predicate. The incoming token is now validated by the database trigger against the currently active lease. A stale token still fails at the trigger; a current token can take over an unfinished step. Succeeded steps remain immutable through the existing upsert predicate.
+- Updated Python Quality CI to apply the additive migration after the run-step lease-fencing migration and before `run_step_lease_fencing.sql`.
+- Migration, workflow, and SQL test files were read back from the working branch after writes. No PostgreSQL test execution or passing CI result has yet been observed. No live database migration, worker activation, merge, or deployment was performed.
