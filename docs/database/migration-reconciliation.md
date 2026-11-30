@@ -291,3 +291,7 @@ Source contract and next gate are documented in `docs/architecture/PHASE_165_APP
 - The workflow is triggered by relevant file changes on the active feature branch, pull requests targeting main, and manual dispatch.
 - This dedicated workflow validates only the tracked feature dependency chain against the explicitly disposable bootstrap fixture. It does not replace the seven missing historical baseline SQL files and does not authorize a canonical database migration.
 - CI runner allocation is still failing before steps in the existing workflows; this new workflow has not yet produced a confirmed successful run.
+### Phase 166 CI allocation result
+
+- Dedicated workflow run `46497319593` for head `ed649de950cc784227efc249744da47379955fcf` completed as failure with an empty job step list (`steps: []`). The GitHub job record shows no executed steps; the ordered migration chain and SQL contract suite did not start.
+- The existing Python Quality and Squid workflows on the same head also failed before steps. The dedicated workflow's source is registered by GitHub, but runner allocation/step startup remains unverified.
