@@ -704,7 +704,7 @@ async def test_suspend_run_rejects_snapshot_identity_mismatch_before_rpc():
             lease_token=uuid4(),
             state="paused",
             checkpoint_version=1,
-            snapshot={"state": "paused"},
+            snapshot={"state": "paused", "version": 1},
         )
 
 
@@ -717,6 +717,7 @@ async def test_suspend_run_rejects_non_boolean_rpc_response():
         "actor_id": str(actor_id),
         "request_id": str(request_id),
         "state": "paused",
+        "version": 1,
         "checkpoint_version": 1,
     }
     client = SupabaseRestClient(
