@@ -7,7 +7,11 @@ from datetime import UTC, datetime
 from typing import Literal, Protocol
 from uuid import UUID
 
-from dang.tools.supabase_execution_persistence import RunLease, RunLeaseOutcome
+from dang.tools.supabase_execution_persistence import (
+    RunLease,
+    RunLeaseOutcome,
+    SupabaseExecutionPersistence,
+)
 
 
 class DurableRunLifecycleError(RuntimeError):
@@ -16,6 +20,10 @@ class DurableRunLifecycleError(RuntimeError):
 
 class DurableRunIdentityConflict(DurableRunLifecycleError):
     """A request ID was reused for a different tenant, actor, or request."""
+
+
+class DurableRunActorNotAuthorized(DurableRunLifecycleError):
+    """The actor is not an active member of the requested organization."""
 
 
 class DurableRunLeaseUnavailable(DurableRunLifecycleError):
@@ -201,3 +209,53 @@ class DurableRunCoordinator:
         if lease.outcome == RunLeaseOutcome.BUSY:
             return DurableRunStart(outcome="busy", record=record)
         return DurableRunStart(outcome="not_claimable", record=record)
+
+
+
+class SupabaseDurableRunStore:
+    """Map the reviewed Supabase RPC contract onto the DurableRunStore protocol."""
+
+    def __init__(self, persistence: SupabaseExecutionPersistence) -> None:
+        self._persistence = persistence
+
+    async def create_or_get_run(
+        self, *, organization_id: UUID, actor_id: UUID, request_id: UUID,
+        request_fingerprint: str,
+    ) -> DurableRunRecord:
+        payload = await self._persistence.create_or_get_run(
+            organization_id=organization_id,
+            actor_id=actor_id,
+            request_id=request_id,
+            request_fingerprint=request_fingerprint,
+        )
+        outcome = payload.get("outcome")
+        if outcome == "conflict":
+            raise DurableRunIdentityConflict("DURABLE_RUN_IDENTITY_CONFLICT")
+        if outcome == "forbidden":
+            raise DurableRunActorNotAuthorized("DURABLE_RUN_ACTOR_NOT_AUTHORIZED")
+        if outcome != "created" and outcome != "replayed":
+            raise DurableRunStoreContractError("DURABLE_RUN_CREATE_OUTCOME_INVALID")
+        try:
+            return DurableRunRecord(
+                run_id=UUID(str(payload["run_id"])),
+                organization_id=UUID(str(payload["organization_id"])),
+                actor_id=UUID(str(payload["actor_id"])),
+                request_id=UUID(str(payload["request_id"])),
+                request_fingerprint=str(payload["request_fingerprint"]),
+                status=str(payload["status"]),
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise DurableRunStoreContractError(
+                "DURABLE_RUN_CREATE_RECORD_MALFORMED"
+            ) from exc
+
+    async def claim_run(
+        self, *, organization_id: UUID, run_id: UUID, worker_id: str,
+        lease_seconds: int,
+    ) -> RunLease:
+        return await self._persistence.claim_run(
+            organization_id=organization_id,
+            run_id=run_id,
+            worker_id=worker_id,
+            lease_seconds=lease_seconds,
+        )
