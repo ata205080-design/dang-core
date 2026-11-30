@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import os
-from contextlib import asynccontextmanager
 from dataclasses import asdict
 from hmac import compare_digest
 from typing import Literal
@@ -35,6 +34,7 @@ from dang.integrations.supabase_identity import (
     SupabaseIdentityProvider,
 )
 from dang.integrations.supabase_rest import SupabaseRestClient
+from dang.lifespan import build_lifespan
 from dang.knowledge.api import router as knowledge_router
 from dang.knowledge.runtime import KnowledgeRuntime
 from dang.knowledge.runtime_factory import build_knowledge_runtime
@@ -212,26 +212,11 @@ def create_app(
         enabled=knowledge_worker_enabled_raw == "true",
     )
 
-    @asynccontextmanager
-    async def lifespan(_application: FastAPI):
-        if operation_scheduler is not None:
-            operation_scheduler.start()
-            logger.info("DANG operation outbox scheduler started")
-        if knowledge_scheduler is not None:
-            knowledge_scheduler.start()
-            logger.info("DANG knowledge ingestion scheduler started")
-        try:
-            yield
-        finally:
-            if knowledge_scheduler is not None and knowledge_scheduler.running:
-                knowledge_scheduler.shutdown(wait=False)
-                logger.info("DANG knowledge ingestion scheduler stopped")
-            if operation_scheduler is not None and operation_scheduler.running:
-                operation_scheduler.shutdown(wait=False)
-                logger.info("DANG operation outbox scheduler stopped")
-            if audio_runtime is not None:
-                await audio_runtime.close()
-
+    lifespan = build_lifespan(
+        operation_scheduler=operation_scheduler,
+        knowledge_scheduler=knowledge_scheduler,
+        audio_runtime=audio_runtime,
+    )
     application = FastAPI(
         title="DANG Core API",
         version="0.1.0",
