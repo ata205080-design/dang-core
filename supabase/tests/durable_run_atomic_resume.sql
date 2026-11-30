@@ -216,7 +216,62 @@ begin
     if v_resume->>'outcome' <> 'lost' then
         raise exception 'Foreign actor reused another actor resume idempotency key';
     end if;
+
+    v_suspend := public.suspend_agent_run(
+        v_org, v_run, v_user, v_request, 'worker-resume', v_new_token,
+        'paused', 2,
+        jsonb_build_object(
+            'run_id', v_run,
+            'organization_id', v_org,
+            'actor_id', v_user,
+            'request_id', v_request,
+            'state', 'paused',
+            'version', 8,
+            'checkpoint_version', 2
+        )
+    );
+    if v_suspend then
+        raise exception 'Suspension accepted a non-advancing Harness snapshot version';
+    end if;
+    select status into v_status
+      from public.agent_runs
+     where organization_id = v_org and id = v_run;
+    select expires_at into v_expiry
+      from public.agent_run_leases
+     where organization_id = v_org and run_id = v_run;
+    if v_status <> 'running' or v_expiry <= now() then
+        raise exception 'Rejected stale Harness snapshot changed run or lease';
+    end if;
+
+    v_suspend := public.suspend_agent_run(
+        v_org, v_run, v_user, v_request, 'worker-resume', v_new_token,
+        'paused', 2,
+        jsonb_build_object(
+            'run_id', v_run,
+            'organization_id', v_org,
+            'actor_id', v_user,
+            'request_id', v_request,
+            'state', 'paused',
+            'version', 9,
+            'checkpoint_version', 2
+        )
+    );
+    if not v_suspend then
+        raise exception 'Suspension rejected a strictly advancing Harness snapshot version';
+    end if;
+    select status into v_status
+      from public.agent_runs
+     where organization_id = v_org and id = v_run;
+    select checkpoint_version into v_checkpoint_version
+      from public.agent_run_checkpoints
+     where organization_id = v_org and run_id = v_run;
+    select expires_at into v_expiry
+      from public.agent_run_leases
+     where organization_id = v_org and run_id = v_run;
+    if v_status <> 'paused' or v_checkpoint_version <> 2 or v_expiry > now() then
+        raise exception 'Second suspension did not advance checkpoint and release lease';
+    end if;
 end;
-$$;
+$;
 
 rollback;
