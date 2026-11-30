@@ -114,6 +114,11 @@ def encode_resume_envelope(
     """Serialize a plan and only successful step outputs; never persist tool definitions."""
     completed = []
     plan_tool_steps = [step.step_id for step in plan.steps if step.kind == "tool"]
+    plan_tools = {
+        step.step_id: step.tool
+        for step in plan.steps
+        if step.kind == "tool"
+    }
     seen: set[str] = set()
     for step_id, result in completed_results:
         if step_id in seen:
@@ -126,6 +131,16 @@ def encode_resume_envelope(
             raise ResumeContractError("RESUME_COMPLETED_STEP_INVALID")
         if plan_tool_steps[len(seen)] != step_id:
             raise ResumeContractError("RESUME_COMPLETED_STEP_ORDER_INVALID")
+        tool = plan_tools.get(step_id)
+        if tool is None:
+            raise ResumeContractError("RESUME_COMPLETED_STEP_INVALID")
+        if tool.output_schema:
+            try:
+                Draft202012Validator(tool.output_schema).validate(result.result)
+            except ValidationError as exc:
+                raise ResumeContractError(
+                    "RESUME_COMPLETED_RESULT_SCHEMA_INVALID"
+                ) from exc
         seen.add(step_id)
         completed.append(
             {
