@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 from uuid import UUID
 
@@ -206,36 +207,74 @@ def restore_resume_envelope(
     if not isinstance(raw_plan, dict) or not isinstance(raw_plan.get("steps"), list):
         raise ResumeContractError("RESUME_PLAN_INVALID")
     try:
+        if set(raw_plan) != {
+            "plan_id", "goal", "steps", "final_response_instructions"
+        }:
+            raise ResumeContractError("RESUME_PLAN_INVALID")
+        if (
+            not isinstance(raw_plan["goal"], str)
+            or not 1 <= len(raw_plan["goal"].strip()) <= 500
+            or not isinstance(raw_plan["final_response_instructions"], str)
+            or not 1 <= len(raw_plan["final_response_instructions"].strip()) <= 1000
+        ):
+            raise ResumeContractError("RESUME_PLAN_TEXT_INVALID")
         if not 1 <= len(raw_plan["steps"]) <= 12:
             raise ResumeContractError("RESUME_PLAN_STEP_LIMIT_INVALID")
         respond_count = sum(
-            item.get("kind") == "respond"
+            isinstance(item, dict) and item.get("kind") == "respond"
             for item in raw_plan["steps"]
-            if isinstance(item, dict)
         )
-        if respond_count > 1:
-            raise ResumeContractError("RESUME_PLAN_RESPOND_STEP_INVALID")
-        if any(
-            item.get("kind") == "respond"
+        if respond_count > 1 or any(
+            isinstance(item, dict) and item.get("kind") == "respond"
             for item in raw_plan["steps"][:-1]
-            if isinstance(item, dict)
         ):
             raise ResumeContractError("RESUME_PLAN_RESPOND_STEP_INVALID")
         plan_id = UUID(raw_plan["plan_id"])
         steps: list[PlannedStep] = []
         seen_ids: set[str] = set()
         prior_tool_steps: set[str] = set()
+        expected_step_fields = {
+            "step_id", "kind", "purpose", "arguments", "depends_on",
+            "tool_id", "tool_version", "risk_level", "approval_required", "bindings",
+        }
         for raw in raw_plan["steps"]:
+            if not isinstance(raw, dict) or set(raw) != expected_step_fields:
+                raise ResumeContractError("RESUME_PLAN_STEP_INVALID")
             step_id = raw["step_id"]
+            if (
+                not isinstance(step_id, str)
+                or len(step_id) > 32
+                or re.fullmatch(r"step_[1-9][0-9]*", step_id) is None
+            ):
+                raise ResumeContractError("RESUME_PLAN_STEP_ID_INVALID")
             if step_id in seen_ids:
                 raise ResumeContractError("RESUME_PLAN_DUPLICATE_STEP")
-            seen_ids.add(step_id)
-            dependencies = tuple(raw["depends_on"])
-            if any(dependency not in seen_ids - {step_id} for dependency in dependencies):
+            purpose = raw["purpose"]
+            if not isinstance(purpose, str) or not 1 <= len(purpose.strip()) <= 500:
+                raise ResumeContractError("RESUME_PLAN_STEP_TEXT_INVALID")
+            if not isinstance(raw["arguments"], dict):
+                raise ResumeContractError("RESUME_PLAN_ARGUMENTS_INVALID")
+            raw_dependencies = raw["depends_on"]
+            if (
+                not isinstance(raw_dependencies, list)
+                or len(raw_dependencies) > 11
+                or any(not isinstance(item, str) or len(item) > 32 for item in raw_dependencies)
+                or len(set(raw_dependencies)) != len(raw_dependencies)
+            ):
                 raise ResumeContractError("RESUME_PLAN_DEPENDENCY_INVALID")
+            dependencies = tuple(raw_dependencies)
+            if any(dependency not in seen_ids for dependency in dependencies):
+                raise ResumeContractError("RESUME_PLAN_DEPENDENCY_INVALID")
+            seen_ids.add(step_id)
+            if not isinstance(raw["approval_required"], bool):
+                raise ResumeContractError("RESUME_PLAN_APPROVAL_FLAG_INVALID")
+            if not isinstance(raw["bindings"], list) or len(raw["bindings"]) > 20:
+                raise ResumeContractError("RESUME_PLAN_BINDINGS_INVALID")
             kind = raw["kind"]
             tool = None
             if kind == "tool":
+                if not isinstance(raw["tool_id"], str) or not isinstance(raw["tool_version"], str):
+                    raise ResumeContractError("RESUME_PLAN_TOOL_REFERENCE_INVALID")
                 tool = available.get(raw["tool_id"])
                 if tool is None or tool.version != raw["tool_version"]:
                     raise ResumeContractError("RESUME_TOOL_NOT_CURRENTLY_AUTHORIZED")
@@ -249,18 +288,36 @@ def restore_resume_envelope(
                     raise ResumeContractError("RESUME_APPROVAL_REQUIREMENT_CHANGED")
                 if raw["approval_required"] is True:
                     raise ResumeContractError("RESUME_APPROVAL_GATE_REQUIRED")
-            elif kind != "respond":
+            elif kind == "respond":
+                if (
+                    raw["tool_id"] is not None
+                    or raw["tool_version"] is not None
+                    or raw["arguments"]
+                    or raw["bindings"]
+                    or raw["risk_level"] != RiskLevel.LOW.value
+                    or raw["approval_required"] is not False
+                ):
+                    raise ResumeContractError("RESUME_RESPOND_STEP_INVALID")
+            else:
                 raise ResumeContractError("RESUME_STEP_KIND_INVALID")
-            raw_bindings = raw.get("bindings", [])
-            if kind == "respond" and (
-                raw.get("tool_id") is not None or raw["arguments"] or raw_bindings
-            ):
-                raise ResumeContractError("RESUME_RESPOND_STEP_INVALID")
             bindings_list: list[ArgumentBinding] = []
             binding_targets: set[str] = set()
-            for item in raw_bindings:
+            for item in raw["bindings"]:
+                if not isinstance(item, dict) or set(item) != {
+                    "target_pointer", "source_step_id", "source_pointer"
+                }:
+                    raise ResumeContractError("RESUME_BINDING_INVALID")
                 source_step_id = item["source_step_id"]
                 target_pointer = item["target_pointer"]
+                source_pointer = item["source_pointer"]
+                if (
+                    not isinstance(source_step_id, str)
+                    or not isinstance(target_pointer, str)
+                    or not isinstance(source_pointer, str)
+                    or not 1 <= len(target_pointer) <= 512
+                    or not 1 <= len(source_pointer) <= 512
+                ):
+                    raise ResumeContractError("RESUME_BINDING_INVALID")
                 if (
                     source_step_id not in dependencies
                     or source_step_id not in prior_tool_steps
@@ -268,28 +325,27 @@ def restore_resume_envelope(
                     raise ResumeContractError("RESUME_BINDING_SOURCE_INVALID")
                 if target_pointer in binding_targets:
                     raise ResumeContractError("RESUME_BINDING_TARGET_DUPLICATE")
-                parse_json_pointer(item["source_pointer"])
+                parse_json_pointer(source_pointer)
                 get_json_pointer(raw["arguments"], target_pointer)
                 binding_targets.add(target_pointer)
                 bindings_list.append(
                     ArgumentBinding(
                         target_pointer=target_pointer,
                         source_step_id=source_step_id,
-                        source_pointer=item["source_pointer"],
+                        source_pointer=source_pointer,
                     )
                 )
-            bindings = tuple(bindings_list)
             steps.append(
                 PlannedStep(
                     step_id=step_id,
                     kind=kind,
-                    purpose=raw["purpose"],
+                    purpose=purpose,
                     arguments=raw["arguments"],
                     depends_on=dependencies,
                     tool=tool,
                     risk_level=RiskLevel(raw["risk_level"]),
                     approval_required=raw["approval_required"],
-                    bindings=bindings,
+                    bindings=tuple(bindings_list),
                 )
             )
             if kind == "tool":
