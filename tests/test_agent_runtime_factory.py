@@ -5,6 +5,7 @@ import pytest
 
 from dang.core.runtime_factory import (
     build_agent_core_runtime,
+    build_harness_policy_from_environment,
     build_model_router_from_environment,
 )
 from dang.tools.adapters.api import ApiFunctionExecutor
@@ -446,3 +447,33 @@ def test_agent_runtime_factory_rejects_mcp_secret_outside_managed_namespace(monk
             supabase_client=object(),
             knowledge_runtime=KnowledgeRuntimeFake(),
         )
+
+
+def test_harness_policy_factory_loads_bounded_server_settings(monkeypatch):
+    monkeypatch.setenv("DANG_HARNESS_MAX_WALL_TIME_SECONDS", "120")
+    monkeypatch.setenv("DANG_HARNESS_MAX_TOOL_CALLS", "7")
+    monkeypatch.setenv("DANG_HARNESS_MAX_TOTAL_TOKENS", "50000")
+    monkeypatch.setenv("DANG_HARNESS_REQUIRE_USAGE_METADATA", "true")
+    monkeypatch.setenv("DANG_HARNESS_REQUIRE_COST_METADATA", "true")
+    policy = build_harness_policy_from_environment()
+    assert policy.max_wall_time_seconds == 120
+    assert policy.max_tool_calls == 7
+    assert policy.max_total_tokens == 50000
+    assert policy.require_usage_metadata is True
+    assert policy.require_cost_metadata is True
+
+
+def test_harness_policy_factory_rejects_out_of_range_settings(monkeypatch):
+    monkeypatch.setenv("DANG_HARNESS_MAX_TOOL_CALLS", "999")
+    with pytest.raises(RuntimeError, match="between 1 and 200"):
+        build_harness_policy_from_environment()
+
+
+def test_model_router_factory_loads_explicit_provider_pricing(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv("DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K", "1250")
+    monkeypatch.setenv("DANG_LLM_GEMINI_OUTPUT_COST_MICROUSD_PER_1K", "5000")
+    router, _ = build_model_router_from_environment()
+    capabilities = router._providers["gemini"].capabilities
+    assert capabilities.input_cost_microusd_per_1k_tokens == 1250
+    assert capabilities.output_cost_microusd_per_1k_tokens == 5000
