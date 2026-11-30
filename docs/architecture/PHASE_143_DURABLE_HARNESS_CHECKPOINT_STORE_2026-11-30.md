@@ -42,3 +42,13 @@ The run-step RPC requires an existing `agent_runs` row, and writes of succeeded/
 4. Embed the validated resume envelope in Harness checkpoints after each durable boundary, using the active lease token.
 5. Implement a production Harness-aware recovery handler that restores the envelope and reconstructs the exact pending plan step without redispatching completed or ambiguous side effects.
 6. Add API-level authenticated resume and worker integration tests against disposable PostgreSQL, then staging.
+
+
+## Follow-up hardening — 2026-11-30
+
+- RecoveryWorker now fails closed for every checkpoint-load exception, not only the adapter's typed error. It returns `blocked_checkpoint` and never invokes the legacy handler when checkpoint state could not be verified. `asyncio.CancelledError` is re-raised so shutdown/cancellation semantics remain intact; the existing lease-release `finally` still runs.
+- Added regression coverage for unexpected store timeouts and cancellation, including the no-handler-call and lease-release assertions. Added a resume-contract case for normalized role names.
+- Resume restoration now normalizes role names when matching the current tool catalog. Removed a duplicated request-scope guard found during source review.
+- A source inspection of `/v1/agent/run` confirms it authenticates the user and constructs a trusted request context, but does not create an `agent_runs` row or acquire a run lease. AgentCore currently sets `HarnessSnapshot.run_id = context.request_id`; the persistence RPCs require an existing `agent_runs.id` and active lease. Therefore this request ID cannot safely be treated as a durable run ID. AgentCore checkpoint writes remain intentionally unwired.
+- The tracked migrations inspected here alter/reference `public.agent_runs`, but do not establish its canonical creation schema or foreground run-creation contract. The missing baseline migration history remains a hard prerequisite. No migration or database action was performed.
+- GitHub Actions continues to report failure with no job steps or retrievable logs. New regression tests are authored but not verified passing.
