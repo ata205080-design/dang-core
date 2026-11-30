@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -15,7 +16,7 @@ class Settings(BaseSettings):
     """
 
     model_config = SettingsConfigDict(
-        case_sensitive=True,
+        case_sensitive=False,
         extra="ignore",
         validate_default=True,
     )
@@ -54,9 +55,7 @@ class Settings(BaseSettings):
             }
             missing = [name for name, value in required.items() if not value]
             if missing:
-                raise ValueError(
-                    "DANG_RECOVERY_ENABLED requires: " + ", ".join(missing)
-                )
+                raise ValueError("DANG_RECOVERY_ENABLED requires: " + ", ".join(missing))
         if self.dang_recovery_batch_limit < 1:
             raise ValueError("DANG_RECOVERY_BATCH_LIMIT must be positive")
         if self.dang_recovery_max_concurrency < 1:
