@@ -86,10 +86,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128180000_dang_run_step_update_lease_fencing.sql
       - name: Apply operation ledger and transactional outbox
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129100000_dang_operation_ledger_transactional_outbox.sql
-      - name: Apply outbox lease renewal
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201090000_dang_outbox_lease_renewal.sql
       - name: Apply operation status read API
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129110000_dang_operation_status_read_api.sql
+      - name: Apply outbox lease renewal
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129120000_dang_outbox_lease_renewal.sql
       - name: Apply run-step lease takeover
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130110000_dang_run_step_lease_takeover.sql
       - name: Apply actor-bound durable run identity
