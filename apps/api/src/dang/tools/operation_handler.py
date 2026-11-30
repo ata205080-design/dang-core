@@ -290,7 +290,23 @@ class SupabaseToolOperationHandler:
                 status="final_failure",
                 error_code="PROVIDER_NOT_CONFIGURED",
             )
-        if result.status in {ExecutionStatus.FAILED, ExecutionStatus.ACCEPTED}:
+        if result.status == ExecutionStatus.ACCEPTED:
+            # Keep the provider execution reference for reconciliation. The
+            # operation remains quarantined because acceptance is not proof
+            # that the external business effect has completed.
+            return OperationExecutionResult(
+                status="unknown_outcome",
+                result=(
+                    {"workflow_execution_id": result.workflow_execution_id}
+                    if result.workflow_execution_id is not None
+                    else {}
+                ),
+                error_code=(
+                    result.error_code
+                    or "TOOL_EXECUTION_ACCEPTED_PENDING_RECONCILIATION"
+                ),
+            )
+        if result.status == ExecutionStatus.FAILED:
             return OperationExecutionResult(
                 status="unknown_outcome",
                 error_code=result.error_code or "TOOL_EXECUTION_OUTCOME_UNKNOWN",
