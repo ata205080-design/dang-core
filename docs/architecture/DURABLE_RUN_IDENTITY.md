@@ -95,6 +95,7 @@ The resume migration is `20261130150000_dang_durable_run_atomic_resume.sql`. It 
 - Mirrored the same upper bound in the Python coordinator and Supabase persistence adapter so invalid versions fail before an RPC call.
 - Added SQL negative cases for out-of-range suspension and resume versions, plus Python coordinator/adapter validation cases.
 
+- Applied the same integer-range contract to the Python suspension coordinator and Supabase adapter, and updated valid suspension test fixtures to provide an explicit snapshot version. Added negative Python tests for out-of-range suspension versions.
 ### Validation gate
 
 - Source read-back confirms the SQL, Python, and test changes are present on the feature branch.
