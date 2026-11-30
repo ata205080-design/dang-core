@@ -13,6 +13,7 @@ from dang.providers.contracts import (
     ProviderResponseInvalidError,
     ProviderUnavailableError,
 )
+from dang.models.execution import model_supports_text_generation
 from dang.providers.http_base import _HTTPProvider, validate_provider_base_url
 
 
@@ -116,8 +117,7 @@ class GeminiProvider(_HTTPProvider):
                     raise ProviderRejectedError(
                         "Gemini preview or experimental model is disabled"
                     )
-                methods = metadata.get("supportedGenerationMethods")
-                if not isinstance(methods, list) or "generateContent" not in methods:
+                if not model_supports_text_generation(metadata):
                     raise ValueError
             except (ValueError, AttributeError, TypeError) as exc:
                 raise ProviderRejectedError(
