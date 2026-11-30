@@ -11,6 +11,8 @@ declare
     v_old_token uuid;
     v_new_token uuid;
     v_saved boolean;
+    v_checkpoint_payload jsonb;
+    v_resume_state jsonb;
 begin
     insert into auth.users (id) values (v_user);
     insert into public.organizations (id, created_by) values (v_org, v_user);
@@ -50,6 +52,39 @@ begin
     );
     if not v_saved then
         raise exception 'Current lease owner could not update pending step';
+    end if;
+
+    v_checkpoint_payload := jsonb_build_object(
+        'schema_version', 1,
+        'snapshot', jsonb_build_object(
+            'run_id', v_run,
+            'organization_id', v_org,
+            'actor_id', v_user,
+            'request_id', gen_random_uuid(),
+            'state', 'running',
+            'version', 2,
+            'checkpoint_version', 1,
+            'current_step_id', 'step_1',
+            'checkpoint', jsonb_build_object('cursor', 3, 'completed', jsonb_build_array('lookup'))
+        )
+    );
+    v_saved := public.record_agent_run_step(
+        v_org, v_run, 1, 'harness.checkpoint.v1', null, null, 'succeeded',
+        '{"kind":"harness.checkpoint.v1","schema_version":1,"checkpoint_version":1}'::jsonb,
+        v_checkpoint_payload, null, null, v_old_token, null
+    );
+    if not v_saved then
+        raise exception 'Active lease owner could not persist Harness checkpoint';
+    end if;
+
+    v_resume_state := public.get_agent_run_resume_state(v_org, v_run);
+    if v_resume_state->>'run_id' <> v_run::text
+       or jsonb_array_length(v_resume_state->'steps') <> 2
+       or v_resume_state->'steps'->1->>'step_type' <> 'harness.checkpoint.v1'
+       or v_resume_state->'steps'->1->'output_snapshot'->>'schema_version' <> '1'
+       or v_resume_state->'steps'->1->'output_snapshot'->'snapshot'->>'organization_id' <> v_org::text
+       or v_resume_state->'steps'->1->'output_snapshot'->'snapshot'->'checkpoint'->>'cursor' <> '3' then
+        raise exception 'Harness checkpoint did not round-trip through run resume RPC';
     end if;
 
     update public.agent_run_leases
