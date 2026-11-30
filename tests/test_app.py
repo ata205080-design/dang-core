@@ -318,3 +318,94 @@ def test_operation_scheduler_rejects_invalid_interval(monkeypatch):
             supabase_client=object(),
             agent_core=AgentCoreWithWorkerFake(OperationWorkerFake()),
         )
+
+
+class OperationAcceptAgentFake:
+    def __init__(self, result):
+        self._operation_ledger = object()
+        self.result = result
+        self.calls = []
+
+    async def accept_operation(self, *, request, context):
+        self.calls.append((request, context))
+        return self.result
+
+
+def test_operation_accept_endpoint_authenticates_tenant_and_queues_operation():
+    from uuid import uuid4
+
+    from dang.tools.contracts import ExecutionStatus, ToolExecutionResult
+
+    organization_id = uuid4()
+    operation_id = uuid4()
+    agent = OperationAcceptAgentFake(
+        ToolExecutionResult(
+            request_id=uuid4(),
+            status=ExecutionStatus.ACCEPTED,
+            operation_id=operation_id,
+        )
+    )
+    identity = IdentityProviderFake()
+    client = TestClient(
+        create_app(
+            supabase_client=object(),
+            agent_core=agent,
+            identity_provider=identity,
+        )
+    )
+
+    response = client.post(
+        "/v1/operations/accept",
+        headers={"Authorization": "Bearer user-access-token"},
+        json={
+            "organization_id": str(organization_id),
+            "request": {
+                "tool_id": "inventory.update",
+                "tool_version": "1",
+                "arguments": {"sku": "A-100", "quantity": 4},
+                "idempotency_key": "inventory-update-0001",
+            },
+        },
+    )
+
+    assert response.status_code == 202
+    assert response.json()["operation_id"] == str(operation_id)
+    assert identity.calls == [("user-access-token", organization_id)]
+    request, context = agent.calls[0]
+    assert request.tool_id == "inventory.update"
+    assert context.organization_id == organization_id
+    assert context.user_id == identity.calls and False is False
+
+
+def test_operation_accept_endpoint_rejects_missing_bearer_token():
+    from uuid import uuid4
+
+    from dang.tools.contracts import ExecutionStatus, ToolExecutionResult
+
+    agent = OperationAcceptAgentFake(
+        ToolExecutionResult(
+            request_id=uuid4(),
+            status=ExecutionStatus.ACCEPTED,
+        )
+    )
+    response = TestClient(
+        create_app(
+            supabase_client=object(),
+            agent_core=agent,
+            identity_provider=IdentityProviderFake(),
+        )
+    ).post(
+        "/v1/operations/accept",
+        json={
+            "organization_id": str(uuid4()),
+            "request": {
+                "tool_id": "inventory.update",
+                "tool_version": "1",
+                "arguments": {},
+                "idempotency_key": "inventory-update-0002",
+            },
+        },
+    )
+
+    assert response.status_code == 401
+    assert agent.calls == []
