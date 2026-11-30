@@ -98,3 +98,49 @@ def lifecycle_allows_execution(
     ):
         return False
     return True
+
+
+
+def model_supports_text_generation(model: dict) -> bool:
+    """Conservatively identify models suitable for the text-only LLM adapter."""
+    methods = model.get("supportedGenerationMethods")
+    if not isinstance(methods, list) or "generateContent" not in methods:
+        return False
+
+    output_types = model.get("supportedOutputTypes")
+    if isinstance(output_types, list) and output_types:
+        if not any(
+            isinstance(value, str) and "text" in value.lower()
+            for value in output_types
+        ):
+            return False
+
+    name = str(model.get("name", "")).rsplit("/", 1)[-1].lower()
+    descriptive_text = " ".join(
+        str(model.get(field, ""))
+        for field in ("displayName", "description")
+    ).lower()
+    specialist_name_markers = (
+        "embedding",
+        "-tts",
+        "-transcribe",
+        "-live",
+        "native-audio",
+        "audio-generation",
+        "-image",
+        "-video",
+    )
+    specialist_description_markers = (
+        "text-to-speech",
+        "speech synthesis",
+        "transcription model",
+        "embedding model",
+        "image generation",
+        "video generation",
+        "audio generation",
+    )
+    if any(marker in name for marker in specialist_name_markers):
+        return False
+    if any(marker in descriptive_text for marker in specialist_description_markers):
+        return False
+    return True
