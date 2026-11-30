@@ -141,6 +141,8 @@ def create_app(
     operation_scheduler = build_operation_scheduler(
         worker=operation_worker,
         enabled=settings.dang_operation_scheduler_enabled,
+        interval_seconds=settings.dang_operation_scheduler_interval_seconds,
+        batch_size=settings.dang_operation_scheduler_batch_size,
     )
 
     knowledge_worker = getattr(knowledge_runtime, "worker", None)
