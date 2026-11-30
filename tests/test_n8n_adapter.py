@@ -74,7 +74,10 @@ async def test_n8n_adapter_executes_request_and_validates_response() -> None:
 
 @pytest.mark.asyncio
 async def test_n8n_adapter_does_not_follow_redirects() -> None:
-    async def handle(_: httpx.Request) -> httpx.Response:
+    received = []
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        received.append(request)
         return httpx.Response(307, headers={"Location": "https://other.example/collect"})
 
     adapter = N8nAdapter(
@@ -82,21 +85,30 @@ async def test_n8n_adapter_does_not_follow_redirects() -> None:
         shared_secret=SECRET,
         transport=httpx.MockTransport(handle),
     )
-    with pytest.raises(httpx.HTTPStatusError):
-        await adapter.execute({"contract_version": "1.0"})
+    result = await adapter.execute({"contract_version": "1.0"})
+
+    assert result.status == "accepted"
+    assert len(received) == 1
+    assert str(received[0].url) == "https://n8n.example/webhook/dang-tool-execute"
 
 
 @pytest.mark.asyncio
 async def test_n8n_adapter_rejects_non_finite_payload_values() -> None:
+    calls = []
     adapter = N8nAdapter(
         webhook_url="https://n8n.example/webhook/dang-tool-execute",
         shared_secret=SECRET,
         transport=httpx.MockTransport(
-            lambda _: httpx.Response(200, json={"status": "accepted"})
+            lambda request: calls.append(request) or httpx.Response(
+                200, json={"status": "accepted"}
+            )
         ),
     )
-    with pytest.raises(ValueError, match="Out of range float values"):
-        await adapter.execute({"quantity": float("nan")})
+    result = await adapter.execute({"quantity": float("nan")})
+
+    assert result.status == "failed"
+    assert result.error_code == "N8N_PAYLOAD_INVALID"
+    assert calls == []
 
 
 def test_n8n_result_accepts_only_valid_async_acceptance() -> None:
@@ -124,3 +136,67 @@ def test_n8n_result_rejects_conflicting_or_unknown_outcomes() -> None:
         N8nResult(status="accepted", result={"done": True})
     with pytest.raises(ValidationError):
         N8nResult(status="completed")
+
+
+@pytest.mark.asyncio
+async def test_n8n_adapter_rejects_oversized_request_before_network_call() -> None:
+    calls = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(200, json={"status": "succeeded", "result": {}})
+
+    adapter = N8nAdapter(
+        webhook_url="https://n8n.example/webhook/dang-tool-execute",
+        shared_secret=SECRET,
+        max_request_bytes=16,
+        transport=httpx.MockTransport(handle),
+    )
+    result = await adapter.execute({"payload": "x" * 100})
+
+    assert result.status == "failed"
+    assert result.error_code == "N8N_REQUEST_TOO_LARGE"
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_n8n_adapter_bounds_response_and_keeps_ambiguous_result_non_terminal() -> None:
+    def handle(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=b'{"status":"succeeded","result":{"payload":"' + b"x" * 100 + b'"}}',
+        )
+
+    adapter = N8nAdapter(
+        webhook_url="https://n8n.example/webhook/dang-tool-execute",
+        shared_secret=SECRET,
+        max_response_bytes=64,
+        transport=httpx.MockTransport(handle),
+    )
+    result = await adapter.execute({"operation": "inventory.read"})
+
+    assert result.status == "accepted"
+    assert "limit" in result.message
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://n8n.example/webhook/dang",
+        "https://127.0.0.1/webhook/dang",
+        "https://user:pass@n8n.example/webhook/dang",
+        "https://n8n.example/webhook/dang?token=secret",
+        "https://n8n.example/webhook/../admin",
+    ],
+)
+def test_n8n_adapter_rejects_unsafe_webhook_url(url: str) -> None:
+    with pytest.raises(ValueError):
+        N8nAdapter(webhook_url=url, shared_secret=SECRET)
+
+
+def test_n8n_adapter_rejects_gateway_secret_with_newlines() -> None:
+    with pytest.raises(ValueError):
+        N8nAdapter(
+            webhook_url="https://n8n.example/webhook/dang",
+            shared_secret=SECRET + "\\rInjected: yes",
+        )
