@@ -391,3 +391,25 @@ def test_log_level_normalizes_supported_values(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setenv("LOG_LEVEL", "warning")
 
     assert get_settings().log_level == "WARNING"
+
+
+def test_knowledge_worker_standalone_batch_preserves_legacy_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("DANG_KNOWLEDGE_WORKER_BATCH_SIZE", raising=False)
+
+    settings = get_settings()
+
+    assert settings.dang_knowledge_worker_batch_size == 10
+    assert settings.dang_knowledge_worker_standalone_batch_size == 4
+
+
+def test_knowledge_worker_batch_override_is_shared_by_both_runtime_modes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DANG_KNOWLEDGE_WORKER_BATCH_SIZE", "4")
+
+    settings = get_settings()
+
+    assert settings.dang_knowledge_worker_batch_size == 4
+    assert settings.dang_knowledge_worker_standalone_batch_size == 4
