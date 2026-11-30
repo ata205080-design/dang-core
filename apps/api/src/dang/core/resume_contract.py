@@ -1,0 +1,249 @@
+from __future__ import annotations
+
+import json
+from typing import Any
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from dang.planner.planner import (
+    ArgumentBinding,
+    ExecutionPlan,
+    PlannedStep,
+)
+from dang.tools.contracts import (
+    ExecutionStatus,
+    RiskLevel,
+    ToolDefinition,
+    ToolExecutionResult,
+)
+
+
+class ResumeContractError(ValueError):
+    """Raised when a persisted Agent plan cannot be safely reconstructed."""
+
+
+class CompletedStepRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    step_id: str = Field(min_length=1, max_length=32)
+    result: dict[str, Any]
+
+
+class AgentResumeEnvelope(BaseModel):
+    """Versioned, bounded state needed to reconstruct a validated Agent plan."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    schema_version: int = Field(ge=1, le=1)
+    plan: dict[str, Any]
+    completed_steps: tuple[CompletedStepRecord, ...] = ()
+
+
+_MAX_RESUME_BYTES = 40 * 1024
+_SENSITIVE_KEY_PARTS = (
+    "password",
+    "secret",
+    "token",
+    "authorization",
+    "cookie",
+    "credential",
+    "api_key",
+    "apikey",
+)
+
+
+def _reject_sensitive_fields(value: Any) -> None:
+    if isinstance(value, dict):
+        for key, child in value.items():
+            normalized = str(key).lower().replace("-", "_")
+            if any(part in normalized for part in _SENSITIVE_KEY_PARTS):
+                raise ResumeContractError("RESUME_STATE_CONTAINS_SENSITIVE_FIELD")
+            _reject_sensitive_fields(child)
+    elif isinstance(value, list):
+        for item in value:
+            _reject_sensitive_fields(item)
+
+
+def _plan_payload(plan: ExecutionPlan) -> dict[str, Any]:
+    steps = []
+    for step in plan.steps:
+        steps.append(
+            {
+                "step_id": step.step_id,
+                "kind": step.kind,
+                "purpose": step.purpose,
+                "arguments": step.arguments,
+                "depends_on": list(step.depends_on),
+                "tool_id": step.tool.tool_id if step.tool else None,
+                "tool_version": step.tool.version if step.tool else None,
+                "risk_level": step.risk_level.value,
+                "approval_required": step.approval_required,
+                "bindings": [
+                    {
+                        "target_pointer": binding.target_pointer,
+                        "source_step_id": binding.source_step_id,
+                        "source_pointer": binding.source_pointer,
+                    }
+                    for binding in step.bindings
+                ],
+            }
+        )
+    return {
+        "plan_id": str(plan.plan_id),
+        "goal": plan.goal,
+        "steps": steps,
+        "final_response_instructions": plan.final_response_instructions,
+    }
+
+
+def encode_resume_envelope(
+    *,
+    plan: ExecutionPlan,
+    completed_results: tuple[tuple[str, ToolExecutionResult], ...] = (),
+) -> dict[str, Any]:
+    """Serialize a plan and only successful step outputs; never persist tool definitions."""
+    completed = []
+    seen: set[str] = set()
+    for step_id, result in completed_results:
+        if step_id in seen:
+            raise ResumeContractError("RESUME_DUPLICATE_COMPLETED_STEP")
+        if result.status != ExecutionStatus.SUCCEEDED or result.result is None:
+            raise ResumeContractError("RESUME_ONLY_SUCCESSFUL_STEP_RESULTS_ALLOWED")
+        seen.add(step_id)
+        completed.append(
+            {
+                "step_id": step_id,
+                "result": result.model_dump(mode="json"),
+            }
+        )
+    payload = AgentResumeEnvelope(
+        schema_version=1,
+        plan=_plan_payload(plan),
+        completed_steps=tuple(completed),
+    ).model_dump(mode="json")
+    _reject_sensitive_fields(payload)
+    try:
+        encoded = json.dumps(
+            payload,
+            ensure_ascii=False,
+            allow_nan=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    except (TypeError, ValueError) as exc:
+        raise ResumeContractError("RESUME_STATE_NOT_JSON") from exc
+    if len(encoded) > _MAX_RESUME_BYTES:
+        raise ResumeContractError("RESUME_STATE_TOO_LARGE")
+    return payload
+
+
+def restore_resume_envelope(
+    payload: dict[str, Any],
+    *,
+    current_tools: tuple[ToolDefinition, ...] | list[ToolDefinition],
+    organization_id: UUID,
+    actor_role: str,
+) -> tuple[ExecutionPlan, dict[str, ToolExecutionResult]]:
+    """Rebuild only against current tenant/role-authorized tool definitions."""
+    if not isinstance(payload, dict):
+        raise ResumeContractError("RESUME_STATE_INVALID")
+    _reject_sensitive_fields(payload)
+    try:
+        envelope = AgentResumeEnvelope.model_validate(payload)
+        encoded = json.dumps(
+            envelope.model_dump(mode="json"),
+            ensure_ascii=False,
+            allow_nan=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    except Exception as exc:
+        if isinstance(exc, ResumeContractError):
+            raise
+        raise ResumeContractError("RESUME_STATE_INVALID") from exc
+    if len(encoded) > _MAX_RESUME_BYTES:
+        raise ResumeContractError("RESUME_STATE_TOO_LARGE")
+
+    available: dict[str, ToolDefinition] = {}
+    for tool in current_tools:
+        if (
+            tool.enabled
+            and actor_role in tool.allowed_roles
+            and tool.organization_id in {None, organization_id}
+        ):
+            available[tool.tool_id] = tool
+
+    raw_plan = envelope.plan
+    if not isinstance(raw_plan, dict) or not isinstance(raw_plan.get("steps"), list):
+        raise ResumeContractError("RESUME_PLAN_INVALID")
+    try:
+        plan_id = UUID(raw_plan["plan_id"])
+        steps: list[PlannedStep] = []
+        seen_ids: set[str] = set()
+        for raw in raw_plan["steps"]:
+            step_id = raw["step_id"]
+            if step_id in seen_ids:
+                raise ResumeContractError("RESUME_PLAN_DUPLICATE_STEP")
+            seen_ids.add(step_id)
+            dependencies = tuple(raw["depends_on"])
+            if any(dependency not in seen_ids - {step_id} for dependency in dependencies):
+                raise ResumeContractError("RESUME_PLAN_DEPENDENCY_INVALID")
+            kind = raw["kind"]
+            tool = None
+            if kind == "tool":
+                tool = available.get(raw["tool_id"])
+                if tool is None or tool.version != raw["tool_version"]:
+                    raise ResumeContractError("RESUME_TOOL_NOT_CURRENTLY_AUTHORIZED")
+                if tool.risk_level.value != raw["risk_level"]:
+                    raise ResumeContractError("RESUME_TOOL_RISK_CHANGED")
+                if (
+                    tool.approval_required
+                    or tool.risk_level in {RiskLevel.HIGH, RiskLevel.CRITICAL}
+                ) and raw["approval_required"] is not True:
+                    raise ResumeContractError("RESUME_APPROVAL_REQUIREMENT_CHANGED")
+            elif kind != "respond":
+                raise ResumeContractError("RESUME_STEP_KIND_INVALID")
+            bindings = tuple(
+                ArgumentBinding(
+                    target_pointer=item["target_pointer"],
+                    source_step_id=item["source_step_id"],
+                    source_pointer=item["source_pointer"],
+                )
+                for item in raw.get("bindings", [])
+            )
+            steps.append(
+                PlannedStep(
+                    step_id=step_id,
+                    kind=kind,
+                    purpose=raw["purpose"],
+                    arguments=raw["arguments"],
+                    depends_on=dependencies,
+                    tool=tool,
+                    risk_level=RiskLevel(raw["risk_level"]),
+                    approval_required=raw["approval_required"],
+                    bindings=bindings,
+                )
+            )
+        plan = ExecutionPlan(
+            plan_id=plan_id,
+            goal=raw_plan["goal"],
+            steps=tuple(steps),
+            final_response_instructions=raw_plan["final_response_instructions"],
+        )
+    except ResumeContractError:
+        raise
+    except Exception as exc:
+        raise ResumeContractError("RESUME_PLAN_INVALID") from exc
+
+    completed_results: dict[str, ToolExecutionResult] = {}
+    plan_step_ids = {step.step_id for step in plan.steps}
+    for record in envelope.completed_steps:
+        if record.step_id not in plan_step_ids or record.step_id in completed_results:
+            raise ResumeContractError("RESUME_COMPLETED_STEP_INVALID")
+        try:
+            result = ToolExecutionResult.model_validate(record.result)
+        except Exception as exc:
+            raise ResumeContractError("RESUME_COMPLETED_RESULT_INVALID") from exc
+        if result.status != ExecutionStatus.SUCCEEDED or result.result is None:
+            raise ResumeContractError("RESUME_ONLY_SUCCESSFUL_STEP_RESULTS_ALLOWED")
+        completed_results[record.step_id] = result
+    return plan, completed_results
