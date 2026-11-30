@@ -112,9 +112,12 @@ def _bool_setting(name: str, default: bool) -> bool:
     return normalized == "true"
 
 
-def build_api_targets_from_environment() -> dict[tuple[UUID, str], ApiTarget]:
+def build_api_targets_from_environment(
+    settings: Settings | None = None,
+) -> dict[tuple[UUID, str], ApiTarget]:
     """Load fixed API destinations; secrets are referenced only by server env name."""
-    raw = os.getenv("DANG_API_TARGETS_JSON", "").strip()
+    settings = settings or get_settings()
+    raw = settings.dang_api_targets_json.strip()
     if not raw:
         return {}
     if len(raw) > 65536:
@@ -178,7 +181,7 @@ def build_api_targets_from_environment() -> dict[tuple[UUID, str], ApiTarget]:
         if target_key in targets:
             raise RuntimeError("API target reference is duplicated within an organization")
 
-        secret = os.getenv(secret_env, "")
+        secret = settings.get_dynamic_secret(secret_env)
         if len(secret) < 16:
             raise RuntimeError(
                 f"API target secret {secret_env} must contain at least 16 characters"
@@ -199,9 +202,12 @@ def build_api_targets_from_environment() -> dict[tuple[UUID, str], ApiTarget]:
     return targets
 
 
-def build_mcp_targets_from_environment() -> dict[tuple[UUID, str], McpTarget]:
+def build_mcp_targets_from_environment(
+    settings: Settings | None = None,
+) -> dict[tuple[UUID, str], McpTarget]:
     """Load fixed MCP endpoints and explicit DANG-tool-to-server-tool bindings."""
-    raw = os.getenv("DANG_MCP_TARGETS_JSON", "").strip()
+    settings = settings or get_settings()
+    raw = settings.dang_mcp_targets_json.strip()
     if not raw:
         return {}
     if len(raw) > 65536:
@@ -269,7 +275,7 @@ def build_mcp_targets_from_environment() -> dict[tuple[UUID, str], McpTarget]:
         if target_key in targets:
             raise RuntimeError("MCP target reference is duplicated within an organization")
 
-        secret = os.getenv(secret_env, "")
+        secret = settings.get_dynamic_secret(secret_env)
         if len(secret) < 16:
             raise RuntimeError(
                 f"MCP target secret {secret_env} must contain at least 16 characters"
@@ -558,7 +564,10 @@ def build_agent_core_runtime(
     policy-complete tool definitions. Local functions are explicit server-side
     allowlists and can be added only to the default Supabase registry runtime.
     """
-    settings = settings or get_settings()
+    try:
+        settings = settings or get_settings()
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
     if (tool_registry is None) != (tool_executor is None):
         raise ValueError("Custom tool registry and executor must be injected together")
     if local_tools is not None and tool_registry is not None:
@@ -568,8 +577,8 @@ def build_agent_core_runtime(
 
     model_router, routing_policy = build_model_router_from_environment()
     if tool_registry is None:
-        webhook_url = os.getenv("DANG_N8N_WEBHOOK_URL", "").strip()
-        shared_secret = os.getenv("DANG_N8N_SHARED_SECRET", "")
+        webhook_url = settings.dang_n8n_webhook_url.strip()
+        shared_secret = settings.dang_n8n_shared_secret.get_secret_value()
         if bool(webhook_url) != bool(shared_secret):
             raise RuntimeError(
                 "DANG_N8N_WEBHOOK_URL and DANG_N8N_SHARED_SECRET must be configured together"
@@ -578,8 +587,8 @@ def build_agent_core_runtime(
             raise RuntimeError("DANG_N8N_SHARED_SECRET must contain at least 32 characters")
 
         registry = SupabaseToolRegistry(supabase_client)
-        api_targets = build_api_targets_from_environment()
-        mcp_targets = build_mcp_targets_from_environment()
+        api_targets = build_api_targets_from_environment(settings)
+        mcp_targets = build_mcp_targets_from_environment(settings)
         egress_proxy_url = None
         if webhook_url or api_targets or mcp_targets:
             egress_proxy_url = require_egress_policy_acknowledgement(
