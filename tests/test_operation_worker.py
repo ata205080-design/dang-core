@@ -42,6 +42,8 @@ class FakeLedger:
         self.failed_outbox = []
         self.complete_result = True
         self.renew_result = "valid"
+        self.renewed_outbox = []
+        self.renew_outbox_result = True
 
     async def reconcile_expired_operations(self, *, limit):
         return 0
@@ -78,6 +80,10 @@ class FakeLedger:
             return None
         return datetime.now(UTC) + timedelta(seconds=60)
 
+    async def renew_outbox_lease(self, **kwargs):
+        self.renewed_outbox.append(kwargs)
+        return self.renew_outbox_result
+
     async def complete_operation(self, **kwargs):
         self.completed_operations.append(kwargs)
         return self.complete_result
@@ -102,6 +108,33 @@ class FakeHandler:
         if self.error:
             raise self.error
         return self.result
+
+
+@pytest.mark.asyncio
+async def test_worker_renews_outbox_lease_alongside_operation_lease(monkeypatch):
+    ledger = FakeLedger()
+    ledger.renew_outbox_result = False
+    worker = OperationOutboxWorker(
+        ledger=ledger, handler=FakeHandler(), worker_id="worker-1", lease_seconds=15
+    )
+    operation = await ledger.claim_operation(
+        organization_id=ledger.organization_id,
+        operation_id=ledger.operation_id,
+        worker_id="worker-1",
+    )
+
+    async def immediate_sleep(_seconds):
+        return None
+
+    monkeypatch.setattr("dang.tools.operation_worker.asyncio.sleep", immediate_sleep)
+    with pytest.raises(RuntimeError, match="Outbox lease ownership was lost"):
+        await worker._renew_operation_lease(operation, ledger.events[0])
+
+    assert ledger.renewed_outbox == [{
+        "outbox_id": ledger.outbox_id,
+        "lease_token": ledger.events[0].lease_token,
+        "lease_seconds": 15,
+    }]
 
 
 @pytest.mark.asyncio
