@@ -77,11 +77,13 @@ def request_fingerprint(
     data_classification: str,
 ) -> str:
     """Hash immutable user-visible request inputs; never persist raw prompt here."""
-    if not user_request.strip():
-        raise ValueError("User request must not be empty")
-    if not language.strip():
-        raise ValueError("Language must not be empty")
-    if data_classification not in {"public", "internal", "confidential", "restricted"}:
+    if not isinstance(user_request, str) or not user_request.strip():
+        raise ValueError("User request must be a non-empty string")
+    if not isinstance(language, str) or not language.strip():
+        raise ValueError("Language must be a non-empty string")
+    if not isinstance(data_classification, str) or data_classification not in {
+        "public", "internal", "confidential", "restricted"
+    }:
         raise ValueError("Invalid data classification")
     canonical = json.dumps(
         {
