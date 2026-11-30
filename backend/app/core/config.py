@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     dang_internal_api_key: str = Field(default="", repr=False)
     webhook_signing_secret: str = Field(default="", repr=False)
     webhook_allowed_clock_skew_seconds: int = 300
+    webhook_max_body_bytes: int = 1_048_576
     integration_allowed_hosts: str = ""
     http_timeout_seconds: float = 20.0
     scheduler_enabled: bool = False
