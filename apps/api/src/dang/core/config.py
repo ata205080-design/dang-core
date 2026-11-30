@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     dang_audio_enabled: bool = False
     dang_agent_core_enabled: bool = False
     dang_conversation_memory_enabled: bool = False
+    dang_operation_worker_enabled: bool = False
+    dang_operation_worker_id: str = "dang-operation-worker-01"
     dang_operation_scheduler_enabled: bool = False
     dang_operation_scheduler_interval_seconds: int = 5
     dang_operation_scheduler_batch_size: int = 25
@@ -75,6 +77,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "dang_audio_enabled",
+        "dang_operation_worker_enabled",
         "dang_operation_scheduler_enabled",
         "dang_knowledge_worker_enabled",
         mode="before",
