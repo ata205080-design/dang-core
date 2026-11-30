@@ -96,7 +96,8 @@ begin
        or p_snapshot->>'request_id' is distinct from p_request_id::text
        or p_snapshot->>'state' is distinct from p_state
        or p_snapshot->>'checkpoint_version' is distinct from p_checkpoint_version::text
-       or coalesce(p_snapshot->>'version', '') !~ '^[0-9]+
+       or coalesce(p_snapshot->>'version', '') !~ '^[0-9]+$' then
+        raise exception 'Invalid durable run suspension request'
             using errcode = '22023';
     end if;
 
