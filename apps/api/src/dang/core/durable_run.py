@@ -345,7 +345,7 @@ class DurableRunCoordinator:
         self,
         start: DurableRunStart,
         *,
-        status: Literal["succeeded", "failed"],
+        status: Literal["succeeded", "failed", "blocked", "cancelled"],
         error_code: str | None = None,
         result_summary: str | None = None,
     ) -> None:
@@ -358,10 +358,12 @@ class DurableRunCoordinator:
             or lease.worker_id != self._worker_id
         ):
             raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_REQUIRED")
-        if status not in {"succeeded", "failed"}:
-            raise ValueError("Durable run completion status must be succeeded or failed")
+        if status not in {"succeeded", "failed", "blocked", "cancelled"}:
+            raise ValueError("Durable run completion status must be succeeded, failed, blocked, or cancelled")
         if status == "succeeded" and error_code is not None:
             raise ValueError("Successful durable run cannot include an error code")
+        if status != "succeeded" and (not isinstance(error_code, str) or not error_code.strip()):
+            raise ValueError("Non-successful durable run requires an error code")
         completed = await self._store.complete_run(
             organization_id=start.record.organization_id,
             run_id=start.record.run_id,
