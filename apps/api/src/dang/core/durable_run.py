@@ -348,7 +348,10 @@ class DurableRunCoordinator:
         """
         if actor_id != record.actor_id:
             raise DurableRunActorNotAuthorized("DURABLE_RUN_ACTOR_NOT_AUTHORIZED")
-        if record.status not in {"waiting_for_user", "paused"}:
+        # A running record may be an idempotent retry of a resume whose
+        # response was lost. The database checks the idempotency key before
+        # evaluating the waiting-state transition and only replays its active fence.
+        if record.status not in {"waiting_for_user", "paused", "running"}:
             return DurableRunStart(outcome="not_claimable", record=record)
         if (
             not isinstance(expected_checkpoint_version, int)
