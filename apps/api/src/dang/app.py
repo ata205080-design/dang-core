@@ -88,6 +88,7 @@ def _configured_recovery_runner(
             "DANG_RECOVERY_ENABLED requires N8N_API_BASE_URL, N8N_API_KEY, "
             "and DANG_RECOVERY_WEBHOOK_KEY"
         )
+    require_egress_policy_acknowledgement()
 
     try:
         batch_limit = int(os.getenv("DANG_RECOVERY_BATCH_LIMIT", "25"))
@@ -131,7 +132,6 @@ def create_app(
 
     recovery_enabled = os.getenv("DANG_RECOVERY_ENABLED", "").lower() == "true"
     if recovery_batch_runner is None and recovery_enabled:
-        require_egress_policy_acknowledgement()
         recovery_batch_runner, configured_key = _configured_recovery_runner(supabase_client)
         recovery_webhook_key = recovery_webhook_key or configured_key
 
