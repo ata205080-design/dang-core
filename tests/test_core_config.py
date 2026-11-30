@@ -42,6 +42,8 @@ def test_settings_can_be_constructed_without_loading_process_environment() -> No
     assert settings.dang_embedding_server_batch_size == 8
     assert settings.dang_embedding_port == 8081
     assert settings.log_level == "INFO"
+    assert settings.google_cloud_model_catalog_location == "us-central1"
+    assert settings.google_play_package_name == ""
 
 
 def test_recovery_requires_its_existing_credentials_when_enabled() -> None:
@@ -413,3 +415,23 @@ def test_knowledge_worker_batch_override_is_shared_by_both_runtime_modes(
 
     assert settings.dang_knowledge_worker_batch_size == 4
     assert settings.dang_knowledge_worker_standalone_batch_size == 4
+
+
+def test_google_play_service_account_is_secret_string(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GOOGLE_PLAY_PACKAGE_NAME", "com.example.dang")
+    monkeypatch.setenv("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON", '{"private_key":"test"}')
+    monkeypatch.setenv("GOOGLE_PLAY_RTDN_AUDIENCE", "https://api.example.test/rtdn")
+    monkeypatch.setenv(
+        "GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL",
+        "pubsub@example.iam.gserviceaccount.com",
+    )
+
+    settings = get_settings()
+
+    assert settings.google_play_package_name == "com.example.dang"
+    assert settings.google_play_service_account_json.get_secret_value() == '{"private_key":"test"}'
+    assert settings.google_play_rtdn_audience == "https://api.example.test/rtdn"
+    assert settings.google_play_rtdn_service_account_email == "pubsub@example.iam.gserviceaccount.com"
+    assert '{"private_key":"test"}' not in repr(settings)
