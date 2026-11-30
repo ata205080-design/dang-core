@@ -12,6 +12,17 @@ def configure_gemini(monkeypatch, models: str) -> None:
     monkeypatch.setenv("DANG_LLM_GEMINI_MODELS", models)
     monkeypatch.delenv("DANG_LLM_GEMINI_MODEL", raising=False)
     monkeypatch.setenv("DANG_LLM_PREFERRED_PROVIDERS", "gemini")
+    monkeypatch.setenv("DANG_LLM_GEMINI_PREVIEW_MODELS_ENABLED", "false")
+    monkeypatch.setenv("DANG_LLM_ALLOW_CLOUD", "true")
+    monkeypatch.setenv("DANG_LLM_REQUIRE_LOCAL", "false")
+    for name in (
+        "DANG_LLM_OPENAI_BASE_URL",
+        "DANG_LLM_OPENAI_MODEL",
+        "DANG_LLM_OPENAI_API_KEY",
+        "DANG_LLM_OLLAMA_BASE_URL",
+        "DANG_LLM_OLLAMA_MODEL",
+    ):
+        monkeypatch.delenv(name, raising=False)
 
 
 def test_multiple_gemini_models_are_registered_as_independent_router_candidates(monkeypatch):
