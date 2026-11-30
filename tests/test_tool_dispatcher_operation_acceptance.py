@@ -283,3 +283,26 @@ async def test_accept_operation_rejects_approved_snapshot_mismatch():
     assert result.status == ExecutionStatus.REJECTED
     assert result.error_code == "APPROVAL_SNAPSHOT_MISMATCH"
     assert ledger.calls == []
+
+
+
+@pytest.mark.asyncio
+async def test_accept_operation_does_not_return_sensitive_result_from_successful_replay():
+    context, dispatcher, request, executor = make_setup()
+    tool = await dispatcher._registry.get(context.organization_id, request.tool_id)
+    dispatcher._registry = InMemoryToolRegistry([
+        tool.model_copy(update={"output_schema": {"type": "object"}})
+    ])
+    ledger = OperationLedgerFake(
+        outcome=OperationOutcome.REPLAYED,
+        status="succeeded",
+        result={"count": 3, "details": [{"api-token": "must-not-leak"}]},
+    )
+
+    result = await dispatcher.accept_operation(request, context, ledger=ledger)
+
+    assert result.status == ExecutionStatus.FAILED
+    assert result.error_code == "OPERATION_REPLAY_SENSITIVE_RESULT"
+    assert result.result is None
+    assert result.operation_id is not None
+    assert executor.calls == 0
