@@ -14,6 +14,8 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
+from dang.audio.api import router as audio_router
+from dang.audio.runtime import AudioRuntime, build_audio_runtime
 from dang.billing.api import router as billing_router
 from dang.billing.service import BillingService
 from dang.conversations.runtime_factory import build_conversation_memory_service
@@ -119,6 +121,7 @@ def create_app(
     recovery_batch_runner: RecoveryBatchRunner | None = None,
     recovery_webhook_key: str | None = None,
     knowledge_runtime: KnowledgeRuntime | None = None,
+    audio_runtime: AudioRuntime | None = None,
     agent_core: AgentCore | None = None,
     identity_provider: SupabaseIdentityProvider | None = None,
     conversation_store: SupabaseConversationStore | None = None,
@@ -143,6 +146,12 @@ def create_app(
     knowledge_enabled = os.getenv("DANG_KNOWLEDGE_ENABLED", "").lower() == "true"
     if knowledge_runtime is None and knowledge_enabled:
         knowledge_runtime = build_knowledge_runtime(supabase_client=supabase_client)
+
+    audio_enabled_raw = os.getenv("DANG_AUDIO_ENABLED", "false").strip().lower()
+    if audio_enabled_raw not in {"true", "false"}:
+        raise RuntimeError("DANG_AUDIO_ENABLED must be true or false")
+    if audio_runtime is None and audio_enabled_raw == "true":
+        audio_runtime = build_audio_runtime()
 
     agent_core_enabled = os.getenv("DANG_AGENT_CORE_ENABLED", "").lower() == "true"
     if agent_core is None and agent_core_enabled:
@@ -219,6 +228,8 @@ def create_app(
             if operation_scheduler is not None and operation_scheduler.running:
                 operation_scheduler.shutdown(wait=False)
                 logger.info("DANG operation outbox scheduler stopped")
+            if audio_runtime is not None:
+                await audio_runtime.close()
 
     application = FastAPI(
         title="DANG Core API",
@@ -232,6 +243,7 @@ def create_app(
     application.state.billing_service = BillingService(supabase_client)
     application.state.recovery_batch_runner = recovery_batch_runner
     application.state.knowledge_runtime = knowledge_runtime
+    application.state.audio_runtime = audio_runtime
     application.state.knowledge_scheduler = knowledge_scheduler
     application.state.agent_core = agent_core
     application.state.operation_worker = operation_worker
@@ -240,6 +252,7 @@ def create_app(
     application.state.conversation_store = conversation_store
     application.state.conversation_memory_service = conversation_memory_service
     application.include_router(approval_router)
+    application.include_router(audio_router)
     application.include_router(billing_router)
     application.include_router(privacy_router)
     application.include_router(knowledge_router)
