@@ -169,3 +169,27 @@ async def test_recovery_next_step_index_remains_append_position_after_checkpoint
     plan = await coordinator.inspect(organization_id=uuid4(), run_id=uuid4())
     assert plan.action == RecoveryAction.CONTINUE_AFTER_COMPLETED
     assert plan.next_step_index == 2
+
+@pytest.mark.asyncio
+async def test_recovery_defers_when_only_harness_checkpoint_metadata_exists():
+    coordinator = RunRecoveryCoordinator(
+        persistence=PersistenceFake([
+            {
+                **step(0, "succeeded"),
+                "step_type": "harness.checkpoint.v1",
+                "output_snapshot": {"schema_version": 1},
+            },
+            {
+                **step(1, "succeeded"),
+                "step_type": "harness.checkpoint.v1",
+                "output_snapshot": {"schema_version": 1},
+            },
+        ]),
+        observer=ObserverFake(),
+    )
+
+    plan = await coordinator.inspect(organization_id=uuid4(), run_id=uuid4())
+
+    assert plan.action == RecoveryAction.NO_STEPS
+    assert plan.next_step_index is None
+    assert "reconstruct" in plan.reason
