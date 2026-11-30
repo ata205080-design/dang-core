@@ -711,6 +711,15 @@ async def test_resume_run_uses_authenticated_identity_versions_and_idempotency()
 
     organization_id, run_id, actor_id, request_id = uuid4(), uuid4(), uuid4(), uuid4()
     observed = {}
+    resumed_snapshot = {
+        "run_id": str(run_id),
+        "organization_id": str(organization_id),
+        "actor_id": str(actor_id),
+        "request_id": str(request_id),
+        "state": "running",
+        "version": 10,
+        "checkpoint_version": 4,
+    }
 
     def handler(request):
         assert request.url.path.endswith("/rpc/resume_agent_run")
@@ -722,6 +731,7 @@ async def test_resume_run_uses_authenticated_identity_versions_and_idempotency()
                 "worker_id": "worker-1",
                 "lease_token": str(uuid4()),
                 "expires_at": (datetime.now(UTC) + timedelta(seconds=60)).isoformat(),
+                "snapshot": resumed_snapshot,
             },
         )
 
@@ -743,6 +753,7 @@ async def test_resume_run_uses_authenticated_identity_versions_and_idempotency()
     )
 
     assert lease.outcome == RunLeaseOutcome.ACQUIRED
+    assert lease.checkpoint_snapshot == resumed_snapshot
     assert observed == {
         "p_organization_id": str(organization_id),
         "p_run_id": str(run_id),
