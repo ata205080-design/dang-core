@@ -61,3 +61,5 @@ The run-step RPC requires an existing `agent_runs` row, and writes of succeeded/
 - Added negative tests for malformed step IDs, duplicate and self-referential dependencies, blank/oversized plan text, malformed bindings, and invalid respond-step tool references.
 - Source and test files were read back from GitHub after each sequential branch write. Automated tests have not been run or verified; the latest commit has not yet produced a confirmed passing Actions result.
 - This remains a source-level contract hardening only. AgentCore does not yet persist this envelope into checkpoints, and the foreground run creation/lease lifecycle remains blocked on the missing canonical baseline SQL and verified agent_runs creation contract.
+
+- CI evidence update: Actions run 46374253798 for the restored-plan hardening commit completed with failure. Its test job and immediate failed-job retry (attempt 2) both returned no step list and no retrievable log artifact (404). This does not establish whether the new tests or the runner failed; test status remains unverified.
