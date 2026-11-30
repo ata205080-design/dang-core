@@ -87,10 +87,14 @@ def evaluate_loop(
     fingerprints = observation.recent_action_fingerprints if observation else ()
     bounded = fingerprints[-guard.fingerprint_window :]
     if bounded:
-        latest = bounded[-1]
-        if not latest or len(latest) > 128:
+        if any(not item or len(item) > 128 for item in bounded):
             raise ValueError("Action fingerprints must be non-empty and <=128 chars")
-        repeat_count = sum(1 for item in bounded if item == latest)
+        latest = bounded[-1]
+        repeat_count = 0
+        for item in reversed(bounded):
+            if item != latest:
+                break
+            repeat_count += 1
         if repeat_count >= guard.max_identical_action_repeats:
             return LoopEvaluation(
                 decision=LoopDecision.STOP_REPEATED_ACTION,
