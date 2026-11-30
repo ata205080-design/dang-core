@@ -18,6 +18,20 @@ from dang.core.durable_run import (
 from dang.tools.supabase_execution_persistence import RunLease, RunLeaseOutcome
 
 
+class FakeCheckpointStore:
+    def __init__(self, *, fail=False, events=None):
+        self.fail = fail
+        self.events = events if events is not None else []
+        self.saved = []
+
+    async def save(self, snapshot, *, lease_token):
+        self.events.append("checkpoint")
+        if self.fail:
+            raise RuntimeError("checkpoint write failed")
+        self.saved.append((snapshot, lease_token))
+        return snapshot
+
+
 class FakeDurableRunStore:
     def __init__(self, *, lease_outcome: RunLeaseOutcome = RunLeaseOutcome.ACQUIRED):
         self.records: dict[tuple[UUID, UUID], DurableRunRecord] = {}
@@ -811,3 +825,95 @@ async def test_coordinator_cannot_release_without_acquired_lease():
 
     with pytest.raises(DurableRunLeaseUnavailable, match="LEASE_REQUIRED"):
         await coordinator.release(start)
+
+
+@pytest.mark.asyncio
+async def test_suspend_saves_checkpoint_before_releasing_lease():
+    events = []
+    store = FakeDurableRunStore()
+    original_release = store.release_run_lease
+
+    async def record_release(**kwargs):
+        events.append("release")
+        return await original_release(**kwargs)
+
+    store.release_run_lease = record_release
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
+    start = await coordinator.begin(
+        organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+        user_request="Wait for user input", language="en",
+    )
+    from dang.core.harness import HarnessSnapshot, HarnessState
+
+    snapshot = HarnessSnapshot(
+        run_id=start.record.run_id,
+        organization_id=start.record.organization_id,
+        actor_id=start.record.actor_id,
+        request_id=start.record.request_id,
+        state=HarnessState.PAUSED,
+    )
+    checkpoint_store = FakeCheckpointStore(events=events)
+
+    await coordinator.suspend(
+        start, snapshot=snapshot, checkpoint_store=checkpoint_store
+    )
+
+    assert events == ["checkpoint", "release"]
+    assert checkpoint_store.saved == [(snapshot, start.lease.lease_token)]
+    assert start.record.run_id not in store._leases
+
+
+@pytest.mark.asyncio
+async def test_suspend_does_not_release_lease_when_checkpoint_save_fails():
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
+    start = await coordinator.begin(
+        organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+        user_request="Wait for user input", language="en",
+    )
+    from dang.core.harness import HarnessSnapshot, HarnessState
+
+    snapshot = HarnessSnapshot(
+        run_id=start.record.run_id,
+        organization_id=start.record.organization_id,
+        actor_id=start.record.actor_id,
+        request_id=start.record.request_id,
+        state=HarnessState.WAITING_FOR_USER,
+    )
+
+    with pytest.raises(RuntimeError, match="checkpoint write failed"):
+        await coordinator.suspend(
+            start,
+            snapshot=snapshot,
+            checkpoint_store=FakeCheckpointStore(fail=True),
+        )
+
+    assert start.record.run_id in store._leases
+    assert store.release_calls == []
+
+
+@pytest.mark.asyncio
+async def test_suspend_rejects_checkpoint_for_another_tenant_or_run():
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
+    start = await coordinator.begin(
+        organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+        user_request="Wait for user input", language="en",
+    )
+    from dang.core.harness import HarnessSnapshot, HarnessState
+
+    snapshot = HarnessSnapshot(
+        run_id=start.record.run_id,
+        organization_id=uuid4(),
+        actor_id=start.record.actor_id,
+        request_id=start.record.request_id,
+        state=HarnessState.PAUSED,
+    )
+
+    with pytest.raises(Exception, match="CHECKPOINT_SCOPE_MISMATCH"):
+        await coordinator.suspend(
+            start, snapshot=snapshot, checkpoint_store=FakeCheckpointStore()
+        )
+
+    assert start.record.run_id in store._leases
+    assert store.release_calls == []
