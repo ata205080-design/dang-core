@@ -88,3 +88,11 @@ This file and the migration are repository artifacts only; they do not prove tha
 - Concurrent outbox claims must yield the single event to exactly one worker, with the other worker receiving no event; the delivery attempt counter must remain one.
 - The CI workflow invokes this script after the operation-ledger migration and SQL contract test. The script creates and removes its own tenant/user fixtures and test triggers.
 - This is source-level test coverage only until a GitHub Actions runner actually starts the job and the PostgreSQL replay completes. Do not run against canonical Supabase or production.
+
+
+## External side effect / result-persistence failure (2026-11-30)
+
+- Added a disposable PostgreSQL regression case that simulates a handler having completed an external action while the operation-result UPDATE fails inside PostgreSQL. The failed transaction must leave the operation in `running`; after lease expiry, reconciliation moves it to `unknown_outcome`, and the stale lease token/generation cannot commit success.
+- Added a Worker unit regression case where `complete_operation` raises after the handler returns success. The exception propagates; the Worker does not acknowledge or reschedule the outbox event, preventing a blind handler replay. The existing operation lease is left to expire and be reconciled as ambiguous.
+- Existing SQL coverage also verifies that an expired operation is quarantined and a stale worker cannot complete after reconciliation. No operation lease takeover is allowed for an ambiguous external side effect.
+- These tests are authored but not executed successfully yet; CI has not provided a runner step log. The SQL test runs only in the disposable CI PostgreSQL database and must not be pointed at canonical Supabase.
