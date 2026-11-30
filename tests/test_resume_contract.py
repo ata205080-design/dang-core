@@ -242,3 +242,71 @@ def test_resume_envelope_is_bounded():
             actor_id=ACTOR_ID,
             request_id=REQUEST_ID,
         )
+
+
+def test_resume_envelope_is_bound_to_original_actor_and_request():
+    payload = encode_resume_envelope(
+        plan=make_plan(make_tool()),
+        organization_id=ORGANIZATION_ID,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
+    )
+    with pytest.raises(ResumeContractError, match="TENANT_ACTOR_OR_REQUEST_MISMATCH"):
+        restore_resume_envelope(
+            payload,
+            current_tools=[make_tool()],
+            organization_id=ORGANIZATION_ID,
+            actor_id=uuid4(),
+            request_id=REQUEST_ID,
+            actor_role="manager",
+        )
+    with pytest.raises(ResumeContractError, match="TENANT_ACTOR_OR_REQUEST_MISMATCH"):
+        restore_resume_envelope(
+            payload,
+            current_tools=[make_tool()],
+            organization_id=ORGANIZATION_ID,
+            actor_id=ACTOR_ID,
+            request_id=uuid4(),
+            actor_role="manager",
+        )
+
+
+def test_restore_rejects_success_result_from_another_request():
+    tool = make_tool()
+    payload = encode_resume_envelope(
+        plan=make_plan(tool),
+        organization_id=ORGANIZATION_ID,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
+        completed_results=(("step_1", make_result(uuid4())),),
+    )
+    with pytest.raises(ResumeContractError, match="RESULT_REQUEST_SCOPE_MISMATCH"):
+        restore_resume_envelope(
+            payload,
+            current_tools=[tool],
+            organization_id=ORGANIZATION_ID,
+            actor_id=ACTOR_ID,
+            request_id=REQUEST_ID,
+            actor_role="manager",
+        )
+
+
+def test_restore_rejects_success_result_that_no_longer_matches_output_schema():
+    tool = make_tool()
+    payload = encode_resume_envelope(
+        plan=make_plan(tool),
+        organization_id=ORGANIZATION_ID,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
+        completed_results=(("step_1", make_result()),),
+    )
+    payload["completed_steps"][0]["result"]["result"] = {"unexpected": True}
+    with pytest.raises(ResumeContractError, match="RESULT_SCHEMA_INVALID"):
+        restore_resume_envelope(
+            payload,
+            current_tools=[tool],
+            organization_id=ORGANIZATION_ID,
+            actor_id=ACTOR_ID,
+            request_id=REQUEST_ID,
+            actor_role="manager",
+        )
