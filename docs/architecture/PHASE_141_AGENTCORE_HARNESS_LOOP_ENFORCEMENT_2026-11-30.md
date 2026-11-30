@@ -32,7 +32,7 @@ Connect the Harness lifecycle and Loop Controller to the existing AgentCore exec
 
 ## Tests added
 
-AgentCore tests cover tool-call budget stops, repeated actions, model-call budget stops, success and failure lifecycle states, and fail-closed usage metadata policy. Runtime-factory tests cover budget parsing, bounds, and provider price configuration.
+AgentCore tests cover tool-call budget stops, repeated actions, model-call budget stops, success and failure lifecycle states, and fail-closed usage metadata policy. Agent API tests verify the safe Harness summary is returned without checkpoint payload. Runtime-factory tests cover budget parsing, bounds, and provider price configuration.
 Provider usage tests cover token/cost aggregation, missing metadata, missing pricing, context isolation, and ModelRouter-level capture.
 Loop tests cover metadata-required pause behavior.
 
