@@ -36,6 +36,7 @@ class N8nExecutionObserver:
         api_key: str,
         timeout_seconds: float = 10.0,
         transport: httpx.AsyncBaseTransport | None = None,
+        proxy_url: str | None = None,
         max_response_bytes: int = 2_097_152,
         resolver: Callable[..., Any] = socket.getaddrinfo,
     ) -> None:
@@ -91,6 +92,7 @@ class N8nExecutionObserver:
             connect=min(timeout_seconds, 5.0),
         )
         self._transport = transport
+        self._proxy_url = proxy_url
         self._max_response_bytes = max_response_bytes
         self._resolver = resolver
 
@@ -129,6 +131,7 @@ class N8nExecutionObserver:
             httpx.AsyncClient(
                 timeout=self._timeout,
                 transport=self._transport,
+                proxy=self._proxy_url,
                 follow_redirects=False,
                 trust_env=False,
             ) as client,
