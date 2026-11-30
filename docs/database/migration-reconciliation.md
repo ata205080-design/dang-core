@@ -154,3 +154,20 @@ This audit was read-only. The canonical project, production data, migration ledg
 - Python Quality run 46490786450, Squid Egress Proxy Runtime run 46490786434, and Google Play RTDN Ordering SQL run 46490770883 all completed as failures.
 - GitHub job records returned steps=null for all three jobs. No checkout, lint, Python test, SQL migration replay, or SQL integration test is proven to have executed.
 - This CI result does not establish a source-code failure; it establishes that validation remains unavailable. Do not mark tests green or merge on this evidence.
+## Phase 161 — Historical source recovery search (2026-11-30)
+
+### Search performed
+
+- Rechecked all nine accessible repository branches, including `main`, `integration/dang-backend-safe-consolidation-2026-11-29`, `feature/dang-core-google-audio-integration`, `feature/tool-execution-core`, and `feature/google-rag-ingestion-completion`; none contains any of the seven exact historical baseline SQL filenames.
+- Queried GitHub commit history by all three distinctive baseline migration names; no historical source commits were returned.
+- Reviewed PRs #1, #4, #6 and #7 for changed SQL files and baseline references. PR #1 contains a 209 KB read-only catalog snapshot and a 41 KB generated schema candidate dated 2026-11-28, but both explicitly identify themselves as a current-schema reconstruction, not the seven historical migrations.
+- PR #1 documents a successful disposable PostgreSQL 17/pgvector run (run 440, commit `946ea98060a2c221679abd0e1f8034bafdf9394a`) that restored the generated candidate, applied two additive knowledge migrations, and passed its SQL contract and full test pipeline. This is useful disposable-schema evidence only; it does not recover or validate the historical migration sequence.
+- The live canonical migration ledger was re-read and still contains exactly the same seven applied versions. The canonical project is healthy and has no Supabase development branches.
+
+### Safe conclusion
+
+The original seven migration SQL files have not been recovered from accessible Git branches or PR history. The generated candidate may be used only as a clearly labelled disposable test fixture after its security omissions are reviewed. It must never be renamed to the historical migration filenames, inserted into the production migration ledger, or applied to the canonical project as if it were the original chain.
+
+### Phase 161 outcome
+
+Historical-source recovery is blocked on the external authoritative source (original workspace, verified backup, or archived source control). No new DDL, migration, production data write, or Supabase branch was created. The existing strict migration-baseline gate remains the correct fail-closed release control.
