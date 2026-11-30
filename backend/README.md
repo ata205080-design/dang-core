@@ -21,6 +21,7 @@ uvicorn app.main:app --reload
 - Keep provider credentials in server-side secret storage, never in the mobile client or source control.
 - Outbound integrations require HTTPS and an explicit host allowlist. Redirects are disabled.
 - Webhooks require HMAC-SHA256 over `timestamp.body` using `X-DANG-Timestamp` and `X-DANG-Signature: sha256=<hex>`.
+- Webhook request bodies are streamed with a configurable size limit (`WEBHOOK_MAX_BODY_BYTES`, default 1 MiB); oversized requests are rejected before JSON parsing.
 - The current webhook verifier enforces timestamp freshness. Add a persistent, tenant-scoped nonce/idempotency store (Postgres/Redis) before production exposure to prevent replay across instances.
 - APScheduler is disabled by default. The current MemoryJobStore is development-only; production requires a persistent job store and a single elected scheduler/worker (or an external distributed queue) to prevent duplicate jobs across API replicas.
 - Do not expose internal routes publicly without authentication, tenant authorization, rate limits, audit logging, and request-size limits.
