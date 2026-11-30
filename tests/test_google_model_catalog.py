@@ -31,7 +31,12 @@ def test_developer_catalog_normalizes_generation_and_embedding_methods():
 
     assert model is not None
     assert model["id"] == "gemini-4-flash"
-    assert model["capabilities"] == ["generate_content", "count_tokens", "embeddings"]
+    assert model["capabilities"] == [
+        "generate_content",
+        "text_generation",
+        "count_tokens",
+        "embeddings",
+    ]
     assert model["lifecycle_status"] == "unspecified"
     assert model["availability"] == "catalog_listed_not_execution_verified"
     assert model["execution_eligible"] is False
