@@ -131,6 +131,13 @@ class SupabaseHarnessCheckpointStore:
             organization_id=snapshot.organization_id,
             run_id=snapshot.run_id,
         )
+        latest = self._decode_latest_checkpoint(
+            steps,
+            organization_id=snapshot.organization_id,
+            run_id=snapshot.run_id,
+        )
+        if latest is not None and snapshot.version <= latest.version:
+            raise HarnessPersistenceError("HARNESS_CHECKPOINT_VERSION_STALE")
         saved = await self._persistence.record_run_step(
             organization_id=snapshot.organization_id,
             run_id=snapshot.run_id,
@@ -149,19 +156,13 @@ class SupabaseHarnessCheckpointStore:
             raise HarnessPersistenceError("HARNESS_CHECKPOINT_WRITE_REJECTED")
         return snapshot
 
-    async def load_latest(
-        self, *, organization_id: UUID, run_id: UUID
+    @staticmethod
+    def _decode_latest_checkpoint(
+        steps: list[dict],
+        *,
+        organization_id: UUID,
+        run_id: UUID,
     ) -> HarnessSnapshot | None:
-        """Restore the newest valid checkpoint without falling back past corruption."""
-        state = await self._persistence.get_run_resume_state(
-            organization_id=organization_id,
-            run_id=run_id,
-        )
-        steps = self._validate_run_state(
-            state,
-            organization_id=organization_id,
-            run_id=run_id,
-        )
         candidates = [
             step for step in steps
             if step.get("step_type") == _CHECKPOINT_STEP_TYPE
@@ -183,11 +184,27 @@ class SupabaseHarnessCheckpointStore:
             snapshot = HarnessSnapshot.model_validate(raw_snapshot)
         except Exception as exc:
             raise HarnessPersistenceError("HARNESS_CHECKPOINT_SNAPSHOT_INVALID") from exc
-        if (
-            snapshot.organization_id != organization_id
-            or snapshot.run_id != run_id
-        ):
+        if snapshot.organization_id != organization_id or snapshot.run_id != run_id:
             raise HarnessPersistenceError("HARNESS_CHECKPOINT_TENANT_OR_RUN_MISMATCH")
         if _contains_sensitive_key(snapshot.checkpoint):
             raise HarnessPersistenceError("HARNESS_CHECKPOINT_CONTAINS_SECRET_FIELD")
         return snapshot
+
+    async def load_latest(
+        self, *, organization_id: UUID, run_id: UUID
+    ) -> HarnessSnapshot | None:
+        """Restore the newest valid checkpoint without falling back past corruption."""
+        state = await self._persistence.get_run_resume_state(
+            organization_id=organization_id,
+            run_id=run_id,
+        )
+        steps = self._validate_run_state(
+            state,
+            organization_id=organization_id,
+            run_id=run_id,
+        )
+        return self._decode_latest_checkpoint(
+            steps,
+            organization_id=organization_id,
+            run_id=run_id,
+        )
