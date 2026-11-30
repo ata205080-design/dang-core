@@ -8,8 +8,16 @@ from typing import Literal, Protocol
 from uuid import UUID
 
 from dang.core.harness import HarnessSnapshot, HarnessState
+from dang.tools.supabase_execution_persistence import (
+    RunLease,
+    RunLeaseOutcome,
+    SupabaseExecutionPersistence,
+)
 
-_DURABLE_TERMINAL_STATUS_BY_HARNESS_STATE = {
+
+_DURABLE_TERMINAL_STATUS_BY_HARNESS_STATE: dict[
+    HarnessState, Literal["succeeded", "failed", "blocked", "cancelled"]
+] = {
     HarnessState.COMPLETED: "succeeded",
     HarnessState.FAILED: "failed",
     HarnessState.REJECTED: "blocked",
@@ -26,15 +34,12 @@ def durable_terminal_status(state: HarnessState) -> Literal[
     UNKNOWN_OUTCOME is conservatively persisted as blocked: it must never be
     represented as success or replayed as a fresh tool execution.
     """
-    if not isinstance(state, HarnessState) or state not in _DURABLE_TERMINAL_STATUS_BY_HARNESS_STATE:
+    if (
+        not isinstance(state, HarnessState)
+        or state not in _DURABLE_TERMINAL_STATUS_BY_HARNESS_STATE
+    ):
         raise ValueError("Harness state is not a supported terminal outcome")
     return _DURABLE_TERMINAL_STATUS_BY_HARNESS_STATE[state]
-
-from dang.tools.supabase_execution_persistence import (
-    RunLease,
-    RunLeaseOutcome,
-    SupabaseExecutionPersistence,
-)
 
 
 class DurableRunLifecycleError(RuntimeError):
@@ -380,10 +385,14 @@ class DurableRunCoordinator:
         ):
             raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_REQUIRED")
         if status not in {"succeeded", "failed", "blocked", "cancelled"}:
-            raise ValueError("Durable run completion status must be succeeded, failed, blocked, or cancelled")
+            raise ValueError(
+                "Durable run completion status must be succeeded, failed, blocked, or cancelled"
+            )
         if status == "succeeded" and error_code is not None:
             raise ValueError("Successful durable run cannot include an error code")
-        if status != "succeeded" and (not isinstance(error_code, str) or not error_code.strip()):
+        if status != "succeeded" and (
+            not isinstance(error_code, str) or not error_code.strip()
+        ):
             raise ValueError("Non-successful durable run requires an error code")
         completed = await self._store.complete_run(
             organization_id=start.record.organization_id,
