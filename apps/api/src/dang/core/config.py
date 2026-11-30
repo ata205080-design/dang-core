@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from pydantic import SecretStr, field_validator
+import os
+import re
+
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -47,6 +50,12 @@ class Settings(BaseSettings):
 
     dang_egress_policy_enforced: bool = False
     dang_egress_proxy_url: str = ""
+
+    dang_n8n_webhook_url: str = ""
+    dang_n8n_shared_secret: SecretStr = SecretStr("")
+    dang_api_targets_json: str = ""
+    dang_mcp_targets_json: str = ""
+    dynamic_secrets: dict[str, SecretStr] = Field(default_factory=dict, exclude=True, repr=False)
 
     dang_harness_max_wall_time_seconds: int = 300
     dang_harness_max_steps: int = 12
@@ -131,6 +140,13 @@ class Settings(BaseSettings):
             return normalized == "true"
         return value
 
+    def get_dynamic_secret(self, name: str) -> str:
+        """Return a configured server-side API/MCP secret by its allowlisted env name."""
+        if not re.fullmatch(r"DANG_(?:API|MCP)_SECRET_[A-Z0-9_]{1,48}", name):
+            raise ValueError("Dynamic secret name is outside the managed namespace")
+        secret = self.dynamic_secrets.get(name)
+        return secret.get_secret_value() if secret is not None else ""
+
     def validate_runtime_requirements(self, *, require_supabase: bool = True) -> None:
         """Validate requirements for the selected runtime without forcing unused services."""
         if require_supabase and (
@@ -157,5 +173,11 @@ class Settings(BaseSettings):
 
 
 def get_settings() -> Settings:
-    """Read a fresh validated snapshot for the current process environment."""
-    return Settings()
+    """Read a fresh validated snapshot, including explicitly namespaced tool secrets."""
+    settings = Settings()
+    dynamic_secrets = {
+        name: SecretStr(value)
+        for name, value in os.environ.items()
+        if re.fullmatch(r"DANG_(?:API|MCP)_SECRET_[A-Z0-9_]{1,48}", name)
+    }
+    return settings.model_copy(update={"dynamic_secrets": dynamic_secrets})
