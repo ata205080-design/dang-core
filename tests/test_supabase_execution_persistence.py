@@ -652,6 +652,40 @@ async def test_suspend_run_uses_atomic_tenant_actor_fenced_rpc():
 
 
 @pytest.mark.asyncio
+async def test_suspend_run_rejects_out_of_range_checkpoint_version_before_rpc():
+    organization_id, run_id, actor_id, request_id, lease_token = (
+        uuid4(), uuid4(), uuid4(), uuid4(), uuid4()
+    )
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(
+            lambda request: pytest.fail("RPC must not run for invalid checkpoint version")
+        ),
+    )
+    with pytest.raises(ValueError, match="PostgreSQL integer range"):
+        await SupabaseExecutionPersistence(client).suspend_run(
+            organization_id=organization_id,
+            run_id=run_id,
+            actor_id=actor_id,
+            request_id=request_id,
+            worker_id="worker-1",
+            lease_token=lease_token,
+            state="waiting_for_user",
+            checkpoint_version=2147483648,
+            snapshot={
+                "run_id": str(run_id),
+                "organization_id": str(organization_id),
+                "actor_id": str(actor_id),
+                "request_id": str(request_id),
+                "state": "waiting_for_user",
+                "version": 1,
+                "checkpoint_version": 2147483648,
+            },
+        )
+
+
+@pytest.mark.asyncio
 async def test_suspend_run_rejects_out_of_range_snapshot_version_before_rpc():
     organization_id, run_id, actor_id, request_id, lease_token = (
         uuid4(), uuid4(), uuid4(), uuid4(), uuid4()
@@ -826,6 +860,7 @@ async def test_resume_run_rejects_invalid_versions_and_idempotency_key_before_rp
     }
     for overrides in (
         {"expected_checkpoint_version": 0},
+        {"expected_checkpoint_version": 2147483648},
         {"expected_snapshot_version": -1},
         {"expected_snapshot_version": 2147483647},
         {"idempotency_key": " "},
