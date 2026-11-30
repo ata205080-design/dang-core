@@ -129,6 +129,7 @@ class GoogleModelCatalogService:
         self._client = client or httpx.AsyncClient(timeout=timeout_seconds, follow_redirects=False)
         self._owns_client = client is None
         self._token_source = token_source or GoogleADCAuthTokenSource()
+        self._pagination_truncated_sources: set[str] = set()
 
     async def close(self) -> None:
         if self._owns_client:
@@ -164,6 +165,8 @@ class GoogleModelCatalogService:
             page_token = body.get("nextPageToken")
             if not isinstance(page_token, str) or not page_token:
                 break
+        if page_token:
+            self._pagination_truncated_sources.add("gemini_developer_api")
         return output
 
     async def list_agent_platform_models(self) -> list[dict[str, Any]]:
@@ -205,6 +208,8 @@ class GoogleModelCatalogService:
             page_token = body.get("nextPageToken")
             if not isinstance(page_token, str) or not page_token:
                 break
+        if page_token:
+            self._pagination_truncated_sources.add("agent_platform_model_garden")
         return output
 
     async def list_catalog(self) -> dict[str, Any]:
@@ -228,6 +233,7 @@ class GoogleModelCatalogService:
             "provider": "google",
             "models": sorted(unique.values(), key=lambda item: (item["surface"], item["id"])),
             "sources": sources,
+            "pagination_truncated_sources": sorted(self._pagination_truncated_sources),
             "execution_verification": "not_performed",
             "lifecycle_note": (
                 "Google catalog APIs do not reliably expose retirement status for every model. "
