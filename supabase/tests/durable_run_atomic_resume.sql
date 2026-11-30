@@ -23,6 +23,8 @@ declare
     v_stale_expiry timestamptz;
     v_new_token uuid;
     v_status text;
+    v_checkpoint_version integer;
+    v_expiry timestamptz;
     v_snapshot jsonb;
     v_audit_count integer;
 begin
