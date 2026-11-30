@@ -1,0 +1,173 @@
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+import pytest
+
+from dang.core.durable_run import (
+    DurableRunCoordinator,
+    DurableRunIdentityConflict,
+    DurableRunRecord,
+)
+from dang.tools.supabase_execution_persistence import RunLease, RunLeaseOutcome
+
+
+class FakeDurableRunStore:
+    def __init__(self, *, lease_outcome: RunLeaseOutcome = RunLeaseOutcome.ACQUIRED):
+        self.records: dict[tuple[UUID, UUID], DurableRunRecord] = {}
+        self.lease_outcome = lease_outcome
+        self.claim_calls: list[dict] = []
+        self._lock = asyncio.Lock()
+
+    async def create_or_get_run(self, *, organization_id, actor_id, request_id, request_fingerprint):
+        async with self._lock:
+            key = (organization_id, request_id)
+            existing = self.records.get(key)
+            if existing is not None:
+                return existing
+            record = DurableRunRecord(
+                run_id=uuid4(),
+                organization_id=organization_id,
+                actor_id=actor_id,
+                request_id=request_id,
+                request_fingerprint=request_fingerprint,
+                status="queued",
+            )
+            self.records[key] = record
+            return record
+
+    async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+        self.claim_calls.append({
+            "organization_id": organization_id,
+            "run_id": run_id,
+            "worker_id": worker_id,
+            "lease_seconds": lease_seconds,
+        })
+        token = uuid4() if self.lease_outcome == RunLeaseOutcome.ACQUIRED else None
+        expiry = datetime.now(UTC) + timedelta(seconds=lease_seconds) if token else None
+        return RunLease(
+            outcome=self.lease_outcome,
+            run_id=run_id,
+            lease_token=token,
+            worker_id=worker_id if token else None,
+            expires_at=expiry,
+        )
+
+
+@pytest.mark.asyncio
+async def test_begin_creates_run_and_claims_fenced_lease():
+    org, actor, request_id = uuid4(), uuid4(), uuid4()
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="api-1", lease_seconds=45)
+
+    result = await coordinator.begin(
+        organization_id=org,
+        actor_id=actor,
+        request_id=request_id,
+        user_request="Check inventory",
+        language="en",
+    )
+
+    assert result.outcome == "acquired"
+    assert result.record.organization_id == org
+    assert result.record.actor_id == actor
+    assert result.record.request_id == request_id
+    assert result.lease is not None and result.lease.lease_token is not None
+    assert store.claim_calls[0]["lease_seconds"] == 45
+
+
+@pytest.mark.asyncio
+async def test_duplicate_same_request_reuses_run_identity():
+    org, actor, request_id = uuid4(), uuid4(), uuid4()
+    store = FakeDurableRunStore(lease_outcome=RunLeaseOutcome.BUSY)
+    coordinator = DurableRunCoordinator(store=store, worker_id="api-1")
+
+    first = await coordinator.begin(
+        organization_id=org, actor_id=actor, request_id=request_id,
+        user_request="Check inventory", language="en",
+    )
+    second = await coordinator.begin(
+        organization_id=org, actor_id=actor, request_id=request_id,
+        user_request="Check inventory", language="en",
+    )
+
+    assert first.record.run_id == second.record.run_id
+    assert first.outcome == second.outcome == "busy"
+    assert len(store.records) == 1
+
+
+@pytest.mark.asyncio
+async def test_same_request_id_with_changed_payload_fails_closed_before_claim():
+    org, actor, request_id = uuid4(), uuid4(), uuid4()
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="api-1")
+    await coordinator.begin(
+        organization_id=org, actor_id=actor, request_id=request_id,
+        user_request="Check inventory", language="en",
+    )
+
+    with pytest.raises(DurableRunIdentityConflict):
+        await coordinator.begin(
+            organization_id=org, actor_id=actor, request_id=request_id,
+            user_request="Delete inventory", language="en",
+        )
+
+    assert len(store.claim_calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_terminal_duplicate_is_returned_without_claiming():
+    org, actor, request_id = uuid4(), uuid4(), uuid4()
+    store = FakeDurableRunStore()
+    fingerprint = "a" * 64
+    record = DurableRunRecord(
+        run_id=uuid4(), organization_id=org, actor_id=actor,
+        request_id=request_id, request_fingerprint=fingerprint, status="succeeded",
+    )
+    store.records[(org, request_id)] = record
+    coordinator = DurableRunCoordinator(store=store, worker_id="api-1")
+
+    # Supply matching input by calculating it through the public helper.
+    from dang.core.durable_run import request_fingerprint
+    expected = request_fingerprint(
+        user_request="Check inventory", language="en", data_classification="internal",
+    )
+    store.records[(org, request_id)] = DurableRunRecord(
+        **{**record.__dict__, "request_fingerprint": expected}
+    )
+    result = await coordinator.begin(
+        organization_id=org, actor_id=actor, request_id=request_id,
+        user_request="Check inventory", language="en",
+    )
+
+    assert result.outcome == "terminal"
+    assert result.lease is None
+    assert store.claim_calls == []
+
+
+@pytest.mark.asyncio
+async def test_busy_or_unclaimable_lease_never_returns_execution_token():
+    org, actor, request_id = uuid4(), uuid4(), uuid4()
+    for lease_outcome, expected in [
+        (RunLeaseOutcome.BUSY, "busy"),
+        (RunLeaseOutcome.NOT_CLAIMABLE, "not_claimable"),
+        (RunLeaseOutcome.NOT_FOUND, "not_claimable"),
+    ]:
+        store = FakeDurableRunStore(lease_outcome=lease_outcome)
+        coordinator = DurableRunCoordinator(store=store, worker_id="api-1")
+        result = await coordinator.begin(
+            organization_id=org, actor_id=actor, request_id=request_id,
+            user_request="Check inventory", language="en",
+        )
+        assert result.outcome == expected
+        assert result.lease is None
+
+
+def test_invalid_worker_and_lease_configuration_are_rejected():
+    store = FakeDurableRunStore()
+    with pytest.raises(ValueError):
+        DurableRunCoordinator(store=store, worker_id=" ")
+    with pytest.raises(ValueError):
+        DurableRunCoordinator(store=store, worker_id="api-1", lease_seconds=5)
