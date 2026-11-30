@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PROXY_CONFIG = ROOT / "deploy" / "egress-proxy" / "squid.conf"
 ALLOWLIST_TEMPLATE = ROOT / "deploy" / "egress-proxy" / "allowed_domains.example.txt"
 EXACT_FQDN = re.compile(
-    r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}"
+    r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}"
 )
 
 
@@ -22,19 +22,56 @@ def test_egress_proxy_policy_is_default_deny_and_https_only():
     assert "http_access allow dang_clients allowed_domains" in config
 
 
+def test_egress_proxy_access_rules_preserve_fail_closed_order():
+    config = PROXY_CONFIG.read_text(encoding="utf-8")
+    access_rules = [
+        line.strip()
+        for line in config.splitlines()
+        if line.strip().startswith("http_access ")
+    ]
+    assert access_rules == [
+        "http_access deny !CONNECT",
+        "http_access deny CONNECT !SSL_ports",
+        "http_access deny to_localhost",
+        "http_access deny to_linklocal",
+        "http_access deny forbidden_dst",
+        "http_access allow dang_clients allowed_domains",
+        "http_access deny all",
+    ]
+
+
+def test_egress_proxy_listener_and_cache_policy_remain_restricted():
+    config = PROXY_CONFIG.read_text(encoding="utf-8")
+    assert "http_port 0.0.0.0:3128" in config
+    assert "cache deny all" in config
+    assert 'acl allowed_domains dstdomain "/etc/squid/allowed_domains.txt"' in config
+
+
 def test_egress_proxy_blocks_private_reserved_and_metadata_address_ranges():
     config = PROXY_CONFIG.read_text(encoding="utf-8")
     required_ranges = (
+        "0.0.0.0/8",
         "10.0.0.0/8",
         "100.64.0.0/10",
         "127.0.0.0/8",
         "169.254.0.0/16",
         "172.16.0.0/12",
+        "192.0.0.0/24",
+        "192.0.2.0/24",
         "192.168.0.0/16",
+        "198.18.0.0/15",
+        "198.51.100.0/24",
+        "203.0.113.0/24",
         "224.0.0.0/4",
         "240.0.0.0/4",
+        "::/128",
         "::1/128",
         "::ffff:0:0/96",
+        "64:ff9b::/96",
+        "100::/64",
+        "2001::/23",
+        "2001:db8::/32",
+        "2002::/16",
         "fc00::/7",
         "fe80::/10",
         "ff00::/8",
