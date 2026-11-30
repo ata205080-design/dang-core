@@ -24,14 +24,16 @@ Connect the Harness lifecycle and Loop Controller to the existing AgentCore exec
 - Added request-local, context-isolated model usage capture at the ModelRouter boundary.
 - Gemini, Ollama and OpenAI-compatible adapters already expose input/output token metadata; the router now records it without storing prompts or generated content.
 - ProviderCapabilities accepts optional input/output price rates in micro-USD per 1,000 tokens. Cost is calculated only when both rates are explicitly configured.
+- Runtime configuration exposes bounded Harness limits through `DANG_HARNESS_*` settings and provider pricing through `DANG_LLM_{GEMINI,OPENAI,OLLAMA}_{INPUT,OUTPUT}_COST_MICROUSD_PER_1K`.
+- `.env.example` documents the budget, fail-closed metadata, provider and pricing settings; no real credentials or prices were added.
 - Missing token metadata and missing price rates are tracked separately.
 - HarnessPolicy can require token usage metadata or pricing metadata. When required data is absent, Loop pauses before the next tool or final model call.
-- Current built-in environment configuration does not yet populate model price rates; estimated cost remains zero/unpriced until deployment configuration supplies current model pricing.
+- Price rates are intentionally not hardcoded because provider prices change. Estimated cost remains zero/unpriced until deployment configuration supplies current rates.
 
 ## Tests added
 
-AgentCore tests cover tool-call budget stops, repeated actions, model-call budget stops, success and failure lifecycle states, and fail-closed usage metadata policy.
-Provider usage tests cover token/cost aggregation, missing metadata, missing pricing, and context isolation.
+AgentCore tests cover tool-call budget stops, repeated actions, model-call budget stops, success and failure lifecycle states, and fail-closed usage metadata policy. Runtime-factory tests cover budget parsing, bounds, and provider price configuration.
+Provider usage tests cover token/cost aggregation, missing metadata, missing pricing, context isolation, and ModelRouter-level capture.
 Loop tests cover metadata-required pause behavior.
 
 ## Important limits
