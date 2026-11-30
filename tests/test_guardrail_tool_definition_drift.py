@@ -114,6 +114,18 @@ async def test_guardrails_accept_unchanged_registered_tool_definition():
         },
         {"timeout_seconds": 120},
         {"description": "Redirected or redefined tool"},
+        {"enabled": False},
+        {"allowed_roles": {"owner"}},
+        {"execution_provider": "api"},
+        {
+            "input_schema": {
+                "type": "object",
+                "properties": {"sku": {"type": "string", "minLength": 8}},
+                "required": ["sku"],
+                "additionalProperties": False,
+            }
+        },
+        {"version": "2.0.0"},
     ],
 )
 async def test_guardrails_reject_same_version_tool_semantic_drift(change):
