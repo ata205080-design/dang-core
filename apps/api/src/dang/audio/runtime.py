@@ -195,7 +195,10 @@ def build_audio_runtime() -> AudioRuntime:
         region=os.getenv("DANG_CLOUD_TTS_REGION", region).strip(),
         token_source=token_source,
     )
-    gemini_api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    gemini_api_key = (
+        os.getenv("GEMINI_API_KEY", "").strip()
+        or os.getenv("DANG_LLM_GEMINI_API_KEY", "").strip()
+    )
     understanding = (
         GoogleGeminiAudioUnderstanding(
             api_key=gemini_api_key,
