@@ -113,6 +113,13 @@ def encode_resume_envelope(
 ) -> dict[str, Any]:
     """Serialize a plan and only successful step outputs; never persist tool definitions."""
     completed = []
+    for step in plan.steps:
+        if step.kind == "tool" and (
+            step.tool is None
+            or not step.tool.enabled
+            or step.tool.organization_id not in {None, organization_id}
+        ):
+            raise ResumeContractError("RESUME_TOOL_SCOPE_OR_ENABLEMENT_INVALID")
     plan_tool_steps = [step.step_id for step in plan.steps if step.kind == "tool"]
     plan_tools = {
         step.step_id: step.tool
