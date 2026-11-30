@@ -9,7 +9,11 @@ from dang.tools.approvals import ApprovalRecord
 from dang.tools.contracts import ExecutionStatus, RiskLevel, ToolDefinition, ToolExecutionRequest, TrustedExecutionContext
 from dang.tools.dispatcher import ToolDispatcher
 from dang.tools.idempotency import InMemoryIdempotencyStore
-from dang.tools.operation_ledger import OperationAcceptance, OperationOutcome
+from dang.tools.operation_ledger import (
+    OperationAcceptance,
+    OperationOutcome,
+    canonical_operation_fingerprint,
+)
 from dang.tools.registry import InMemoryToolRegistry
 
 
@@ -153,6 +157,37 @@ async def test_accept_operation_fingerprint_is_stable_across_new_request_and_tra
     assert ledger.calls[0]["request_fingerprint"] == ledger.calls[1]["request_fingerprint"]
     assert ledger.calls[0]["request_id"] != ledger.calls[1]["request_id"]
     assert executor.calls == 0
+
+
+def test_operation_fingerprint_remains_bound_to_tenant_and_actor():
+    organization_id, actor_id = uuid4(), uuid4()
+    payload = {
+        "tool": {"tool_id": "inventory.read", "version": "1.0.0"},
+        "input": {"warehouse_id": "WH-1"},
+        "execution": {"idempotency_key": "idempotency-key-0001"},
+    }
+
+    original = canonical_operation_fingerprint(
+        organization_id=organization_id,
+        actor_user_id=actor_id,
+        operation_type="tool.execute.v1",
+        payload=payload,
+    )
+    different_actor = canonical_operation_fingerprint(
+        organization_id=organization_id,
+        actor_user_id=uuid4(),
+        operation_type="tool.execute.v1",
+        payload=payload,
+    )
+    different_tenant = canonical_operation_fingerprint(
+        organization_id=uuid4(),
+        actor_user_id=actor_id,
+        operation_type="tool.execute.v1",
+        payload=payload,
+    )
+
+    assert original != different_actor
+    assert original != different_tenant
 
 
 @pytest.mark.asyncio
