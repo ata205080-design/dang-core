@@ -12,9 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
-from dang.audio.api import router as audio_router
 from dang.audio.runtime import AudioRuntime, build_audio_runtime
-from dang.billing.api import router as billing_router
 from dang.billing.service import BillingService
 from dang.conversations.runtime_factory import build_conversation_memory_service
 from dang.conversations.service import ConversationMemoryService
@@ -26,6 +24,7 @@ from dang.conversations.store import (
 from dang.core.agent import AgentCore
 from dang.core.config import Settings, get_settings
 from dang.core.tracing import RequestContextMiddleware
+from dang.api.v1.router import router as api_v1_router
 from dang.core.runtime_factory import build_agent_core_runtime
 from dang.integrations.supabase_identity import (
     AuthenticatedOrganizationUser,
@@ -36,14 +35,10 @@ from dang.integrations.supabase_identity import (
 )
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.lifespan import build_lifespan
-from dang.knowledge.api import router as knowledge_router
 from dang.knowledge.runtime import KnowledgeRuntime
 from dang.knowledge.runtime_factory import build_knowledge_runtime
 from dang.knowledge.scheduler import build_knowledge_scheduler
-from dang.models.api import router as models_router
-from dang.privacy.api import router as privacy_router
 from dang.tools.adapters.n8n_observer import N8nExecutionObserver
-from dang.tools.approval_api import router as approval_router
 from dang.tools.contracts import ToolExecutionRequest, TrustedExecutionContext
 from dang.tools.recovery_batch import RecoveryBatchRunner
 from dang.tools.recovery_runtime import build_recovery_batch_runner
@@ -230,12 +225,7 @@ def create_app(
     application.state.operation_scheduler = operation_scheduler
     application.state.conversation_store = conversation_store
     application.state.conversation_memory_service = conversation_memory_service
-    application.include_router(approval_router)
-    application.include_router(audio_router)
-    application.include_router(billing_router)
-    application.include_router(privacy_router)
-    application.include_router(knowledge_router)
-    application.include_router(models_router)
+    application.include_router(api_v1_router)
 
     @application.post("/v1/agent/run", tags=["agent"])
     async def run_agent(
