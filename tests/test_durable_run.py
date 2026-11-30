@@ -97,6 +97,31 @@ def test_request_fingerprint_changes_when_classification_changes():
 
 
 @pytest.mark.parametrize(
+    ("user_request", "language", "data_classification"),
+    [
+        ("Count inventory", "en", "internal"),
+        ("Check inventory", "fa", "internal"),
+        ("Check inventory", "en", "confidential"),
+    ],
+)
+def test_request_fingerprint_covers_all_canonical_request_dimensions(
+    user_request, language, data_classification
+):
+    baseline = request_fingerprint(
+        user_request="Check inventory",
+        language="en",
+        data_classification="internal",
+    )
+    changed = request_fingerprint(
+        user_request=user_request,
+        language=language,
+        data_classification=data_classification,
+    )
+
+    assert changed != baseline
+
+
+@pytest.mark.parametrize(
     ("overrides", "message"),
     [
         ({"user_request": None}, "User request"),
