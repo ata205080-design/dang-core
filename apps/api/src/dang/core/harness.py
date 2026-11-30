@@ -100,6 +100,14 @@ class HarnessSnapshot(BaseModel):
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     last_error_code: str | None = Field(default=None, min_length=1, max_length=128)
 
+    @field_validator("updated_at")
+    @classmethod
+    def updated_at_not_before_created_at(cls, value: datetime, info) -> datetime:
+        created_at = info.data.get("created_at")
+        if created_at is not None and value < created_at:
+            raise ValueError("Harness updated_at cannot precede created_at")
+        return value
+
     @field_validator("created_at", "updated_at")
     @classmethod
     def require_timezone_aware(cls, value: datetime) -> datetime:
