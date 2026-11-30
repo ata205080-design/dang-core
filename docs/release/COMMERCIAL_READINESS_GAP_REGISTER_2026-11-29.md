@@ -203,3 +203,13 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Wall-clock timing now starts at AgentCore request entry, before tool discovery and RAG retrieval. Time spent in registry/RAG/planning is enforced at the next safe scheduling boundary; in-flight calls cannot be preempted.
 - Provider usage metadata is captured for successful responses; failed provider attempts and exact pricing for each deployed model/version still need operational configuration and validation.
 - Harness/Loop test suites have not been proven passing. CI job records currently return empty steps and missing log artifacts.
+
+
+## Phase 143 — Durable Harness checkpoint store
+
+- Added `SupabaseHarnessCheckpointStore` using the existing tenant-scoped run-step RPCs; it appends versioned Harness snapshots to `agent_run_steps` under the caller's active lease token.
+- Snapshot writes are capped below the existing 64 KiB database limit, reject common secret-bearing keys, and use strict tenant/run validation on restore.
+- Latest checkpoint corruption, unsupported schema, uncommitted checkpoint, or failed write stops recovery; the store does not silently fall back to older state.
+- Added tests for round-trip, append ordering, lease requirement, missing run, write rejection, secret/size limits, corruption, and tenant mismatch.
+- The store is not yet wired into AgentCore/RecoveryWorker. Run creation and full restart-safe orchestration remain blocked by missing exact canonical baseline SQL sources and an unverified run-creation call path.
+- Report: `docs/architecture/PHASE_143_DURABLE_HARNESS_CHECKPOINT_STORE_2026-11-30.md`.
