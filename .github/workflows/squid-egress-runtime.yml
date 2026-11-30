@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      SQUID_IMAGE: ubuntu/squid:latest
+      SQUID_IMAGE: ubuntu/squid@sha256:51e524f1b8c72b5ce15c288ba0b1618771cee09dc1a317b0dd7d81dc4f441312
       PROXY_URL: http://127.0.0.1:3128
       ALLOWED_TEST_FQDN: example.com
       BLOCKED_TEST_FQDN: example.net
