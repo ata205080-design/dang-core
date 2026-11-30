@@ -186,21 +186,23 @@ class FakeDurableRunStore:
             return RunLease(outcome=RunLeaseOutcome.NOT_CLAIMABLE, run_id=run_id)
         token = uuid4()
         expiry = datetime.now(UTC) + timedelta(seconds=lease_seconds)
+        resumed_snapshot = {
+            **snapshot,
+            "state": "running",
+            "version": expected_snapshot_version + 1,
+        }
         lease = RunLease(
             outcome=RunLeaseOutcome.ACQUIRED,
             run_id=run_id,
             lease_token=token,
             worker_id=worker_id,
             expires_at=expiry,
+            checkpoint_snapshot=resumed_snapshot,
         )
         self.resume_idempotency[key] = lease
         self._leases[run_id] = lease
         self.records[record_key] = replace(record, status="running")
-        self.checkpoints[run_id] = {
-            **snapshot,
-            "state": "running",
-            "version": expected_snapshot_version + 1,
-        }
+        self.checkpoints[run_id] = resumed_snapshot
         return lease
 
     async def complete_run(
@@ -1088,6 +1090,7 @@ async def test_resume_acquires_fresh_fence_and_uses_checkpoint_versions():
     assert resumed.record.status == "running"
     assert resumed.lease is not None
     assert resumed.lease.lease_token != start.lease.lease_token
+    assert resumed.lease.checkpoint_snapshot["version"] == 4
     assert store.records[(start.record.organization_id, start.record.request_id)].status == "running"
     assert store.checkpoints[start.record.run_id]["state"] == "running"
     assert store.checkpoints[start.record.run_id]["version"] == 4
