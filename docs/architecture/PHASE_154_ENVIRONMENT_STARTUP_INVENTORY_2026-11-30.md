@@ -129,3 +129,8 @@ For commit `f994e5298d55823c3fa3ab2d14bbc343107e54ab`, both the Python Quality a
 ## Security correction — strict egress attestation parsing
 
 When egress configuration was wired through Pydantic Settings, its permissive boolean coercion could have treated values such as `yes` or `1` as an enabled attestation, unlike the original egress gate's exact-`true` contract. `DANG_EGRESS_POLICY_ENFORCED` is now included in the strict boolean validator, and tests cover ambiguous values plus exact `true`. This preserves fail-closed semantics. Tests are authored but not yet executed.
+
+
+## Compatibility review
+
+The operation worker ID default was checked against the pre-centralization runtime factory. Its previous fallback was `dang-operation-worker`; the centralized `Settings` default has been corrected to preserve that exact fallback. The `.env.example` continues to explicitly set `dang-operation-worker-01`, so deployments loading that example retain their explicit configured value. No runtime identity behavior is intentionally changed by centralization.
