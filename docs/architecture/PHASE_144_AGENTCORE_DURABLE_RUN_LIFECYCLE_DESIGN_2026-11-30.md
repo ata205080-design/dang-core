@@ -138,3 +138,32 @@ The workflow run for commit `97fb76c7c66c59cbbe3399d7860ce78dbc947764` (run `463
 The domain coordinator now only attempts lease acquisition for the verified claimable run states `queued` and `running`. Terminal states return without a claim; unknown or unsupported states (including `awaiting_approval`, which is not part of the live status CHECK) return `not_claimable` without attempting a lease. A focused fake-store test covers this rule.
 
 Latest workflow observation for commit `239beaf165825fe128ff22eba52fef58160a60ad`: run `46387078466` failed before any step began. Job `141740000870` has `runner_id=0`, empty runner name and no steps. This is another runner-assignment failure, not evidence that pytest or Ruff ran. Do not treat it as a code-test failure or a pass.
+
+## Live authorization and persistence inspection — 2026-11-30
+
+A further read-only inspection was performed against the canonical DANG Supabase project.
+
+### Observed authorization model
+
+- public.agent_runs has RLS enabled (not forced).
+- Its only observed row policy is SELECT for authenticated users: the run's user_id equals auth.uid(), or private.has_org_role(organization_id, ['owner','admin','manager']) is true.
+- No INSERT, UPDATE, or DELETE policy was observed for agent_runs.
+- public.organization_members has RLS enabled. Its observed SELECT policy exposes a member's own membership row or permits owner/admin/manager role-based visibility. Insert/update/delete policies are restricted to owner/admin and prevent direct owner-role assignment or modification.
+- public.organizations has RLS enabled; member SELECT and owner/admin UPDATE policies were observed.
+- private.has_org_role(uuid,text[]) is a SECURITY DEFINER SQL helper with a fixed search_path of pg_catalog, public; it checks organization_members for the authenticated UID, active membership status, and an allowed role.
+- The queried run-step/lease RPC names (record_agent_run_step, get_agent_run_resume_state, claim_agent_run_lease) were not found in the live database at inspection time. The corresponding feature migrations remain unapplied to the canonical project.
+
+### Consequences for durable AgentCore integration
+
+1. The application cannot safely create or mutate agent_runs through ordinary authenticated table writes under the observed policies. A narrowly scoped server-side RPC contract is required.
+2. The RPC must bind the authenticated actor and active organization membership at the database boundary; accepting a caller-supplied actor UUID alone is insufficient.
+3. The run identity must atomically bind (organization_id, request_id, actor_id, request_fingerprint) and return explicit created/replayed/conflict outcomes.
+4. Lease acquisition must be atomic and return a fencing token plus a timezone-aware expiry. Every durable step/checkpoint write must be fenced by the current lease.
+5. The current live schema still has no request_fingerprint column and the queried lease/run-step functions are absent. Therefore no Supabase adapter can be claimed operational, and no direct AgentCore wiring should be enabled yet.
+6. No DDL, data writes, policy changes, migration application, or worker activation were performed during this inspection.
+
+### Current source-only hardening
+
+The domain coordinator now validates that an acquired lease contains a fencing token, names the exact configured worker, has a timezone-aware expiry, and has not already expired.
+
+Four focused tests were added for wrong-worker leases, expired leases, naive expiry timestamps, and cross-actor request reuse. These tests are present in source but remain unexecuted until a runner or local test environment is available.
