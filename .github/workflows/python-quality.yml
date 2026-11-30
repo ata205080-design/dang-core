@@ -69,6 +69,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126220000_dang_idempotency_lease_fencing.sql
       - name: Apply transactional operation ledger and outbox migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129100000_dang_operation_ledger_transactional_outbox.sql
+      - name: Apply outbox lease renewal migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201090000_dang_outbox_lease_renewal.sql
       - name: Test operation acceptance atomicity, actor scope, outbox delivery, and lease fencing
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/operation_ledger_outbox.sql
       - name: Test concurrent operation acceptance, operation claims, and outbox delivery
