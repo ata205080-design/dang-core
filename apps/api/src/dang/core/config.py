@@ -112,6 +112,15 @@ class Settings(BaseSettings):
     dang_knowledge_worker_lease_seconds: int = 600
     dang_knowledge_worker_heartbeat_seconds: float = 120.0
     dang_knowledge_worker_concurrency: int = 4
+
+    google_cloud_project: str = ""
+    google_cloud_region: str = "eu"
+    dang_chirp3_region: str = "eu"
+    dang_cloud_tts_region: str = "eu"
+    dang_audio_stt_model: str = "gemini-3.5-transcribe"
+    dang_audio_tts_model: str = "gemini-3.8-flash-lite-tts"
+    dang_audio_understanding_model: str = "gemini-3.8-flash"
+    dang_audio_max_upload_bytes: int = 14 * 1024 * 1024
     dynamic_secrets: dict[str, SecretStr] = Field(default_factory=dict, exclude=True, repr=False)
 
     dang_harness_max_wall_time_seconds: int = 300
@@ -162,6 +171,7 @@ class Settings(BaseSettings):
         "dang_reranker_batch_size",
         "dang_knowledge_worker_lease_seconds",
         "dang_knowledge_worker_concurrency",
+        "dang_audio_max_upload_bytes",
     )
     @classmethod
     def validate_bounded_runtime_limits(cls, value: int, info) -> int:
@@ -191,6 +201,7 @@ class Settings(BaseSettings):
             "dang_reranker_batch_size": (1, 32),
             "dang_knowledge_worker_lease_seconds": (30, 1800),
             "dang_knowledge_worker_concurrency": (1, 10),
+            "dang_audio_max_upload_bytes": (1024, 14 * 1024 * 1024),
         }
         minimum, maximum = bounds[info.field_name]
         if not minimum <= value <= maximum:
