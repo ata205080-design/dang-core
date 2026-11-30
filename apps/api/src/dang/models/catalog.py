@@ -23,7 +23,13 @@ def _as_string_list(value: Any) -> list[str]:
 def _lifecycle(model: Mapping[str, Any]) -> str:
     explicit = model.get("launchStage") or model.get("lifecycleStatus")
     if isinstance(explicit, str) and explicit.strip():
-        return explicit.strip().lower()
+        normalized = explicit.strip().lower()
+        return {
+            "ga": "ga",
+            "public_preview": "public_preview",
+            "private_preview": "private_preview",
+            "experimental": "experimental",
+        }.get(normalized, normalized)
     identity = " ".join(
         str(model.get(key, "")) for key in ("name", "displayName", "description")
     ).lower()
@@ -73,8 +79,10 @@ def _agent_platform_model(raw: Mapping[str, Any]) -> dict[str, Any] | None:
         return None
     actions = raw.get("supportedActions")
     action_names = sorted(actions.keys()) if isinstance(actions, dict) else []
+    model_id = name.rsplit("/", 1)[-1]
     return {
-        "id": name,
+        "id": model_id,
+        "resource_name": name,
         "display_name": raw.get("displayName") if isinstance(raw.get("displayName"), str) else name,
         "description": raw.get("description") if isinstance(raw.get("description"), str) else None,
         "surface": "agent_platform_model_garden",
@@ -159,13 +167,13 @@ class GoogleModelCatalogService:
             if self.region == "global"
             else f"https://{self.region}-aiplatform.googleapis.com"
         )
-        url = f"{host}/v1/publishers/google/models"
+        # Publisher model listing is currently exposed by the v1beta1 Model Garden API.
+        url = f"{host}/v1beta1/publishers/google/models"
         page_token: str | None = None
         output: list[dict[str, Any]] = []
         for _ in range(20):
             params: dict[str, str | int] = {
                 "listAllVersions": "true",
-                "filter": "can_deploy(true)",
                 "pageSize": 100,
             }
             if page_token:
