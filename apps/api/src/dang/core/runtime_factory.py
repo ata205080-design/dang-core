@@ -470,6 +470,12 @@ def build_agent_core_runtime(
             raise RuntimeError("DANG_N8N_SHARED_SECRET must contain at least 32 characters")
 
         registry = SupabaseToolRegistry(supabase_client)
+        api_targets = build_api_targets_from_environment()
+        mcp_targets = build_mcp_targets_from_environment()
+        egress_proxy_url = None
+        if webhook_url or api_targets or mcp_targets:
+            egress_proxy_url = require_egress_policy_acknowledgement()
+
         provider_adapters: dict[str, ToolExecutor] = {}
         if local_tools is not None:
             provider_adapters["local"] = LocalFunctionExecutor(local_tools)
@@ -479,15 +485,10 @@ def build_agent_core_runtime(
                 shared_secret=shared_secret,
                 proxy_url=egress_proxy_url,
             )
-        api_targets = build_api_targets_from_environment()
         if api_targets:
             provider_adapters["api"] = ApiFunctionExecutor(
                 api_targets, proxy_url=egress_proxy_url
             )
-        mcp_targets = build_mcp_targets_from_environment()
-        egress_proxy_url = None
-        if webhook_url or api_targets or mcp_targets:
-            egress_proxy_url = require_egress_policy_acknowledgement()
         if mcp_targets:
             provider_adapters["mcp"] = McpFunctionExecutor(
                 mcp_targets, proxy_url=egress_proxy_url
