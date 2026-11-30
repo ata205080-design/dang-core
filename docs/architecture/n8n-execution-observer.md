@@ -6,7 +6,8 @@ The read-only `N8nExecutionObserver` retrieves an execution by its n8n execution
 
 - Uses HTTPS only and the `X-N8N-API-KEY` header.
 - Requests execution data with `includeData=true`.
-- Rejects workflow ID mismatches.
+- Rejects both execution ID and workflow ID mismatches before interpreting status or output.
+- Treats missing, non-string, or otherwise unsupported status values as `unknown` so malformed API responses cannot be mistaken for successful executions.
 - Maps unknown or unsupported statuses to `unknown`, which the recovery planner defers for manual review.
 - Treats non-empty node run data as execution evidence only. It does not prove that an external business effect (for example, an inventory adjustment or payment) actually committed.
 - Never starts, retries, cancels, or modifies an n8n execution.
