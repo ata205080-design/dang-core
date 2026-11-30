@@ -204,3 +204,28 @@ The release guard is stronger against accidentally promoting a reconstructed can
 - Python Quality run `46492692002`, Squid Egress Proxy Runtime run `46492692063`, and Google Play RTDN Ordering SQL run `46492677079` all completed as failures for head `029467fe472950666daa0c1141cbe25fbaa8fb29`.
 - The corresponding job step lists are empty (`steps: []`); no checkout, Python test, lint, PostgreSQL bootstrap, SQL replay, or Squid runtime probe is shown as executed.
 - The GitHub job-log endpoint returned `BlobNotFound` on the prior retry. Root cause remains unconfirmed because account Actions settings and billing controls are not exposed by the available repository read endpoints.
+## Phase 163 — Atomic suspension and non-claimable waiting states (2026-11-30)
+
+### Defect identified
+
+The prior suspension sequence saved a Harness checkpoint and then called `release_agent_run_lease`, but left `agent_runs.status = 'running'`. The existing `claim_agent_run` RPC explicitly accepts both `queued` and `running`; after release expires the lease, another worker could immediately reclaim the suspended run without an explicit user/approval resume decision.
+
+### Implemented source changes
+
+- Added `20261130140000_dang_durable_run_atomic_suspension.sql`.
+- Added `public.agent_run_checkpoints`, scoped by `(organization_id, run_id)`, with actor/request identity, monotonic checkpoint version, JSON snapshot, RLS enabled, and direct access restricted to `service_role`.
+- Extended the `agent_runs.status` CHECK constraint with `waiting_for_approval`, `waiting_for_user`, and `paused`. The claim RPC remains limited to `queued` and `running`.
+- Added `suspend_agent_run(...)`, which locks the run then lease (matching existing lock order), validates active membership and actor/request identity, verifies the exact worker/token/expiry, validates snapshot identity and checkpoint version, persists the checkpoint, changes run status to the waiting state, and expires the lease in one transaction.
+- Replaced the Python checkpoint-save-then-release sequence with one `DurableRunStore.suspend_run` operation and one Supabase RPC adapter. A rejected/false RPC result fails closed; the coordinator no longer separately releases the lease after a checkpoint write.
+- Added Python coordinator and persistence adapter tests for atomic suspension, scope mismatch, missing checkpoint version, RPC contract mismatch, and the guarantee that `begin()` cannot reclaim a suspended waiting run.
+- Added disposable PostgreSQL SQL coverage for successful suspension, non-claimability after suspension, stale fencing-token rejection, and checkpoint-version-gap rejection. Added the migration and SQL test to the Python Quality workflow after the terminal lifecycle migration.
+
+### Validation status
+
+- Source files and workflow were committed, but tests have not been executed in this environment.
+- Latest-head Python Quality run `46493717059`, Squid Egress Proxy Runtime run `46493717138`, and Google Play RTDN Ordering SQL run `46493717037` all failed with empty step lists (`steps: []`). The migration and SQL test therefore have not been exercised by CI.
+- This migration is source-only and depends on the verified canonical `agent_runs` columns/status constraint plus the preceding feature migration that creates `agent_run_leases` and the composite `(organization_id,id)` key. It has not been applied to the canonical Supabase project.
+
+### Remaining lifecycle gate
+
+Suspension is now designed to leave the run non-claimable. Resume remains intentionally unimplemented: it must authenticate the actor, validate organization membership and exact checkpoint version, require an idempotency key, acquire a fresh fencing token, record an audit event, and only then transition the run back to `running`. No generic claim may resume a waiting run.
