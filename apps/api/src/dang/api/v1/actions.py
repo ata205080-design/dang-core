@@ -20,9 +20,9 @@ from dang.integrations.supabase_identity import (
     SupabaseIdentityProvider,
 )
 from dang.schemas.tools import OperationAcceptBody, OperationResolveBody
+from dang.tools.contracts import TrustedExecutionContext
 from dang.tools.operation_ledger import SupabaseOperationLedger
 from dang.tools.operation_worker import OperationOutboxWorker
-from dang.tools.contracts import TrustedExecutionContext
 
 logger = logging.getLogger(__name__)
 operation_bearer = HTTPBearer(auto_error=False)
