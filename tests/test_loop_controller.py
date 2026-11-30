@@ -85,6 +85,19 @@ def test_nonconsecutive_action_repeats_are_not_mistaken_for_a_stuck_loop():
     assert result.decision == LoopDecision.CONTINUE
 
 
+def test_spaced_repeated_actions_do_not_trigger_consecutive_loop_guard():
+    snapshot = make_snapshot()
+    result = evaluate_loop(
+        snapshot,
+        LoopObservation(
+            recent_action_fingerprints=(
+                "read-stock", "write-order", "read-stock", "send-message", "read-stock"
+            )
+        ),
+    )
+    assert result.decision == LoopDecision.CONTINUE
+
+
 def test_loop_controller_does_not_mutate_harness_snapshot():
     snapshot = make_snapshot()
     before = snapshot.model_dump()
