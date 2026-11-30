@@ -67,6 +67,8 @@ class HarnessPolicy(BaseModel):
     max_model_calls: int = Field(default=30, ge=1, le=300)
     max_total_tokens: int = Field(default=100_000, ge=1, le=2_000_000)
     max_estimated_cost_microusd: int = Field(default=5_000_000, ge=1, le=100_000_000)
+    require_usage_metadata: bool = False
+    require_cost_metadata: bool = False
 
 
 class HarnessCounters(BaseModel):
@@ -77,6 +79,8 @@ class HarnessCounters(BaseModel):
     model_calls: int = Field(default=0, ge=0)
     total_tokens: int = Field(default=0, ge=0)
     estimated_cost_microusd: int = Field(default=0, ge=0)
+    unmetered_model_calls: int = Field(default=0, ge=0)
+    unpriced_model_calls: int = Field(default=0, ge=0)
 
 
 class HarnessSnapshot(BaseModel):
