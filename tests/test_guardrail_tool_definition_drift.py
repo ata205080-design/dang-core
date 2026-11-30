@@ -314,7 +314,7 @@ async def test_guardrails_reject_malformed_binding_source_pointer():
         final_response_instructions="Report the result",
     )
 
-    with pytest.raises(GuardrailDenied, match="Argument binding target is invalid"):
+    with pytest.raises(GuardrailDenied, match="Argument binding pointer is invalid"):
         await GuardrailEngine(tool_registry=RegistryFake(tool)).evaluate_plan(
             plan=plan,
             context=make_context(),
