@@ -315,3 +315,27 @@ async def test_worker_rejects_unsupported_outbox_event_type():
     assert report.retry_scheduled == 1
     assert handler.calls == 0
     assert ledger.failed_outbox[0]["error_code"] == "OUTBOX_EVENT_TYPE_UNSUPPORTED"
+
+
+
+@pytest.mark.asyncio
+async def test_worker_quarantines_secret_bearing_result_without_persisting_it():
+    ledger = FakeLedger()
+    handler = FakeHandler(OperationExecutionResult(
+        status="succeeded",
+        result={"details": [{"access-token": "must-not-be-persisted"}]},
+    ))
+
+    report = await OperationOutboxWorker(
+        ledger=ledger, handler=handler, worker_id="worker-1"
+    ).run_once()
+
+    assert report.quarantined == 1
+    assert ledger.completed_operations[0]["status"] == "unknown_outcome"
+    assert ledger.completed_operations[0]["error_code"] == (
+        "HANDLER_RESULT_CONTAINS_SENSITIVE_FIELD"
+    )
+    assert "result" not in ledger.completed_operations[0]
+    assert handler.calls == 1
+    assert len(ledger.completed_outbox) == 1
+    assert ledger.failed_outbox == []
