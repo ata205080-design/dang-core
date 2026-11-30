@@ -533,3 +533,14 @@ def test_knowledge_worker_scheduler_poll_uses_configured_batch_size(monkeypatch)
     assert job is not None
     asyncio.run(job.func())
     assert worker.calls == [7]
+
+
+def test_app_exposes_the_single_validated_settings_snapshot(monkeypatch):
+    monkeypatch.setenv("DANG_LLM_LANGUAGES", "fa,en,ar")
+    monkeypatch.setenv("DANG_HARNESS_MAX_STEPS", "15")
+
+    application = create_app(supabase_client=object())
+
+    assert application.state.settings.dang_llm_languages == "fa,en,ar"
+    assert application.state.settings.dang_harness_max_steps == 15
+    assert application.state.settings.dang_egress_policy_enforced is False
