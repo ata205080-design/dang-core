@@ -4,7 +4,6 @@ import pytest
 
 from dang.core.harness import HarnessSnapshot, HarnessState
 from dang.core.harness_persistence import HarnessPersistenceError
-
 from dang.tools.recovery import RecoveryAction, RecoveryPlan
 from dang.tools.recovery_worker import RecoveryWorker
 from dang.tools.supabase_execution_persistence import RunLease, RunLeaseOutcome
