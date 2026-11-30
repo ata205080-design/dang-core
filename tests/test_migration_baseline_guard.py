@@ -99,3 +99,33 @@ def test_migration_inventory_rejects_malformed_sql_filename(tmp_path):
     (migrations / "not-a-migration.sql").write_text("select 1;")
     with pytest.raises(ValueError, match="Malformed SQL migration filenames"):
         migration_source_inventory(tmp_path)
+
+
+def test_reconstructed_schema_candidate_cannot_satisfy_historical_baseline(
+    tmp_path,
+):
+    migrations = tmp_path / "supabase/migrations"
+    migrations.mkdir(parents=True)
+    candidate = migrations / "20261116100312_dang_initial_private_schema.sql"
+    candidate.write_text(
+        "-- DANG generated schema baseline candidate\n"
+        "-- NOT a historical migration and NOT approved for direct production application.\n"
+        "CREATE TABLE public.example (id uuid primary key);\n",
+        encoding="utf-8",
+    )
+
+    assert missing_baseline_sources(tmp_path) == (
+        ("20261116100312", "dang_initial_private_schema"),
+    )
+
+
+def test_real_migration_sql_is_not_rejected_by_candidate_guard(tmp_path):
+    migrations = tmp_path / "supabase/migrations"
+    migrations.mkdir(parents=True)
+    source = migrations / "20261116100312_dang_initial_private_schema.sql"
+    source.write_text(
+        "-- Original migration source\nCREATE SCHEMA IF NOT EXISTS private;\n",
+        encoding="utf-8",
+    )
+
+    assert missing_baseline_sources(tmp_path) == ()
