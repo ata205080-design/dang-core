@@ -14,6 +14,7 @@ from dang.core.harness import (
     HarnessState,
     transition_run,
 )
+from dang.providers.usage import capture_model_usage
 from dang.core.loop_controller import (
     LoopDecision,
     LoopObservation,
@@ -181,15 +182,16 @@ class AgentCore:
             run_snapshot, HarnessState.PLANNING, expected_version=run_snapshot.version
         )
 
-        plan = await self._planner.plan(
-            user_request=user_request,
-            tools=tools,
-            role=trusted_context.role,
-            language=language,
-            data_classification=data_classification,
-            knowledge_context=knowledge_context,
-            conversation_context=conversation_context,
-        )
+        with capture_model_usage() as planning_usage:
+            plan = await self._planner.plan(
+                user_request=user_request,
+                tools=tools,
+                role=trusted_context.role,
+                language=language,
+                data_classification=data_classification,
+                knowledge_context=knowledge_context,
+                conversation_context=conversation_context,
+            )
         guardrail_decision = await self._guardrails.evaluate_plan(
             plan=plan,
             context=trusted_context,
@@ -197,8 +199,19 @@ class AgentCore:
         run_snapshot = transition_run(
             run_snapshot, HarnessState.RUNNING, expected_version=run_snapshot.version
         )
+        planning_meter = planning_usage.summary()
         run_snapshot = record_trusted_usage(
-            run_snapshot, LoopUsageDelta(model_calls=1),
+            run_snapshot,
+            LoopUsageDelta(
+                model_calls=max(1, planning_meter.model_calls),
+                total_tokens=planning_meter.total_tokens,
+                estimated_cost_microusd=planning_meter.estimated_cost_microusd,
+                unmetered_model_calls=(
+                    planning_meter.unmetered_calls
+                    + int(planning_meter.model_calls == 0)
+                ),
+                unpriced_model_calls=planning_meter.unpriced_calls,
+            ),
             expected_version=run_snapshot.version,
         )
 
@@ -406,27 +419,39 @@ class AgentCore:
                 harness_snapshot=run_snapshot,
                 error_code=final_loop_evaluation.reason_code,
             )
-        response = await self._responder.generate(
-            user_request=user_request,
-            language=language,
-            data_classification=data_classification,
-            knowledge_context=knowledge_context,
-            conversation_context=conversation_context,
-            plan_goal=plan.goal,
-            response_instructions=plan.final_response_instructions,
-            execution_results=[
-                {
-                    "step_id": step_id,
-                    "status": result.status.value,
-                    "result": result.result,
-                    "error_code": result.error_code,
-                    "message": result.message,
-                }
-                for step_id, result in results
-            ],
-        )
+        with capture_model_usage() as response_usage:
+            response = await self._responder.generate(
+                user_request=user_request,
+                language=language,
+                data_classification=data_classification,
+                knowledge_context=knowledge_context,
+                conversation_context=conversation_context,
+                plan_goal=plan.goal,
+                response_instructions=plan.final_response_instructions,
+                execution_results=[
+                    {
+                        "step_id": step_id,
+                        "status": result.status.value,
+                        "result": result.result,
+                        "error_code": result.error_code,
+                        "message": result.message,
+                    }
+                    for step_id, result in results
+                ],
+            )
+        response_meter = response_usage.summary()
         run_snapshot = record_trusted_usage(
-            run_snapshot, LoopUsageDelta(model_calls=1),
+            run_snapshot,
+            LoopUsageDelta(
+                model_calls=max(1, response_meter.model_calls),
+                total_tokens=response_meter.total_tokens,
+                estimated_cost_microusd=response_meter.estimated_cost_microusd,
+                unmetered_model_calls=(
+                    response_meter.unmetered_calls
+                    + int(response_meter.model_calls == 0)
+                ),
+                unpriced_model_calls=response_meter.unpriced_calls,
+            ),
             expected_version=run_snapshot.version,
         )
         run_snapshot = transition_run(
