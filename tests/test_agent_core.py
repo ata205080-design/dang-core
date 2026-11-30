@@ -420,6 +420,8 @@ async def test_core_stops_when_binding_source_value_is_missing():
     )
     assert result.status == "failed"
     assert result.error_code == "ARGUMENT_BINDING_FAILED"
+    assert result.harness_snapshot.state == HarnessState.FAILED
+    assert result.harness_snapshot.last_error_code == "ARGUMENT_BINDING_FAILED"
     assert len(dispatcher.calls) == 1
 
 
@@ -806,3 +808,54 @@ async def test_agent_core_can_require_real_provider_usage_before_tool_dispatch()
     assert result.error_code == "LOOP_USAGE_METADATA_UNAVAILABLE"
     assert dispatcher.calls == []
     assert result.harness_snapshot.counters.unmetered_model_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_core_marks_dependency_failure_terminal_in_harness():
+    definition = make_tool()
+    plan = make_plan(definition)
+    plan = replace(
+        plan,
+        steps=(replace(plan.steps[0], depends_on=("step_missing",)),),
+    )
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=DispatcherFake([]),
+        responder=ResponderFake(),
+    )
+
+    result = await core.handle(
+        user_request="Run a dependent action",
+        context=make_context(),
+        language="en",
+    )
+
+    assert result.status == "failed"
+    assert result.error_code == "DEPENDENCY_NOT_MET"
+    assert result.harness_snapshot.state == HarnessState.FAILED
+    assert result.harness_snapshot.last_error_code == "DEPENDENCY_NOT_MET"
+
+
+@pytest.mark.asyncio
+async def test_core_marks_missing_tool_rejected_in_harness():
+    plan = make_plan(tool=None)
+    core = AgentCore(
+        tool_registry=CatalogFake([]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=DispatcherFake([]),
+        responder=ResponderFake(),
+    )
+
+    result = await core.handle(
+        user_request="Run a missing tool",
+        context=make_context(),
+        language="en",
+    )
+
+    assert result.status == "rejected"
+    assert result.error_code == "TOOL_DEFINITION_MISSING"
+    assert result.harness_snapshot.state == HarnessState.REJECTED
+    assert result.harness_snapshot.last_error_code == "TOOL_DEFINITION_MISSING"
