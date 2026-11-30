@@ -69,3 +69,64 @@ def test_operation_accept_endpoint_returns_202_and_approval_id():
     assert trusted_context.organization_id == organization_id
     assert trusted_context.user_id is not None
     assert trusted_context.role == "operator"
+
+
+import pytest
+
+from dang.integrations.supabase_identity import (
+    IdentityAuthenticationError,
+    IdentityAuthorizationError,
+    IdentityProviderUnavailableError,
+)
+
+
+class FailingOperationAcceptIdentityFake:
+    def __init__(self, error):
+        self.error = error
+
+    async def authenticate(self, *, access_token, organization_id):
+        raise self.error
+
+
+@pytest.mark.parametrize(
+    ("identity_error", "expected_status"),
+    [
+        (IdentityAuthenticationError("expired"), 401),
+        (IdentityAuthorizationError("membership inactive"), 403),
+        (IdentityProviderUnavailableError("auth unavailable"), 502),
+    ],
+)
+def test_operation_accept_endpoint_maps_identity_failures(
+    identity_error,
+    expected_status,
+):
+    agent = AwaitingApprovalAgentFake(
+        ToolExecutionResult(
+            request_id=uuid4(),
+            status=ExecutionStatus.ACCEPTED,
+        )
+    )
+    client = TestClient(
+        create_app(
+            supabase_client=object(),
+            agent_core=agent,
+            identity_provider=FailingOperationAcceptIdentityFake(identity_error),
+        )
+    )
+
+    response = client.post(
+        "/v1/operations/accept",
+        headers={"Authorization": "Bearer supplied-token"},
+        json={
+            "organization_id": str(uuid4()),
+            "request": {
+                "tool_id": "inventory.adjust",
+                "tool_version": "1.0.0",
+                "arguments": {"sku": "SKU-100", "quantity": 2},
+                "idempotency_key": "inventory-adjust-auth-failure-01",
+            },
+        },
+    )
+
+    assert response.status_code == expected_status
+    assert agent.calls == []
