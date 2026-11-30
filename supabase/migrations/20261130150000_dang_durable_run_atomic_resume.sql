@@ -162,8 +162,8 @@ begin
 
         if not found
            or v_checkpoint.checkpoint_version <> v_prior.expected_checkpoint_version
-           or v_checkpoint.snapshot->>'state' <> 'running'
-           or v_checkpoint.snapshot->>'version' <> (v_prior.expected_snapshot_version + 1)::text then
+           or v_checkpoint.snapshot->>'state' is distinct from 'running'
+           or v_checkpoint.snapshot->>'version' is distinct from (v_prior.expected_snapshot_version + 1)::text then
             return jsonb_build_object('outcome', 'lost');
         end if;
 
@@ -205,8 +205,8 @@ begin
        or v_checkpoint.request_id <> p_request_id::text
        or v_checkpoint.state <> v_run.status
        or v_checkpoint.checkpoint_version <> p_expected_checkpoint_version
-       or v_checkpoint.snapshot->>'version' <> p_expected_snapshot_version::text
-       or v_checkpoint.snapshot->>'checkpoint_version' <> p_expected_checkpoint_version::text then
+       or v_checkpoint.snapshot->>'version' is distinct from p_expected_snapshot_version::text
+       or v_checkpoint.snapshot->>'checkpoint_version' is distinct from p_expected_checkpoint_version::text then
         return jsonb_build_object('outcome', 'not_claimable');
     end if;
 
