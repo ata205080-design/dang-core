@@ -917,3 +917,36 @@ async def test_suspend_rejects_checkpoint_for_another_tenant_or_run():
 
     assert start.record.run_id in store._leases
     assert store.release_calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "error_code"),
+    [("blocked", "APPROVAL_REJECTED"), ("cancelled", "RUN_CANCELLED")],
+)
+async def test_coordinator_completes_blocked_and_cancelled_runs(status, error_code):
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
+    start = await coordinator.begin(
+        organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+        user_request="Execute controlled operation", language="en",
+    )
+
+    await coordinator.complete(start, status=status, error_code=error_code)
+
+    assert store.complete_calls[0]["status"] == status
+    assert store.complete_calls[0]["error_code"] == error_code
+    assert start.record.run_id not in store._leases
+
+
+@pytest.mark.asyncio
+async def test_coordinator_requires_error_code_for_non_success_terminal_status():
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
+    start = await coordinator.begin(
+        organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+        user_request="Cancel operation", language="en",
+    )
+
+    with pytest.raises(ValueError, match="requires an error code"):
+        await coordinator.complete(start, status="cancelled")
