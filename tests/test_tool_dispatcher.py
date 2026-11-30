@@ -393,6 +393,59 @@ async def test_in_memory_replay_is_checked_against_output_schema(setup):
 
 
 @pytest.mark.asyncio
+async def test_in_memory_replay_rejects_sensitive_result_keys(setup):
+    import hashlib
+    import json
+
+    from dang.tools.idempotency import IdempotencyRecord
+
+    context, dispatcher, request, executor = setup
+    tool = await dispatcher._registry.get(context.organization_id, request.tool_id)
+    tool = tool.model_copy(
+        update={
+            "output_schema": {
+                "type": "object",
+                "properties": {
+                    "count": {"type": "integer"},
+                    "access_token": {"type": "string"},
+                },
+                "additionalProperties": False,
+            }
+        }
+    )
+    dispatcher._registry = InMemoryToolRegistry([tool])
+    canonical = json.dumps(
+        {
+            "tool_id": tool.tool_id,
+            "version": tool.version,
+            "organization_id": str(context.organization_id),
+            "actor_user_id": str(context.user_id),
+            "arguments": request.arguments,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
+    dispatcher._idempotency._records[request.idempotency_key] = IdempotencyRecord(
+        fingerprint=fingerprint,
+        status="completed",
+        response={
+            "request_id": str(context.request_id),
+            "status": "succeeded",
+            "result": {"count": 5, "access_token": "must-not-be-returned"},
+        },
+    )
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.FAILED
+    assert result.error_code == "IDEMPOTENCY_REPLAY_SENSITIVE_RESULT"
+    assert result.result is None
+    assert executor.calls == 0
+
+
+
+@pytest.mark.asyncio
 async def test_dispatcher_emits_mcp_v12_contract_accepted_by_adapter():
     organization_id, user_id = uuid4(), uuid4()
     context = TrustedExecutionContext(
