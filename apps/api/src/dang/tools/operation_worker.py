@@ -177,7 +177,7 @@ class OperationOutboxWorker:
             return await self._retry_event(event, lease_error)
 
         handler_task = asyncio.create_task(self._handler.execute(operation))
-        heartbeat = asyncio.create_task(self._renew_operation_lease(operation))
+        heartbeat = asyncio.create_task(self._renew_operation_lease(operation, event))
         try:
             done, _ = await asyncio.wait(
                 {handler_task, heartbeat},
@@ -368,7 +368,9 @@ class OperationOutboxWorker:
             return "OPERATION_LEASE_EXPIRED_OR_TOO_CLOSE_TO_EXPIRY"
         return None
 
-    async def _renew_operation_lease(self, operation: OperationLease) -> None:
+    async def _renew_operation_lease(
+        self, operation: OperationLease, event: OutboxLease
+    ) -> None:
         if (
             operation.operation_id is None
             or operation.organization_id is None
@@ -389,6 +391,13 @@ class OperationOutboxWorker:
             )
             if renewed is None:
                 raise RuntimeError("Operation lease ownership was lost")
+            outbox_renewed = await self._ledger.renew_outbox_lease(
+                outbox_id=event.outbox_id,
+                lease_token=event.lease_token,
+                lease_seconds=self._lease_seconds,
+            )
+            if not outbox_renewed:
+                raise RuntimeError("Outbox lease ownership was lost")
 
     async def _ack_event(self, event: OutboxLease, result: str) -> str:
         completed = await self._ledger.complete_outbox(
