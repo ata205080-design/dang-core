@@ -7,6 +7,8 @@ from datetime import UTC, datetime
 from typing import Literal, Protocol
 from uuid import UUID
 
+from pydantic import ValidationError
+
 from dang.core.harness import HarnessSnapshot, HarnessState
 from dang.tools.supabase_execution_persistence import (
     RunLease,
@@ -77,6 +79,7 @@ class DurableRunStart:
     outcome: Literal["acquired", "busy", "terminal", "not_claimable"]
     record: DurableRunRecord
     lease: RunLease | None = None
+    snapshot: HarnessSnapshot | None = None
 
 
 class DurableRunStore(Protocol):
@@ -394,25 +397,29 @@ class DurableRunCoordinator:
             ):
                 raise DurableRunLeaseUnavailable("DURABLE_RUN_RESUME_FENCE_INVALID")
             checkpoint = lease.checkpoint_snapshot
+            if not isinstance(checkpoint, dict):
+                raise DurableRunStoreContractError("DURABLE_RUN_RESUME_CHECKPOINT_INVALID")
+            try:
+                resumed_snapshot = HarnessSnapshot.model_validate(checkpoint)
+            except (TypeError, ValueError, ValidationError) as exc:
+                raise DurableRunStoreContractError(
+                    "DURABLE_RUN_RESUME_CHECKPOINT_INVALID"
+                ) from exc
             if (
-                not isinstance(checkpoint, dict)
-                or checkpoint.get("run_id") != str(record.run_id)
-                or checkpoint.get("organization_id") != str(record.organization_id)
-                or checkpoint.get("actor_id") != str(record.actor_id)
-                or checkpoint.get("request_id") != str(record.request_id)
-                or checkpoint.get("state") != HarnessState.RUNNING.value
-                or not isinstance(checkpoint.get("version"), int)
-                or isinstance(checkpoint.get("version"), bool)
-                or checkpoint.get("version") != expected_snapshot_version + 1
-                or not isinstance(checkpoint.get("checkpoint_version"), int)
-                or isinstance(checkpoint.get("checkpoint_version"), bool)
-                or checkpoint.get("checkpoint_version") != expected_checkpoint_version
+                resumed_snapshot.run_id != record.run_id
+                or resumed_snapshot.organization_id != record.organization_id
+                or resumed_snapshot.actor_id != record.actor_id
+                or resumed_snapshot.request_id != record.request_id
+                or resumed_snapshot.state != HarnessState.RUNNING
+                or resumed_snapshot.version != expected_snapshot_version + 1
+                or resumed_snapshot.checkpoint_version != expected_checkpoint_version
             ):
                 raise DurableRunStoreContractError("DURABLE_RUN_RESUME_CHECKPOINT_INVALID")
             return DurableRunStart(
                 outcome="acquired",
                 record=replace(record, status="running"),
                 lease=lease,
+                snapshot=resumed_snapshot,
             )
         if lease.outcome == RunLeaseOutcome.BUSY:
             return DurableRunStart(outcome="busy", record=record)
