@@ -78,6 +78,40 @@ class Settings(BaseSettings):
     dang_llm_allow_cloud: bool = True
     dang_llm_preferred_providers: str = "gemini,ollama,openai"
     dang_llm_allowed_providers: str = ""
+
+    dang_embedding_provider: str = "gemini"
+    dang_embedding_base_url: str = ""
+    dang_embedding_api_key: SecretStr = SecretStr("")
+    dang_embedding_allow_insecure_http: bool = False
+    dang_embedding_dimensions: int = 1024
+    dang_embedding_batch_size: int = 16
+    dang_tokenizer_json: str = ""
+    dang_chunk_tokens: int = 700
+    dang_chunk_overlap_tokens: int = 120
+    dang_knowledge_max_upload_bytes: int = 10 * 1024 * 1024
+    dang_knowledge_max_expanded_bytes: int = 50 * 1024 * 1024
+    dang_clamav_host: str = ""
+    dang_clamav_port: int = 3310
+    dang_clamav_timeout_seconds: float = 15.0
+    dang_ocr_timeout_seconds: float = 180.0
+    dang_ocr_max_output_bytes: int = 100 * 1024 * 1024
+    dang_ocr_max_pages: int = 50
+    dang_ocr_dpi: int = 200
+    dang_ocr_max_image_pixels: int = 20_000_000
+    dang_ocr_engine: str = "ocrmypdf"
+    dang_ocr_languages: str = "eng+fas+ara"
+    dang_ocrmypdf_bin: str = "ocrmypdf"
+    dang_tesseract_bin: str = "tesseract"
+    dang_gemini_embedding_model: str = "gemini-embedding-2"
+    dang_gemini_language_model: str = "gemini-3.1-flash-lite"
+    dang_reranker_base_url: str = ""
+    dang_reranker_api_key: SecretStr = SecretStr("")
+    dang_reranker_allow_insecure_http: bool = False
+    dang_reranker_batch_size: int = 16
+    dang_knowledge_worker_id: str = "dang-knowledge-worker"
+    dang_knowledge_worker_lease_seconds: int = 600
+    dang_knowledge_worker_heartbeat_seconds: float = 120.0
+    dang_knowledge_worker_concurrency: int = 4
     dynamic_secrets: dict[str, SecretStr] = Field(default_factory=dict, exclude=True, repr=False)
 
     dang_harness_max_wall_time_seconds: int = 300
@@ -114,6 +148,20 @@ class Settings(BaseSettings):
         "dang_harness_max_total_tokens",
         "dang_harness_max_cost_microusd",
         "dang_llm_max_output_tokens",
+        "dang_embedding_dimensions",
+        "dang_embedding_batch_size",
+        "dang_chunk_tokens",
+        "dang_chunk_overlap_tokens",
+        "dang_knowledge_max_upload_bytes",
+        "dang_knowledge_max_expanded_bytes",
+        "dang_clamav_port",
+        "dang_ocr_max_output_bytes",
+        "dang_ocr_max_pages",
+        "dang_ocr_dpi",
+        "dang_ocr_max_image_pixels",
+        "dang_reranker_batch_size",
+        "dang_knowledge_worker_lease_seconds",
+        "dang_knowledge_worker_concurrency",
     )
     @classmethod
     def validate_bounded_runtime_limits(cls, value: int, info) -> int:
@@ -129,6 +177,39 @@ class Settings(BaseSettings):
             "dang_harness_max_total_tokens": (1, 2_000_000),
             "dang_harness_max_cost_microusd": (1, 100_000_000),
             "dang_llm_max_output_tokens": (1, 65_536),
+            "dang_embedding_dimensions": (1, 4096),
+            "dang_embedding_batch_size": (1, 128),
+            "dang_chunk_tokens": (1, 8192),
+            "dang_chunk_overlap_tokens": (0, 8191),
+            "dang_knowledge_max_upload_bytes": (1024, 100 * 1024 * 1024),
+            "dang_knowledge_max_expanded_bytes": (1024, 500 * 1024 * 1024),
+            "dang_clamav_port": (1, 65535),
+            "dang_ocr_max_output_bytes": (1024, 500 * 1024 * 1024),
+            "dang_ocr_max_pages": (1, 500),
+            "dang_ocr_dpi": (100, 300),
+            "dang_ocr_max_image_pixels": (1_000_000, 80_000_000),
+            "dang_reranker_batch_size": (1, 32),
+            "dang_knowledge_worker_lease_seconds": (30, 1800),
+            "dang_knowledge_worker_concurrency": (1, 10),
+        }
+        minimum, maximum = bounds[info.field_name]
+        if not minimum <= value <= maximum:
+            raise ValueError(
+                f"{info.field_name.upper()} must be between {minimum} and {maximum}"
+            )
+        return value
+
+    @field_validator(
+        "dang_clamav_timeout_seconds",
+        "dang_ocr_timeout_seconds",
+        "dang_knowledge_worker_heartbeat_seconds",
+    )
+    @classmethod
+    def validate_knowledge_timeouts(cls, value: float, info) -> float:
+        bounds = {
+            "dang_clamav_timeout_seconds": (0.1, 120.0),
+            "dang_ocr_timeout_seconds": (1.0, 900.0),
+            "dang_knowledge_worker_heartbeat_seconds": (1.0, 600.0),
         }
         minimum, maximum = bounds[info.field_name]
         if not minimum <= value <= maximum:
@@ -157,6 +238,8 @@ class Settings(BaseSettings):
         "dang_llm_gemini_preview_models_enabled",
         "dang_llm_require_local",
         "dang_llm_allow_cloud",
+        "dang_embedding_allow_insecure_http",
+        "dang_reranker_allow_insecure_http",
         mode="before",
     )
     @classmethod
