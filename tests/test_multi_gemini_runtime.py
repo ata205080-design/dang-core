@@ -109,6 +109,14 @@ def test_all_selector_discovers_every_accessible_generate_content_gemini_model(m
                 "supportedGenerationMethods": ["embedContent"],
             },
             {
+                "name": "models/gemini-4-flash-tts",
+                "supportedGenerationMethods": ["generateContent"],
+            },
+            {
+                "name": "models/gemini-4-live",
+                "supportedGenerationMethods": ["generateContent"],
+            },
+            {
                 "name": "models/gemini-4-preview",
                 "displayName": "Gemini 4 Preview",
                 "supportedGenerationMethods": ["generateContent"],
