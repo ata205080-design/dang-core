@@ -558,3 +558,41 @@ async def test_release_run_lease_rejects_non_boolean_rpc_response():
             worker_id="worker-1",
             lease_token=uuid4(),
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "error_code"),
+    [("blocked", "APPROVAL_REJECTED"), ("cancelled", "RUN_CANCELLED")],
+)
+async def test_complete_run_accepts_canonical_non_success_terminal_statuses(
+    status, error_code
+):
+    import json
+
+    organization_id, run_id, lease_token = uuid4(), uuid4(), uuid4()
+
+    def handler(request):
+        payload = json.loads(request.read())
+        assert payload["p_status"] == status
+        assert payload["p_error_code"] == error_code
+        assert payload["p_organization_id"] == str(organization_id)
+        assert payload["p_run_id"] == str(run_id)
+        assert payload["p_lease_token"] == str(lease_token)
+        return httpx.Response(200, json=True)
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    completed = await SupabaseExecutionPersistence(client).complete_run(
+        organization_id=organization_id,
+        run_id=run_id,
+        worker_id="worker-1",
+        lease_token=lease_token,
+        status=status,
+        error_code=error_code,
+    )
+
+    assert completed is True
