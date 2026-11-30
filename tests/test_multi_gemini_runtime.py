@@ -55,3 +55,124 @@ def test_multiple_gemini_model_configuration_rejects_duplicates_and_bad_ids(monk
     configure_gemini(monkeypatch, "not-a-gemini-model")
     with pytest.raises(RuntimeError, match="invalid Gemini model ID"):
         build_model_router_from_environment()
+
+
+
+class DiscoveryResponseFake:
+    def __init__(self, payload):
+        self._payload = payload
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self._payload
+
+
+class DiscoveryClientFake:
+    payload = {}
+
+    def __init__(self, **kwargs):
+        self.params_seen = []
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        return None
+
+    def get(self, url, *, params, headers):
+        assert url == "https://generativelanguage.googleapis.com/v1beta/models"
+        assert headers["x-goog-api-key"] == "test-api-key-not-a-real-secret"
+        self.params_seen.append(params)
+        return DiscoveryResponseFake(self.payload)
+
+
+def test_all_selector_discovers_every_accessible_generate_content_gemini_model(monkeypatch):
+    configure_gemini(monkeypatch, "all")
+    monkeypatch.setattr(
+        "dang.core.runtime_factory.httpx.Client",
+        DiscoveryClientFake,
+    )
+    DiscoveryClientFake.payload = {
+        "models": [
+            {
+                "name": "models/gemini-4-flash",
+                "supportedGenerationMethods": ["generateContent"],
+            },
+            {
+                "name": "models/gemini-4-pro",
+                "supportedGenerationMethods": ["generateContent"],
+            },
+            {
+                "name": "models/gemini-4-embedding",
+                "supportedGenerationMethods": ["embedContent"],
+            },
+            {
+                "name": "models/gemini-4-preview",
+                "displayName": "Gemini 4 Preview",
+                "supportedGenerationMethods": ["generateContent"],
+            },
+            {
+                "name": "models/gemini-old",
+                "lifecycleStatus": "RETIRED",
+                "supportedGenerationMethods": ["generateContent"],
+            },
+            {
+                "name": "models/gemma-4",
+                "supportedGenerationMethods": ["generateContent"],
+            },
+        ]
+    }
+
+    router, policy = build_model_router_from_environment()
+    request = GenerationRequest(
+        messages=(ChatMessage(role="user", content="Hello"),),
+        task="response",
+        language="en",
+    )
+
+    assert router.eligible_provider_ids(request=request, policy=policy) == (
+        "gemini:gemini-4-flash",
+        "gemini:gemini-4-pro",
+    )
+
+
+def test_all_selector_can_include_preview_models_only_with_explicit_opt_in(monkeypatch):
+    configure_gemini(monkeypatch, "all")
+    monkeypatch.setenv("DANG_LLM_GEMINI_PREVIEW_MODELS_ENABLED", "true")
+    monkeypatch.setattr(
+        "dang.core.runtime_factory.httpx.Client",
+        DiscoveryClientFake,
+    )
+    DiscoveryClientFake.payload = {
+        "models": [
+            {
+                "name": "models/gemini-4-flash",
+                "supportedGenerationMethods": ["generateContent"],
+            },
+            {
+                "name": "models/gemini-4-preview",
+                "displayName": "Gemini 4 Preview",
+                "supportedGenerationMethods": ["generateContent"],
+            },
+        ]
+    }
+
+    router, policy = build_model_router_from_environment()
+    request = GenerationRequest(
+        messages=(ChatMessage(role="user", content="Hello"),),
+        task="response",
+        language="en",
+    )
+
+    assert router.eligible_provider_ids(request=request, policy=policy) == (
+        "gemini:gemini-4-flash",
+        "gemini:gemini-4-preview",
+    )
+
+
+def test_all_selector_cannot_be_mixed_with_explicit_model_ids(monkeypatch):
+    configure_gemini(monkeypatch, "all,gemini-4-flash")
+    with pytest.raises(RuntimeError, match="cannot be combined"):
+        build_model_router_from_environment()
