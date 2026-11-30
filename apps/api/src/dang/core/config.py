@@ -48,6 +48,15 @@ class Settings(BaseSettings):
     dang_egress_policy_enforced: bool = False
     dang_egress_proxy_url: str = ""
 
+    dang_harness_max_wall_time_seconds: int = 300
+    dang_harness_max_steps: int = 12
+    dang_harness_max_tool_calls: int = 20
+    dang_harness_max_model_calls: int = 30
+    dang_harness_max_total_tokens: int = 100_000
+    dang_harness_max_cost_microusd: int = 5_000_000
+    dang_harness_require_usage_metadata: bool = False
+    dang_harness_require_cost_metadata: bool = False
+
     @field_validator(
         "dang_recovery_enabled",
         "dang_knowledge_enabled",
@@ -66,22 +75,32 @@ class Settings(BaseSettings):
         "dang_operation_scheduler_batch_size",
         "dang_knowledge_worker_interval_seconds",
         "dang_knowledge_worker_batch_size",
+        "dang_harness_max_wall_time_seconds",
+        "dang_harness_max_steps",
+        "dang_harness_max_tool_calls",
+        "dang_harness_max_model_calls",
+        "dang_harness_max_total_tokens",
+        "dang_harness_max_cost_microusd",
     )
     @classmethod
-    def validate_scheduler_bounds(cls, value: int, info) -> int:
-        if info.field_name in {
-            "dang_operation_scheduler_interval_seconds",
-            "dang_knowledge_worker_interval_seconds",
-        }:
-            if not 1 <= value <= 300:
-                raise ValueError(f"{info.field_name.upper()} must be between 1 and 300")
-        elif info.field_name == "dang_operation_scheduler_batch_size":
-            if not 1 <= value <= 100:
-                raise ValueError(
-                    "DANG_OPERATION_SCHEDULER_BATCH_SIZE must be between 1 and 100"
-                )
-        elif not 1 <= value <= 50:
-            raise ValueError("DANG_KNOWLEDGE_WORKER_BATCH_SIZE must be between 1 and 50")
+    def validate_bounded_runtime_limits(cls, value: int, info) -> int:
+        bounds = {
+            "dang_operation_scheduler_interval_seconds": (1, 300),
+            "dang_operation_scheduler_batch_size": (1, 100),
+            "dang_knowledge_worker_interval_seconds": (1, 300),
+            "dang_knowledge_worker_batch_size": (1, 50),
+            "dang_harness_max_wall_time_seconds": (1, 3600),
+            "dang_harness_max_steps": (1, 100),
+            "dang_harness_max_tool_calls": (1, 200),
+            "dang_harness_max_model_calls": (1, 300),
+            "dang_harness_max_total_tokens": (1, 2_000_000),
+            "dang_harness_max_cost_microusd": (1, 100_000_000),
+        }
+        minimum, maximum = bounds[info.field_name]
+        if not minimum <= value <= maximum:
+            raise ValueError(
+                f"{info.field_name.upper()} must be between {minimum} and {maximum}"
+            )
         return value
 
     @field_validator("dang_knowledge_worker_poll_seconds")
@@ -99,6 +118,8 @@ class Settings(BaseSettings):
         "dang_operation_scheduler_enabled",
         "dang_knowledge_worker_enabled",
         "dang_egress_policy_enforced",
+        "dang_harness_require_usage_metadata",
+        "dang_harness_require_cost_metadata",
         mode="before",
     )
     @classmethod
