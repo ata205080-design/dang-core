@@ -125,3 +125,15 @@ The resume migration is `20261130150000_dang_durable_run_atomic_resume.sql`. It 
 - The commit-triggered Python Quality, Squid Egress Proxy Runtime, and Google Play RTDN Ordering SQL jobs still terminate with empty step lists and no logs. The dedicated Durable Run PostgreSQL workflow did not appear in the run list for this commit; its execution is not claimed.
 - Local execution remains unavailable because the container cannot resolve `github.com`. PostgreSQL replay, pytest, Ruff, and proxy runtime validation remain unverified.
 - No production Supabase changes, deployment, external activation, AgentCore wiring, or merge occurred.
+
+
+### Phase 171 CI follow-up — latest-head retry evidence
+
+A follow-up API read after the initial Phase 171 note found that the dedicated Durable Run PostgreSQL workflow had in fact been registered and run for head `7a5996d99d8c759228bac7d28402f23adf23634c`. The earlier statement that it did not appear reflected the first run-list observation and is superseded by this follow-up.
+
+- Durable Run PostgreSQL Contract: run `46501856455`, job `142141687889`; manual job retry `142143504248`. Both attempts ended in failure with no reported steps and no downloadable logs.
+- Python Quality: run `46501856396`, job `142141687752`; manual job retry `142143514406`. Both attempts ended in failure with no reported steps and no downloadable logs.
+- Squid Egress Proxy Runtime: run `46501856285`, job `142141688909`; manual job retry `142143539918`. Both attempts ended in failure with no reported steps and no downloadable logs.
+- The log download endpoint returned GitHub `BlobNotFound` (404) for each retried job. The available job records report `steps: null`; they do not establish that checkout, pytest, Ruff, PostgreSQL replay, or the Squid runtime probe started.
+
+The retries were accepted by GitHub but did not resolve the pre-step failure. Its precise cause is not exposed by the available job/log responses; do not attribute it to a specific billing, policy, or source-code issue without further evidence. The PostgreSQL 17, Python, and proxy validation gates therefore remain open.
