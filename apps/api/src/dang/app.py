@@ -43,7 +43,10 @@ def _configured_recovery_runner(
             "DANG_RECOVERY_ENABLED requires N8N_API_BASE_URL, N8N_API_KEY, "
             "and DANG_RECOVERY_WEBHOOK_KEY"
         )
-    egress_proxy_url = require_egress_policy_acknowledgement()
+    egress_proxy_url = require_egress_policy_acknowledgement(
+        enforced=settings.dang_egress_policy_enforced,
+        proxy_url=settings.dang_egress_proxy_url,
+    )
 
     observer = N8nExecutionObserver(
         base_url=n8n_base_url,
