@@ -161,3 +161,37 @@ async def test_record_run_step_rejects_invalid_status_before_rpc():
             organization_id=uuid4(), run_id=uuid4(), step_index=0,
             step_type="tool_execution", status="complete", input_snapshot={},
         )
+
+
+@pytest.mark.asyncio
+async def test_get_run_resume_state_rejects_boolean_step_indexes():
+    organization_id, run_id = uuid4(), uuid4()
+
+    def handler(request):
+        assert request.url.path.endswith("/rpc/get_agent_run_resume_state")
+        return httpx.Response(200, json={
+            "run_id": str(run_id),
+            "steps": [{"step_index": False, "status": "succeeded"}],
+        })
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(ValueError, match="non-contiguous or invalid"):
+        await SupabaseExecutionPersistence(client).get_run_resume_state(
+            organization_id=organization_id, run_id=run_id
+        )
+
+
+@pytest.mark.asyncio
+async def test_record_run_step_rejects_boolean_step_index_before_rpc():
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co", secret_key="test-secret"
+    )
+    with pytest.raises(ValueError, match="non-negative integer"):
+        await SupabaseExecutionPersistence(client).record_run_step(
+            organization_id=uuid4(), run_id=uuid4(), step_index=True,
+            step_type="tool_execution", status="pending", input_snapshot={},
+        )
