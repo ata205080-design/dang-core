@@ -1,0 +1,45 @@
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PROXY_CONFIG = ROOT / "deploy" / "egress-proxy" / "squid.conf"
+ALLOWLIST_TEMPLATE = ROOT / "deploy" / "egress-proxy" / "allowed_domains.example.txt"
+
+
+def test_egress_proxy_policy_is_default_deny_and_https_only():
+    config = PROXY_CONFIG.read_text(encoding="utf-8")
+    assert "http_access deny !CONNECT" in config
+    assert "acl SSL_ports port 443" in config
+    assert "http_access deny CONNECT !SSL_ports" in config
+    assert "http_access deny all" in config
+    assert "http_access allow dang_clients allowed_domains" in config
+
+
+def test_egress_proxy_blocks_private_reserved_and_metadata_address_ranges():
+    config = PROXY_CONFIG.read_text(encoding="utf-8")
+    required_ranges = (
+        "10.0.0.0/8",
+        "100.64.0.0/10",
+        "127.0.0.0/8",
+        "169.254.0.0/16",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "224.0.0.0/4",
+        "240.0.0.0/4",
+        "::1/128",
+        "::ffff:0:0/96",
+        "fc00::/7",
+        "fe80::/10",
+        "ff00::/8",
+    )
+    for network in required_ranges:
+        assert network in config
+
+
+def test_egress_proxy_allowlist_template_has_no_preapproved_hosts():
+    entries = [
+        line.strip()
+        for line in ALLOWLIST_TEMPLATE.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    assert entries == []
