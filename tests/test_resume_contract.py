@@ -1,4 +1,4 @@
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -8,6 +8,10 @@ from dang.core.resume_contract import (
     restore_resume_envelope,
 )
 from dang.planner.planner import ExecutionPlan, PlannedStep
+ORGANIZATION_ID = UUID("11111111-1111-4111-8111-111111111111")
+ACTOR_ID = UUID("22222222-2222-4222-8222-222222222222")
+REQUEST_ID = UUID("33333333-3333-4333-8333-333333333333")
+
 from dang.tools.contracts import (
     ExecutionStatus,
     RiskLevel,
@@ -72,28 +76,33 @@ def make_plan(tool):
     )
 
 
-def make_result():
+def make_result(request_id=REQUEST_ID):
     return ToolExecutionResult(
-        request_id=uuid4(),
+        request_id=request_id,
         status=ExecutionStatus.SUCCEEDED,
         result={"department": "Finance"},
     )
 
 
 def test_resume_envelope_round_trip_uses_current_authorized_tool_catalog():
-    organization_id = uuid4()
+    organization_id = ORGANIZATION_ID
     tool = make_tool(organization_id=organization_id)
     plan = make_plan(tool)
     result = make_result()
 
     payload = encode_resume_envelope(
         plan=plan,
+        organization_id=ORGANIZATION_ID,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
         completed_results=(("step_1", result),),
     )
     restored_plan, restored_results = restore_resume_envelope(
         payload,
         current_tools=[tool],
         organization_id=organization_id,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
         actor_role="manager",
     )
 
@@ -105,23 +114,37 @@ def test_resume_envelope_round_trip_uses_current_authorized_tool_catalog():
 
 def test_restore_rejects_tool_version_drift():
     organization_id = uuid4()
-    payload = encode_resume_envelope(plan=make_plan(make_tool()))
+    payload = encode_resume_envelope(
+        plan=make_plan(make_tool()),
+        organization_id=ORGANIZATION_ID,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
+    )
     with pytest.raises(ResumeContractError, match="TOOL_NOT_CURRENTLY_AUTHORIZED"):
         restore_resume_envelope(
             payload,
             current_tools=[make_tool(version="2.0.0")],
             organization_id=organization_id,
+            actor_id=ACTOR_ID,
+            request_id=REQUEST_ID,
             actor_role="manager",
         )
 
 
 def test_restore_rejects_tool_that_is_no_longer_authorized_for_role():
-    payload = encode_resume_envelope(plan=make_plan(make_tool()))
+    payload = encode_resume_envelope(
+        plan=make_plan(make_tool()),
+        organization_id=ORGANIZATION_ID,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
+    )
     with pytest.raises(ResumeContractError, match="TOOL_NOT_CURRENTLY_AUTHORIZED"):
         restore_resume_envelope(
             payload,
             current_tools=[make_tool(roles={"owner"})],
-            organization_id=uuid4(),
+            organization_id=ORGANIZATION_ID,
+            actor_id=ACTOR_ID,
+            request_id=REQUEST_ID,
             actor_role="manager",
         )
 
@@ -153,13 +176,16 @@ def test_encoder_rejects_sensitive_arguments_and_non_successful_results():
         encode_resume_envelope(plan=unsafe_plan)
 
     failed = ToolExecutionResult(
-        request_id=uuid4(),
+        request_id=REQUEST_ID,
         status=ExecutionStatus.FAILED,
         error_code="TEMPORARY_FAILURE",
     )
     with pytest.raises(ResumeContractError, match="ONLY_SUCCESSFUL"):
         encode_resume_envelope(
             plan=plan,
+            organization_id=ORGANIZATION_ID,
+            actor_id=ACTOR_ID,
+            request_id=REQUEST_ID,
             completed_results=(("step_1", failed),),
         )
 
@@ -168,6 +194,9 @@ def test_restore_rejects_modified_completed_result_and_unknown_step():
     tool = make_tool()
     payload = encode_resume_envelope(
         plan=make_plan(tool),
+        organization_id=ORGANIZATION_ID,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
         completed_results=(("step_1", make_result()),),
     )
     payload["completed_steps"][0]["step_id"] = "step_unknown"
@@ -193,4 +222,9 @@ def test_resume_envelope_is_bounded():
         final_response_instructions=plan.final_response_instructions,
     )
     with pytest.raises(ResumeContractError, match="TOO_LARGE"):
-        encode_resume_envelope(plan=oversized)
+        encode_resume_envelope(
+            plan=oversized,
+            organization_id=ORGANIZATION_ID,
+            actor_id=ACTOR_ID,
+            request_id=REQUEST_ID,
+        )
