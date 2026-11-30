@@ -3,8 +3,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from dang.providers.usage import record_generation_usage
-
 from dang.providers.contracts import (
     GenerationRequest,
     GenerationResponse,
@@ -12,6 +10,7 @@ from dang.providers.contracts import (
     ProviderUnavailableError,
     language_base_code,
 )
+from dang.providers.usage import record_generation_usage
 
 
 @dataclass(frozen=True)
