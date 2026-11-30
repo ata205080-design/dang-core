@@ -61,7 +61,7 @@ def evaluate_loop(
     if observed_at < snapshot.created_at:
         raise ValueError("Loop evaluation timestamp cannot precede run creation")
 
-    policy = snapshot_policy(snapshot)
+    policy = snapshot.policy
     counters = snapshot.counters
     elapsed = (observed_at - snapshot.created_at).total_seconds()
 
@@ -106,18 +106,3 @@ def evaluate_loop(
         observed_at=observed_at,
     )
 
-
-def snapshot_policy(snapshot: HarnessSnapshot):
-    """Return the policy attached to the run, if present in its checkpoint.
-
-    Harness v1 snapshots predate a dedicated policy field. Until the durable
-    run contract adds one, policy is resolved from the reserved checkpoint key.
-    """
-    from dang.core.harness import HarnessPolicy
-
-    raw = snapshot.checkpoint.get("_harness_policy")
-    if raw is None:
-        return HarnessPolicy()
-    if not isinstance(raw, dict):
-        raise ValueError("Reserved _harness_policy checkpoint value must be an object")
-    return HarnessPolicy.model_validate(raw)
