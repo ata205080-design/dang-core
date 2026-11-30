@@ -78,3 +78,11 @@ The run-step RPC requires an existing `agent_runs` row, and writes of succeeded/
 - Added regression coverage for disabled and cross-tenant tools.
 - A pre-existing test setup defect was found and corrected: the restore request-scope test now mutates a valid serialized result rather than asking the encoder to create an invalid envelope. This ensures the assertion reaches the restore boundary.
 - Current CI runs are consistently failing within seconds with a single check annotation, empty job step arrays, and no downloadable logs. The annotation endpoint is not exposed by the available repository read interface, so the exact runner failure cannot be established. No passing test result is claimed.
+
+## Recovery edge-case correction — 2026-11-30
+
+A source review found that a run containing only harness.checkpoint.v1 metadata rows could be classified as CONTINUE_AFTER_COMPLETED. That classification was unsafe because checkpoint rows are not executable plan steps and the current recovery coordinator cannot reconstruct the AgentCore plan from a Harness snapshot alone.
+
+The coordinator now returns NO_STEPS when no executable run-step rows exist, with an explicit instruction to restore/reconstruct the executable plan before dispatch. A regression test covers multiple checkpoint-only rows. Existing raw step indices remain unchanged when executable rows and checkpoint metadata are interleaved.
+
+This is a source-level correction only. Tests have been added but are not claimed as passing until a usable test run is observed.
