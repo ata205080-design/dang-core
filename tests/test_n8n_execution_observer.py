@@ -171,3 +171,69 @@ async def test_observer_rejects_non_string_execution_id_even_when_stringifies_eq
             workflow_id="wf-1",
             execution_id="42",
         )
+
+
+@pytest.mark.asyncio
+async def test_observer_bounds_execution_response_size():
+    def handle(request):
+        return httpx.Response(
+            200,
+            content=b'{"id":"exec-42","workflowId":"wf-1","status":"success","data":"' + b"x" * 100 + b'"}',
+        )
+
+    limited = N8nExecutionObserver(
+        base_url="https://n8n.example.test",
+        api_key="test-api-key-not-a-real-secret",
+        max_response_bytes=64,
+        transport=httpx.MockTransport(handle),
+    )
+    with pytest.raises(ValueError, match="exceeds configured limit"):
+        await limited.get_execution_state(
+            workflow_id="wf-1",
+            execution_id="exec-42",
+        )
+
+
+@pytest.mark.asyncio
+async def test_observer_does_not_follow_redirects():
+    calls = []
+
+    def handle(request):
+        calls.append(request)
+        return httpx.Response(
+            307,
+            headers={"Location": "https://other.example/collect"},
+        )
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await observer(handle).get_execution_state(
+            workflow_id="wf-1",
+            execution_id="exec-42",
+        )
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize(
+    "base_url",
+    [
+        "http://n8n.example.test",
+        "https://user:pass@n8n.example.test",
+        "https://n8n.example.test?token=secret",
+        "https://n8n.example.test/api/../admin",
+        "https://n8n.example.test/api/%2e%2e/admin",
+    ],
+)
+def test_observer_rejects_unsafe_base_urls(base_url):
+    with pytest.raises(ValueError):
+        N8nExecutionObserver(
+            base_url=base_url,
+            api_key="test-api-key-not-a-real-secret",
+        )
+
+
+def test_observer_rejects_api_key_with_newlines():
+    with pytest.raises(ValueError, match="API key is invalid"):
+        N8nExecutionObserver(
+            base_url="https://n8n.example.test",
+            api_key="test-api-key-not-a-real-secret\\rInjected: yes",
+        )
