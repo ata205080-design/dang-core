@@ -246,3 +246,9 @@ Suspension is now designed to leave the run non-claimable. Resume remains intent
 - Source changes and tests are committed, but no test result is claimed as passing; GitHub Actions jobs continue to fail before any steps are executed.
 - The migration is source-only and unapplied to the canonical project `xxcofgrqofonjqrckkze`. No Production data, schema, migration ledger, deployment, or external provider was changed.
 - AgentCore remains disconnected. The next gate is successful ordered replay of the full feature migration chain on a disposable PostgreSQL database, followed by CI test results and a review of approval-specific resume before integration.
+### Phase 164 follow-up hardening
+
+- The resume RPC now returns the exact restored Harness snapshot on both initial success and idempotent replay. The coordinator validates tenant/run/actor/request identity, running state, and the incremented snapshot version before exposing the new lease to an execution caller.
+- Idempotent replay rechecks active organization membership and actor ownership, so a retry cannot continue after the actor has been suspended.
+- Expanded SQL coverage to reject stale snapshot versions and foreign actors while asserting the suspended run and expired lease remain unchanged.
+- The migration remains unapplied and these expanded tests remain unexecuted until a working CI runner is available.
