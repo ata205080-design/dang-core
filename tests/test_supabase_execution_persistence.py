@@ -596,3 +596,110 @@ async def test_complete_run_accepts_canonical_non_success_terminal_statuses(
     )
 
     assert completed is True
+
+
+@pytest.mark.asyncio
+async def test_suspend_run_uses_atomic_tenant_actor_fenced_rpc():
+    import json
+
+    organization_id, run_id, actor_id, request_id, lease_token = (
+        uuid4(), uuid4(), uuid4(), uuid4(), uuid4()
+    )
+    snapshot = {
+        "run_id": str(run_id),
+        "organization_id": str(organization_id),
+        "actor_id": str(actor_id),
+        "request_id": str(request_id),
+        "state": "waiting_for_user",
+        "checkpoint_version": 1,
+    }
+
+    def handler(request):
+        assert request.url.path.endswith("/rpc/suspend_agent_run")
+        payload = json.loads(request.read())
+        assert payload == {
+            "p_organization_id": str(organization_id),
+            "p_run_id": str(run_id),
+            "p_actor_id": str(actor_id),
+            "p_request_id": str(request_id),
+            "p_worker_id": "worker-1",
+            "p_lease_token": str(lease_token),
+            "p_state": "waiting_for_user",
+            "p_checkpoint_version": 1,
+            "p_snapshot": snapshot,
+        }
+        return httpx.Response(200, json=True)
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    suspended = await SupabaseExecutionPersistence(client).suspend_run(
+        organization_id=organization_id,
+        run_id=run_id,
+        actor_id=actor_id,
+        request_id=request_id,
+        worker_id="worker-1",
+        lease_token=lease_token,
+        state="waiting_for_user",
+        checkpoint_version=1,
+        snapshot=snapshot,
+    )
+
+    assert suspended is True
+
+
+@pytest.mark.asyncio
+async def test_suspend_run_rejects_snapshot_identity_mismatch_before_rpc():
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(
+            lambda request: pytest.fail("RPC must not be called for mismatched snapshot")
+        ),
+    )
+    with pytest.raises(ValueError, match="identity does not match"):
+        await SupabaseExecutionPersistence(client).suspend_run(
+            organization_id=uuid4(),
+            run_id=uuid4(),
+            actor_id=uuid4(),
+            request_id=uuid4(),
+            worker_id="worker-1",
+            lease_token=uuid4(),
+            state="paused",
+            checkpoint_version=1,
+            snapshot={"state": "paused"},
+        )
+
+
+@pytest.mark.asyncio
+async def test_suspend_run_rejects_non_boolean_rpc_response():
+    organization_id, run_id, actor_id, request_id = uuid4(), uuid4(), uuid4(), uuid4()
+    snapshot = {
+        "run_id": str(run_id),
+        "organization_id": str(organization_id),
+        "actor_id": str(actor_id),
+        "request_id": str(request_id),
+        "state": "paused",
+        "checkpoint_version": 1,
+    }
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={"suspended": True})
+        ),
+    )
+    with pytest.raises(TypeError, match="non-boolean"):
+        await SupabaseExecutionPersistence(client).suspend_run(
+            organization_id=organization_id,
+            run_id=run_id,
+            actor_id=actor_id,
+            request_id=request_id,
+            worker_id="worker-1",
+            lease_token=uuid4(),
+            state="paused",
+            checkpoint_version=1,
+            snapshot=snapshot,
+        )
