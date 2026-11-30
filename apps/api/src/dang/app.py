@@ -36,6 +36,7 @@ from dang.integrations.supabase_identity import (
 )
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.api import router as knowledge_router
+from dang.models.api import router as models_router
 from dang.knowledge.runtime import KnowledgeRuntime
 from dang.knowledge.runtime_factory import build_knowledge_runtime
 from dang.knowledge.scheduler import build_knowledge_scheduler
@@ -256,6 +257,7 @@ def create_app(
     application.include_router(billing_router)
     application.include_router(privacy_router)
     application.include_router(knowledge_router)
+    application.include_router(models_router)
 
     @application.post("/v1/agent/run", tags=["agent"])
     async def run_agent(
