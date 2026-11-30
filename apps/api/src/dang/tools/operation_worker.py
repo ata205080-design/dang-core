@@ -236,6 +236,31 @@ class OperationOutboxWorker:
                 if saved:
                     return await self._ack_event(event, "quarantined")
                 return await self._ack_event(event, "ignored")
+        except asyncio.CancelledError:
+            # asyncio.wait does not cancel child tasks when this worker is cancelled.
+            # Stop the handler task explicitly, then quarantine the operation because
+            # cancellation cannot prove that an external side effect did not happen.
+            if not handler_task.done():
+                handler_task.cancel()
+            try:
+                await handler_task
+            except (asyncio.CancelledError, Exception):  # noqa: BLE001
+                pass
+            try:
+                saved = await self._ledger.complete_operation(
+                    organization_id=event.organization_id,
+                    operation_id=operation_id,
+                    lease_token=operation.lease_token,
+                    lease_generation=operation.lease_generation,
+                    status="unknown_outcome",
+                    error_code="WORKER_CANCELLED_DURING_EXECUTION",
+                )
+                if saved:
+                    await self._ack_event(event, "quarantined")
+            except Exception:  # noqa: BLE001
+                # Preserve cancellation; lease expiry/reconciliation remains the fallback.
+                pass
+            raise
         finally:
             if not heartbeat.done():
                 heartbeat.cancel()
