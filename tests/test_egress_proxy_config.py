@@ -133,3 +133,24 @@ def test_egress_proxy_accepts_exact_fqdn_syntax(fqdn):
 )
 def test_egress_proxy_rejects_wildcards_and_non_fqdn_allowlist_values(value):
     assert not EXACT_FQDN.fullmatch(value)
+
+
+
+def test_proxy_denial_probe_requires_explicit_403_for_each_protocol_mode():
+    script = (ROOT / "scripts" / "validate_egress_proxy.sh").read_text(encoding="utf-8")
+
+    assert 'case "$mode" in' in script
+    assert "connect)" in script
+    assert "grep -Fq 'CONNECT=403'" in script
+    assert "http)" in script
+    assert "grep -Fq 'CONNECT=000 HTTP=403'" in script
+    assert "Invalid denial mode:" in script
+
+
+def test_all_denial_probes_use_the_expected_protocol_mode():
+    script = (ROOT / "scripts" / "validate_egress_proxy.sh").read_text(encoding="utf-8")
+
+    assert 'expect_proxy_403 connect "unapproved FQDN"' in script
+    assert 'expect_proxy_403 connect "metadata IP literal"' in script
+    assert 'expect_proxy_403 http "plain HTTP URL"' in script
+    assert 'expect_proxy_403 connect "non-443 CONNECT"' in script
