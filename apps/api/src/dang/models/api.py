@@ -46,7 +46,7 @@ async def list_model_catalog(
     service = GoogleModelCatalogService(
         api_key=os.getenv("GEMINI_API_KEY", ""),
         project_id=os.getenv("GOOGLE_CLOUD_PROJECT", ""),
-        region=os.getenv("GOOGLE_CLOUD_REGION", "us-central1"),
+        region=os.getenv("GOOGLE_CLOUD_MODEL_CATALOG_LOCATION", "us-central1"),
     )
     try:
         if not service.api_key and not service.project_id:
