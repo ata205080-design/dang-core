@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+import asyncio
+import re
+
+import httpx
+
 from dang.providers.contracts import (
     GenerationRequest,
     GenerationResponse,
     ProviderCapabilities,
+    ProviderRejectedError,
     ProviderResponseInvalidError,
+    ProviderUnavailableError,
 )
 from dang.providers.http_base import _HTTPProvider, validate_provider_base_url
 
@@ -24,6 +31,8 @@ class GeminiProvider(_HTTPProvider):
     ) -> None:
         if not api_key.strip():
             raise ValueError("Gemini API key is required")
+        if not re.fullmatch(r"gemini-[A-Za-z0-9][A-Za-z0-9._-]{0,127}", model):
+            raise ValueError("A valid Gemini model ID is required")
         if (
             not capabilities.provider_id.startswith("gemini")
             or capabilities.model_id != model
@@ -35,8 +44,57 @@ class GeminiProvider(_HTTPProvider):
             + f"/models/{model}:generateContent"
         )
         self._api_key = api_key
+        self._model_url = (
+            validate_provider_base_url(base_url, allow_loopback_http=False)
+            + f"/models/{model}"
+        )
+        self._model_verified = False
+        self._model_verification_lock = asyncio.Lock()
+
+    async def _verify_model_support(self) -> None:
+        if self._model_verified:
+            return
+        async with self._model_verification_lock:
+            if self._model_verified:
+                return
+            try:
+                if self._client is not None:
+                    response = await self._client.get(
+                        self._model_url,
+                        headers={"x-goog-api-key": self._api_key},
+                        timeout=self._timeout,
+                    )
+                else:
+                    async with httpx.AsyncClient(timeout=self._timeout) as client:
+                        response = await client.get(
+                            self._model_url,
+                            headers={"x-goog-api-key": self._api_key},
+                        )
+            except (httpx.TimeoutException, httpx.TransportError) as exc:
+                raise ProviderUnavailableError(
+                    "Gemini model availability check is temporarily unavailable"
+                ) from exc
+            if response.status_code == 429 or response.status_code >= 500:
+                raise ProviderUnavailableError(
+                    "Gemini model availability check is temporarily unavailable"
+                )
+            if response.is_error:
+                raise ProviderRejectedError(
+                    "Gemini model is not available to this API key"
+                )
+            try:
+                metadata = response.json()
+                methods = metadata.get("supportedGenerationMethods")
+                if not isinstance(methods, list) or "generateContent" not in methods:
+                    raise ValueError
+            except (ValueError, AttributeError, TypeError) as exc:
+                raise ProviderRejectedError(
+                    "Gemini model does not advertise generateContent support"
+                ) from exc
+            self._model_verified = True
 
     async def generate(self, request: GenerationRequest) -> GenerationResponse:
+        await self._verify_model_support()
         system_parts = [item.content for item in request.messages if item.role == "system"]
         contents = [
             {
