@@ -69,9 +69,11 @@ class Settings(BaseSettings):
             return normalized == "true"
         return value
 
-    def validate_runtime_requirements(self) -> None:
-        """Validate only requirements activated by the selected runtime flags."""
-        if not self.supabase_url or not self.supabase_secret_key.get_secret_value():
+    def validate_runtime_requirements(self, *, require_supabase: bool = True) -> None:
+        """Validate requirements for the selected runtime without forcing unused services."""
+        if require_supabase and (
+            not self.supabase_url or not self.supabase_secret_key.get_secret_value()
+        ):
             raise ValueError("SUPABASE_URL and SUPABASE_SECRET_KEY must be configured")
         if self.dang_recovery_enabled:
             required = {
