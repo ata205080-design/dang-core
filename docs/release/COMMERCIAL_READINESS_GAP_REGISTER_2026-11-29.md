@@ -29,7 +29,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 |---|---|---|
 | Database source chain | Seven canonical historical baseline SQL files are missing; migration reconciliation records 33 feature migrations | Recover exact seven source files; replay full chain on disposable DB; validate RLS/RPCs |
 | Tool execution | Phases 133–137 make the registry provider-aware, preserve n8n when configured but remove it as a startup dependency, and add tenant-scoped API/MCP adapters. MCP uses server-owned target refs and DANG-tool-to-remote-tool bindings, bounded JSON-RPC initialize/list/call over JSON or SSE POST responses, remote input-schema validation with structural limits, cumulative bounded pagination, session validation, and ambiguous-outcome quarantine. API and Local now accept durable contract `1.2`. | Enforce production egress network policy against DNS rebinding; add GET-based server event streams/progress delivery and OAuth/per-user delegated authorization; validate live API/MCP idempotency and reconciliation; add database-backed connector lifecycle and OAuth, GET-based MCP event delivery, and end-to-end tenant isolation/approval/metering tests |
-| Durable automation | Durable acceptance is used only for a single independent tool step | Add checkpointed multi-step continuation, approval and retry recovery |
+| Durable automation | Phase 143 adds a lease-fenced Harness checkpoint store and optional RecoveryWorker restore handoff; foreground AgentCore run creation and a production resume handler remain unwired | Recover canonical baseline SQL; create runs, persist sanitized plan/cursor state, wire lease lifecycle and prove restart-safe multi-step continuation |
 | Personal assistant | Public Agent API requires organization_id and active membership | Add separately authorized personal scope without requiring organization membership |
 | Assistant modes | Personal assistant, customer responder and combined mode are not explicit server-owned modes in reviewed API | Add server-owned assistant profile/mode policy |
 | Model preferences | Provider policy is environment-driven in reviewed runtime factory | Add trusted user/tenant model policy and local-only controls |
@@ -39,7 +39,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 | Account deletion | Inventory-first executor and ten resource groups exist in code manifest | Reconcile every resource against canonical schema, storage, billing, knowledge and retention duties |
 | Workers | Knowledge worker has a polling entrypoint; operation worker has protected batch endpoint | Deploy/monitor each worker separately; operation worker needs an approved autonomous trigger |
 | Mobile client | No mobile UI/client source in this repository | Integrate and release the separate mobile client against versioned API contracts |
-| CI | Latest Actions run 46305069154 concluded failure with job `steps: null` and no job log URL; root cause is not identifiable from available evidence | Restore runner/log visibility and obtain a real test/lint/SQL run before merge |
+| CI | Latest inspected Actions run 46369951616 concluded failure; job returned an empty step list and no log URL, so root cause is not identifiable | Restore runner/log visibility and obtain a real test/lint/SQL run before merge |
 
 ## Safe next implementation order
 
