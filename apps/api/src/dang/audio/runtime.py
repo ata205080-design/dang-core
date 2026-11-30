@@ -14,6 +14,7 @@ from dang.audio.contracts import (
     SpeechToTextProvider,
     TextToSpeechProvider,
 )
+from dang.models.execution import ModelExecutionRegistry, ModelExecutionRoute
 from dang.audio.google import (
     GoogleADCAuthTokenSource,
     GoogleChirp3SpeechToText,
@@ -40,6 +41,55 @@ class AudioRuntime:
     def __post_init__(self) -> None:
         if not 1024 <= self.max_upload_bytes <= 14 * 1024 * 1024:
             raise ValueError("Audio upload limit must be between 1 KiB and 14 MiB")
+
+    def execution_registry(self) -> ModelExecutionRegistry:
+        """Return only the task/model pairs backed by adapters in this runtime."""
+        registry = ModelExecutionRegistry()
+
+        stt_model_id = getattr(self.transcriber, "model_id", "")
+        if isinstance(stt_model_id, str) and stt_model_id.startswith("gemini-"):
+            registry.register(ModelExecutionRoute(
+                model_id=stt_model_id,
+                surface="agent_platform_model_garden",
+                task="speech_to_text",
+                adapter_id="google-gemini-transcribe",
+            ))
+
+        for model_id in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
+            registry.register(ModelExecutionRoute(
+                model_id=model_id,
+                surface="agent_platform_model_garden",
+                task="text_to_speech",
+                adapter_id="google-agent-platform-tts",
+            ))
+
+        live_transcriber_id = getattr(self.live_transcriber, "model_id", "")
+        if isinstance(live_transcriber_id, str) and live_transcriber_id.startswith("gemini-"):
+            registry.register(ModelExecutionRoute(
+                model_id=live_transcriber_id,
+                surface="agent_platform_model_garden",
+                task="speech_to_text",
+                adapter_id="google-gemini-live-transcribe",
+            ))
+
+        live_audio_id = getattr(self.live_audio, "model_id", "")
+        if isinstance(live_audio_id, str) and live_audio_id.startswith("gemini-"):
+            registry.register(ModelExecutionRoute(
+                model_id=live_audio_id,
+                surface="agent_platform_model_garden",
+                task="live_audio",
+                adapter_id="google-gemini-live-audio",
+            ))
+
+        understanding_id = getattr(self.understanding, "model", "")
+        if isinstance(understanding_id, str) and understanding_id.startswith("gemini-"):
+            registry.register(ModelExecutionRoute(
+                model_id=understanding_id,
+                surface="gemini_developer_api",
+                task="audio_understanding",
+                adapter_id="google-gemini-audio-understanding",
+            ))
+        return registry
 
     async def close(self) -> None:
         closed: set[int] = set()
