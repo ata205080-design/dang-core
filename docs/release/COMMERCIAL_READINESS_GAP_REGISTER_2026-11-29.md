@@ -165,3 +165,41 @@ This repository is the DANG backend/core repository. The repository tree contain
 - This is the typed lifecycle/checkpoint foundation only: no database persistence, API resume endpoint, loop enforcement, or AgentCore integration is claimed yet. Those are deliberately separated into later phases.
 - Tests and Ruff are not yet executed; no CI pass is claimed.
 - Report: `docs/architecture/PHASE_139_AGENT_HARNESS_LIFECYCLE_CONTRACT_2026-11-30.md`.
+
+
+## Phase 140 — Bounded Loop Controller
+
+- Added bounded evaluation of wall time, completed steps, tool calls, model calls, tokens, estimated cost, and consecutive repeated action fingerprints.
+- Added immutable trusted-usage counter updates with optimistic version fencing and lifecycle mapping to PAUSED / WAITING_FOR_USER.
+- Repeated action fingerprints exclude plan step IDs at the AgentCore boundary so the same tool+arguments pattern is detected across separate plan steps.
+- Unit tests cover budget ceilings, repeated patterns, snapshot immutability, trusted metering, and stale-version rejection. CI remains unverified because GitHub Actions jobs expose no steps and no downloadable logs.
+- Report: `docs/architecture/PHASE_140_LOOP_CONTROLLER_BUDGET_AND_REPEAT_GUARDS_2026-11-30.md`.
+
+## Phase 141 — AgentCore Harness/Loop enforcement and provider usage metering
+
+- AgentCore now creates a tenant/actor-bound Harness snapshot, transitions through planning/running/completed, checks budgets before every tool dispatch and before final response generation, and returns the snapshot with the run result.
+- Budget exhaustion prevents the next dispatch; repeated consecutive tool+argument fingerprints stop before the third repeated dispatch and request user review.
+- Tool approvals use the existing approval gate; failures/rejections are represented as terminal Harness states.
+- ModelRouter captures provider usage metadata request-locally for Gemini, Ollama and OpenAI-compatible providers without storing prompts or generated content.
+- Provider pricing can be configured explicitly in micro-USD per 1,000 input/output tokens. Harness budget and fail-closed usage policies are configurable via server environment settings; no prices or credentials are hardcoded.
+- Missing token usage and missing pricing are tracked separately; policies can pause execution when either is required but unavailable.
+- Tests added for AgentCore enforcement, model usage aggregation/router capture, pricing configuration, and policy parsing. CI remains unverified (job steps empty, log artifact unavailable).
+- Report: `docs/architecture/PHASE_141_AGENTCORE_HARNESS_LOOP_ENFORCEMENT_2026-11-30.md`.
+
+## Phase 142 — Harness user decision/resume contract
+
+- Added authenticated-decision contract for continue, stop, and replan; tenant scope and optimistic version are mandatory.
+- Initiating actor can decide on own run; owner/admin/manager can act within tenant. Authorization values must come from verified server-side identity and active membership.
+- Harness cannot bypass WAITING_FOR_APPROVAL; tool approval remains on the existing persisted approval path.
+- Added tests for continue/replan/stop, cross-tenant denial, unauthorized actor, stale version, and approval-gate separation.
+- This remains an in-memory contract. No public resume endpoint or durable run repository is claimed.
+- Report: `docs/architecture/PHASE_142_HARNESS_USER_DECISION_AND_RESUME_CONTRACT_2026-11-30.md`.
+
+## Remaining Harness/Loop release blockers
+
+- Durable run creation and Harness snapshot persistence are not implemented. Existing `agent_run_steps` snapshots and run leases are not sufficient to persist the full Harness policy, counters, state, pending user decision, and continuation cursor without a verified run-level schema/RPC contract.
+- Canonical historical migrations defining the base `agent_runs` schema are missing from the source branch. Do not invent a replacement schema or apply migrations until the exact canonical sources are recovered.
+- No restart-safe multi-step continuation, authenticated resume API, or autonomous run worker is connected.
+- Wall-clock timing currently starts after tool discovery and RAG retrieval. A request-scope clock is still required to include the full request lifecycle.
+- Provider usage metadata is captured for successful responses; failed provider attempts and exact pricing for each deployed model/version still need operational configuration and validation.
+- Harness/Loop test suites have not been proven passing. CI job records currently return empty steps and missing log artifacts.
