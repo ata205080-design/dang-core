@@ -51,6 +51,14 @@ Multiple application replicas may poll concurrently without claiming the same le
 
 Source-level tests were added. A fresh GitHub Actions run for head `b7ca302f1ed3a1086c93d0fc692b0e60eea1dee4` (run `46415013940`, job `141835368371`) completed as failed before any job steps were reported (`steps: null`, no job log URL); the failure is consistent with the previously documented runner-allocation issue and provides no actionable code-level test result. No test-pass claim or production runtime verification is made.
 
+## Post-review correction
+
+A source review found that create_app initially passed operation_worker into the scheduler builder before assigning it from the configured AgentCore runtime. This could raise UnboundLocalError during application construction. The wiring was reordered so the worker, ledger, and worker key are resolved before scheduler construction. The existing default-configuration application test exercises the no-worker path; scheduler-enabled tests cover missing-worker rejection and FastAPI lifespan lifecycle.
+
+Correction commit: 0c8f7081b573abbcaec2c039c4a36c2b39ef58a.
+
+This correction is source-only until the fresh Python Quality workflow completes. No successful test run is claimed yet.
+
 ## Next gate
 
 1. Confirm GitHub Actions runs Ruff and the complete pytest suite on the new head.
