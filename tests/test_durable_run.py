@@ -68,6 +68,10 @@ class FakeDurableRunStore:
         )
         if token is not None:
             self._leases[run_id] = lease
+            for key, record in self.records.items():
+                if record.organization_id == organization_id and record.run_id == run_id:
+                    self.records[key] = replace(record, status="running")
+                    break
         return lease
 
     async def renew_run_lease(
@@ -941,7 +945,7 @@ async def test_suspend_keeps_lease_when_atomic_store_transition_is_rejected():
         await coordinator.suspend(start, snapshot=snapshot)
 
     assert start.record.run_id in store._leases
-    assert store.records[(start.record.organization_id, start.record.request_id)].status == "queued"
+    assert store.records[(start.record.organization_id, start.record.request_id)].status == "running"
     assert store.release_calls == []
 
 
