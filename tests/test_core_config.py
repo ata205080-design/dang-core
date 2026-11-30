@@ -176,3 +176,22 @@ def test_knowledge_worker_poll_interval_accepts_configured_value(
     monkeypatch.setenv("DANG_KNOWLEDGE_WORKER_POLL_SECONDS", "3.5")
 
     assert get_settings().dang_knowledge_worker_poll_seconds == 3.5
+
+
+@pytest.mark.parametrize("value", ["yes", "1", "TRUE-ish", ""])
+def test_egress_attestation_requires_exact_boolean_value(
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+) -> None:
+    monkeypatch.setenv("DANG_EGRESS_POLICY_ENFORCED", value)
+
+    with pytest.raises(ValueError):
+        get_settings()
+
+
+def test_egress_attestation_accepts_exact_true_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DANG_EGRESS_POLICY_ENFORCED", "true")
+
+    assert get_settings().dang_egress_policy_enforced is True
