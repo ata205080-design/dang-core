@@ -170,6 +170,61 @@ class SupabaseExecutionPersistence:
             raise TypeError("Run lease release RPC returned a non-boolean result")
         return result
 
+    async def suspend_run(
+        self,
+        *,
+        organization_id: UUID,
+        run_id: UUID,
+        actor_id: UUID,
+        request_id: UUID,
+        worker_id: str,
+        lease_token: UUID,
+        state: str,
+        checkpoint_version: int,
+        snapshot: dict,
+    ) -> bool:
+        """Atomically persist a waiting checkpoint/status and release its lease."""
+        if not all(
+            isinstance(value, UUID)
+            for value in (organization_id, run_id, actor_id, request_id, lease_token)
+        ):
+            raise ValueError("Run suspension identity and fencing values must be UUIDs")
+        if not isinstance(worker_id, str) or not 1 <= len(worker_id.strip()) <= 128:
+            raise ValueError("Worker ID must contain between 1 and 128 characters")
+        if state not in {"waiting_for_approval", "waiting_for_user", "paused"}:
+            raise ValueError("Invalid durable run suspension state")
+        if not isinstance(checkpoint_version, int) or checkpoint_version < 1:
+            raise ValueError("Checkpoint version must be a positive integer")
+        if not isinstance(snapshot, dict):
+            raise ValueError("Run suspension snapshot must be a JSON object")
+        identity = {
+            "run_id": str(run_id),
+            "organization_id": str(organization_id),
+            "actor_id": str(actor_id),
+            "request_id": str(request_id),
+            "state": state,
+            "checkpoint_version": checkpoint_version,
+        }
+        if any(snapshot.get(key) != value for key, value in identity.items()):
+            raise ValueError("Run suspension snapshot identity does not match RPC arguments")
+        result = await self._client.rpc(
+            "suspend_agent_run",
+            {
+                "p_organization_id": str(organization_id),
+                "p_run_id": str(run_id),
+                "p_actor_id": str(actor_id),
+                "p_request_id": str(request_id),
+                "p_worker_id": worker_id.strip(),
+                "p_lease_token": str(lease_token),
+                "p_state": state,
+                "p_checkpoint_version": checkpoint_version,
+                "p_snapshot": snapshot,
+            },
+        )
+        if not isinstance(result, bool):
+            raise TypeError("Durable run suspension RPC returned a non-boolean result")
+        return result
+
     async def complete_run(
         self, *, organization_id: UUID, run_id: UUID, worker_id: str,
         lease_token: UUID, status: str, error_code: str | None = None,
