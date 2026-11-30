@@ -128,7 +128,7 @@ async def test_guardrails_accept_unchanged_registered_tool_definition():
         {"version": "2.0.0"},
     ],
 )
-async def test_guardrails_reject_same_version_tool_semantic_drift(change):
+async def test_guardrails_reject_tool_definition_drift(change):
     planned_tool = make_tool()
     current_tool = planned_tool.model_copy(update=change)
     engine = GuardrailEngine(tool_registry=RegistryFake(current_tool))
