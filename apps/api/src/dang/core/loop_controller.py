@@ -163,8 +163,10 @@ def apply_loop_decision(
     expected_version: int,
 ) -> HarnessSnapshot:
     """Translate a loop decision into a safe Harness lifecycle transition."""
-    from dang.core.harness import HarnessState, transition_run
+    from dang.core.harness import HarnessState, HarnessTransitionError, transition_run
 
+    if snapshot.version != expected_version:
+        raise HarnessTransitionError("HARNESS_VERSION_CONFLICT")
     if evaluation.decision == LoopDecision.CONTINUE:
         if snapshot.state != HarnessState.RUNNING:
             raise ValueError("LOOP_CONTINUE_REQUIRES_RUNNING_STATE")
