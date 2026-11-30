@@ -1,9 +1,13 @@
+import re
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
 PROXY_CONFIG = ROOT / "deploy" / "egress-proxy" / "squid.conf"
 ALLOWLIST_TEMPLATE = ROOT / "deploy" / "egress-proxy" / "allowed_domains.example.txt"
+EXACT_FQDN = re.compile(
+    r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}"
+)
 
 
 def test_egress_proxy_policy_is_default_deny_and_https_only():
@@ -11,6 +15,7 @@ def test_egress_proxy_policy_is_default_deny_and_https_only():
     assert "http_access deny !CONNECT" in config
     assert "acl SSL_ports port 443" in config
     assert "http_access deny CONNECT !SSL_ports" in config
+    assert "http_access deny forbidden_dst" in config
     assert "http_access deny all" in config
     assert "http_access allow dang_clients allowed_domains" in config
 
@@ -43,3 +48,14 @@ def test_egress_proxy_allowlist_template_has_no_preapproved_hosts():
         if line.strip() and not line.lstrip().startswith("#")
     ]
     assert entries == []
+
+
+def test_egress_proxy_allowlist_entries_are_exact_fqdns_only():
+    entries = [
+        line.strip()
+        for line in ALLOWLIST_TEMPLATE.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    for entry in entries:
+        assert entry == entry.lower()
+        assert EXACT_FQDN.fullmatch(entry), f"Not an exact normalized FQDN: {entry}"
