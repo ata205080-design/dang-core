@@ -8,12 +8,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from dang.audio.runtime import AudioRuntime
-from dang.models.catalog import GoogleModelCatalogService
 from dang.integrations.supabase_identity import (
     IdentityAuthenticationError,
     IdentityAuthorizationError,
     IdentityProviderUnavailableError,
 )
+from dang.models.catalog import GoogleModelCatalogService
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/models", tags=["models"])
