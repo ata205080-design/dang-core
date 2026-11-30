@@ -59,3 +59,30 @@ def test_egress_proxy_allowlist_entries_are_exact_fqdns_only():
     for entry in entries:
         assert entry == entry.lower()
         assert EXACT_FQDN.fullmatch(entry), f"Not an exact normalized FQDN: {entry}"
+
+
+import pytest
+
+
+@pytest.mark.parametrize("fqdn", ["example.com", "api.example.co.uk", "a-b.example.io"])
+def test_egress_proxy_accepts_exact_fqdn_syntax(fqdn):
+    assert EXACT_FQDN.fullmatch(fqdn)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "*.example.com",
+        ".example.com",
+        "https://example.com",
+        "example.com/path",
+        "example",
+        "-bad.example.com",
+        "bad-.example.com",
+        "example.com:443",
+        "example..com",
+        "example.com.",
+    ],
+)
+def test_egress_proxy_rejects_wildcards_and_non_fqdn_allowlist_values(value):
+    assert not EXACT_FQDN.fullmatch(value)
