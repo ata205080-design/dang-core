@@ -125,7 +125,16 @@ begin
            or v_prior.worker_id <> btrim(p_worker_id)
            or v_prior.expected_checkpoint_version <> p_expected_checkpoint_version
            or v_prior.expected_snapshot_version <> p_expected_snapshot_version
-           or v_prior.request_fingerprint <> v_fingerprint then
+           or v_prior.request_fingerprint <> v_fingerprint
+           or v_run.user_id is distinct from p_actor_id
+           or v_run.request_id <> p_request_id::text
+           or not exists (
+                select 1
+                  from public.organization_members m
+                 where m.organization_id = p_organization_id
+                   and m.user_id = p_actor_id
+                   and m.status = 'active'
+           ) then
             return jsonb_build_object('outcome', 'lost');
         end if;
 
