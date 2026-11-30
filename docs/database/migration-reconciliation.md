@@ -175,3 +175,27 @@ Historical-source recovery is blocked on the external authoritative source (orig
 
 - For head `d21e0063df1d6346dbe54b9c6f40a3e9fa4d4e0c`, Python Quality run `46491771580`, Squid Egress Proxy Runtime run `46491771586`, and Google Play RTDN Ordering SQL run `46491758851` completed as failures with job `steps: null`.
 - No checkout, test, lint, or SQL migration replay is proven to have started. The current CI runner problem remains unresolved; do not treat this as a source test failure or a passing validation.
+## Phase 162 — Reconstructed-baseline rejection guard (2026-11-30)
+
+### Disposable candidate review
+
+- Reviewed PR #1's candidate `supabase/baseline/generated-candidate-2026-11-28.sql` (SHA `f816a3dc0a2749d3ca36218f091f7e01c13116eb`) and catalog snapshot `catalog-snapshot-2026-11-28.json` (SHA `a22a65eea05f46a27a25ab9722d9456987411064`).
+- The snapshot is explicitly catalog-only: no customer rows, auth users, Storage objects, secrets, project settings, or Edge Function source.
+- The candidate contains 14 public tables and 48 RLS policies, but intentionally omits table grants and ALTER DEFAULT PRIVILEGES. It documents that the live project has TRUNCATE grants to anon/authenticated and warns not to replay them blindly.
+- Candidate inspection confirms it is not a complete, approved, historically faithful baseline. It must not be copied or renamed into one of the seven applied migration filenames.
+
+### Code hardening
+
+- Hardened `apps/api/src/dang/database/migration_baseline.py`: a baseline source is now rejected if its opening 20 lines identify it as a generated schema baseline candidate, not a historical migration, or not approved for direct production application.
+- Added regression tests proving a reconstructed candidate cannot satisfy a missing historical baseline entry and a normal SQL migration source is not rejected by that marker guard.
+- Existing strict manifest gate remains fail-closed and still requires the exact seven canonical baseline filenames.
+
+### CI retry evidence
+
+- Manually retried Python Quality run `46491771580`; attempt 2 also failed before any steps (`steps: []`).
+- The retried job has no retrievable log blob (`BlobNotFound`). This confirms the runner issue persists and does not provide evidence of a Python source/test failure.
+- No local test execution is claimed; this environment still cannot clone the repository and CI has not started its test steps.
+
+### Outcome
+
+The release guard is stronger against accidentally promoting a reconstructed candidate as a historical migration. Historical source recovery and CI runner allocation remain open. No production schema, data, migration ledger, deployment, or integration was changed.
