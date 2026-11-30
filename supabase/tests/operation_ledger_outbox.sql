@@ -19,6 +19,8 @@ declare
     v_actor uuid := gen_random_uuid();
     v_other_actor uuid := gen_random_uuid();
     v_manager uuid := gen_random_uuid();
+    v_foreign_manager uuid := gen_random_uuid();
+    v_foreign_org uuid := gen_random_uuid();
     v_operation_id uuid;
     v_other_operation_id uuid;
     v_result jsonb;
@@ -31,13 +33,15 @@ declare
     v_renewed jsonb;
     v_other_outbox_id uuid;
 begin
-    insert into auth.users(id) values (v_actor), (v_other_actor), (v_manager);
-    insert into public.organizations(id) values (v_org);
+    insert into auth.users(id) values
+        (v_actor), (v_other_actor), (v_manager), (v_foreign_manager);
+    insert into public.organizations(id) values (v_org), (v_foreign_org);
     insert into public.organization_members(organization_id, user_id, role, status)
     values
         (v_org, v_actor, 'operator', 'active'),
         (v_org, v_other_actor, 'operator', 'active'),
-        (v_org, v_manager, 'admin', 'active');
+        (v_org, v_manager, 'admin', 'active'),
+        (v_foreign_org, v_foreign_manager, 'admin', 'active');
 
     if has_table_privilege('anon', 'public.agent_operations', 'select')
        or has_table_privilege('authenticated', 'public.agent_operations', 'select')
@@ -169,6 +173,16 @@ begin
        or (v_status->>'operation_id')::uuid <> v_other_operation_id then
         raise exception 'manager could not read tenant operation status: %', v_status;
     end if;
+
+    -- A manager from another tenant cannot inspect this organization's operation.
+    perform set_config('request.jwt.claim.sub', v_foreign_manager::text, true);
+    begin
+        perform public.get_agent_operation_status(v_org, v_operation_id);
+        raise exception 'cross-tenant manager lookup unexpectedly succeeded';
+    exception
+        when insufficient_privilege then
+            null;
+    end;
 
     -- Missing authentication must fail closed.
     perform set_config('request.jwt.claim.sub', '', true);
