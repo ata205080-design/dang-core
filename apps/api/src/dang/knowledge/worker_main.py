@@ -4,6 +4,7 @@ import asyncio
 import logging
 import os
 
+from dang.core.config import get_settings
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.runtime_factory import build_knowledge_runtime
 
@@ -20,8 +21,9 @@ def _integer_setting(name: str, default: int, minimum: int, maximum: int) -> int
 
 
 async def run_worker() -> None:
-    project_url = os.getenv("SUPABASE_URL", "").strip()
-    secret_key = os.getenv("SUPABASE_SECRET_KEY", "").strip()
+    settings = get_settings()
+    project_url = settings.supabase_url.strip()
+    secret_key = settings.supabase_secret_key.get_secret_value().strip()
     if not project_url or not secret_key:
         raise RuntimeError("SUPABASE_URL and SUPABASE_SECRET_KEY must be configured")
     client = SupabaseRestClient(project_url=project_url, secret_key=secret_key)
@@ -29,9 +31,7 @@ async def run_worker() -> None:
     if runtime.worker is None:
         raise RuntimeError("Knowledge worker runtime is not configured")
     batch_size = _integer_setting("DANG_KNOWLEDGE_WORKER_BATCH_SIZE", 4, 1, 10)
-    poll_seconds = float(os.getenv("DANG_KNOWLEDGE_WORKER_POLL_SECONDS", "2"))
-    if not 0.1 <= poll_seconds <= 60:
-        raise RuntimeError("DANG_KNOWLEDGE_WORKER_POLL_SECONDS must be between 0.1 and 60")
+    poll_seconds = settings.dang_knowledge_worker_poll_seconds
     logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper())
     logger = logging.getLogger(__name__)
     logger.info("Knowledge ingestion worker started")
