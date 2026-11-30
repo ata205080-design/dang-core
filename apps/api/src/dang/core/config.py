@@ -98,6 +98,7 @@ class Settings(BaseSettings):
         "dang_operation_worker_enabled",
         "dang_operation_scheduler_enabled",
         "dang_knowledge_worker_enabled",
+        "dang_egress_policy_enforced",
         mode="before",
     )
     @classmethod
