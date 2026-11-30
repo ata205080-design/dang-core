@@ -404,3 +404,37 @@ async def test_worker_refuses_to_dispatch_with_invalid_claimed_lease(
     assert handler.calls == 0
     assert ledger.completed_operations == []
     assert ledger.failed_outbox[0]["error_code"] == expected_error
+
+@pytest.mark.asyncio
+async def test_worker_cancellation_cancels_handler_and_quarantines_operation():
+    ledger = FakeLedger()
+    handler_started = asyncio.Event()
+    handler_cancelled = asyncio.Event()
+
+    class BlockingHandler:
+        async def execute(self, operation):
+            handler_started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                handler_cancelled.set()
+                raise
+
+    worker = OperationOutboxWorker(
+        ledger=ledger, handler=BlockingHandler(), worker_id="worker-1"
+    )
+    task = asyncio.create_task(worker.run_once())
+    await asyncio.wait_for(handler_started.wait(), timeout=1)
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert handler_cancelled.is_set()
+    assert ledger.completed_operations[0]["status"] == "unknown_outcome"
+    assert ledger.completed_operations[0]["error_code"] == (
+        "WORKER_CANCELLED_DURING_EXECUTION"
+    )
+    assert len(ledger.completed_outbox) == 1
+    assert ledger.failed_outbox == []
+
