@@ -42,7 +42,7 @@ def build_actions_router(
     @router.post("/v1/operations/accept", tags=["operations"])
     async def accept_operation(
         body: OperationAcceptBody,
-        credentials: HTTPAuthorizationCredentials | None = Depends(agent_bearer),  # noqa: B008
+        credentials: HTTPAuthorizationCredentials | None = Depends(operation_bearer),  # noqa: B008
     ):
         if agent_core is None or operation_ledger is None:
             raise HTTPException(
@@ -147,7 +147,7 @@ def build_actions_router(
     async def get_operation_status(
         operation_id: UUID,
         organization_id: UUID,
-        credentials: HTTPAuthorizationCredentials | None = Depends(agent_bearer),  # noqa: B008
+        credentials: HTTPAuthorizationCredentials | None = Depends(operation_bearer),  # noqa: B008
     ) -> dict:
         if operation_ledger is None:
             raise HTTPException(
@@ -212,7 +212,7 @@ def build_actions_router(
     async def resolve_unknown_operation(
         operation_id: UUID,
         body: OperationResolveBody,
-        credentials: HTTPAuthorizationCredentials | None = Depends(agent_bearer),  # noqa: B008
+        credentials: HTTPAuthorizationCredentials | None = Depends(operation_bearer),  # noqa: B008
     ) -> dict:
         if operation_ledger is None:
             raise HTTPException(
@@ -327,6 +327,5 @@ def build_actions_router(
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="Invalid operation batch limit") from exc
         return asdict(report)
-
 
     return router
