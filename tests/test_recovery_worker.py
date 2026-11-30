@@ -12,9 +12,10 @@ from dang.tools.supabase_execution_persistence import RunLease, RunLeaseOutcome
 
 
 class PersistenceFake:
-    def __init__(self, outcome=RunLeaseOutcome.ACQUIRED, renew_error=None):
+    def __init__(self, outcome=RunLeaseOutcome.ACQUIRED, renew_error=None, release_result=True):
         self.outcome = outcome
         self.renew_error = renew_error
+        self.release_result = release_result
         self.released = []
 
     async def claim_run(self, **kwargs):
@@ -41,7 +42,7 @@ class PersistenceFake:
 
     async def release_run_lease(self, **kwargs):
         self.released.append(kwargs)
-        return True
+        return self.release_result
 
 
 class CoordinatorFake:
@@ -429,3 +430,33 @@ async def test_worker_rejects_acquired_lease_owned_by_another_worker():
     assert coordinator.calls == 0
     assert handler.calls == []
     assert persistence.released == []
+
+
+
+@pytest.mark.asyncio
+async def test_worker_reports_unconfirmed_release_without_claiming_recovery_failed():
+    organization_id, run_id = uuid4(), uuid4()
+    persistence = PersistenceFake(release_result=False)
+    plan = RecoveryPlan(
+        run_id=run_id,
+        action=RecoveryAction.START_PENDING_STEP,
+        next_step_index=3,
+    )
+    handler = HandlerFake()
+    worker = RecoveryWorker(
+        persistence=persistence,
+        coordinator=CoordinatorFake(plan),
+        handler=handler,
+        worker_id="recovery-worker-release",
+    )
+
+    result = await worker.run_once(
+        organization_id=organization_id,
+        run_id=run_id,
+    )
+
+    assert result.outcome == "lease_release_unconfirmed"
+    assert result.plan == plan
+    assert "work completed" in result.detail
+    assert len(handler.calls) == 1
+    assert len(persistence.released) == 1
