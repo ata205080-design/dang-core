@@ -36,7 +36,7 @@ The backend now includes these separately testable building blocks:
 - Fenced run lease claim, renewal, and release RPCs.
 - Fenced run-step persistence and append-only Harness checkpoint snapshots.
 - A terminal completion RPC that locks the run, verifies the current worker/token/expiry, writes `succeeded` or `failed`, and expires the lease in the same transaction.
-- Python persistence and coordinator methods for lease renewal and terminal completion.
+- Python persistence and coordinator methods for lease renewal, explicit lease relinquishment for suspension, and terminal completion. Lease relinquishment is only safe after the waiting checkpoint/metadata has been durably saved; the release method itself does not mark a run as waiting.
 
 The terminal completion SQL contract has a disposable-database test for successful completion, failed completion, stale-token rejection, duplicate terminal completion, null/unsupported status rejection, and atomic lease expiry. Python contract tests cover RPC payloads, validation, lease renewal, and completion coordination. These tests are committed but have not yet been observed running because the current GitHub Actions jobs fail before their first step.
 
@@ -48,8 +48,8 @@ Creating a durable identity is not equivalent to executing a durable run. Before
 2. Acquire a valid lease and fencing token.
 3. Use the database run UUID, never the HTTP request UUID, as the Harness run ID.
 4. Persist checkpoints and step transitions under the active fencing token.
-5. Persist the terminal or waiting state under the same lease contract.
-6. Release or expire the lease safely on every exit path.
+5. Persist the terminal state or complete waiting checkpoint/metadata under the same lease contract.
+6. For nonterminal suspension, release the exact lease only after the checkpoint is committed; fail closed if release is rejected.
 7. Restore only tenant-scoped, version-valid checkpoints and avoid replaying completed external side effects.
 
 Until those lifecycle operations are wired and tested end-to-end, the durable run identity feature remains infrastructure-only and is not advertised as production execution recovery.
