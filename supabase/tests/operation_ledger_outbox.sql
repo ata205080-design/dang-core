@@ -13,6 +13,20 @@ create trigger test_fail_operation_outbox_insert
     before insert on public.agent_outbox
     for each row execute function public.test_fail_operation_outbox_insert();
 
+create function public.test_fail_operation_completion()
+returns trigger language plpgsql as $trigger$
+begin
+    if new.status = 'succeeded'
+       and current_setting('test.fail_operation_completion', true) = 'on' then
+        raise exception 'intentional operation completion persistence failure';
+    end if;
+    return new;
+end;
+$trigger$;
+create trigger test_fail_operation_completion
+    before update on public.agent_operations
+    for each row execute function public.test_fail_operation_completion();
+
 do $$
 declare
     v_org uuid := gen_random_uuid();
@@ -24,6 +38,7 @@ declare
     v_operation_id uuid;
     v_other_operation_id uuid;
     v_unleased_operation_id uuid;
+    v_persist_failure_operation_id uuid;
     v_result jsonb;
     v_status jsonb;
     v_outbox_first public.agent_outbox%rowtype;
@@ -368,6 +383,64 @@ begin
     end if;
 
 
+
+    -- Simulate a successful external side effect followed by a database failure
+    -- while committing the result. The transaction must leave the operation
+    -- running; after lease expiry it is quarantined, never retried.
+    v_result := public.accept_agent_operation(
+        v_org, v_actor, 'inventory.adjust', 'persistence-failure-test-0001',
+        1, repeat('f', 64), 'request-persistence-failure',
+        '{"warehouse_id":"WH-FAIL","delta":7}'::jsonb, 5
+    );
+    if v_result->>'outcome' <> 'accepted' then
+        raise exception 'persistence-failure operation was not accepted: %', v_result;
+    end if;
+    v_persist_failure_operation_id := (v_result->>'operation_id')::uuid;
+    v_claim := public.claim_agent_operation(
+        v_org, v_persist_failure_operation_id, 'persistence-failure-worker', 30
+    );
+    if v_claim->>'outcome' <> 'acquired' then
+        raise exception 'persistence-failure operation was not claimed: %', v_claim;
+    end if;
+    v_lease_token := (v_claim->>'lease_token')::uuid;
+    v_lease_generation := (v_claim->>'lease_generation')::bigint;
+
+    begin
+        perform set_config('test.fail_operation_completion', 'on', true);
+        perform public.complete_agent_operation(
+            v_org, v_persist_failure_operation_id, v_lease_token, v_lease_generation,
+            'succeeded', '{"updated":7}'::jsonb, null, 30
+        );
+        raise exception 'expected operation completion persistence failure';
+    exception when others then
+        if sqlerrm <> 'intentional operation completion persistence failure' then
+            raise exception 'unexpected completion persistence failure: %', sqlerrm;
+        end if;
+    end;
+    perform set_config('test.fail_operation_completion', 'off', true);
+
+    if (select status from public.agent_operations
+         where id = v_persist_failure_operation_id) <> 'running' then
+        raise exception 'failed completion transaction changed operation state';
+    end if;
+
+    update public.agent_operations
+       set lease_expires_at = clock_timestamp() - interval '1 second'
+     where id = v_persist_failure_operation_id;
+    if public.reconcile_expired_agent_operations(10) <> 1 then
+        raise exception 'persistence-failure operation was not quarantined after lease expiry';
+    end if;
+    if public.complete_agent_operation(
+        v_org, v_persist_failure_operation_id, v_lease_token, v_lease_generation,
+        'succeeded', '{"updated":7}'::jsonb, null, 30
+    ) then
+        raise exception 'stale worker committed after persistence failure recovery';
+    end if;
+    if (select status from public.agent_operations
+         where id = v_persist_failure_operation_id) <> 'unknown_outcome' then
+        raise exception 'persistence-failure operation did not remain quarantined';
+    end if;
+
     -- Repeated worker crashes must eventually dead-letter the outbox event.
     select id into v_other_outbox_id
       from public.agent_outbox
@@ -389,5 +462,7 @@ $$;
 
 drop trigger test_fail_operation_outbox_insert on public.agent_outbox;
 drop function public.test_fail_operation_outbox_insert();
+drop trigger test_fail_operation_completion on public.agent_operations;
+drop function public.test_fail_operation_completion();
 
 rollback;
