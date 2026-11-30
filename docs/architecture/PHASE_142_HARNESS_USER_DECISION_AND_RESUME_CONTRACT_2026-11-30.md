@@ -11,9 +11,9 @@ Branch: `feature/operation-ledger-outbox`
 - Stop moves the run to terminal CANCELLED.
 - Every decision requires the expected current Harness version.
 - Tenant ID must match the run's organization.
-- The initiating actor may decide on their own run; owner/admin/manager may decide for another actor within the same tenant.
+- The initiating actor may continue, replan, or stop their own run. An owner/admin/manager may stop another member's run within the same tenant. A different actor may not continue or replan the original actor's run; delegated execution requires a separate explicit, audited authorization contract.
 - WAITING_FOR_APPROVAL cannot be bypassed through Harness resume; it must use the existing approval gate and its persisted approval decision.
-- Added tests for continue, replan, stop, cross-tenant denial, unauthorized actor denial, stale version, and approval-gate separation.
+- Added tests for continue, same-actor replan, stop, manager cancellation of another actor's run, denial of manager-driven cross-actor continue/replan, cross-tenant denial, stale version, and approval-gate separation.
 
 ## Security contract
 
@@ -29,3 +29,16 @@ The function accepts organization, actor, and role as parameters, but its caller
 ## Non-actions
 
 No Supabase migration or database mutation, n8n change, worker activation, merge, deployment, or release was performed.
+
+
+## Security follow-up — delegated resume boundary (2026-11-30)
+
+A source audit compared the pure Harness decision helper with the AgentResumeEnvelope restore contract. The latter binds a restored execution plan to its original actor, while the former previously allowed an owner/admin/manager to continue or replan another member's run. That mismatch could authorize a lifecycle transition that the execution restore layer cannot safely honor.
+
+The contract is now tightened:
+- Only the original actor may continue or replan a paused/waiting-for-user run.
+- An owner/admin/manager may stop another member's run within the same tenant.
+- Approval waits remain exclusively governed by the persisted approval gate.
+- Delegated continuation is explicitly deferred until a separately audited delegated-actor model exists.
+
+Regression tests were added for manager cross-actor continue/replan denial and authorized manager cancellation. Tests are authored but not verified as passing because the current GitHub Actions jobs fail before steps start.
