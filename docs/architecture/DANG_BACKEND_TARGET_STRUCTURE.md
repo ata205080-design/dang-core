@@ -231,7 +231,7 @@ Do not add `Dockerfile`, `docker-compose.yml`, or `infra/docker/` to the target 
 - Build: `python -m pip install --upgrade pip && python -m pip install .`.
 - Start: `python -m uvicorn dang.main:create_app --factory --host 0.0.0.0 --port $PORT`.
 - Health check: `GET /health`.
-- Automatic deploy: every commit pushed to the branch selected in the Render Blueprint.
+- Automatic deploy: commits pushed to the selected branch after linked GitHub CI checks pass.
 - Secrets: enter `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in Render's Environment settings; never commit production values.
 
 The root `pyproject.toml` already configures setuptools to install the package from `apps/api/src`. The start command uses the side-effect-free FastAPI factory implemented in `dang/main.py`.
