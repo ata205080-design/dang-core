@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -10,6 +11,7 @@ from dang.core.durable_run import (
     DurableRunCoordinator,
     DurableRunIdentityConflict,
     DurableRunRecord,
+    request_fingerprint,
 )
 from dang.tools.supabase_execution_persistence import RunLease, RunLeaseOutcome
 
@@ -21,7 +23,9 @@ class FakeDurableRunStore:
         self.claim_calls: list[dict] = []
         self._lock = asyncio.Lock()
 
-    async def create_or_get_run(self, *, organization_id, actor_id, request_id, request_fingerprint):
+    async def create_or_get_run(
+        self, *, organization_id, actor_id, request_id, request_fingerprint
+    ):
         async with self._lock:
             key = (organization_id, request_id)
             existing = self.records.get(key)
@@ -130,13 +134,10 @@ async def test_terminal_duplicate_is_returned_without_claiming():
     coordinator = DurableRunCoordinator(store=store, worker_id="api-1")
 
     # Supply matching input by calculating it through the public helper.
-    from dang.core.durable_run import request_fingerprint
     expected = request_fingerprint(
         user_request="Check inventory", language="en", data_classification="internal",
     )
-    store.records[(org, request_id)] = DurableRunRecord(
-        **{**record.__dict__, "request_fingerprint": expected}
-    )
+    store.records[(org, request_id)] = replace(record, request_fingerprint=expected)
     result = await coordinator.begin(
         organization_id=org, actor_id=actor, request_id=request_id,
         user_request="Check inventory", language="en",
