@@ -394,6 +394,7 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
 
     providers = {}
     gemini_key = os.getenv("DANG_LLM_GEMINI_API_KEY", "").strip()
+        or os.getenv("GEMINI_API_KEY", "").strip()
     gemini_models_raw = os.getenv("DANG_LLM_GEMINI_MODELS", "").strip()
     legacy_gemini_model = os.getenv("DANG_LLM_GEMINI_MODEL", "").strip()
     gemini_models = (
