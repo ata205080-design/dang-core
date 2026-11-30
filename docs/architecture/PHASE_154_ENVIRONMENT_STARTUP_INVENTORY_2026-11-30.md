@@ -119,3 +119,8 @@ The API's recovery and Agent Core startup paths now pass `DANG_EGRESS_POLICY_ENF
 ## Standalone knowledge worker startup
 
 The standalone `knowledge.worker_main` entrypoint now obtains Supabase URL/server secret and its polling interval from `get_settings()`. `DANG_KNOWLEDGE_WORKER_POLL_SECONDS` is centrally parsed as a float and bounded to 0.1–60 seconds (default 2.0). The standalone worker's batch-size parser and `LOG_LEVEL` remain local pending reconciliation of the differing standalone-worker and API-scheduler batch defaults. Tests were added for the polling interval boundaries and configured value; execution remains pending.
+
+
+## Latest CI evidence and retry
+
+For commit `f994e5298d55823c3fa3ab2d14bbc343107e54ab`, both the Python Quality and Squid Egress Proxy Runtime workflows initially reported `failure`. Their job-step summaries were empty and the log download returned `BlobNotFound`, so the failure cause is not attributable from available evidence. Both failed jobs were explicitly re-run; the rerun was queued at the time this note was written. No green CI result is claimed.
