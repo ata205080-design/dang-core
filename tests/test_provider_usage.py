@@ -6,8 +6,8 @@ from dang.providers.contracts import (
     GenerationResponse,
     ProviderCapabilities,
 )
-from dang.providers.usage import capture_model_usage, record_generation_usage
 from dang.providers.routing import ModelRouter, ModelRoutingPolicy
+from dang.providers.usage import capture_model_usage, record_generation_usage
 
 
 def make_request():
