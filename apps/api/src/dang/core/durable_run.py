@@ -366,8 +366,9 @@ class DurableRunCoordinator:
             not isinstance(expected_snapshot_version, int)
             or isinstance(expected_snapshot_version, bool)
             or expected_snapshot_version < 0
+            or expected_snapshot_version >= 2147483647
         ):
-            raise ValueError("Snapshot version must be non-negative")
+            raise ValueError("Snapshot version must be in the PostgreSQL integer range")
         if (
             not isinstance(idempotency_key, str)
             or not 1 <= len(idempotency_key.strip()) <= 200
