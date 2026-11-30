@@ -87,7 +87,7 @@ class GuardrailEngine:
                     parse_json_pointer(binding.source_pointer)
                     get_json_pointer(step.arguments, binding.target_pointer)
                 except ArgumentBindingError as exc:
-                    raise GuardrailDenied("Argument binding target is invalid") from exc
+                    raise GuardrailDenied("Argument binding pointer is invalid") from exc
 
             try:
                 current_tool = await self._tool_registry.get(
