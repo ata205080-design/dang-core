@@ -65,8 +65,8 @@ class ProviderCapabilities:
             self.input_cost_microusd_per_1k_tokens,
             self.output_cost_microusd_per_1k_tokens,
         ):
-            if rate is not None and rate < 0:
-                raise ValueError("Provider token cost rates cannot be negative")
+            if rate is not None and not 0 <= rate <= 1_000_000_000_000:
+                raise ValueError("Provider token cost rate is outside the supported range")
 
 
 @dataclass(frozen=True)
