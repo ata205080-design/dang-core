@@ -5,6 +5,11 @@ from dataclasses import dataclass, replace
 from typing import ClassVar, Protocol
 from uuid import UUID
 
+from dang.core.harness import HarnessSnapshot
+from dang.core.harness_persistence import (
+    HarnessPersistenceError,
+    SupabaseHarnessCheckpointStore,
+)
 from dang.tools.recovery import RecoveryAction, RecoveryPlan, RunRecoveryCoordinator
 from dang.tools.supabase_execution_persistence import (
     RunLease,
@@ -17,11 +22,22 @@ class RecoveryActionHandler(Protocol):
     async def handle(self, *, plan: RecoveryPlan, lease: RunLease) -> str: ...
 
 
+class HarnessAwareRecoveryActionHandler(Protocol):
+    async def handle_with_harness(
+        self,
+        *,
+        plan: RecoveryPlan,
+        lease: RunLease,
+        harness_snapshot: HarnessSnapshot,
+    ) -> str: ...
+
+
 @dataclass(frozen=True)
 class RecoveryWorkerResult:
     outcome: str
     plan: RecoveryPlan | None = None
     detail: str = ""
+    harness_snapshot: HarnessSnapshot | None = None
 
 
 class LeaseRenewalError(RuntimeError):
@@ -56,6 +72,7 @@ class RecoveryWorker:
         worker_id: str,
         lease_seconds: int = 60,
         heartbeat_interval_seconds: float | None = None,
+        checkpoint_store: SupabaseHarnessCheckpointStore | None = None,
     ) -> None:
         if not 1 <= len(worker_id.strip()) <= 128:
             raise ValueError("Worker ID must contain between 1 and 128 characters")
@@ -74,6 +91,7 @@ class RecoveryWorker:
         self._worker_id = worker_id.strip()
         self._lease_seconds = lease_seconds
         self._heartbeat_interval = heartbeat_interval
+        self._checkpoint_store = checkpoint_store
 
     async def _inspect_and_handle(
         self, *, organization_id: UUID, run_id: UUID, lease: RunLease
@@ -83,6 +101,20 @@ class RecoveryWorker:
             run_id=run_id,
         )
         plan = replace(plan, organization_id=organization_id)
+        harness_snapshot = None
+        if self._checkpoint_store is not None:
+            try:
+                harness_snapshot = await self._checkpoint_store.load_latest(
+                    organization_id=organization_id,
+                    run_id=run_id,
+                )
+            except HarnessPersistenceError as exc:
+                return RecoveryWorkerResult(
+                    outcome="blocked_checkpoint",
+                    plan=plan,
+                    detail=str(exc),
+                )
+
         if plan.action not in self._DELEGATABLE_ACTIONS:
             return RecoveryWorkerResult(
                 outcome="deferred",
@@ -91,11 +123,35 @@ class RecoveryWorker:
                     "This recovery state is observational, approval-gated, "
                     "ambiguous, or unsafe for automatic execution"
                 ),
+                harness_snapshot=harness_snapshot,
             )
 
-        detail = await self._handler.handle(plan=plan, lease=lease)
+        if harness_snapshot is not None:
+            handler = getattr(self._handler, "handle_with_harness", None)
+            if handler is None:
+                return RecoveryWorkerResult(
+                    outcome="deferred",
+                    plan=plan,
+                    detail=(
+                        "A durable Harness checkpoint was restored, but the configured "
+                        "recovery handler cannot consume it; execution was not resumed"
+                    ),
+                    harness_snapshot=harness_snapshot,
+                )
+            detail = await handler(
+                plan=plan,
+                lease=lease,
+                harness_snapshot=harness_snapshot,
+            )
+        else:
+            detail = await self._handler.handle(plan=plan, lease=lease)
         outcome = "deferred" if detail.startswith("deferred:") else "handled"
-        return RecoveryWorkerResult(outcome=outcome, plan=plan, detail=detail)
+        return RecoveryWorkerResult(
+            outcome=outcome,
+            plan=plan,
+            detail=detail,
+            harness_snapshot=harness_snapshot,
+        )
 
     async def _renew_while_running(
         self,
