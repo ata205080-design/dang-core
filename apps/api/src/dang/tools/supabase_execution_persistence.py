@@ -201,8 +201,12 @@ class SupabaseExecutionPersistence:
             raise ValueError("Worker ID must contain between 1 and 128 characters")
         if state not in {"waiting_for_approval", "waiting_for_user", "paused"}:
             raise ValueError("Invalid durable run suspension state")
-        if not isinstance(checkpoint_version, int) or checkpoint_version < 1:
-            raise ValueError("Checkpoint version must be a positive integer")
+        if (
+            not isinstance(checkpoint_version, int)
+            or isinstance(checkpoint_version, bool)
+            or not 1 <= checkpoint_version <= 2147483647
+        ):
+            raise ValueError("Checkpoint version is outside the PostgreSQL integer range")
         if not isinstance(snapshot, dict):
             raise ValueError("Run suspension snapshot must be a JSON object")
         snapshot_version = snapshot.get("version")
@@ -266,7 +270,7 @@ class SupabaseExecutionPersistence:
         if (
             not isinstance(expected_checkpoint_version, int)
             or isinstance(expected_checkpoint_version, bool)
-            or expected_checkpoint_version < 1
+            or not 1 <= expected_checkpoint_version <= 2147483647
             or not isinstance(expected_snapshot_version, int)
             or isinstance(expected_snapshot_version, bool)
             or expected_snapshot_version < 0
