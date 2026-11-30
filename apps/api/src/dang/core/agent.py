@@ -238,6 +238,12 @@ class AgentCore:
             if step.kind == "respond":
                 continue
             if any(dependency not in successful_steps for dependency in step.depends_on):
+                run_snapshot = transition_run(
+                    run_snapshot,
+                    HarnessState.FAILED,
+                    expected_version=run_snapshot.version,
+                    error_code="DEPENDENCY_NOT_MET",
+                )
                 return AgentRunResult(
                     status="failed",
                     plan=plan,
@@ -248,6 +254,12 @@ class AgentCore:
                     error_code="DEPENDENCY_NOT_MET",
                 )
             if step.tool is None:
+                run_snapshot = transition_run(
+                    run_snapshot,
+                    HarnessState.REJECTED,
+                    expected_version=run_snapshot.version,
+                    error_code="TOOL_DEFINITION_MISSING",
+                )
                 return AgentRunResult(
                     status="rejected",
                     plan=plan,
@@ -274,6 +286,12 @@ class AgentCore:
                         value,
                     )
             except ArgumentBindingError:
+                run_snapshot = transition_run(
+                    run_snapshot,
+                    HarnessState.FAILED,
+                    expected_version=run_snapshot.version,
+                    error_code="ARGUMENT_BINDING_FAILED",
+                )
                 return AgentRunResult(
                     status="failed",
                     plan=plan,
