@@ -225,6 +225,8 @@ class AgentCore:
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
+
+                    harness_snapshot=run_snapshot,
                     error_code="TOOL_DEFINITION_MISSING",
                 )
 
@@ -250,6 +252,8 @@ class AgentCore:
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
+
+                    harness_snapshot=run_snapshot,
                     error_code="ARGUMENT_BINDING_FAILED",
                 )
 
@@ -323,12 +327,18 @@ class AgentCore:
                 successful_results[step.step_id] = result
                 continue
             if result.status == ExecutionStatus.AWAITING_APPROVAL:
+                run_snapshot = transition_run(
+                    run_snapshot, HarnessState.WAITING_FOR_APPROVAL,
+                    expected_version=run_snapshot.version,
+                )
                 return AgentRunResult(
                     status="awaiting_approval",
                     plan=plan,
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
+
+                    harness_snapshot=run_snapshot,
                 )
             if result.status == ExecutionStatus.ACCEPTED:
                 return AgentRunResult(
@@ -337,7 +347,20 @@ class AgentCore:
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
+
+                    harness_snapshot=run_snapshot,
                 )
+            terminal_state = (
+                HarnessState.REJECTED
+                if result.status == ExecutionStatus.REJECTED
+                else HarnessState.FAILED
+            )
+            terminal_error = result.error_code or "TOOL_EXECUTION_FAILED"
+            run_snapshot = transition_run(
+                run_snapshot, terminal_state,
+                expected_version=run_snapshot.version,
+                error_code=terminal_error,
+            )
             return AgentRunResult(
                 status=(
                     "rejected"
@@ -348,9 +371,30 @@ class AgentCore:
                 guardrails=guardrail_decision,
                 step_results=tuple(results),
                 knowledge_sources=knowledge_sources,
+
+                harness_snapshot=run_snapshot,
                 error_code=result.error_code,
             )
 
+        final_loop_evaluation = evaluate_loop(run_snapshot)
+        if final_loop_evaluation.decision != LoopDecision.CONTINUE:
+            run_snapshot = apply_loop_decision(
+                run_snapshot, final_loop_evaluation,
+                expected_version=run_snapshot.version,
+            )
+            return AgentRunResult(
+                status=(
+                    "paused"
+                    if run_snapshot.state == HarnessState.PAUSED
+                    else "waiting_for_user"
+                ),
+                plan=plan,
+                guardrails=guardrail_decision,
+                step_results=tuple(results),
+                knowledge_sources=knowledge_sources,
+                harness_snapshot=run_snapshot,
+                error_code=final_loop_evaluation.reason_code,
+            )
         response = await self._responder.generate(
             user_request=user_request,
             language=language,
@@ -383,5 +427,7 @@ class AgentCore:
             guardrails=guardrail_decision,
             step_results=tuple(results),
             knowledge_sources=knowledge_sources,
+
+            harness_snapshot=run_snapshot,
             response=response,
         )
