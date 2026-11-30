@@ -84,3 +84,35 @@ configuration parsing or this basic probe script.
 
 No live Supabase migration, production deployment, firewall change, proxy
 activation, or integration enablement is authorized by this phase.
+
+
+## CI execution evidence — 2026-11-30
+
+The GitHub-hosted CI environment currently prevents runtime validation from starting.
+The following workflow jobs were inspected through the GitHub Actions API:
+
+| Workflow | Run ID | Requested runner label | Assigned runner | Steps |
+|---|---:|---|---|---:|
+| Squid Egress Proxy Runtime (original) | 46436011807 | ubuntu-latest | none (runner_id=0) | 0 |
+| Python Quality (original) | 46436011901 | ubuntu-latest | none (runner_id=0) | 0 |
+| Squid Egress Proxy Runtime (diagnostic) | 46437119277 | ubuntu-24.04 | none (runner_id=0) | 0 |
+| Python Quality (diagnostic) | 46437119549 | ubuntu-latest | none (runner_id=0) | 0 |
+| Google Play RTDN Ordering SQL | 46437119330 | ubuntu-latest | none (runner_id=0) | 0 |
+
+Each job was marked failed approximately two seconds after start, with an empty
+runner name, no executed steps, and no downloadable job log. The Squid workflow
+was changed to request the explicit `ubuntu-24.04` label and to emit runner/Docker
+diagnostics as its first step; this did not change the result. A third unrelated
+workflow also failed before runner assignment. This is strong evidence of a
+repository/account-level GitHub-hosted runner provisioning or availability
+blocker, not evidence of a Squid configuration or Python test failure. The
+precise GitHub-side cause cannot be established from the available job metadata.
+
+**Required before continuing runtime validation:** restore GitHub-hosted runner
+availability for this private repository/account (check Actions settings,
+runner restrictions, and billing/usage limits), then rerun the workflows. Do not
+switch to a self-hosted runner unless an operator explicitly provisions and
+secures one. No Docker installation on the developer workstation is required.
+
+Phase 152 remains **NOT VERIFIED** until the Squid runtime job executes all
+steps and the separate manual network-isolation gates are evidenced.
