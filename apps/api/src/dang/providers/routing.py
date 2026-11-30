@@ -3,6 +3,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from dang.providers.usage import record_generation_usage
+
 from dang.providers.contracts import (
     GenerationRequest,
     GenerationResponse,
@@ -94,7 +96,11 @@ class ModelRouter:
         last_error: ProviderUnavailableError | None = None
         for index, provider_id in enumerate(candidates):
             try:
-                return await self._providers[provider_id].generate(request)
+                response = await self._providers[provider_id].generate(request)
+                record_generation_usage(
+                    request, response, self._providers[provider_id].capabilities
+                )
+                return response
             except ProviderUnavailableError as exc:
                 last_error = exc
                 if not policy.allow_fallback or index == len(candidates) - 1:
