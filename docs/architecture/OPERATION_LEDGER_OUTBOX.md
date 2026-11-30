@@ -78,3 +78,13 @@ This file and the migration are repository artifacts only; they do not prove tha
 - The Supabase adapter rejects renewed lease timestamps that are naive or already expired. This prevents a malformed renewal response from being treated as continued ownership.
 - SQL regression cases cover nested sensitive result keys on both result-writing RPCs and a running operation with all lease fields cleared. Python regression cases cover invalid claimed lease metadata and invalid renewed expiry values.
 - These source changes have been read back from the feature branch. SQL replay and Python test execution are still unverified; the migration has not been applied to any database.
+
+
+## PostgreSQL concurrency verification (2026-11-30)
+
+- Added `scripts/test_operation_ledger_concurrency.py`, intended only for the disposable PostgreSQL service used by CI. It uses independent `psql` processes and short-lived test triggers to force transaction overlap; it does not simulate concurrency with sequential SQL statements.
+- Concurrent duplicate acceptance must return one `accepted` and one `replayed` response with the same operation ID, and leave exactly one operation row plus one accepted outbox event.
+- Concurrent operation claims must yield exactly one `acquired` lease and one `not_claimable` response; the persisted attempt and lease-generation counters must both remain one.
+- Concurrent outbox claims must yield the single event to exactly one worker, with the other worker receiving no event; the delivery attempt counter must remain one.
+- The CI workflow invokes this script after the operation-ledger migration and SQL contract test. The script creates and removes its own tenant/user fixtures and test triggers.
+- This is source-level test coverage only until a GitHub Actions runner actually starts the job and the PostgreSQL replay completes. Do not run against canonical Supabase or production.
