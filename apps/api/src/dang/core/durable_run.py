@@ -68,6 +68,17 @@ class DurableRunStore(Protocol):
         request_fingerprint: str,
     ) -> DurableRunRecord: ...
 
+    async def renew_run_lease(
+        self, *, organization_id: UUID, run_id: UUID, worker_id: str,
+        lease_token: UUID, lease_seconds: int,
+    ) -> RunLease: ...
+
+    async def complete_run(
+        self, *, organization_id: UUID, run_id: UUID, worker_id: str,
+        lease_token: UUID, status: str, error_code: str | None,
+        result_summary: str | None,
+    ) -> bool: ...
+
     async def claim_run(
         self,
         *,
@@ -227,6 +238,72 @@ class DurableRunCoordinator:
         return DurableRunStart(outcome="not_claimable", record=record)
 
 
+    async def renew(self, start: DurableRunStart) -> RunLease:
+        """Renew only the exact active fencing lease returned by begin()."""
+        lease = start.lease
+        if (
+            start.outcome != "acquired"
+            or lease is None
+            or not isinstance(lease.lease_token, UUID)
+            or lease.worker_id != self._worker_id
+        ):
+            raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_REQUIRED")
+        renewed = await self._store.renew_run_lease(
+            organization_id=start.record.organization_id,
+            run_id=start.record.run_id,
+            worker_id=self._worker_id,
+            lease_token=lease.lease_token,
+            lease_seconds=self._lease_seconds,
+        )
+        if not isinstance(renewed, RunLease) or renewed.run_id != start.record.run_id:
+            raise DurableRunStoreContractError("DURABLE_RUN_RENEWAL_CONTRACT_INVALID")
+        if renewed.outcome != RunLeaseOutcome.ACQUIRED:
+            raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_LOST")
+        if (
+            renewed.lease_token != lease.lease_token
+            or renewed.worker_id != self._worker_id
+            or not isinstance(renewed.expires_at, datetime)
+            or renewed.expires_at.tzinfo is None
+            or renewed.expires_at.utcoffset() is None
+            or renewed.expires_at <= datetime.now(UTC)
+        ):
+            raise DurableRunLeaseUnavailable("DURABLE_RUN_RENEWAL_FENCE_INVALID")
+        return renewed
+
+    async def complete(
+        self,
+        start: DurableRunStart,
+        *,
+        status: Literal["succeeded", "failed"],
+        error_code: str | None = None,
+        result_summary: str | None = None,
+    ) -> None:
+        """Persist a terminal state and release its lease atomically."""
+        lease = start.lease
+        if (
+            start.outcome != "acquired"
+            or lease is None
+            or not isinstance(lease.lease_token, UUID)
+            or lease.worker_id != self._worker_id
+        ):
+            raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_REQUIRED")
+        if status not in {"succeeded", "failed"}:
+            raise ValueError("Durable run completion status must be succeeded or failed")
+        if status == "succeeded" and error_code is not None:
+            raise ValueError("Successful durable run cannot include an error code")
+        completed = await self._store.complete_run(
+            organization_id=start.record.organization_id,
+            run_id=start.record.run_id,
+            worker_id=self._worker_id,
+            lease_token=lease.lease_token,
+            status=status,
+            error_code=error_code,
+            result_summary=result_summary,
+        )
+        if completed is not True:
+            raise DurableRunLeaseUnavailable("DURABLE_RUN_COMPLETION_REJECTED")
+
+
 
 class SupabaseDurableRunStore:
     """Map the reviewed Supabase RPC contract onto the DurableRunStore protocol."""
@@ -264,6 +341,33 @@ class SupabaseDurableRunStore:
             raise DurableRunStoreContractError(
                 "DURABLE_RUN_CREATE_RECORD_MALFORMED"
             ) from exc
+
+    async def renew_run_lease(
+        self, *, organization_id: UUID, run_id: UUID, worker_id: str,
+        lease_token: UUID, lease_seconds: int,
+    ) -> RunLease:
+        return await self._persistence.renew_run_lease(
+            organization_id=organization_id,
+            run_id=run_id,
+            worker_id=worker_id,
+            lease_token=lease_token,
+            lease_seconds=lease_seconds,
+        )
+
+    async def complete_run(
+        self, *, organization_id: UUID, run_id: UUID, worker_id: str,
+        lease_token: UUID, status: str, error_code: str | None,
+        result_summary: str | None,
+    ) -> bool:
+        return await self._persistence.complete_run(
+            organization_id=organization_id,
+            run_id=run_id,
+            worker_id=worker_id,
+            lease_token=lease_token,
+            status=status,
+            error_code=error_code,
+            result_summary=result_summary,
+        )
 
     async def claim_run(
         self, *, organization_id: UUID, run_id: UUID, worker_id: str,
