@@ -1,7 +1,11 @@
 import pytest
 
 from dang.integrations.ocrmypdf import OCRmyPDFProcessor
-from dang.knowledge.ocr import OCRDocumentTextExtractor, TesseractPdfOCRProvider
+from dang.knowledge.ocr import (
+    OCRDocumentTextExtractor,
+    TesseractImageOCRProvider,
+    TesseractPdfOCRProvider,
+)
 from dang.knowledge.runtime_factory import build_pdf_ocr_components
 
 
@@ -17,6 +21,8 @@ def test_default_ocrmypdf_engine_returns_base_extractor_and_async_processor():
     )
     assert type(extractor).__name__ == "DocumentTextExtractor"
     assert extractor._max_bytes == 2 * 1024 * 1024
+    assert isinstance(extractor._image_ocr_provider, TesseractImageOCRProvider)
+    assert extractor._image_ocr_provider._max_pixels == 20_000_000
     assert isinstance(processor, OCRmyPDFProcessor)
 
 
@@ -34,6 +40,8 @@ def test_tesseract_engine_returns_page_ocr_extractor_without_second_pdf_processo
     assert isinstance(extractor, OCRDocumentTextExtractor)
     assert processor is None
     assert isinstance(extractor._ocr_provider, TesseractPdfOCRProvider)
+    assert isinstance(extractor._image_ocr_provider, TesseractImageOCRProvider)
+    assert extractor._image_ocr_provider._max_pixels == 20_000_000
     assert extractor._ocr_provider._max_output_bytes == 2_000_000
     assert extractor._max_ocr_seconds == 30
 

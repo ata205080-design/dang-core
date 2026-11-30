@@ -4,6 +4,7 @@ from uuid import uuid4
 import pytest
 
 from dang.core.agent import AgentCore
+from dang.core.harness import HarnessPolicy, HarnessState
 from dang.guardrails.engine import GuardedStep, GuardrailDecision
 from dang.knowledge.contracts import KnowledgeHit, KnowledgeSearchResult
 from dang.planner.planner import ArgumentBinding, ExecutionPlan, PlannedStep
@@ -63,9 +64,14 @@ class DispatcherFake:
     def __init__(self, results):
         self.results = list(results)
         self.calls = []
+        self.accept_calls = []
 
     async def dispatch(self, request, context):
         self.calls.append((request, context))
+        return self.results.pop(0)
+
+    async def accept_operation(self, request, context, *, ledger):
+        self.accept_calls.append((request, context, ledger))
         return self.results.pop(0)
 
 
@@ -414,6 +420,8 @@ async def test_core_stops_when_binding_source_value_is_missing():
     )
     assert result.status == "failed"
     assert result.error_code == "ARGUMENT_BINDING_FAILED"
+    assert result.harness_snapshot.state == HarnessState.FAILED
+    assert result.harness_snapshot.last_error_code == "ARGUMENT_BINDING_FAILED"
     assert len(dispatcher.calls) == 1
 
 
@@ -531,3 +539,323 @@ async def test_core_can_answer_without_executing_tools():
     assert result.status == "completed"
     assert result.response == "پاسخ نهایی"
     assert responder.calls[0]["execution_results"] == []
+
+
+
+@pytest.mark.asyncio
+async def test_core_accepts_single_independent_tool_step_durably_when_ledger_is_injected():
+    definition = make_tool()
+    plan = make_plan(definition)
+    context = make_context()
+    operation_id = uuid4()
+    dispatcher = DispatcherFake([
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.ACCEPTED,
+            operation_id=operation_id,
+        )
+    ])
+    ledger = object()
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+        operation_ledger=ledger,
+    )
+
+    result = await core.handle(
+        user_request="Adjust inventory",
+        context=context,
+        language="en",
+    )
+
+    assert result.status == "in_progress"
+    assert dispatcher.calls == []
+    assert len(dispatcher.accept_calls) == 1
+    assert dispatcher.accept_calls[0][2] is ledger
+    assert result.step_results[0][1].operation_id == operation_id
+
+
+@pytest.mark.asyncio
+async def test_core_keeps_multi_step_plans_synchronous_until_durable_resume_exists():
+    definition = make_tool()
+    plan = make_plan(definition, step_count=2)
+    context = make_context()
+    dispatcher = DispatcherFake([
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.SUCCEEDED,
+            result={"value": "first"},
+        ),
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.SUCCEEDED,
+            result={"value": "second"},
+        ),
+    ])
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+        operation_ledger=object(),
+    )
+
+    result = await core.handle(
+        user_request="Run two dependent operations",
+        context=context,
+        language="en",
+    )
+
+    assert result.status == "completed"
+    assert len(dispatcher.calls) == 2
+    assert dispatcher.accept_calls == []
+
+
+@pytest.mark.asyncio
+async def test_agent_core_enforces_tool_call_budget_before_next_dispatch():
+    definition = make_tool()
+    plan = make_plan(definition, step_count=2)
+    context = make_context()
+    dispatcher = DispatcherFake([
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.SUCCEEDED,
+            result={"employee_id": "E-1"},
+        )
+    ])
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+        harness_policy=HarnessPolicy(max_tool_calls=1),
+    )
+    result = await core.handle(
+        user_request="Run two HR lookups",
+        context=context,
+        language="en",
+    )
+    assert result.status == "paused"
+    assert result.error_code == "LOOP_TOOL_CALL_LIMIT"
+    assert len(dispatcher.calls) == 1
+    assert result.harness_snapshot.state == HarnessState.PAUSED
+    assert result.harness_snapshot.counters.tool_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_agent_core_stops_consecutive_identical_actions_for_user_review():
+    definition = make_tool()
+    plan = make_plan(definition, step_count=3)
+    plan = replace(
+        plan,
+        steps=tuple(
+            replace(step, arguments={"employee_id": "E-SAME"})
+            for step in plan.steps
+        ),
+    )
+    context = make_context()
+    dispatcher = DispatcherFake([
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.SUCCEEDED,
+            result={"employee_id": "E-SAME"},
+        ),
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.SUCCEEDED,
+            result={"employee_id": "E-SAME"},
+        ),
+    ])
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+    )
+    result = await core.handle(
+        user_request="Repeat the same lookup",
+        context=context,
+        language="en",
+    )
+    assert result.status == "waiting_for_user"
+    assert result.error_code == "LOOP_IDENTICAL_ACTION_REPEAT"
+    assert len(dispatcher.calls) == 2
+    assert result.harness_snapshot.state == HarnessState.WAITING_FOR_USER
+
+
+@pytest.mark.asyncio
+async def test_agent_core_returns_completed_harness_snapshot_on_success():
+    definition = make_tool()
+    plan = make_plan(definition)
+    context = make_context()
+    dispatcher = DispatcherFake([
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.SUCCEEDED,
+            result={"employee_id": "E-1"},
+        )
+    ])
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+    )
+    result = await core.handle(
+        user_request="Find employee E-1",
+        context=context,
+        language="en",
+    )
+    assert result.status == "completed"
+    assert result.harness_snapshot.state == HarnessState.COMPLETED
+    assert result.harness_snapshot.counters.model_calls == 2
+    assert result.harness_snapshot.counters.tool_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_agent_core_enforces_model_call_budget_before_final_response():
+    response_step = PlannedStep(
+        step_id="step_1",
+        kind="respond",
+        purpose="Answer a question",
+        arguments={},
+        depends_on=(),
+        tool=None,
+        risk_level=RiskLevel.LOW,
+        approval_required=False,
+    )
+    plan = ExecutionPlan(
+        plan_id=uuid4(),
+        goal="Answer a question",
+        steps=(response_step,),
+        final_response_instructions="Answer briefly",
+    )
+    responder = ResponderFake()
+    core = AgentCore(
+        tool_registry=CatalogFake([]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=DispatcherFake([]),
+        responder=responder,
+        harness_policy=HarnessPolicy(max_model_calls=1),
+    )
+    result = await core.handle(
+        user_request="Explain RAG",
+        context=make_context(),
+        language="en",
+    )
+    assert result.status == "paused"
+    assert result.error_code == "LOOP_MODEL_CALL_LIMIT"
+    assert responder.calls == []
+    assert result.harness_snapshot.state == HarnessState.PAUSED
+
+
+@pytest.mark.asyncio
+async def test_agent_core_marks_failed_tool_run_terminal_in_harness():
+    definition = make_tool()
+    plan = make_plan(definition)
+    context = make_context()
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=DispatcherFake([
+            ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.FAILED,
+                error_code="TOOL_FAILED",
+            )
+        ]),
+        responder=ResponderFake(),
+    )
+    result = await core.handle(
+        user_request="Run a tool",
+        context=context,
+        language="en",
+    )
+    assert result.status == "failed"
+    assert result.harness_snapshot.state == HarnessState.FAILED
+    assert result.harness_snapshot.last_error_code == "TOOL_FAILED"
+
+
+@pytest.mark.asyncio
+async def test_agent_core_can_require_real_provider_usage_before_tool_dispatch():
+    definition = make_tool()
+    plan = make_plan(definition)
+    context = make_context()
+    dispatcher = DispatcherFake([])
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+        harness_policy=HarnessPolicy(require_usage_metadata=True),
+    )
+    result = await core.handle(
+        user_request="Run a metered action",
+        context=context,
+        language="en",
+    )
+    assert result.status == "paused"
+    assert result.error_code == "LOOP_USAGE_METADATA_UNAVAILABLE"
+    assert dispatcher.calls == []
+    assert result.harness_snapshot.counters.unmetered_model_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_core_marks_dependency_failure_terminal_in_harness():
+    definition = make_tool()
+    plan = make_plan(definition)
+    plan = replace(
+        plan,
+        steps=(replace(plan.steps[0], depends_on=("step_missing",)),),
+    )
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=DispatcherFake([]),
+        responder=ResponderFake(),
+    )
+
+    result = await core.handle(
+        user_request="Run a dependent action",
+        context=make_context(),
+        language="en",
+    )
+
+    assert result.status == "failed"
+    assert result.error_code == "DEPENDENCY_NOT_MET"
+    assert result.harness_snapshot.state == HarnessState.FAILED
+    assert result.harness_snapshot.last_error_code == "DEPENDENCY_NOT_MET"
+
+
+@pytest.mark.asyncio
+async def test_core_marks_missing_tool_rejected_in_harness():
+    plan = make_plan(tool=None)
+    core = AgentCore(
+        tool_registry=CatalogFake([]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=DispatcherFake([]),
+        responder=ResponderFake(),
+    )
+
+    result = await core.handle(
+        user_request="Run a missing tool",
+        context=make_context(),
+        language="en",
+    )
+
+    assert result.status == "rejected"
+    assert result.error_code == "TOOL_DEFINITION_MISSING"
+    assert result.harness_snapshot.state == HarnessState.REJECTED
+    assert result.harness_snapshot.last_error_code == "TOOL_DEFINITION_MISSING"

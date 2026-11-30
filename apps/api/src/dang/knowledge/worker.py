@@ -106,37 +106,50 @@ class KnowledgeIngestionWorker:
             raise ValueError("Knowledge job filename metadata is invalid")
         if content_type is not None and not isinstance(content_type, str):
             raise ValueError("Knowledge job content type metadata is invalid")
-        content = await self._client.download_storage_object(
-            bucket=KNOWLEDGE_BUCKET,
-            object_path=job.source_uri,
-            max_bytes=self._max_file_bytes,
-        )
-        lease = KnowledgeWorkerLease(job.job_id, job.lease_token)
-        ingestion_task = asyncio.create_task(
-            self._ingestion.ingest(
-                organization_id=job.organization_id,
-                document_id=job.document_id,
+
+        processing_task = asyncio.create_task(
+            self._download_and_ingest(
+                job,
                 filename=filename,
-                content=content,
                 content_type=content_type,
-                worker_lease=lease,
             )
         )
         heartbeat_task = asyncio.create_task(self._heartbeat(job))
         try:
             done, _ = await asyncio.wait(
-                {ingestion_task, heartbeat_task},
+                {processing_task, heartbeat_task},
                 return_when=asyncio.FIRST_COMPLETED,
             )
             if heartbeat_task in done:
                 await heartbeat_task
                 raise KnowledgeWorkerLeaseLost("Knowledge worker lease was lost")
-            ingestion_task.result()
+            processing_task.result()
         finally:
-            for task in (ingestion_task, heartbeat_task):
+            for task in (processing_task, heartbeat_task):
                 if not task.done():
                     task.cancel()
-            await asyncio.gather(ingestion_task, heartbeat_task, return_exceptions=True)
+            await asyncio.gather(processing_task, heartbeat_task, return_exceptions=True)
+
+    async def _download_and_ingest(
+        self,
+        job: KnowledgeIngestionJob,
+        *,
+        filename: str,
+        content_type: str | None,
+    ) -> None:
+        content = await self._client.download_storage_object(
+            bucket=KNOWLEDGE_BUCKET,
+            object_path=job.source_uri,
+            max_bytes=self._max_file_bytes,
+        )
+        await self._ingestion.ingest(
+            organization_id=job.organization_id,
+            document_id=job.document_id,
+            filename=filename,
+            content=content,
+            content_type=content_type,
+            worker_lease=KnowledgeWorkerLease(job.job_id, job.lease_token),
+        )
 
     async def _heartbeat(self, job: KnowledgeIngestionJob) -> None:
         while True:

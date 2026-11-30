@@ -2,8 +2,10 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
 
+import httpx
 import pytest
 from dang.tools.approvals import ApprovalRecord
+from dang.tools.adapters.routing import ProviderRoutingExecutor
 from dang.tools.contracts import (
     ExecutionStatus,
     RiskLevel,
@@ -12,6 +14,7 @@ from dang.tools.contracts import (
     TrustedExecutionContext,
 )
 from dang.tools.dispatcher import ToolDispatcher
+from dang.tools.adapters.mcp import McpFunctionExecutor
 from dang.tools.idempotency import InMemoryIdempotencyStore
 from dang.tools.registry import InMemoryToolRegistry
 from pydantic import ValidationError
@@ -28,9 +31,11 @@ class ApprovalRepo:
 class FakeExecutor:
     def __init__(self):
         self.calls = 0
+        self.payloads = []
 
     async def execute(self, payload):
         self.calls += 1
+        self.payloads.append(payload)
         return SimpleNamespace(
             status="succeeded",
             result={"count": 3},
@@ -89,6 +94,101 @@ async def test_dispatch_executes_and_returns_executor_result(setup):
     assert result.status == ExecutionStatus.SUCCEEDED
     assert result.result == {"count": 3}
     assert executor.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_dispatch_supports_custom_tool_without_legacy_workflow_id():
+    organization_id, user_id = uuid4(), uuid4()
+    context = TrustedExecutionContext(
+        request_id=uuid4(),
+        trace_id=uuid4(),
+        organization_id=organization_id,
+        user_id=user_id,
+        role="operator",
+        permissions={"tool:inventory.read:execute"},
+    )
+    tool = ToolDefinition(
+        tool_id="inventory.read",
+        version="1.0.0",
+        description="Read inventory using a custom executor",
+        organization_id=organization_id,
+        allowed_roles={"operator"},
+        risk_level=RiskLevel.LOW,
+        execution_provider="local",
+        execution_target_ref="local.inventory",
+        input_schema={"type": "object", "additionalProperties": False},
+    )
+    executor = FakeExecutor()
+    dispatcher = ToolDispatcher(
+        registry=InMemoryToolRegistry([tool]),
+        idempotency=InMemoryIdempotencyStore(),
+        approvals=ApprovalRepo(),
+        executor=executor,
+    )
+    request = ToolExecutionRequest(
+        tool_id="inventory.read",
+        tool_version="1.0.0",
+        arguments={},
+        idempotency_key="custom-executor-tool-0001",
+    )
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.SUCCEEDED
+    assert executor.payloads[0]["contract_version"] == "1.2"
+    assert executor.payloads[0]["tool"]["execution_provider"] == "local"
+    assert executor.payloads[0]["tool"]["workflow_id"] is None
+    assert executor.payloads[0]["tool"]["execution_target_ref"] == "local.inventory"
+
+
+@pytest.mark.asyncio
+async def test_dispatcher_routes_tool_to_declared_provider():
+    organization_id, user_id = uuid4(), uuid4()
+    context = TrustedExecutionContext(
+        request_id=uuid4(),
+        trace_id=uuid4(),
+        organization_id=organization_id,
+        user_id=user_id,
+        role="operator",
+        permissions={"tool:inventory.read:execute"},
+    )
+    tool = ToolDefinition(
+        tool_id="inventory.read",
+        version="1.0.0",
+        description="Read inventory through API",
+        organization_id=organization_id,
+        allowed_roles={"operator"},
+        risk_level=RiskLevel.LOW,
+        execution_provider="api",
+        execution_target_ref="inventory-api-v1",
+        input_schema={"type": "object", "additionalProperties": False},
+    )
+    local_executor = FakeExecutor()
+    api_executor = FakeExecutor()
+    router = ProviderRoutingExecutor(
+        {"local": local_executor, "api": api_executor}
+    )
+    dispatcher = ToolDispatcher(
+        registry=InMemoryToolRegistry([tool]),
+        idempotency=InMemoryIdempotencyStore(),
+        approvals=ApprovalRepo(),
+        executor=router,
+    )
+    request = ToolExecutionRequest(
+        tool_id="inventory.read",
+        tool_version="1.0.0",
+        arguments={},
+        idempotency_key="provider-router-dispatch-001",
+    )
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.SUCCEEDED
+    assert api_executor.calls == 1
+    assert local_executor.calls == 0
+    assert api_executor.payloads[0]["contract_version"] == "1.2"
+    assert api_executor.payloads[0]["tool"]["execution_provider"] == "api"
+    assert api_executor.payloads[0]["tool"]["execution_target_ref"] == "inventory-api-v1"
 
 
 @pytest.mark.asyncio
@@ -217,9 +317,29 @@ async def test_dispatch_rejects_executor_result_outside_output_schema(setup):
     executor.execute = invalid_execute
     result = await dispatcher.dispatch(request, context)
 
-    assert result.status == ExecutionStatus.FAILED
-    assert result.error_code == "EXECUTOR_FAILURE"
+    assert result.status == ExecutionStatus.ACCEPTED
+    assert result.error_code == "EXECUTOR_OUTCOME_UNKNOWN"
     assert result.result is None
+
+
+@pytest.mark.asyncio
+async def test_in_memory_executor_timeout_is_non_terminal_and_replayed_as_accepted(setup):
+    context, dispatcher, request, executor = setup
+
+    async def timeout_execute(payload):
+        executor.calls += 1
+        raise httpx.ReadTimeout("provider response timed out")
+
+    executor.execute = timeout_execute
+
+    first = await dispatcher.dispatch(request, context)
+    second = await dispatcher.dispatch(request, context)
+
+    assert first.status == ExecutionStatus.ACCEPTED
+    assert first.error_code == "EXECUTOR_OUTCOME_UNKNOWN"
+    assert second.status == ExecutionStatus.ACCEPTED
+    assert second.error_code == "EXECUTOR_OUTCOME_UNKNOWN"
+    assert executor.calls == 1
 
 
 @pytest.mark.asyncio
@@ -246,6 +366,7 @@ async def test_in_memory_replay_is_checked_against_output_schema(setup):
             "tool_id": tool.tool_id,
             "version": tool.version,
             "organization_id": str(context.organization_id),
+            "actor_user_id": str(context.user_id),
             "arguments": request.arguments,
         },
         sort_keys=True,
@@ -268,3 +389,51 @@ async def test_in_memory_replay_is_checked_against_output_schema(setup):
     assert result.error_code == "IDEMPOTENCY_REPLAY_INVALID"
     assert result.result is None
     assert executor.calls == 0
+
+
+
+@pytest.mark.asyncio
+async def test_dispatcher_emits_mcp_v12_contract_accepted_by_adapter():
+    organization_id, user_id = uuid4(), uuid4()
+    context = TrustedExecutionContext(
+        request_id=uuid4(),
+        trace_id=uuid4(),
+        organization_id=organization_id,
+        user_id=user_id,
+        role="operator",
+        permissions={"tool:inventory.read:execute"},
+    )
+    tool = ToolDefinition(
+        tool_id="inventory.read",
+        version="1.0.0",
+        description="Read inventory through MCP",
+        organization_id=organization_id,
+        allowed_roles={"operator"},
+        risk_level=RiskLevel.LOW,
+        execution_provider="mcp",
+        execution_target_ref="inventory.server",
+        input_schema={"type": "object", "additionalProperties": False},
+    )
+    executor = FakeExecutor()
+    dispatcher = ToolDispatcher(
+        registry=InMemoryToolRegistry([tool]),
+        idempotency=InMemoryIdempotencyStore(),
+        approvals=ApprovalRepo(),
+        executor=executor,
+    )
+    request = ToolExecutionRequest(
+        tool_id="inventory.read",
+        tool_version="1.0.0",
+        arguments={},
+        idempotency_key="mcp-contract-version-0001",
+    )
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.SUCCEEDED
+    payload = executor.payloads[0]
+    assert payload["contract_version"] == "1.2"
+    parsed = McpFunctionExecutor._parse_payload(payload)
+    assert parsed[0] == organization_id
+    assert parsed[1] == "inventory.server"
+    assert parsed[2] == "inventory.read"

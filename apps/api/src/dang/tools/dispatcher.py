@@ -5,7 +5,6 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-import httpx
 from jsonschema import ValidationError as JsonSchemaValidationError
 from jsonschema import validate
 from pydantic import ValidationError
@@ -13,12 +12,18 @@ from pydantic import ValidationError
 from dang.tools.approvals import ApprovalStore, validate_approval
 from dang.tools.contracts import (
     ExecutionStatus,
+    ExecutorResult,
     RiskLevel,
     ToolExecutionRequest,
     ToolExecutionResult,
     TrustedExecutionContext,
 )
 from dang.tools.idempotency import IdempotencyStore
+from dang.tools.operation_ledger import (
+    OperationOutcome,
+    SupabaseOperationLedger,
+    canonical_operation_fingerprint,
+)
 from dang.tools.policy import PolicyDenied, authorize_tool
 from dang.tools.registry import ToolRegistry
 from dang.tools.supabase_execution_persistence import (
@@ -28,7 +33,40 @@ from dang.tools.supabase_execution_persistence import (
 
 
 class ToolExecutor(Protocol):
-    async def execute(self, payload: dict[str, Any]) -> Any: ...
+    async def execute(self, payload: dict[str, Any]) -> ExecutorResult: ...
+
+
+_SENSITIVE_RESULT_KEY_PARTS = (
+    "password",
+    "secret",
+    "token",
+    "authorization",
+    "cookie",
+    "credential",
+    "api_key",
+    "apikey",
+)
+
+
+def _contains_sensitive_result_key(value: Any) -> bool:
+    if isinstance(value, dict):
+        for key, child in value.items():
+            normalized = str(key).lower().replace("-", "_")
+            if any(part in normalized for part in _SENSITIVE_RESULT_KEY_PARTS):
+                return True
+            if _contains_sensitive_result_key(child):
+                return True
+    elif isinstance(value, list):
+        return any(_contains_sensitive_result_key(item) for item in value)
+    return False
+
+
+def _is_valid_output(result: dict, output_schema: dict) -> bool:
+    try:
+        validate(instance=result, schema=output_schema)
+        return True
+    except (JsonSchemaValidationError, TypeError, ValueError):
+        return False
 
 
 def _restore_validated_replay(
@@ -68,6 +106,267 @@ class ToolDispatcher:
         self._approvals = approvals
         self._executor = executor
         self._execution_persistence = execution_persistence
+
+    async def accept_operation(
+        self,
+        request: ToolExecutionRequest,
+        context: TrustedExecutionContext,
+        *,
+        ledger: SupabaseOperationLedger,
+    ) -> ToolExecutionResult:
+        """Validate and durably accept one tool operation without executing it."""
+        tool = await self._registry.get(context.organization_id, request.tool_id)
+        if tool is None:
+            return ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.REJECTED,
+                error_code="TOOL_NOT_FOUND",
+            )
+
+        try:
+            authorize_tool(tool, context)
+        except PolicyDenied as exc:
+            return ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.REJECTED,
+                error_code="POLICY_DENIED",
+                message=str(exc),
+            )
+
+        if tool.version != request.tool_version:
+            return ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.REJECTED,
+                error_code="TOOL_VERSION_MISMATCH",
+            )
+
+        try:
+            validate(instance=request.arguments, schema=tool.input_schema)
+        except JsonSchemaValidationError:
+            return ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.REJECTED,
+                error_code="INVALID_TOOL_ARGUMENTS",
+            )
+
+        payload = {
+            "contract_version": "1.2" if tool.execution_provider != "n8n" else "1.1",
+            "request_id": str(context.request_id),
+            "trace_id": str(context.trace_id),
+            "tool": {
+                "tool_id": tool.tool_id,
+                "version": tool.version,
+                "execution_provider": tool.execution_provider,
+                "workflow_id": tool.workflow_id,
+                **(
+                    {"execution_target_ref": tool.execution_target_ref}
+                    if tool.execution_provider != "n8n"
+                    else {}
+                ),
+            },
+            "input": request.arguments,
+            "execution": {
+                "idempotency_key": request.idempotency_key,
+                "approval_id": str(request.approval_id) if request.approval_id else None,
+            },
+        }
+        # Request and trace IDs are observability metadata, not operation
+        # semantics. Excluding them keeps retries stable when a client reuses
+        # the same idempotency key with a fresh request/trace ID.
+        fingerprint_payload = {
+            key: value
+            for key, value in payload.items()
+            if key not in {"request_id", "trace_id"}
+        }
+        fingerprint = canonical_operation_fingerprint(
+            organization_id=context.organization_id,
+            actor_user_id=context.user_id,
+            operation_type="tool.execute.v1",
+            payload=fingerprint_payload,
+        )
+
+        if tool.approval_required or tool.risk_level in {RiskLevel.HIGH, RiskLevel.CRITICAL}:
+            if self._execution_persistence is None:
+                return ToolExecutionResult(
+                    request_id=context.request_id,
+                    status=ExecutionStatus.REJECTED,
+                    error_code="APPROVAL_PERSISTENCE_REQUIRED",
+                )
+            approval = None
+            if request.approval_id is not None:
+                approval = await self._execution_persistence.get_approval(
+                    organization_id=context.organization_id,
+                    approval_id=request.approval_id,
+                )
+            if not validate_approval(
+                approval,
+                organization_id=context.organization_id,
+                request_id=context.request_id,
+                requester_id=context.user_id,
+                payload_fingerprint=hashlib.sha256(
+                    json.dumps(
+                        {
+                            "tool_id": tool.tool_id,
+                            "version": tool.version,
+                            "execution_provider": tool.execution_provider,
+                            "workflow_id": tool.workflow_id,
+                            **(
+                                {"execution_target_ref": tool.execution_target_ref}
+                                if tool.execution_provider != "n8n"
+                                else {}
+                            ),
+                            "organization_id": str(context.organization_id),
+                            "actor_user_id": str(context.user_id),
+                            "arguments": request.arguments,
+                        },
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    ).encode()
+                ).hexdigest(),
+                tool_id=tool.tool_id,
+                tool_version=tool.version,
+            ):
+                approval_id = None
+                if request.approval_id is None:
+                    approval_id = await self._execution_persistence.create_approval_request(
+                        organization_id=context.organization_id,
+                        request_id=context.request_id,
+                        requester_id=context.user_id,
+                        tool_id=tool.tool_id,
+                        tool_version=tool.version,
+                        payload_fingerprint=hashlib.sha256(
+                            json.dumps(
+                                {
+                                    "tool_id": tool.tool_id,
+                                    "version": tool.version,
+                                    "execution_provider": tool.execution_provider,
+                                    "workflow_id": tool.workflow_id,
+                                    **(
+                                        {"execution_target_ref": tool.execution_target_ref}
+                                        if tool.execution_provider != "n8n"
+                                        else {}
+                                    ),
+                                    "organization_id": str(context.organization_id),
+                                    "actor_user_id": str(context.user_id),
+                                    "arguments": request.arguments,
+                                },
+                                sort_keys=True,
+                                separators=(",", ":"),
+                            ).encode()
+                        ).hexdigest(),
+                        expires_at=datetime.now(UTC) + timedelta(minutes=15),
+                        execution_snapshot={
+                            "tool_id": tool.tool_id,
+                            "tool_version": tool.version,
+                            "arguments": request.arguments,
+                            "idempotency_key": request.idempotency_key,
+                        },
+                    )
+                return ToolExecutionResult(
+                    request_id=context.request_id,
+                    status=ExecutionStatus.AWAITING_APPROVAL,
+                    error_code="APPROVAL_REQUIRED",
+                    approval_id=approval_id,
+                )
+
+            approval_fingerprint = hashlib.sha256(
+                json.dumps(
+                    {
+                        "tool_id": tool.tool_id,
+                        "version": tool.version,
+                        "execution_provider": tool.execution_provider,
+                        "workflow_id": tool.workflow_id,
+                        **(
+                            {"execution_target_ref": tool.execution_target_ref}
+                            if tool.execution_provider != "n8n"
+                            else {}
+                        ),
+                        "organization_id": str(context.organization_id),
+                        "actor_user_id": str(context.user_id),
+                        "arguments": request.arguments,
+                    },
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode()
+            ).hexdigest()
+            snapshot = await self._execution_persistence.get_approval_execution_snapshot(
+                organization_id=context.organization_id,
+                approval_id=approval.approval_id,
+                requester_id=context.user_id,
+                tool_id=tool.tool_id,
+                tool_version=tool.version,
+                payload_fingerprint=approval_fingerprint,
+            )
+            expected_snapshot = {
+                "tool_id": tool.tool_id,
+                "tool_version": tool.version,
+                "arguments": request.arguments,
+                "idempotency_key": request.idempotency_key,
+            }
+            if snapshot != expected_snapshot:
+                return ToolExecutionResult(
+                    request_id=context.request_id,
+                    status=ExecutionStatus.REJECTED,
+                    error_code="APPROVAL_SNAPSHOT_MISMATCH",
+                )
+
+        accepted = await ledger.accept(
+            organization_id=context.organization_id,
+            actor_user_id=context.user_id,
+            operation_type="tool.execute.v1",
+            idempotency_key=request.idempotency_key,
+            request_fingerprint_version=1,
+            request_fingerprint=fingerprint,
+            request_id=str(context.request_id),
+            payload=payload,
+        )
+        if accepted.outcome == OperationOutcome.CONFLICT:
+            return ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.REJECTED,
+                error_code="OPERATION_IDEMPOTENCY_CONFLICT",
+            )
+        if accepted.operation_id is None:
+            return ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.FAILED,
+                error_code="OPERATION_ACCEPTANCE_INVALID",
+            )
+        if accepted.status == "succeeded":
+            result = accepted.result
+            if _contains_sensitive_result_key(result):
+                return ToolExecutionResult(
+                    request_id=context.request_id,
+                    status=ExecutionStatus.FAILED,
+                    error_code="OPERATION_REPLAY_SENSITIVE_RESULT",
+                    operation_id=accepted.operation_id,
+                )
+            if result is None or (tool.output_schema and not _is_valid_output(result, tool.output_schema)):
+                return ToolExecutionResult(
+                    request_id=context.request_id,
+                    status=ExecutionStatus.FAILED,
+                    error_code="OPERATION_REPLAY_INVALID",
+                    operation_id=accepted.operation_id,
+                )
+            return ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.SUCCEEDED,
+                result=result,
+                operation_id=accepted.operation_id,
+            )
+        if accepted.status in {"final_failure", "cancelled", "unknown_outcome"}:
+            return ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.FAILED,
+                error_code=accepted.error_code or "OPERATION_TERMINAL_FAILURE",
+                operation_id=accepted.operation_id,
+            )
+        return ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.ACCEPTED,
+            message="Operation accepted for background execution",
+            operation_id=accepted.operation_id,
+        )
 
     async def dispatch(
         self,
@@ -112,7 +411,15 @@ class ToolDispatcher:
             {
                 "tool_id": tool.tool_id,
                 "version": tool.version,
+                "execution_provider": tool.execution_provider,
+                "workflow_id": tool.workflow_id,
+                **(
+                    {"execution_target_ref": tool.execution_target_ref}
+                    if tool.execution_provider != "n8n"
+                    else {}
+                ),
                 "organization_id": str(context.organization_id),
+                "actor_user_id": str(context.user_id),
                 "arguments": request.arguments,
             },
             sort_keys=True,
@@ -255,7 +562,7 @@ class ToolDispatcher:
             )
 
         payload = {
-            "contract_version": "1.0",
+            "contract_version": "1.2" if tool.execution_provider != "n8n" else "1.0",
             "request_id": str(context.request_id),
             "trace_id": str(context.trace_id),
             "organization_id": str(context.organization_id),
@@ -263,7 +570,13 @@ class ToolDispatcher:
             "tool": {
                 "tool_id": tool.tool_id,
                 "version": tool.version,
+                "execution_provider": tool.execution_provider,
                 "workflow_id": tool.workflow_id,
+                **(
+                    {"execution_target_ref": tool.execution_target_ref}
+                    if tool.execution_provider != "n8n"
+                    else {}
+                ),
             },
             "input": request.arguments,
             "execution": {
@@ -273,7 +586,7 @@ class ToolDispatcher:
         }
 
         try:
-            result = await self._executor.execute(payload)
+            result = ExecutorResult.model_validate(await self._executor.execute(payload))
             if result.status not in {"succeeded", "failed", "accepted"}:
                 raise ValueError("Unsupported executor status")
             if result.status == "succeeded" and result.result is None:
@@ -288,25 +601,18 @@ class ToolDispatcher:
                 message=result.message,
                 workflow_execution_id=result.execution_id,
             )
-        except (
-            httpx.HTTPError,
-            JsonSchemaValidationError,
-            ValidationError,
-            ValueError,
-            AttributeError,
-            KeyError,
-            TypeError,
-        ):
-            final = ToolExecutionResult(
-                request_id=context.request_id,
-                status=ExecutionStatus.FAILED,
-                error_code="EXECUTOR_FAILURE",
-            )
         except Exception:  # noqa: BLE001
+            # The executor call may have reached a side-effecting provider even
+            # when the response is lost, malformed, or locally rejected. Do not
+            # publish a terminal failure or permit an automatic replay here.
             final = ToolExecutionResult(
                 request_id=context.request_id,
-                status=ExecutionStatus.FAILED,
-                error_code="EXECUTOR_UNEXPECTED_FAILURE",
+                status=ExecutionStatus.ACCEPTED,
+                error_code="EXECUTOR_OUTCOME_UNKNOWN",
+                message=(
+                    "The provider outcome could not be verified. "
+                    "Do not retry this operation until it is reconciled."
+                ),
             )
 
         response = final.model_dump(mode="json")

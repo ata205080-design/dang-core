@@ -5,6 +5,7 @@ import pytest
 from fastapi import FastAPI
 
 from dang.app import create_app
+from dang.core.harness import HarnessCounters, HarnessSnapshot, HarnessState
 from dang.integrations.supabase_identity import (
     AuthenticatedOrganizationUser,
     IdentityAuthenticationError,
@@ -26,8 +27,9 @@ class IdentityFake:
 
 
 class AgentCoreFake:
-    def __init__(self):
+    def __init__(self, *, harness_snapshot=None):
         self.calls = []
+        self.harness_snapshot = harness_snapshot
 
     async def handle(self, **kwargs):
         self.calls.append(kwargs)
@@ -44,6 +46,7 @@ class AgentCoreFake:
             guardrails = Guardrails()
             response = "Done"
             error_code = None
+            harness_snapshot = self.harness_snapshot
 
         return Result()
 
@@ -163,3 +166,48 @@ async def test_agent_endpoint_rejects_untrusted_extra_fields():
             },
         )
     assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_agent_endpoint_exposes_safe_harness_summary_without_checkpoint_payload():
+    organization_id, user_id, request_id = uuid4(), uuid4(), uuid4()
+    snapshot = HarnessSnapshot(
+        run_id=request_id,
+        organization_id=organization_id,
+        actor_id=user_id,
+        request_id=request_id,
+        state=HarnessState.PAUSED,
+        version=3,
+        checkpoint={"private_tool_arguments": {"secret": "do-not-return"}},
+        counters=HarnessCounters(tool_calls=2, total_tokens=1200),
+    )
+    identity = IdentityFake(
+        AuthenticatedOrganizationUser(
+            user_id=user_id,
+            organization_id=organization_id,
+            role="manager",
+        )
+    )
+    app = create_app(
+        supabase_client=object(),
+        agent_core=AgentCoreFake(harness_snapshot=snapshot),
+        identity_provider=identity,
+    )
+    async with await make_client(app) as client:
+        response = await client.post(
+            "/v1/agent/run",
+            headers={"Authorization": "Bearer verified-token"},
+            json={
+                "organization_id": str(organization_id),
+                "message": "Run a task",
+                "language": "en",
+            },
+        )
+    assert response.status_code == 200
+    harness = response.json()["harness"]
+    assert harness["run_id"] == str(request_id)
+    assert harness["state"] == "paused"
+    assert harness["version"] == 3
+    assert harness["counters"]["tool_calls"] == 2
+    assert "checkpoint" not in harness
+    assert "do-not-return" not in response.text

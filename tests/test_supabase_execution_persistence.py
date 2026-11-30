@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import httpx
@@ -5,6 +6,7 @@ import pytest
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.tools.supabase_execution_persistence import (
     ReservationOutcome,
+    RunLeaseOutcome,
     SupabaseExecutionPersistence,
 )
 
@@ -161,3 +163,127 @@ async def test_record_run_step_rejects_invalid_status_before_rpc():
             organization_id=uuid4(), run_id=uuid4(), step_index=0,
             step_type="tool_execution", status="complete", input_snapshot={},
         )
+
+
+@pytest.mark.asyncio
+async def test_get_run_resume_state_rejects_boolean_step_indexes():
+    organization_id, run_id = uuid4(), uuid4()
+
+    def handler(request):
+        assert request.url.path.endswith("/rpc/get_agent_run_resume_state")
+        return httpx.Response(200, json={
+            "run_id": str(run_id),
+            "steps": [{"step_index": False, "status": "succeeded"}],
+        })
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(ValueError, match="non-contiguous or invalid"):
+        await SupabaseExecutionPersistence(client).get_run_resume_state(
+            organization_id=organization_id, run_id=run_id
+        )
+
+
+@pytest.mark.asyncio
+async def test_record_run_step_rejects_boolean_step_index_before_rpc():
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co", secret_key="test-secret"
+    )
+    with pytest.raises(ValueError, match="non-negative integer"):
+        await SupabaseExecutionPersistence(client).record_run_step(
+            organization_id=uuid4(), run_id=uuid4(), step_index=True,
+            step_type="tool_execution", status="pending", input_snapshot={},
+        )
+
+
+
+@pytest.mark.asyncio
+async def test_claim_run_rejects_acquired_lease_without_worker_identity():
+    def handler(request):
+        return httpx.Response(200, json={
+            "outcome": "acquired",
+            "lease_token": str(uuid4()),
+            "expires_at": (datetime.now(UTC) + timedelta(seconds=60)).isoformat(),
+        })
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(ValueError, match="worker identity"):
+        await SupabaseExecutionPersistence(client).claim_run(
+            organization_id=uuid4(), run_id=uuid4(), worker_id="worker-1"
+        )
+
+
+@pytest.mark.asyncio
+async def test_claim_run_rejects_naive_lease_expiry():
+    def handler(request):
+        return httpx.Response(200, json={
+            "outcome": "acquired",
+            "lease_token": str(uuid4()),
+            "worker_id": "worker-1",
+            "expires_at": "2030-01-01T00:00:00",
+        })
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(ValueError, match="timezone-aware"):
+        await SupabaseExecutionPersistence(client).claim_run(
+            organization_id=uuid4(), run_id=uuid4(), worker_id="worker-1"
+        )
+
+
+@pytest.mark.asyncio
+async def test_claim_run_rejects_malformed_lease_token():
+    def handler(request):
+        return httpx.Response(200, json={
+            "outcome": "acquired",
+            "lease_token": "not-a-uuid",
+            "worker_id": "worker-1",
+            "expires_at": (datetime.now(UTC) + timedelta(seconds=60)).isoformat(),
+        })
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(ValueError, match="malformed token"):
+        await SupabaseExecutionPersistence(client).claim_run(
+            organization_id=uuid4(), run_id=uuid4(), worker_id="worker-1"
+        )
+
+
+@pytest.mark.asyncio
+async def test_claim_run_accepts_complete_timezone_aware_lease():
+    expected_token = uuid4()
+    expected_expiry = datetime.now(UTC) + timedelta(seconds=60)
+
+    def handler(request):
+        return httpx.Response(200, json={
+            "outcome": "acquired",
+            "lease_token": str(expected_token),
+            "worker_id": "worker-1",
+            "expires_at": expected_expiry.isoformat(),
+        })
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    result = await SupabaseExecutionPersistence(client).claim_run(
+        organization_id=uuid4(), run_id=uuid4(), worker_id="worker-1"
+    )
+    assert result.outcome == RunLeaseOutcome.ACQUIRED
+    assert result.lease_token == expected_token
+    assert result.worker_id == "worker-1"
+    assert result.expires_at == expected_expiry

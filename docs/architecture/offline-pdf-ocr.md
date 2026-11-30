@@ -17,4 +17,6 @@ Common settings:
 
 Both modes are offline. OCR is performed only after ClamAV scanning. The OCRmyPDF adapter validates input and output PDFs, page counts, output text, file sizes and timeouts; it uses no shell and terminates the child process group on POSIX timeout. The Tesseract page adapter caps rendered pixels, OCR page count, process time and output bytes.
 
-The runtime moves CPU-bound document extraction to a worker thread. Install the selected OCR engine and its language packs on the API host; the Python package alone does not install system binaries or language data.
+Raster image OCR validates JPEG/PNG magic against the filename extension, rejects animated or over-limit images, applies EXIF orientation, normalizes the image and invokes Tesseract without a shell. Image OCR uses a 60-second process timeout and a 2 MiB recognized-text ceiling. The default upload limit remains 10 MiB.
+
+The runtime moves CPU-bound document extraction to a worker thread. Install Tesseract and the required language packs on the API host even when OCRmyPDF is selected, because raster-image OCR uses Tesseract in both modes; the Python package alone does not install system binaries or language data.

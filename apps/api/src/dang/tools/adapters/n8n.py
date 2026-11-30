@@ -1,39 +1,27 @@
 from __future__ import annotations
 
+import ipaddress
 import json
-from typing import Any, Literal
+import re
+from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
-from pydantic import BaseModel, ConfigDict, model_validator
+
+from dang.tools.contracts import ExecutorResult
 
 
-class N8nResult(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    status: Literal["accepted", "succeeded", "failed"]
-    result: dict[str, Any] | None = None
-    execution_id: str | None = None
-    error_code: str | None = None
-    message: str | None = None
-
-    @model_validator(mode="after")
-    def validate_execution_outcome(self) -> N8nResult:
-        if self.status == "succeeded":
-            if self.result is None:
-                raise ValueError("A succeeded n8n response must include a result object")
-            if self.error_code is not None:
-                raise ValueError("A succeeded n8n response cannot include an error code")
-        elif self.status == "failed":
-            if self.result is not None:
-                raise ValueError("A failed n8n response cannot include a success result")
-            if not self.error_code or not self.error_code.strip():
-                raise ValueError("A failed n8n response must include a stable error code")
-        elif self.result is not None or self.error_code is not None:
-            raise ValueError("An accepted n8n response cannot claim a terminal outcome")
-        return self
+class N8nResult(ExecutorResult):
+    """Backward-compatible n8n response name using the shared result contract."""
 
 
 class N8nAdapter:
+    """Optional legacy adapter for operator-configured n8n webhooks.
+
+    It is deliberately not part of the required integration path. Egress policy
+    must still constrain the configured destination at the runtime/network layer.
+    """
+
     def __init__(
         self,
         *,
@@ -41,19 +29,70 @@ class N8nAdapter:
         shared_secret: str,
         timeout_seconds: int = 30,
         transport: httpx.AsyncBaseTransport | None = None,
+        proxy_url: str | None = None,
+        max_request_bytes: int = 1_048_576,
+        max_response_bytes: int = 1_048_576,
     ) -> None:
-        if not webhook_url.startswith("https://"):
-            raise ValueError("The n8n webhook URL must use HTTPS")
-        if len(shared_secret) < 32:
-            raise ValueError("The gateway secret must contain at least 32 characters")
-        if not 1 <= timeout_seconds <= 300:
+        if not isinstance(webhook_url, str):
+            raise ValueError("The n8n webhook URL must be a string")
+        parsed = urlsplit(webhook_url)
+        hostname = (parsed.hostname or "").lower().rstrip(".")
+        try:
+            ipaddress.ip_address(hostname)
+        except ValueError:
+            pass
+        else:
+            raise ValueError("The n8n webhook URL must use a DNS hostname")
+        if (
+            parsed.scheme != "https"
+            or not hostname
+            or parsed.port not in {None, 443}
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+            or not parsed.path.startswith("/")
+            or "\\" in parsed.path
+            or any(part in {".", ".."} for part in parsed.path.split("/"))
+            or re.search(r"%(?:2e|2f|5c)", parsed.path, flags=re.IGNORECASE)
+        ):
+            raise ValueError("The n8n webhook URL must be a fixed HTTPS endpoint")
+        if (
+            not isinstance(shared_secret, str)
+            or len(shared_secret) < 32
+            or len(shared_secret) > 4096
+            or "\r" in shared_secret
+            or "\n" in shared_secret
+        ):
+            raise ValueError(
+                "The gateway secret must contain at least 32 characters "
+                "and at most 4096 safe characters"
+            )
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, int)
+            or not 1 <= timeout_seconds <= 300
+        ):
             raise ValueError("The n8n timeout must be between 1 and 300 seconds")
+        for value, label in (
+            (max_request_bytes, "request"),
+            (max_response_bytes, "response"),
+        ):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, int)
+                or not 1 <= value <= 4_194_304
+            ):
+                raise ValueError(f"The n8n {label} limit must be between 1 byte and 4 MiB")
         self._url = webhook_url
         self._gateway_key = shared_secret
         self._timeout = httpx.Timeout(
             timeout_seconds, connect=min(timeout_seconds, 5)
         )
         self._transport = transport
+        self._proxy_url = proxy_url
+        self._max_request_bytes = max_request_bytes
+        self._max_response_bytes = max_response_bytes
 
     def _headers(self) -> dict[str, str]:
         return {
@@ -62,19 +101,74 @@ class N8nAdapter:
         }
 
     async def execute(self, payload: dict[str, Any]) -> N8nResult:
-        body = json.dumps(
-            payload,
-            separators=(",", ":"),
-            sort_keys=True,
-            allow_nan=False,
-        ).encode("utf-8")
-        async with httpx.AsyncClient(
-            timeout=self._timeout,
-            follow_redirects=False,
-            transport=self._transport,
-        ) as client:
-            response = await client.post(
-                self._url, content=body, headers=self._headers()
+        try:
+            body = json.dumps(
+                payload,
+                separators=(",", ":"),
+                sort_keys=True,
+                allow_nan=False,
+            ).encode("utf-8")
+        except (TypeError, ValueError):
+            return N8nResult(status="failed", error_code="N8N_PAYLOAD_INVALID")
+        if len(body) > self._max_request_bytes:
+            return N8nResult(status="failed", error_code="N8N_REQUEST_TOO_LARGE")
+
+        try:
+            async with httpx.AsyncClient(
+                timeout=self._timeout,
+                follow_redirects=False,
+                trust_env=False,
+                transport=self._transport,
+                proxy=self._proxy_url,
+            ) as client:
+                async with client.stream(
+                    "POST",
+                    self._url,
+                    content=body,
+                    headers=self._headers(),
+                ) as response:
+                    if response.status_code < 200 or response.status_code >= 300:
+                        return N8nResult(
+                            status="accepted",
+                            message=(
+                                "n8n response was not definitive; reconcile before retry"
+                            ),
+                        )
+                    content_length = response.headers.get("content-length")
+                    if content_length is not None:
+                        try:
+                            if int(content_length) > self._max_response_bytes:
+                                return N8nResult(
+                                    status="accepted",
+                                    message="n8n response exceeded the configured limit",
+                                )
+                        except ValueError:
+                            return N8nResult(
+                                status="accepted",
+                                message="n8n response length was invalid",
+                            )
+                    chunks: list[bytes] = []
+                    total = 0
+                    async for chunk in response.aiter_bytes():
+                        total += len(chunk)
+                        if total > self._max_response_bytes:
+                            return N8nResult(
+                                status="accepted",
+                                message="n8n response exceeded the configured limit",
+                            )
+                        chunks.append(chunk)
+            try:
+                decoded = json.loads(b"".join(chunks))
+                json.dumps(decoded, allow_nan=False)
+                return N8nResult.model_validate(decoded)
+            except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError):
+                return N8nResult(
+                    status="accepted",
+                    message="n8n returned an invalid result; reconciliation is required",
+                )
+        except Exception:  # noqa: BLE001
+            # A webhook may have caused a side effect before its response was lost.
+            return N8nResult(
+                status="accepted",
+                message="n8n execution outcome is unknown; reconciliation is required",
             )
-            response.raise_for_status()
-        return N8nResult.model_validate(response.json())

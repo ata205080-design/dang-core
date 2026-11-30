@@ -1,0 +1,609 @@
+from __future__ import annotations
+
+import asyncio
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
+
+import pytest
+
+from dang.core.durable_run import (
+    DurableRunCoordinator,
+    DurableRunIdentityConflict,
+    DurableRunLeaseUnavailable,
+    DurableRunRecord,
+    DurableRunStoreContractError,
+    request_fingerprint,
+)
+from dang.tools.supabase_execution_persistence import RunLease, RunLeaseOutcome
+
+
+class FakeDurableRunStore:
+    def __init__(self, *, lease_outcome: RunLeaseOutcome = RunLeaseOutcome.ACQUIRED):
+        self.records: dict[tuple[UUID, UUID], DurableRunRecord] = {}
+        self.lease_outcome = lease_outcome
+        self.claim_calls: list[dict] = []
+        self._lock = asyncio.Lock()
+
+    async def create_or_get_run(
+        self, *, organization_id, actor_id, request_id, request_fingerprint
+    ):
+        async with self._lock:
+            key = (organization_id, request_id)
+            existing = self.records.get(key)
+            if existing is not None:
+                return existing
+            record = DurableRunRecord(
+                run_id=uuid4(),
+                organization_id=organization_id,
+                actor_id=actor_id,
+                request_id=request_id,
+                request_fingerprint=request_fingerprint,
+                status="queued",
+            )
+            self.records[key] = record
+            return record
+
+    async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+        self.claim_calls.append({
+            "organization_id": organization_id,
+            "run_id": run_id,
+            "worker_id": worker_id,
+            "lease_seconds": lease_seconds,
+        })
+        token = uuid4() if self.lease_outcome == RunLeaseOutcome.ACQUIRED else None
+        expiry = datetime.now(UTC) + timedelta(seconds=lease_seconds) if token else None
+        return RunLease(
+            outcome=self.lease_outcome,
+            run_id=run_id,
+            lease_token=token,
+            worker_id=worker_id if token else None,
+            expires_at=expiry,
+        )
+
+
+def test_request_fingerprint_is_explicitly_versioned_and_stable():
+    first = request_fingerprint(
+        user_request="Check inventory",
+        language="en",
+        data_classification="internal",
+    )
+    second = request_fingerprint(
+        user_request="Check inventory",
+        language="en",
+        data_classification="internal",
+    )
+
+    assert first == second
+    assert first.startswith("sha256:v1:")
+    digest = first.removeprefix("sha256:v1:")
+    assert len(digest) == 64
+    assert all(character in "0123456789abcdef" for character in digest)
+    assert "Check inventory" not in first
+
+
+def test_request_fingerprint_changes_when_classification_changes():
+    internal = request_fingerprint(
+        user_request="Check inventory",
+        language="en",
+        data_classification="internal",
+    )
+    confidential = request_fingerprint(
+        user_request="Check inventory",
+        language="en",
+        data_classification="confidential",
+    )
+
+    assert internal != confidential
+
+
+@pytest.mark.parametrize(
+    ("user_request", "language", "data_classification"),
+    [
+        ("Count inventory", "en", "internal"),
+        ("Check inventory", "fa", "internal"),
+        ("Check inventory", "en", "confidential"),
+    ],
+)
+def test_request_fingerprint_covers_all_canonical_request_dimensions(
+    user_request, language, data_classification
+):
+    baseline = request_fingerprint(
+        user_request="Check inventory",
+        language="en",
+        data_classification="internal",
+    )
+    changed = request_fingerprint(
+        user_request=user_request,
+        language=language,
+        data_classification=data_classification,
+    )
+
+    assert changed != baseline
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"user_request": None}, "User request"),
+        ({"user_request": 42}, "User request"),
+        ({"language": None}, "Language"),
+        ({"language": []}, "Language"),
+        ({"data_classification": None}, "data classification"),
+        ({"data_classification": []}, "data classification"),
+    ],
+)
+def test_request_fingerprint_rejects_malformed_input_types(overrides, message):
+    arguments = {
+        "user_request": "Check inventory",
+        "language": "en",
+        "data_classification": "internal",
+    }
+    arguments.update(overrides)
+
+    with pytest.raises(ValueError, match=message):
+        request_fingerprint(**arguments)
+
+
+@pytest.mark.asyncio
+async def test_non_uuid_request_identity_is_rejected_before_store_access():
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="api-1")
+
+    with pytest.raises(ValueError, match="identity values must be UUIDs"):
+        await coordinator.begin(
+            organization_id="not-a-uuid",
+            actor_id=uuid4(),
+            request_id=uuid4(),
+            user_request="Check inventory",
+            language="en",
+        )
+
+    assert store.records == {}
+    assert store.claim_calls == []
+
+
+@pytest.mark.asyncio
+async def test_malformed_record_fields_fail_closed():
+    class MalformedFieldsStore(FakeDurableRunStore):
+        async def create_or_get_run(
+            self, *, organization_id, actor_id, request_id, request_fingerprint
+        ):
+            return DurableRunRecord(
+                run_id=uuid4(),
+                organization_id=organization_id,
+                actor_id=actor_id,
+                request_id=request_id,
+                request_fingerprint=request_fingerprint,
+                status=["queued"],
+            )
+
+    coordinator = DurableRunCoordinator(store=MalformedFieldsStore(), worker_id="api-1")
+
+    with pytest.raises(DurableRunStoreContractError, match="RECORD_FIELDS_INVALID"):
+        await coordinator.begin(
+            organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+            user_request="Check inventory", language="en",
+        )
+
+
+@pytest.mark.asyncio
+async def test_unknown_lease_outcome_fails_closed():
+    class UnknownOutcomeStore(FakeDurableRunStore):
+        async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+            return RunLease(
+                outcome="acquired",
+                run_id=run_id,
+                lease_token=uuid4(),
+                worker_id=worker_id,
+                expires_at=datetime.now(UTC) + timedelta(seconds=lease_seconds),
+            )
+
+    coordinator = DurableRunCoordinator(store=UnknownOutcomeStore(), worker_id="api-1")
+
+    with pytest.raises(DurableRunStoreContractError, match="LEASE_OUTCOME_INVALID"):
+        await coordinator.begin(
+            organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+            user_request="Check inventory", language="en",
+        )
+
+
+@pytest.mark.asyncio
+async def test_malformed_store_record_fails_closed_before_lease_claim():
+    class MalformedRecordStore(FakeDurableRunStore):
+        async def create_or_get_run(
+            self, *, organization_id, actor_id, request_id, request_fingerprint
+        ):
+            return {"organization_id": str(organization_id)}
+
+    coordinator = DurableRunCoordinator(store=MalformedRecordStore(), worker_id="api-1")
+
+
+    with pytest.raises(DurableRunStoreContractError, match="RECORD_INVALID"):
+        await coordinator.begin(
+            organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+            user_request="Check inventory", language="en",
+        )
+
+
+@pytest.mark.asyncio
+async def test_malformed_lease_object_fails_closed():
+    class MalformedLeaseStore(FakeDurableRunStore):
+        async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+            return {"run_id": str(run_id), "outcome": "acquired"}
+
+    coordinator = DurableRunCoordinator(store=MalformedLeaseStore(), worker_id="api-1")
+
+    from dang.core.durable_run import DurableRunStoreContractError
+
+    with pytest.raises(DurableRunStoreContractError, match="LEASE_INVALID"):
+        await coordinator.begin(
+            organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+            user_request="Check inventory", language="en",
+        )
+
+
+@pytest.mark.asyncio
+async def test_malformed_lease_run_identity_fails_closed():
+    class MalformedLeaseIdentityStore(FakeDurableRunStore):
+        async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+            return RunLease(
+                outcome=RunLeaseOutcome.ACQUIRED,
+                run_id="not-a-uuid",
+                lease_token=uuid4(),
+                worker_id=worker_id,
+                expires_at=datetime.now(UTC) + timedelta(seconds=lease_seconds),
+            )
+
+    coordinator = DurableRunCoordinator(
+        store=MalformedLeaseIdentityStore(), worker_id="api-1"
+    )
+    from dang.core.durable_run import DurableRunStoreContractError
+
+    with pytest.raises(DurableRunStoreContractError, match="LEASE_RUN_ID_INVALID"):
+        await coordinator.begin(
+            organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+            user_request="Check inventory", language="en",
+        )
+
+
+def test_durable_run_coordinator_rejects_non_string_worker_id():
+    with pytest.raises(ValueError):
+        DurableRunCoordinator(store=FakeDurableRunStore(), worker_id=None)
+
+
+@pytest.mark.asyncio
+async def test_begin_creates_run_and_claims_fenced_lease():
+    org, actor, request_id = uuid4(), uuid4(), uuid4()
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="api-1", lease_seconds=45)
+
+    result = await coordinator.begin(
+        organization_id=org,
+        actor_id=actor,
+        request_id=request_id,
+        user_request="Check inventory",
+        language="en",
+    )
+
+    assert result.outcome == "acquired"
+    assert result.record.organization_id == org
+    assert result.record.actor_id == actor
+    assert result.record.request_id == request_id
+    assert result.lease is not None and result.lease.lease_token is not None
+    assert store.claim_calls[0]["lease_seconds"] == 45
+
+
+@pytest.mark.asyncio
+async def test_duplicate_same_request_reuses_run_identity():
+    org, actor, request_id = uuid4(), uuid4(), uuid4()
+    store = FakeDurableRunStore(lease_outcome=RunLeaseOutcome.BUSY)
+    coordinator = DurableRunCoordinator(store=store, worker_id="api-1")
+
+    first = await coordinator.begin(
+        organization_id=org, actor_id=actor, request_id=request_id,
+        user_request="Check inventory", language="en",
+    )
+    second = await coordinator.begin(
+        organization_id=org, actor_id=actor, request_id=request_id,
+        user_request="Check inventory", language="en",
+    )
+
+    assert first.record.run_id == second.record.run_id
+    assert first.outcome == second.outcome == "busy"
+    assert len(store.records) == 1
+
+
+@pytest.mark.asyncio
+async def test_concurrent_duplicate_requests_share_one_durable_run_identity():
+    org, actor, request_id = uuid4(), uuid4(), uuid4()
+    store = FakeDurableRunStore(lease_outcome=RunLeaseOutcome.BUSY)
+    coordinator = DurableRunCoordinator(store=store, worker_id="api-1")
+
+    results = await asyncio.gather(*[
+        coordinator.begin(
+            organization_id=org,
+            actor_id=actor,
+            request_id=request_id,
+            user_request="Check inventory",
+            language="en",
+        )
+        for _ in range(8)
+    ])
+
+    assert len(store.records) == 1
+    assert len({result.record.run_id for result in results}) == 1
+    assert all(result.outcome == "busy" for result in results)
+
+
+@pytest.mark.asyncio
+async def test_acquired_lease_without_fencing_token_fails_closed():
+    class MissingFenceStore(FakeDurableRunStore):
+        async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+            return RunLease(outcome=RunLeaseOutcome.ACQUIRED, run_id=run_id)
+
+    org, actor, request_id = uuid4(), uuid4(), uuid4()
+    coordinator = DurableRunCoordinator(
+        store=MissingFenceStore(), worker_id="api-1"
+    )
+
+    with pytest.raises(DurableRunLeaseUnavailable):
+        await coordinator.begin(
+            organization_id=org,
+            actor_id=actor,
+            request_id=request_id,
+            user_request="Check inventory",
+            language="en",
+        )
+
+
+@pytest.mark.asyncio
+async def test_same_request_id_with_changed_payload_fails_closed_before_claim():
+    org, actor, request_id = uuid4(), uuid4(), uuid4()
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="api-1")
+    await coordinator.begin(
+        organization_id=org, actor_id=actor, request_id=request_id,
+        user_request="Check inventory", language="en",
+    )
+
+    with pytest.raises(DurableRunIdentityConflict):
+        await coordinator.begin(
+            organization_id=org, actor_id=actor, request_id=request_id,
+            user_request="Delete inventory", language="en",
+        )
+
+    assert len(store.claim_calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_terminal_duplicate_is_returned_without_claiming():
+    org, actor, request_id = uuid4(), uuid4(), uuid4()
+    store = FakeDurableRunStore()
+    fingerprint = "a" * 64
+    record = DurableRunRecord(
+        run_id=uuid4(), organization_id=org, actor_id=actor,
+        request_id=request_id, request_fingerprint=fingerprint, status="succeeded",
+    )
+    store.records[(org, request_id)] = record
+    coordinator = DurableRunCoordinator(store=store, worker_id="api-1")
+
+    # Supply matching input by calculating it through the public helper.
+    expected = request_fingerprint(
+        user_request="Check inventory", language="en", data_classification="internal",
+    )
+    store.records[(org, request_id)] = replace(record, request_fingerprint=expected)
+    result = await coordinator.begin(
+        organization_id=org, actor_id=actor, request_id=request_id,
+        user_request="Check inventory", language="en",
+    )
+
+    assert result.outcome == "terminal"
+    assert result.lease is None
+    assert store.claim_calls == []
+
+
+@pytest.mark.asyncio
+async def test_unknown_run_status_is_not_claimed():
+    org, actor, request_id = uuid4(), uuid4(), uuid4()
+    store = FakeDurableRunStore()
+    record = DurableRunRecord(
+        run_id=uuid4(),
+        organization_id=org,
+        actor_id=actor,
+        request_id=request_id,
+        request_fingerprint=request_fingerprint(
+            user_request="Check inventory",
+            language="en",
+            data_classification="internal",
+        ),
+        status="awaiting_approval",
+    )
+    store.records[(org, request_id)] = record
+    coordinator = DurableRunCoordinator(store=store, worker_id="api-1")
+
+    result = await coordinator.begin(
+        organization_id=org,
+        actor_id=actor,
+        request_id=request_id,
+        user_request="Check inventory",
+        language="en",
+    )
+
+    assert result.outcome == "not_claimable"
+    assert result.lease is None
+    assert store.claim_calls == []
+
+
+@pytest.mark.asyncio
+async def test_busy_or_unclaimable_lease_never_returns_execution_token():
+    org, actor, request_id = uuid4(), uuid4(), uuid4()
+    for lease_outcome, expected in [
+        (RunLeaseOutcome.BUSY, "busy"),
+        (RunLeaseOutcome.NOT_CLAIMABLE, "not_claimable"),
+        (RunLeaseOutcome.NOT_FOUND, "not_claimable"),
+    ]:
+        store = FakeDurableRunStore(lease_outcome=lease_outcome)
+        coordinator = DurableRunCoordinator(store=store, worker_id="api-1")
+        result = await coordinator.begin(
+            organization_id=org, actor_id=actor, request_id=request_id,
+            user_request="Check inventory", language="en",
+        )
+        assert result.outcome == expected
+        assert result.lease is None
+
+
+def test_invalid_worker_and_lease_configuration_are_rejected():
+    store = FakeDurableRunStore()
+    with pytest.raises(ValueError):
+        DurableRunCoordinator(store=store, worker_id=" ")
+    with pytest.raises(ValueError):
+        DurableRunCoordinator(store=store, worker_id="api-1", lease_seconds=5)
+
+
+@pytest.mark.asyncio
+async def test_acquired_lease_from_different_worker_fails_closed():
+    class WrongWorkerStore(FakeDurableRunStore):
+        async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+            return RunLease(
+                outcome=RunLeaseOutcome.ACQUIRED,
+                run_id=run_id,
+                lease_token=uuid4(),
+                worker_id="unexpected-worker",
+                expires_at=datetime.now(UTC) + timedelta(seconds=lease_seconds),
+            )
+
+    coordinator = DurableRunCoordinator(store=WrongWorkerStore(), worker_id="api-1")
+    with pytest.raises(DurableRunLeaseUnavailable, match="FENCE_MISSING"):
+        await coordinator.begin(
+            organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+            user_request="Check inventory", language="en",
+        )
+
+
+@pytest.mark.asyncio
+async def test_expired_acquired_lease_fails_closed():
+    class ExpiredLeaseStore(FakeDurableRunStore):
+        async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+            return RunLease(
+                outcome=RunLeaseOutcome.ACQUIRED,
+                run_id=run_id,
+                lease_token=uuid4(),
+                worker_id=worker_id,
+                expires_at=datetime.now(UTC) - timedelta(seconds=1),
+            )
+
+    coordinator = DurableRunCoordinator(store=ExpiredLeaseStore(), worker_id="api-1")
+    with pytest.raises(DurableRunLeaseUnavailable, match="ALREADY_EXPIRED"):
+        await coordinator.begin(
+            organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+            user_request="Check inventory", language="en",
+        )
+
+
+@pytest.mark.asyncio
+async def test_naive_acquired_lease_expiry_fails_closed():
+    class NaiveLeaseStore(FakeDurableRunStore):
+        async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+            return RunLease(
+                outcome=RunLeaseOutcome.ACQUIRED,
+                run_id=run_id,
+                lease_token=uuid4(),
+                worker_id=worker_id,
+                expires_at=datetime.now(),
+            )
+
+    coordinator = DurableRunCoordinator(store=NaiveLeaseStore(), worker_id="api-1")
+    with pytest.raises(DurableRunLeaseUnavailable, match="NOT_TIMEZONE_AWARE"):
+        await coordinator.begin(
+            organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+            user_request="Check inventory", language="en",
+        )
+
+
+@pytest.mark.asyncio
+async def test_existing_run_owned_by_another_actor_fails_before_claim():
+    org, actor, request_id = uuid4(), uuid4(), uuid4()
+    store = FakeDurableRunStore()
+    await store.create_or_get_run(
+        organization_id=org,
+        actor_id=uuid4(),
+        request_id=request_id,
+        request_fingerprint=request_fingerprint(
+            user_request="Check inventory",
+            language="en",
+            data_classification="internal",
+        ),
+    )
+    coordinator = DurableRunCoordinator(store=store, worker_id="api-1")
+
+    with pytest.raises(DurableRunIdentityConflict):
+        await coordinator.begin(
+            organization_id=org,
+            actor_id=actor,
+            request_id=request_id,
+            user_request="Check inventory",
+            language="en",
+        )
+
+    assert store.claim_calls == []
+
+
+@pytest.mark.asyncio
+async def test_acquired_lease_for_different_run_fails_closed():
+    class WrongRunStore(FakeDurableRunStore):
+        async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+            return RunLease(
+                outcome=RunLeaseOutcome.ACQUIRED,
+                run_id=uuid4(),
+                lease_token=uuid4(),
+                worker_id=worker_id,
+                expires_at=datetime.now(UTC) + timedelta(seconds=lease_seconds),
+            )
+
+    coordinator = DurableRunCoordinator(store=WrongRunStore(), worker_id="api-1")
+    with pytest.raises(DurableRunLeaseUnavailable, match="LEASE_ID_MISMATCH"):
+        await coordinator.begin(
+            organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+            user_request="Check inventory", language="en",
+        )
+
+
+@pytest.mark.asyncio
+async def test_acquired_lease_with_non_uuid_token_fails_closed():
+    class MalformedTokenStore(FakeDurableRunStore):
+        async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+            return RunLease(
+                outcome=RunLeaseOutcome.ACQUIRED,
+                run_id=run_id,
+                lease_token="not-a-uuid",
+                worker_id=worker_id,
+                expires_at=datetime.now(UTC) + timedelta(seconds=lease_seconds),
+            )
+
+    coordinator = DurableRunCoordinator(store=MalformedTokenStore(), worker_id="api-1")
+    with pytest.raises(DurableRunLeaseUnavailable, match="FENCE_MISSING"):
+        await coordinator.begin(
+            organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+            user_request="Check inventory", language="en",
+        )
+
+
+@pytest.mark.asyncio
+async def test_acquired_lease_with_non_datetime_expiry_fails_closed():
+    class MalformedExpiryStore(FakeDurableRunStore):
+        async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+            return RunLease(
+                outcome=RunLeaseOutcome.ACQUIRED,
+                run_id=run_id,
+                lease_token=uuid4(),
+                worker_id=worker_id,
+                expires_at="tomorrow",
+            )
+
+    coordinator = DurableRunCoordinator(store=MalformedExpiryStore(), worker_id="api-1")
+    with pytest.raises(DurableRunLeaseUnavailable, match="FENCE_MISSING"):
+        await coordinator.begin(
+            organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+            user_request="Check inventory", language="en",
+        )

@@ -4,12 +4,14 @@ import io
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 from typing import Protocol
 
+from PIL import Image, ImageOps
 from pypdf import PdfReader
 
-from dang.knowledge.extractors import DocumentTextExtractor
+from dang.knowledge.extractors import DocumentTextExtractor, ImageTextOCRProvider
 
 
 class PDFOCRProcessor(Protocol):
@@ -27,7 +29,90 @@ class PdfOCRProvider(Protocol):
         page_index: int,
         *,
         languages: str,
+        timeout_seconds: float | None = None,
     ) -> str: ...
+
+
+class TesseractImageOCRProvider:
+    """Offline, bounded raster-image OCR using Pillow and the Tesseract CLI."""
+
+    def __init__(
+        self,
+        *,
+        binary: str = "tesseract",
+        timeout_seconds: float = 30.0,
+        max_pixels: int = 20_000_000,
+        max_output_bytes: int = 2_000_000,
+    ) -> None:
+        if not binary.strip():
+            raise ValueError("Tesseract binary path is required")
+        if not 1 <= timeout_seconds <= 180:
+            raise ValueError("OCR timeout must be between 1 and 180 seconds")
+        if max_pixels < 1_000_000:
+            raise ValueError("OCR pixel limit is too small")
+        if max_output_bytes < 1024:
+            raise ValueError("OCR output limit is too small")
+        self._binary = binary
+        self._timeout = timeout_seconds
+        self._max_pixels = max_pixels
+        self._max_output_bytes = max_output_bytes
+
+    def extract_image(self, content: bytes, *, suffix: str, languages: str) -> str:
+        expected_format = {".jpg": "JPEG", ".jpeg": "JPEG", ".png": "PNG"}.get(suffix)
+        if expected_format is None:
+            raise ValueError("Unsupported image filename extension")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_+]{1,63}", languages):
+            raise ValueError("OCR language configuration is invalid")
+        executable = shutil.which(self._binary)
+        if executable is None:
+            raise OCRProviderUnavailableError("Tesseract OCR binary is unavailable")
+        try:
+            with Image.open(io.BytesIO(content)) as source:
+                if source.format != expected_format:
+                    raise ValueError("Image content does not match its filename extension")
+                if getattr(source, "is_animated", False):
+                    raise ValueError("Animated images are not supported")
+                if (
+                    source.width < 1
+                    or source.height < 1
+                    or source.width * source.height > self._max_pixels
+                ):
+                    raise ValueError("Image dimensions exceed the configured OCR pixel limit")
+                source.load()
+                normalized = ImageOps.exif_transpose(source).convert("RGB")
+                if normalized.width * normalized.height > self._max_pixels:
+                    raise ValueError("Image dimensions exceed the configured OCR pixel limit")
+                image_buffer = io.BytesIO()
+                normalized.save(image_buffer, format="PNG", optimize=False)
+                image_bytes = image_buffer.getvalue()
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError("Image is malformed or exceeds safe decoding limits") from exc
+        try:
+            with tempfile.TemporaryFile() as output_file:
+                result = subprocess.run(
+                    [executable, "stdin", "stdout", "-l", languages, "--psm", "3"],
+                    input=image_bytes,
+                    stdout=output_file,
+                    stderr=subprocess.DEVNULL,
+                    timeout=call_timeout,
+                    check=False,
+                )
+                if result.returncode != 0:
+                    raise OCRProviderUnavailableError("Tesseract OCR returned an error")
+                output_file.seek(0)
+                output = output_file.read(self._max_output_bytes + 1)
+        except subprocess.TimeoutExpired as exc:
+            raise OCRProviderUnavailableError("Tesseract OCR timed out") from exc
+        except OSError as exc:
+            raise OCRProviderUnavailableError("Tesseract OCR could not be started") from exc
+        if len(output) > self._max_output_bytes:
+            raise ValueError("OCR output exceeds the configured image limit")
+        try:
+            return output.decode("utf-8", errors="strict").strip()
+        except UnicodeDecodeError as exc:
+            raise OCRProviderUnavailableError("Tesseract OCR returned invalid UTF-8") from exc
 
 
 class TesseractPdfOCRProvider:
@@ -64,9 +149,15 @@ class TesseractPdfOCRProvider:
         page_index: int,
         *,
         languages: str,
+        timeout_seconds: float | None = None,
     ) -> str:
-        if not re.fullmatch(r"[A-Za-z0-9_+-]{2,64}", languages):
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_+]{1,63}", languages):
             raise ValueError("OCR language configuration is invalid")
+        call_timeout = self._timeout
+        if timeout_seconds is not None:
+            if timeout_seconds <= 0:
+                raise ValueError("OCR call timeout must be positive")
+            call_timeout = min(call_timeout, timeout_seconds)
         executable = shutil.which(self._binary)
         if executable is None:
             raise OCRProviderUnavailableError("Tesseract OCR binary is unavailable")
@@ -94,49 +185,58 @@ class TesseractPdfOCRProvider:
             raise ValueError("PDF page could not be rendered for OCR") from exc
 
         try:
-            result = subprocess.run(
-                [
-                    executable,
-                    "stdin",
-                    "stdout",
-                    "-l",
-                    languages,
-                    "--psm",
-                    "3",
-                ],
-                input=image_bytes,
-                capture_output=True,
-                timeout=self._timeout,
-                check=False,
-            )
+            with tempfile.TemporaryFile() as output_file:
+                result = subprocess.run(
+                    [
+                        executable,
+                        "stdin",
+                        "stdout",
+                        "-l",
+                        languages,
+                        "--psm",
+                        "3",
+                    ],
+                    input=image_bytes,
+                    stdout=output_file,
+                    stderr=subprocess.DEVNULL,
+                    timeout=self._timeout,
+                    check=False,
+                )
+                if result.returncode != 0:
+                    raise OCRProviderUnavailableError("Tesseract OCR returned an error")
+                output_file.seek(0)
+                output = output_file.read(self._max_output_bytes + 1)
         except subprocess.TimeoutExpired as exc:
             raise OCRProviderUnavailableError("Tesseract OCR timed out") from exc
         except OSError as exc:
             raise OCRProviderUnavailableError("Tesseract OCR could not be started") from exc
 
-        if result.returncode != 0:
-            raise OCRProviderUnavailableError("Tesseract OCR returned an error")
-        if len(result.stdout) > self._max_output_bytes:
+        if len(output) > self._max_output_bytes:
             raise ValueError("OCR output exceeds the configured page limit")
         try:
-            return result.stdout.decode("utf-8", errors="strict").strip()
+            return output.decode("utf-8", errors="strict").strip()
         except UnicodeDecodeError as exc:
             raise OCRProviderUnavailableError("Tesseract OCR returned invalid UTF-8") from exc
 
 
 class OCRDocumentTextExtractor(DocumentTextExtractor):
-    """Document extractor that OCRs PDF pages with no embedded text layer."""
+    """Extract document text and OCR supported raster images and scanned PDF pages."""
 
     def __init__(
         self,
         *,
-        ocr_provider: PdfOCRProvider,
+        ocr_provider: PdfOCRProvider | None,
+        image_ocr_provider: ImageTextOCRProvider | None = None,
         ocr_languages: str = "eng+fas+ara",
         max_ocr_pages: int = 50,
         max_ocr_seconds: float = 180.0,
         **limits: int,
     ) -> None:
-        super().__init__(**limits)
+        super().__init__(
+            image_ocr_provider=image_ocr_provider,
+            ocr_languages=ocr_languages,
+            **limits,
+        )
         if not ocr_languages.strip():
             raise ValueError("OCR language configuration is required")
         if not 1 <= max_ocr_pages <= 500:
@@ -171,10 +271,22 @@ class OCRDocumentTextExtractor(DocumentTextExtractor):
                         raise OCRProviderUnavailableError(
                             "PDF OCR exceeded the document time limit"
                         )
+                    if self._ocr_provider is None:
+                        raise ValueError(
+                            "PDF page has no text layer and PDF OCR is not configured"
+                        )
+                    remaining_seconds = self._max_ocr_seconds - (
+                        time.monotonic() - ocr_started_at
+                    )
+                    if remaining_seconds <= 0:
+                        raise OCRProviderUnavailableError(
+                            "PDF OCR exceeded the document time limit"
+                        )
                     page_text = self._ocr_provider.extract_pdf_page(
                         content,
                         page_index,
                         languages=self._ocr_languages,
+                        timeout_seconds=remaining_seconds,
                     )
                     if time.monotonic() - ocr_started_at > self._max_ocr_seconds:
                         raise OCRProviderUnavailableError(

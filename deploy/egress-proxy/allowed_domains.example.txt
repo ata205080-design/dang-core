@@ -1,0 +1,6 @@
+# One exact FQDN per line. No wildcards and no URL paths.
+# Add only the hosts required by configured API, MCP, and n8n integrations.
+# Example:
+# api.vendor.example
+# mcp.vendor.example
+# automation.company.example

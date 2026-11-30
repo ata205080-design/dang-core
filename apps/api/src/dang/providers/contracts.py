@@ -53,12 +53,20 @@ class ProviderCapabilities:
     max_output_tokens: int = 8192
     cost_rank: int = 5
     latency_rank: int = 5
+    input_cost_microusd_per_1k_tokens: int | None = None
+    output_cost_microusd_per_1k_tokens: int | None = None
 
     def __post_init__(self) -> None:
         if not self.provider_id.strip() or not self.model_id.strip():
             raise ValueError("Provider and model IDs are required")
         if self.max_output_tokens < 1:
             raise ValueError("Provider output token capacity must be positive")
+        for rate in (
+            self.input_cost_microusd_per_1k_tokens,
+            self.output_cost_microusd_per_1k_tokens,
+        ):
+            if rate is not None and not 0 <= rate <= 1_000_000_000_000:
+                raise ValueError("Provider token cost rate is outside the supported range")
 
 
 @dataclass(frozen=True)

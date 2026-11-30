@@ -1,6 +1,7 @@
 name: Python Quality
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -8,6 +9,7 @@ on:
   pull_request:
     branches:
       - main
+      - "feature/**"
 
 permissions:
   contents: read
@@ -47,8 +49,6 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
-      - name: Check canonical baseline migration sources
-        run: python scripts/check_migration_baseline.py
       - name: Run tests
         run: pytest -q
       - name: Run lint checks
@@ -57,12 +57,24 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_knowledge_schema.sql
       - name: Apply tool execution persistence migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126180000_dang_tool_execution_persistence.sql
+      - name: Apply transactional operation ledger and outbox migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129100000_dang_operation_ledger_transactional_outbox.sql
+      - name: Test operation acceptance atomicity, actor scope, outbox delivery, and lease fencing
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/operation_ledger_outbox.sql
+      - name: Test concurrent operation acceptance, operation claims, and outbox delivery
+        run: python scripts/test_operation_ledger_concurrency.py
+      - name: Test operation ledger adapter, worker, and actor-bound tool idempotency
+        run: pytest -q tests/test_operation_ledger.py tests/test_operation_worker.py tests/test_tool_dispatcher.py tests/test_tool_dispatcher_durable.py
       - name: Apply durable run-step recovery migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126230000_dang_run_step_recovery.sql
+      - name: Apply run-step workflow reference migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126233000_dang_run_step_workflow_reference.sql
       - name: Apply atomic run lease migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126240000_dang_atomic_run_leases.sql
       - name: Apply run-step update lease fencing migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128180000_dang_run_step_update_lease_fencing.sql
+      - name: Apply run-step lease takeover migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130110000_dang_run_step_lease_takeover.sql
       - name: Test run-step update lease fencing and stale-worker rejection
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/run_step_lease_fencing.sql
       - name: Apply knowledge document and vector persistence migration
@@ -149,3 +161,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128140000_dang_account_deletion_resource_adapters.sql
       - name: Test account deletion resource inventory and mutation adapters
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_resource_adapters.sql
+      - name: Report canonical baseline migration source status
+        if: always()
+        run: python scripts/check_migration_baseline.py
+

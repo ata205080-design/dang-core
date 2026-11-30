@@ -1,12 +1,15 @@
 import io
+import subprocess
 from types import SimpleNamespace
 
 import pytest
+from PIL import Image
 from pypdf import PdfWriter
 
 from dang.knowledge.ocr import (
     OCRDocumentTextExtractor,
     OCRProviderUnavailableError,
+    TesseractImageOCRProvider,
     TesseractPdfOCRProvider,
 )
 
@@ -25,8 +28,10 @@ class OCRFake:
         self.output = output
         self.calls = []
 
-    def extract_pdf_page(self, content, page_index, *, languages):
-        self.calls.append((content, page_index, languages))
+    def extract_pdf_page(
+        self, content, page_index, *, languages, timeout_seconds=None
+    ):
+        self.calls.append((content, page_index, languages, timeout_seconds))
         return f"{self.output} {page_index}"
 
 
@@ -46,6 +51,7 @@ def test_ocr_extractor_recognizes_scanned_pdf_pages_and_preserves_page_order():
     assert text == "Recognized policy text 0\nRecognized policy text 1"
     assert [call[1] for call in ocr.calls] == [0, 1]
     assert all(call[2] == "eng+fas+ara" for call in ocr.calls)
+    assert all(call[3] is not None and call[3] <= 180 for call in ocr.calls)
 
 
 def test_ocr_extractor_enforces_scanned_page_limit():
@@ -67,7 +73,7 @@ def test_ocr_extractor_enforces_total_document_timeout(monkeypatch):
         ocr_provider=OCRFake(),
         max_ocr_seconds=1,
     )
-    clock = iter([0.0, 0.0, 2.0])
+    clock = iter([0.0, 0.0, 0.0, 2.0])
     monkeypatch.setattr("dang.knowledge.ocr.time.monotonic", lambda: next(clock))
     with pytest.raises(OCRProviderUnavailableError, match="document time limit"):
         extractor.extract(
@@ -79,7 +85,9 @@ def test_ocr_extractor_enforces_total_document_timeout(monkeypatch):
 
 def test_ocr_extractor_fails_closed_when_local_ocr_engine_is_unavailable():
     class UnavailableOCR:
-        def extract_pdf_page(self, content, page_index, *, languages):
+        def extract_pdf_page(
+            self, content, page_index, *, languages, timeout_seconds=None
+        ):
             raise OCRProviderUnavailableError("Tesseract unavailable")
 
     extractor = OCRDocumentTextExtractor(ocr_provider=UnavailableOCR())
@@ -100,11 +108,14 @@ def test_tesseract_provider_renders_page_and_invokes_cli_without_a_shell(monkeyp
     def fake_run(args, **kwargs):
         observed["args"] = args
         observed["kwargs"] = kwargs
-        return SimpleNamespace(returncode=0, stdout=b"Recognized text", stderr=b"")
+        kwargs["stdout"].write(b"Recognized text")
+        return SimpleNamespace(returncode=0, stderr=b"")
 
     monkeypatch.setattr("dang.knowledge.ocr.subprocess.run", fake_run)
     provider = TesseractPdfOCRProvider(timeout_seconds=20, dpi=150)
-    text = provider.extract_pdf_page(content, 0, languages="eng+fas")
+    text = provider.extract_pdf_page(
+        content, 0, languages="eng+fas", timeout_seconds=5
+    )
 
     assert text == "Recognized text"
     assert observed["args"] == [
@@ -116,10 +127,50 @@ def test_tesseract_provider_renders_page_and_invokes_cli_without_a_shell(monkeyp
         "--psm",
         "3",
     ]
-    assert observed["kwargs"]["timeout"] == 20
+    assert observed["kwargs"]["timeout"] == 5
     assert observed["kwargs"]["check"] is False
     assert observed["kwargs"]["input"].startswith(b"\x89PNG")
+    assert observed["kwargs"]["stderr"] is subprocess.DEVNULL
+    assert observed["kwargs"]["stdout"] is not subprocess.PIPE
     assert "shell" not in observed["kwargs"]
+
+
+def test_tesseract_image_provider_uses_bounded_file_backed_output(monkeypatch):
+    buffer = io.BytesIO()
+    Image.new("RGB", (32, 24), "white").save(buffer, format="PNG")
+    observed = {}
+    monkeypatch.setattr("dang.knowledge.ocr.shutil.which", lambda _: "/usr/bin/tesseract")
+
+    def fake_run(args, **kwargs):
+        observed["args"] = args
+        observed["kwargs"] = kwargs
+        kwargs["stdout"].write(b"Image OCR text")
+        return SimpleNamespace(returncode=0, stderr=b"")
+
+    monkeypatch.setattr("dang.knowledge.ocr.subprocess.run", fake_run)
+    provider = TesseractImageOCRProvider(max_output_bytes=1024)
+    result = provider.extract_image(
+        buffer.getvalue(), suffix=".png", languages="eng+fas"
+    )
+
+    assert result == "Image OCR text"
+    assert observed["kwargs"]["stderr"] is subprocess.DEVNULL
+    assert observed["kwargs"]["stdout"] is not subprocess.PIPE
+    assert observed["kwargs"]["timeout"] == 30
+
+
+def test_tesseract_provider_bounds_output_before_reading_all_bytes(monkeypatch):
+    content = make_scanned_pdf()
+    monkeypatch.setattr("dang.knowledge.ocr.shutil.which", lambda _: "/usr/bin/tesseract")
+
+    def fake_run(args, **kwargs):
+        kwargs["stdout"].write(b"X" * 2048)
+        return SimpleNamespace(returncode=0, stderr=b"")
+
+    monkeypatch.setattr("dang.knowledge.ocr.subprocess.run", fake_run)
+    provider = TesseractPdfOCRProvider(max_output_bytes=1024)
+    with pytest.raises(ValueError, match="output exceeds"):
+        provider.extract_pdf_page(content, 0, languages="eng")
 
 
 def test_tesseract_provider_rejects_invalid_language_configuration():
@@ -129,6 +180,12 @@ def test_tesseract_provider_rejects_invalid_language_configuration():
             make_scanned_pdf(),
             0,
             languages="eng; rm -rf /",
+        )
+    with pytest.raises(ValueError, match="language"):
+        provider.extract_pdf_page(
+            make_scanned_pdf(),
+            0,
+            languages="--help",
         )
 
 

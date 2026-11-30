@@ -55,15 +55,23 @@ class SupabaseExecutionPersistence:
             outcome = RunLeaseOutcome(payload["outcome"])
         except (KeyError, ValueError) as exc:
             raise ValueError("Run lease RPC returned an unknown outcome") from exc
-        token = UUID(payload["lease_token"]) if payload.get("lease_token") else None
-        worker_id = payload.get("worker_id")
-        expires_at = (
-            datetime.fromisoformat(payload["expires_at"])
-            if payload.get("expires_at")
-            else None
-        )
-        if outcome == RunLeaseOutcome.ACQUIRED and (token is None or expires_at is None):
-            raise ValueError("Acquired run lease is missing its fencing token or expiry")
+        try:
+            token = UUID(payload["lease_token"]) if payload.get("lease_token") else None
+            worker_id = payload.get("worker_id")
+            expires_at = (
+                datetime.fromisoformat(payload["expires_at"])
+                if payload.get("expires_at")
+                else None
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Run lease RPC returned malformed token or expiry data") from exc
+        if outcome == RunLeaseOutcome.ACQUIRED:
+            if token is None or expires_at is None:
+                raise ValueError("Acquired run lease is missing its fencing token or expiry")
+            if not isinstance(worker_id, str) or not worker_id.strip():
+                raise ValueError("Acquired run lease is missing its worker identity")
+            if expires_at.tzinfo is None or expires_at.utcoffset() is None:
+                raise ValueError("Acquired run lease expiry must be timezone-aware")
         return RunLease(
             outcome=outcome, run_id=run_id, lease_token=token,
             worker_id=worker_id, expires_at=expires_at,
@@ -180,8 +188,8 @@ class SupabaseExecutionPersistence:
         external_execution_id: str | None = None, lease_token: UUID | None = None,
         error_code: str | None = None,
     ) -> bool:
-        if step_index < 0:
-            raise ValueError("Step index cannot be negative")
+        if type(step_index) is not int or step_index < 0:
+            raise ValueError("Step index must be a non-negative integer")
         if status not in {
             "pending", "running", "awaiting_approval", "succeeded", "failed", "skipped",
         }:
@@ -226,10 +234,13 @@ class SupabaseExecutionPersistence:
         if not isinstance(result, dict) or not isinstance(result.get("steps"), list):
             raise TypeError("Run resume state RPC returned an invalid payload")
         steps = result["steps"]
-        expected = list(range(len(steps)))
-        actual = [step.get("step_index") for step in steps if isinstance(step, dict)]
-        if actual != expected:
-            raise ValueError("Run resume state contains non-contiguous or invalid steps")
+        for index, step in enumerate(steps):
+            if (
+                not isinstance(step, dict)
+                or type(step.get("step_index")) is not int
+                or step["step_index"] != index
+            ):
+                raise ValueError("Run resume state contains non-contiguous or invalid steps")
         return result
 
     async def create_approval_request(

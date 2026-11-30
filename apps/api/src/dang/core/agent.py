@@ -7,11 +7,30 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 from uuid import UUID
 
+from dang.core.harness import (
+    HarnessPolicy,
+    HarnessSnapshot,
+    HarnessState,
+    transition_run,
+)
+from dang.core.loop_controller import (
+    LoopDecision,
+    LoopObservation,
+    LoopUsageDelta,
+    apply_loop_decision,
+    evaluate_loop,
+    record_trusted_usage,
+)
 from dang.core.responder import FinalResponseGenerator
 from dang.guardrails.engine import GuardrailDecision, GuardrailEngine
 from dang.knowledge.contracts import KnowledgeSearchResult
-from dang.planner.bindings import ArgumentBindingError, get_json_pointer, set_json_pointer
+from dang.planner.bindings import (
+    ArgumentBindingError,
+    get_json_pointer,
+    set_json_pointer,
+)
 from dang.planner.planner import ExecutionPlan, Planner
+from dang.providers.usage import capture_model_usage
 from dang.tools.contracts import (
     ExecutionStatus,
     ToolExecutionRequest,
@@ -19,6 +38,8 @@ from dang.tools.contracts import (
     TrustedExecutionContext,
 )
 from dang.tools.dispatcher import ToolDispatcher
+from dang.tools.operation_ledger import SupabaseOperationLedger
+from dang.tools.operation_worker import OperationOutboxWorker
 from dang.tools.registry import ToolRegistry
 
 AgentRunStatus = Literal[
@@ -27,6 +48,8 @@ AgentRunStatus = Literal[
     "in_progress",
     "failed",
     "rejected",
+    "paused",
+    "waiting_for_user",
 ]
 
 
@@ -58,6 +81,7 @@ class AgentRunResult:
     response: str | None = None
     error_code: str | None = None
     knowledge_sources: tuple[KnowledgeSourceReference, ...] = ()
+    harness_snapshot: HarnessSnapshot | None = None
 
 
 class AgentCore:
@@ -71,9 +95,12 @@ class AgentCore:
         guardrails: GuardrailEngine,
         dispatcher: ToolDispatcher,
         responder: FinalResponseGenerator,
+        operation_ledger: SupabaseOperationLedger | None = None,
+        operation_worker: OperationOutboxWorker | None = None,
         knowledge_search: KnowledgeSearchService | None = None,
         max_knowledge_hits: int = 8,
         max_knowledge_context_chars: int = 16000,
+        harness_policy: HarnessPolicy | None = None,
     ) -> None:
         if not 1 <= max_knowledge_hits <= 20:
             raise ValueError("Knowledge hit limit must be between 1 and 20")
@@ -84,9 +111,35 @@ class AgentCore:
         self._guardrails = guardrails
         self._dispatcher = dispatcher
         self._responder = responder
+        self._operation_ledger = operation_ledger
+        self._operation_worker = operation_worker
         self._knowledge_search = knowledge_search
         self._max_knowledge_hits = max_knowledge_hits
         self._max_knowledge_context_chars = max_knowledge_context_chars
+        self._harness_policy = harness_policy or HarnessPolicy()
+
+    async def accept_operation(
+        self,
+        *,
+        request: ToolExecutionRequest,
+        context: TrustedExecutionContext,
+    ) -> ToolExecutionResult:
+        """Authorize and durably enqueue a caller-requested tool operation."""
+        if self._operation_ledger is None:
+            raise RuntimeError("Durable operation acceptance is not configured")
+        tools = await self._tool_registry.list_available(context.organization_id)
+        effective_permissions = set(context.permissions)
+        effective_permissions.update(
+            f"tool:{tool.tool_id}:execute"
+            for tool in tools
+            if context.role in tool.allowed_roles
+        )
+        trusted_context = context.model_copy(update={"permissions": effective_permissions})
+        return await self._dispatcher.accept_operation(
+            request,
+            trusted_context,
+            ledger=self._operation_ledger,
+        )
 
     async def handle(
         self,
@@ -101,6 +154,13 @@ class AgentCore:
         conversation_context: str = "",
         access_token: str | None = None,
     ) -> AgentRunResult:
+        run_snapshot = HarnessSnapshot(
+            run_id=context.request_id,
+            organization_id=context.organization_id,
+            actor_id=context.user_id,
+            request_id=context.request_id,
+            policy=self._harness_policy,
+        )
         tools = await self._tool_registry.list_available(context.organization_id)
         effective_permissions = set(context.permissions)
         effective_permissions.update(
@@ -145,42 +205,91 @@ class AgentCore:
             )
             knowledge_sources = tuple(source_references)
 
-        plan = await self._planner.plan(
-            user_request=user_request,
-            tools=tools,
-            role=trusted_context.role,
-            language=language,
-            data_classification=data_classification,
-            knowledge_context=knowledge_context,
-            conversation_context=conversation_context,
+        run_snapshot = transition_run(
+            run_snapshot,
+            HarnessState.PLANNING,
+            expected_version=run_snapshot.version,
         )
+
+        with capture_model_usage() as planning_usage:
+            plan = await self._planner.plan(
+                user_request=user_request,
+                tools=tools,
+                role=trusted_context.role,
+                language=language,
+                data_classification=data_classification,
+                knowledge_context=knowledge_context,
+                conversation_context=conversation_context,
+            )
         guardrail_decision = await self._guardrails.evaluate_plan(
             plan=plan,
             context=trusted_context,
         )
+        run_snapshot = transition_run(
+            run_snapshot, HarnessState.RUNNING, expected_version=run_snapshot.version
+        )
+        planning_meter = planning_usage.summary()
+        run_snapshot = record_trusted_usage(
+            run_snapshot,
+            LoopUsageDelta(
+                model_calls=max(1, planning_meter.model_calls),
+                total_tokens=planning_meter.total_tokens,
+                estimated_cost_microusd=planning_meter.estimated_cost_microusd,
+                unmetered_model_calls=(
+                    planning_meter.unmetered_calls
+                    + int(planning_meter.model_calls == 0)
+                ),
+                unpriced_model_calls=(
+                    planning_meter.unpriced_calls
+                    + int(planning_meter.model_calls == 0)
+                ),
+            ),
+            expected_version=run_snapshot.version,
+        )
 
         results: list[tuple[str, ToolExecutionResult]] = []
+        action_fingerprints: list[str] = []
+        tool_steps = [step for step in plan.steps if step.kind != "respond"]
+        use_durable_acceptance = (
+            self._operation_ledger is not None
+            and len(tool_steps) == 1
+            and not tool_steps[0].depends_on
+        )
         successful_steps: set[str] = set()
         successful_results: dict[str, ToolExecutionResult] = {}
         for step in plan.steps:
             if step.kind == "respond":
                 continue
             if any(dependency not in successful_steps for dependency in step.depends_on):
+                run_snapshot = transition_run(
+                    run_snapshot,
+                    HarnessState.FAILED,
+                    expected_version=run_snapshot.version,
+                    error_code="DEPENDENCY_NOT_MET",
+                )
                 return AgentRunResult(
                     status="failed",
                     plan=plan,
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
+                    harness_snapshot=run_snapshot,
                     error_code="DEPENDENCY_NOT_MET",
                 )
             if step.tool is None:
+                run_snapshot = transition_run(
+                    run_snapshot,
+                    HarnessState.REJECTED,
+                    expected_version=run_snapshot.version,
+                    error_code="TOOL_DEFINITION_MISSING",
+                )
                 return AgentRunResult(
                     status="rejected",
                     plan=plan,
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
+                    harness_snapshot=run_snapshot,
                     error_code="TOOL_DEFINITION_MISSING",
                 )
 
@@ -200,12 +309,20 @@ class AgentCore:
                         value,
                     )
             except ArgumentBindingError:
+                run_snapshot = transition_run(
+                    run_snapshot,
+                    HarnessState.FAILED,
+                    expected_version=run_snapshot.version,
+                    error_code="ARGUMENT_BINDING_FAILED",
+                )
                 return AgentRunResult(
                     status="failed",
                     plan=plan,
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
+
+                    harness_snapshot=run_snapshot,
                     error_code="ARGUMENT_BINDING_FAILED",
                 )
 
@@ -223,26 +340,80 @@ class AgentCore:
                 ensure_ascii=False,
             )
             idempotency_key = hashlib.sha256(canonical_input.encode("utf-8")).hexdigest()
+            fingerprint_input = json.dumps(
+                {"tool_id": step.tool.tool_id, "arguments": resolved_arguments},
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+            )
+            action_fingerprint = hashlib.sha256(
+                fingerprint_input.encode("utf-8")
+            ).hexdigest()
+            action_fingerprints.append(action_fingerprint)
+            loop_evaluation = evaluate_loop(
+                run_snapshot,
+                LoopObservation(recent_action_fingerprints=tuple(action_fingerprints[-12:])),
+            )
+            if loop_evaluation.decision != LoopDecision.CONTINUE:
+                run_snapshot = apply_loop_decision(
+                    run_snapshot, loop_evaluation, expected_version=run_snapshot.version
+                )
+                return AgentRunResult(
+                    status=(
+                        "paused"
+                        if run_snapshot.state == HarnessState.PAUSED
+                        else "waiting_for_user"
+                    ),
+                    plan=plan,
+                    guardrails=guardrail_decision,
+                    step_results=tuple(results),
+                    knowledge_sources=knowledge_sources,
+                    harness_snapshot=run_snapshot,
+                    error_code=loop_evaluation.reason_code,
+                )
+
             execution_request = ToolExecutionRequest(
                 tool_id=step.tool.tool_id,
                 tool_version=step.tool.version,
                 arguments=resolved_arguments,
                 idempotency_key=idempotency_key,
             )
-            result = await self._dispatcher.dispatch(execution_request, trusted_context)
+            if use_durable_acceptance:
+                result = await self._dispatcher.accept_operation(
+                    execution_request,
+                    trusted_context,
+                    ledger=self._operation_ledger,
+                )
+            else:
+                result = await self._dispatcher.dispatch(execution_request, trusted_context)
             results.append((step.step_id, result))
+            run_snapshot = record_trusted_usage(
+                run_snapshot,
+                LoopUsageDelta(
+                    completed_steps=int(result.status == ExecutionStatus.SUCCEEDED),
+                    tool_calls=1,
+                ),
+                expected_version=run_snapshot.version,
+            )
 
             if result.status == ExecutionStatus.SUCCEEDED:
                 successful_steps.add(step.step_id)
                 successful_results[step.step_id] = result
                 continue
             if result.status == ExecutionStatus.AWAITING_APPROVAL:
+                run_snapshot = transition_run(
+                        run_snapshot,
+                    HarnessState.WAITING_FOR_APPROVAL,
+                    expected_version=run_snapshot.version,
+                )
                 return AgentRunResult(
                     status="awaiting_approval",
                     plan=plan,
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
+
+                    harness_snapshot=run_snapshot,
                 )
             if result.status == ExecutionStatus.ACCEPTED:
                 return AgentRunResult(
@@ -251,7 +422,20 @@ class AgentCore:
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
+
+                    harness_snapshot=run_snapshot,
                 )
+            terminal_state = (
+                HarnessState.REJECTED
+                if result.status == ExecutionStatus.REJECTED
+                else HarnessState.FAILED
+            )
+            terminal_error = result.error_code or "TOOL_EXECUTION_FAILED"
+            run_snapshot = transition_run(
+                run_snapshot, terminal_state,
+                expected_version=run_snapshot.version,
+                error_code=terminal_error,
+            )
             return AgentRunResult(
                 status=(
                     "rejected"
@@ -262,27 +446,69 @@ class AgentCore:
                 guardrails=guardrail_decision,
                 step_results=tuple(results),
                 knowledge_sources=knowledge_sources,
+                harness_snapshot=run_snapshot,
                 error_code=result.error_code,
             )
 
-        response = await self._responder.generate(
-            user_request=user_request,
-            language=language,
-            data_classification=data_classification,
-            knowledge_context=knowledge_context,
-            conversation_context=conversation_context,
-            plan_goal=plan.goal,
-            response_instructions=plan.final_response_instructions,
-            execution_results=[
-                {
-                    "step_id": step_id,
-                    "status": result.status.value,
-                    "result": result.result,
-                    "error_code": result.error_code,
-                    "message": result.message,
-                }
-                for step_id, result in results
-            ],
+        final_loop_evaluation = evaluate_loop(run_snapshot)
+        if final_loop_evaluation.decision != LoopDecision.CONTINUE:
+            run_snapshot = apply_loop_decision(
+                run_snapshot, final_loop_evaluation,
+                expected_version=run_snapshot.version,
+            )
+            return AgentRunResult(
+                status=(
+                    "paused"
+                    if run_snapshot.state == HarnessState.PAUSED
+                    else "waiting_for_user"
+                ),
+                plan=plan,
+                guardrails=guardrail_decision,
+                step_results=tuple(results),
+                knowledge_sources=knowledge_sources,
+                harness_snapshot=run_snapshot,
+                error_code=final_loop_evaluation.reason_code,
+            )
+        with capture_model_usage() as response_usage:
+            response = await self._responder.generate(
+                user_request=user_request,
+                language=language,
+                data_classification=data_classification,
+                knowledge_context=knowledge_context,
+                conversation_context=conversation_context,
+                plan_goal=plan.goal,
+                response_instructions=plan.final_response_instructions,
+                execution_results=[
+                    {
+                        "step_id": step_id,
+                        "status": result.status.value,
+                        "result": result.result,
+                        "error_code": result.error_code,
+                        "message": result.message,
+                    }
+                    for step_id, result in results
+                ],
+            )
+        response_meter = response_usage.summary()
+        run_snapshot = record_trusted_usage(
+            run_snapshot,
+            LoopUsageDelta(
+                model_calls=max(1, response_meter.model_calls),
+                total_tokens=response_meter.total_tokens,
+                estimated_cost_microusd=response_meter.estimated_cost_microusd,
+                unmetered_model_calls=(
+                    response_meter.unmetered_calls
+                    + int(response_meter.model_calls == 0)
+                ),
+                unpriced_model_calls=(
+                    response_meter.unpriced_calls
+                    + int(response_meter.model_calls == 0)
+                ),
+            ),
+            expected_version=run_snapshot.version,
+        )
+        run_snapshot = transition_run(
+            run_snapshot, HarnessState.COMPLETED, expected_version=run_snapshot.version
         )
         return AgentRunResult(
             status="completed",
@@ -290,5 +516,7 @@ class AgentCore:
             guardrails=guardrail_decision,
             step_results=tuple(results),
             knowledge_sources=knowledge_sources,
+
+            harness_snapshot=run_snapshot,
             response=response,
         )

@@ -1,10 +1,16 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from dataclasses import dataclass, replace
 from typing import ClassVar, Protocol
 from uuid import UUID
 
+from dang.core.harness import HarnessSnapshot
+from dang.core.harness_persistence import (
+    HarnessPersistenceError,
+    SupabaseHarnessCheckpointStore,
+)
 from dang.tools.recovery import RecoveryAction, RecoveryPlan, RunRecoveryCoordinator
 from dang.tools.supabase_execution_persistence import (
     RunLease,
@@ -17,11 +23,22 @@ class RecoveryActionHandler(Protocol):
     async def handle(self, *, plan: RecoveryPlan, lease: RunLease) -> str: ...
 
 
+class HarnessAwareRecoveryActionHandler(Protocol):
+    async def handle_with_harness(
+        self,
+        *,
+        plan: RecoveryPlan,
+        lease: RunLease,
+        harness_snapshot: HarnessSnapshot,
+    ) -> str: ...
+
+
 @dataclass(frozen=True)
 class RecoveryWorkerResult:
     outcome: str
     plan: RecoveryPlan | None = None
     detail: str = ""
+    harness_snapshot: HarnessSnapshot | None = None
 
 
 class LeaseRenewalError(RuntimeError):
@@ -56,6 +73,7 @@ class RecoveryWorker:
         worker_id: str,
         lease_seconds: int = 60,
         heartbeat_interval_seconds: float | None = None,
+        checkpoint_store: SupabaseHarnessCheckpointStore | None = None,
     ) -> None:
         if not 1 <= len(worker_id.strip()) <= 128:
             raise ValueError("Worker ID must contain between 1 and 128 characters")
@@ -74,6 +92,24 @@ class RecoveryWorker:
         self._worker_id = worker_id.strip()
         self._lease_seconds = lease_seconds
         self._heartbeat_interval = heartbeat_interval
+        self._checkpoint_store = checkpoint_store
+
+    @staticmethod
+    def _validate_owned_lease(
+        lease: RunLease, *, run_id: UUID, worker_id: str
+    ) -> None:
+        if (
+            lease.outcome != RunLeaseOutcome.ACQUIRED
+            or lease.run_id != run_id
+            or lease.worker_id != worker_id
+            or not isinstance(lease.lease_token, UUID)
+            or not isinstance(lease.expires_at, datetime)
+        ):
+            raise LeaseRenewalUnconfirmed("Acquired run lease response is incomplete or mismatched")
+        if lease.expires_at.tzinfo is None or lease.expires_at.utcoffset() is None:
+            raise LeaseRenewalUnconfirmed("Run lease expiry is not timezone-aware")
+        if lease.expires_at <= datetime.now(UTC):
+            raise LeaseRenewalUnconfirmed("Run lease is already expired")
 
     async def _inspect_and_handle(
         self, *, organization_id: UUID, run_id: UUID, lease: RunLease
@@ -83,6 +119,29 @@ class RecoveryWorker:
             run_id=run_id,
         )
         plan = replace(plan, organization_id=organization_id)
+        harness_snapshot = None
+        if self._checkpoint_store is not None:
+            try:
+                harness_snapshot = await self._checkpoint_store.load_latest(
+                    organization_id=organization_id,
+                    run_id=run_id,
+                )
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                # Any checkpoint-store failure is a hard stop: never fall back to
+                # legacy execution when durable state could not be verified.
+                error_code = (
+                    str(exc)
+                    if isinstance(exc, HarnessPersistenceError)
+                    else "HARNESS_CHECKPOINT_STORE_UNAVAILABLE"
+                )
+                return RecoveryWorkerResult(
+                    outcome="blocked_checkpoint",
+                    plan=plan,
+                    detail=error_code,
+                )
+
         if plan.action not in self._DELEGATABLE_ACTIONS:
             return RecoveryWorkerResult(
                 outcome="deferred",
@@ -91,11 +150,35 @@ class RecoveryWorker:
                     "This recovery state is observational, approval-gated, "
                     "ambiguous, or unsafe for automatic execution"
                 ),
+                harness_snapshot=harness_snapshot,
             )
 
-        detail = await self._handler.handle(plan=plan, lease=lease)
+        if harness_snapshot is not None:
+            handler = getattr(self._handler, "handle_with_harness", None)
+            if handler is None:
+                return RecoveryWorkerResult(
+                    outcome="deferred",
+                    plan=plan,
+                    detail=(
+                        "A durable Harness checkpoint was restored, but the configured "
+                        "recovery handler cannot consume it; execution was not resumed"
+                    ),
+                    harness_snapshot=harness_snapshot,
+                )
+            detail = await handler(
+                plan=plan,
+                lease=lease,
+                harness_snapshot=harness_snapshot,
+            )
+        else:
+            detail = await self._handler.handle(plan=plan, lease=lease)
         outcome = "deferred" if detail.startswith("deferred:") else "handled"
-        return RecoveryWorkerResult(outcome=outcome, plan=plan, detail=detail)
+        return RecoveryWorkerResult(
+            outcome=outcome,
+            plan=plan,
+            detail=detail,
+            harness_snapshot=harness_snapshot,
+        )
 
     async def _renew_while_running(
         self,
@@ -131,6 +214,19 @@ class RecoveryWorker:
                 raise LeaseOwnershipLost(
                     "Database rejected renewal of the current run lease"
                 )
+            try:
+                self._validate_owned_lease(
+                    renewed,
+                    run_id=run_id,
+                    worker_id=self._worker_id,
+                )
+                if renewed.lease_token != lease.lease_token:
+                    raise LeaseRenewalUnconfirmed(
+                        "Renewed lease fencing token changed unexpectedly"
+                    )
+            except LeaseRenewalUnconfirmed:
+                operation.cancel()
+                raise
 
     async def _run_with_heartbeat(
         self, *, organization_id: UUID, run_id: UUID, lease: RunLease
@@ -187,16 +283,20 @@ class RecoveryWorker:
                 outcome=lease.outcome.value,
                 detail="Run was not claimed; no recovery action was attempted",
             )
-        if lease.lease_token is None:
-            raise ValueError("Acquired run lease did not include a fencing token")
+        self._validate_owned_lease(
+            lease,
+            run_id=run_id,
+            worker_id=self._worker_id,
+        )
 
         try:
-            return await self._run_with_heartbeat(
+            result = await self._run_with_heartbeat(
                 organization_id=organization_id,
                 run_id=run_id,
                 lease=lease,
             )
         except LeaseOwnershipLost:
+            # The lease may already belong to another worker. Never release it.
             return RecoveryWorkerResult(
                 outcome="lease_lost",
                 detail=(
@@ -205,17 +305,35 @@ class RecoveryWorker:
                 ),
             )
         except LeaseRenewalUnconfirmed:
+            # A timeout is ambiguous: releasing could let another worker repeat
+            # an external side effect that cancellation did not actually stop.
+            # Leave the lease to expire naturally instead.
             return RecoveryWorkerResult(
                 outcome="lease_unconfirmed",
                 detail=(
                     "Lease renewal could not be confirmed; recovery stopped. "
-                    "Observe the external execution before considering a retry."
+                    "The lease was left to expire; observe the external execution "
+                    "before considering a retry."
                 ),
             )
-        finally:
-            await self._persistence.release_run_lease(
-                organization_id=organization_id,
-                run_id=run_id,
-                worker_id=self._worker_id,
-                lease_token=lease.lease_token,
+
+        # Only a normally completed recovery path releases its lease. Exceptions
+        # and task cancellation leave it fenced until natural expiry.
+        released = await self._persistence.release_run_lease(
+            organization_id=organization_id,
+            run_id=run_id,
+            worker_id=self._worker_id,
+            lease_token=lease.lease_token,
+        )
+        if released is not True:
+            return RecoveryWorkerResult(
+                outcome="lease_release_unconfirmed",
+                plan=result.plan,
+                detail=(
+                    "Recovery work completed, but the database did not confirm "
+                    "lease release. Do not retry this operation until its recorded "
+                    "execution outcome has been inspected."
+                ),
+                harness_snapshot=result.harness_snapshot,
             )
+        return result

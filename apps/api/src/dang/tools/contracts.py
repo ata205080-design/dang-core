@@ -3,12 +3,12 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from jsonschema.exceptions import SchemaError
 from jsonschema.validators import validator_for
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class RiskLevel(StrEnum):
@@ -90,10 +90,22 @@ class ToolDefinition(StrictModel):
     allowed_roles: set[str] = Field(min_length=1)
     risk_level: RiskLevel
     approval_required: bool = False
-    workflow_id: str = Field(min_length=1, max_length=128)
+    execution_provider: Literal["local", "api", "mcp", "n8n"] = "n8n"
+    execution_target_ref: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$")
+    workflow_id: str | None = Field(default=None, min_length=1, max_length=128)
     input_schema: dict[str, Any]
     output_schema: dict[str, Any] = Field(default_factory=dict)
     timeout_seconds: int = Field(default=30, ge=1, le=300)
+
+    @model_validator(mode="after")
+    def validate_execution_target(self) -> ToolDefinition:
+        if self.execution_provider == "n8n" and not self.workflow_id:
+            raise ValueError("n8n tools must define a workflow_id")
+        if self.execution_provider != "n8n" and not self.execution_target_ref:
+            raise ValueError("Non-n8n tools must define an execution_target_ref")
+        if self.execution_provider == "n8n" and self.execution_target_ref is not None:
+            raise ValueError("n8n tools cannot define an execution_target_ref")
+        return self
 
     @field_validator("input_schema")
     @classmethod
@@ -136,6 +148,34 @@ class ToolExecutionRequest(StrictModel):
         return value
 
 
+class ExecutorResult(StrictModel):
+    """Provider-neutral, validated result returned by every tool executor."""
+
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+    status: Literal["accepted", "succeeded", "failed"]
+    result: dict[str, Any] | None = None
+    execution_id: str | None = Field(default=None, min_length=1, max_length=200)
+    error_code: str | None = Field(default=None, min_length=1, max_length=128)
+    message: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def validate_execution_outcome(self) -> ExecutorResult:
+        if self.status == "succeeded":
+            if self.result is None:
+                raise ValueError("A succeeded executor response must include a result object")
+            if self.error_code is not None:
+                raise ValueError("A succeeded executor response cannot include an error code")
+        elif self.status == "failed":
+            if self.result is not None:
+                raise ValueError("A failed executor response cannot include a success result")
+            if not self.error_code:
+                raise ValueError("A failed executor response must include a stable error code")
+        elif self.result is not None or self.error_code is not None:
+            raise ValueError("An accepted executor response cannot claim a terminal outcome")
+        return self
+
+
 class ToolExecutionResult(StrictModel):
     request_id: UUID
     status: ExecutionStatus
@@ -144,4 +184,5 @@ class ToolExecutionResult(StrictModel):
     message: str | None = None
     workflow_execution_id: str | None = None
     approval_id: UUID | None = None
+    operation_id: UUID | None = None
     completed_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

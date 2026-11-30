@@ -77,3 +77,25 @@ A fresh read-only catalog audit confirmed:
 The CI workflow uses `tests/sql/bootstrap_knowledge_schema.sql` to create a minimal disposable schema and then applies selected feature migrations. This is useful for feature-level SQL regression tests, but it is not a replay of the canonical seven-migration baseline and must not be represented as proof that the production database can be rebuilt from Git.
 
 The current release requirement is therefore 7 exact baseline SQL files recovered + 33 current feature SQL files reviewed/replayed in timestamp order (40 total source migrations for a clean reconstruction, subject to any newly added migrations). Until that source chain is complete and verified, canonical deployment remains blocked.
+
+## Baseline gate hardening — 2026-11-30
+
+CI behavior note (2026-11-30): the Python Quality workflow reports missing baseline sources in non-strict mode so the diagnostic does not force every feature-test run to fail before its test results can be evaluated. This is not a release waiver. The strict command `python scripts/check_migration_baseline.py --strict` remains a required pre-deployment gate, and canonical database migration remains blocked until all seven exact source files are recovered and replayed on a disposable project.
+
+The strict baseline source check now rejects zero-byte SQL placeholders as missing canonical sources. A filename-only or empty-file placeholder cannot satisfy the source-of-truth gate. A regression test covers this case. This does not recover the seven missing SQL bodies and does not change the deployment block; exact original migration sources are still required.
+
+
+## Full branch-source audit — 2026-11-30
+
+A read-only GitHub branch audit checked the migration directory on all 11 non-main branches currently listed by the repository. None contains any of the seven canonical baseline filenames/versions listed above. The main branch has no `supabase/migrations` directory and is still the initial empty baseline. The non-main branches each contain feature migration files, but no exact source for the seven applied baseline migrations.
+
+This closes the repository-branch search path: creating empty placeholders, copying feature migrations, or reconstructing baseline SQL from the current live catalog would not satisfy the source-recovery requirement.
+
+### Accepted recovery sources
+
+The seven files must now be obtained from one of these authoritative sources:
+1. The original development machine or original project workspace where the migrations were authored.
+2. A verified backup/export of the original migration source files, with filenames and version identifiers preserved.
+3. An owner-approved source-control repository or archive that can establish provenance and integrity.
+
+A live schema dump may be used for a separate schema-diff/reconciliation exercise, but it must not be relabeled as the original migration history. Until authoritative source files are recovered, no clean-rebuild claim or canonical deployment is permitted.
