@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 from uuid import UUID
@@ -342,7 +342,12 @@ class SupabaseOperationLedger:
             raise ValueError("Operation lease renewal RPC returned an unknown outcome")
         if response.get("lease_generation") != lease_generation:
             raise ValueError("Operation lease generation changed during renewal")
-        return self._datetime(response.get("lease_expires_at"), "lease_expires_at")
+        expires_at = self._datetime(response.get("lease_expires_at"), "lease_expires_at")
+        if expires_at.tzinfo is None or expires_at.utcoffset() is None:
+            raise ValueError("Operation lease renewal expiry must be timezone-aware")
+        if expires_at <= datetime.now(UTC):
+            raise ValueError("Operation lease renewal expiry must be in the future")
+        return expires_at
 
     async def reconcile_expired_operations(self, *, limit: int = 100) -> int:
         result = await self._client.rpc(
