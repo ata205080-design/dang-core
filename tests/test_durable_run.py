@@ -96,6 +96,29 @@ def test_request_fingerprint_changes_when_classification_changes():
     assert internal != confidential
 
 
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"user_request": None}, "User request"),
+        ({"user_request": 42}, "User request"),
+        ({"language": None}, "Language"),
+        ({"language": []}, "Language"),
+        ({"data_classification": None}, "data classification"),
+        ({"data_classification": []}, "data classification"),
+    ],
+)
+def test_request_fingerprint_rejects_malformed_input_types(overrides, message):
+    arguments = {
+        "user_request": "Check inventory",
+        "language": "en",
+        "data_classification": "internal",
+    }
+    arguments.update(overrides)
+
+    with pytest.raises(ValueError, match=message):
+        request_fingerprint(**arguments)
+
+
 @pytest.mark.asyncio
 async def test_begin_creates_run_and_claims_fenced_lease():
     org, actor, request_id = uuid4(), uuid4(), uuid4()
