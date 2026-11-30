@@ -33,6 +33,10 @@ def test_settings_can_be_constructed_without_loading_process_environment() -> No
     assert settings.dang_llm_max_output_tokens == 8192
     assert settings.dang_llm_preferred_providers == "gemini,ollama,openai"
     assert settings.dang_llm_allow_cloud is True
+    assert settings.google_cloud_region == "eu"
+    assert settings.dang_audio_stt_model == "gemini-3.5-transcribe"
+    assert settings.dang_audio_tts_model == "gemini-3.8-flash-lite-tts"
+    assert settings.dang_audio_max_upload_bytes == 14 * 1024 * 1024
 
 
 def test_recovery_requires_its_existing_credentials_when_enabled() -> None:
@@ -326,3 +330,14 @@ def test_llm_provider_credentials_are_secret_strings(
     assert settings.dang_llm_openai_api_key.get_secret_value() == "openai-private-key"
     assert "gemini-private-key" not in repr(settings)
     assert "openai-private-key" not in repr(settings)
+
+
+@pytest.mark.parametrize("value", ["1023", "14680065", "invalid"])
+def test_audio_upload_limit_is_bounded_and_typed(
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+) -> None:
+    monkeypatch.setenv("DANG_AUDIO_MAX_UPLOAD_BYTES", value)
+
+    with pytest.raises(ValueError):
+        get_settings()
