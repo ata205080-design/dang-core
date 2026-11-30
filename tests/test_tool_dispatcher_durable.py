@@ -297,6 +297,39 @@ async def test_stale_lease_owner_cannot_report_terminal_success(durable_setup):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("replay_status", ["succeeded", "failed"])
+@pytest.mark.parametrize("sensitive_key", ["access_token", "api-key", "nestedAuthorization"])
+async def test_durable_replay_rejects_sensitive_result_keys(
+    durable_setup, replay_status, sensitive_key
+):
+    context, registry, idempotency, approvals, request, executor = durable_setup
+    replay = {
+        "request_id": str(context.request_id),
+        "status": replay_status,
+        "result": {sensitive_key: {"deep": "must-not-be-returned"}},
+    }
+    persistence = DurablePersistenceFake(
+        outcome=ReservationOutcome.REPLAYED,
+        replay=replay,
+    )
+    dispatcher = ToolDispatcher(
+        registry=registry,
+        idempotency=idempotency,
+        approvals=approvals,
+        executor=executor,
+        execution_persistence=persistence,
+    )
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.FAILED
+    assert result.error_code == "IDEMPOTENCY_REPLAY_SENSITIVE_RESULT"
+    assert result.result is None
+    assert executor.calls == 0
+    assert persistence.completions == []
+
+
+@pytest.mark.asyncio
 async def test_durable_replay_is_checked_against_output_schema(durable_setup):
     context, registry, idempotency, approvals, request, executor = durable_setup
     tool = await registry.get(context.organization_id, request.tool_id)
