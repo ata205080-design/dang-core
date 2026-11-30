@@ -14,6 +14,7 @@ from dang.integrations.supabase_identity import (
     IdentityProviderUnavailableError,
 )
 from dang.models.catalog import GoogleModelCatalogService
+from dang.models.execution import lifecycle_allows_execution
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/v1/models", tags=["models"])
@@ -69,6 +70,16 @@ async def list_model_catalog(
             if isinstance(audio_runtime, AudioRuntime)
             else None
         )
+        preview_raw = os.getenv(
+            "DANG_LLM_GEMINI_PREVIEW_MODELS_ENABLED",
+            "false",
+        ).strip().lower()
+        if preview_raw not in {"true", "false"}:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Gemini preview model setting must be true or false",
+            )
+        allow_preview = preview_raw == "true"
         for model in catalog["models"]:
             tasks = set(
                 registry.capabilities_for(
@@ -98,6 +109,11 @@ async def list_model_catalog(
                     ):
                         tasks.add("generate_content")
                         break
+            if not lifecycle_allows_execution(
+                model.get("lifecycle_status", "unspecified"),
+                allow_preview=allow_preview,
+            ):
+                tasks.clear()
             model["registered_execution_tasks"] = sorted(tasks)
             model["execution_eligible"] = bool(tasks)
         return catalog
