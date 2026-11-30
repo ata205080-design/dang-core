@@ -1,6 +1,8 @@
 import re
 from pathlib import Path
 
+import pytest
+
 
 ROOT = Path(__file__).resolve().parents[1]
 PROXY_CONFIG = ROOT / "deploy" / "egress-proxy" / "squid.conf"
@@ -59,9 +61,6 @@ def test_egress_proxy_allowlist_entries_are_exact_fqdns_only():
     for entry in entries:
         assert entry == entry.lower()
         assert EXACT_FQDN.fullmatch(entry), f"Not an exact normalized FQDN: {entry}"
-
-
-import pytest
 
 
 @pytest.mark.parametrize("fqdn", ["example.com", "api.example.co.uk", "a-b.example.io"])
