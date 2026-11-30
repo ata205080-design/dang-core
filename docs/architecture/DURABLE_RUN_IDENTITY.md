@@ -28,6 +28,18 @@ The persistence adapter continues to accept the previous `sha256:v1:` representa
 
 The RPC is executable only by `service_role`; `anon` and `authenticated` cannot call it. The SECURITY DEFINER function still checks that the supplied actor is an active member of the supplied organization. The actor ID must originate from verified server-side identity context and must never be accepted from model output or an untrusted request body.
 
+## Lifecycle building blocks implemented
+
+The backend now includes these separately testable building blocks:
+
+- Atomic actor-bound create-or-replay with immutable request fingerprint.
+- Fenced run lease claim, renewal, and release RPCs.
+- Fenced run-step persistence and append-only Harness checkpoint snapshots.
+- A terminal completion RPC that locks the run, verifies the current worker/token/expiry, writes `succeeded` or `failed`, and expires the lease in the same transaction.
+- Python persistence and coordinator methods for lease renewal and terminal completion.
+
+The terminal completion SQL contract has a disposable-database test for successful completion, failed completion, stale-token rejection, duplicate terminal completion, null/unsupported status rejection, and atomic lease expiry. Python contract tests cover RPC payloads, validation, lease renewal, and completion coordination. These tests are committed but have not yet been observed running because the current GitHub Actions jobs fail before their first step.
+
 ## Lifecycle integration gate
 
 Creating a durable identity is not equivalent to executing a durable run. Before AgentCore uses this store, the runtime must:
