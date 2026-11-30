@@ -107,13 +107,13 @@ async def list_model_catalog(
                     tasks.add("embeddings")
                 language_detector = getattr(ingestion, "_language_detector", None)
                 if (
-                    "generate_content" in model.get("capabilities", [])
+                    "text_generation" in model.get("capabilities", [])
                     and getattr(language_detector, "model", None) == model["id"]
                 ):
                     tasks.add("language_detection")
             if (
                 model["surface"] == "gemini_developer_api"
-                and "generate_content" in model.get("capabilities", [])
+                and "text_generation" in model.get("capabilities", [])
             ):
                 model_router = getattr(request.app.state, "model_router", None)
                 providers = getattr(model_router, "_providers", {})
