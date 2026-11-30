@@ -44,6 +44,7 @@ class GeminiProvider(_HTTPProvider):
             + f"/models/{model}:generateContent"
         )
         self._api_key = api_key
+        self._allow_preview_models = allow_preview_models
         self._model_url = (
             validate_provider_base_url(base_url, allow_loopback_http=False)
             + f"/models/{model}"
@@ -84,6 +85,33 @@ class GeminiProvider(_HTTPProvider):
                 )
             try:
                 metadata = response.json()
+                if not isinstance(metadata, dict):
+                    raise ValueError
+                lifecycle = str(
+                    metadata.get("lifecycleStatus")
+                    or metadata.get("launchStage")
+                    or ""
+                ).lower()
+                descriptive_text = " ".join(
+                    str(metadata.get(field, ""))
+                    for field in ("name", "displayName", "description")
+                ).lower()
+                retired_markers = ("retired", "deprecated", "end_of_life", "discontinued")
+                preview_markers = ("preview", "experimental", "-exp", "_exp")
+                if any(marker in lifecycle or marker in descriptive_text for marker in retired_markers):
+                    raise ProviderRejectedError(
+                        "Gemini model is retired or deprecated"
+                    )
+                if (
+                    not self._allow_preview_models
+                    and any(
+                        marker in lifecycle or marker in descriptive_text
+                        for marker in preview_markers
+                    )
+                ):
+                    raise ProviderRejectedError(
+                        "Gemini preview or experimental model is disabled"
+                    )
                 methods = metadata.get("supportedGenerationMethods")
                 if not isinstance(methods, list) or "generateContent" not in methods:
                     raise ValueError
