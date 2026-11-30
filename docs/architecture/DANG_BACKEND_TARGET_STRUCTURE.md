@@ -204,3 +204,61 @@ Validation status: source changes and test files are committed, but this branch 
 - Extended route registration tests to cover the extracted endpoints. Existing Agent API and operation endpoint regression tests remain in place.
 
 These are structural extractions only. The internal recovery batch endpoint is not a public durable-run API; authenticated run retrieval/resume and human handoff remain unimplemented until the canonical run-creation/lease contract is safely available. Tests remain unverified pending a usable CI runner.
+
+
+## 9. Cloud-native deployment update — Docker removed from the target
+
+**This section supersedes the Docker-related entries in Section 3 and the earlier deployment wording in Section 4.** The active deployment target is a native Python cloud service connected directly to GitHub. The developer's local machine does not need Docker, a container runtime, or a local build environment.
+
+The revised deployment-related tree is:
+
+```text
+dang-core/
+├── apps/
+│   └── api/
+│       └── src/dang/                 # Existing FastAPI application
+├── worker/                           # Separate worker processes; future cloud services
+├── tests/
+├── infra/
+│   ├── cloud/
+│   │   └── render/                   # Cloud deployment notes/configuration
+│   ├── redis/                        # Only if separately approved and required
+│   ├── deployment/
+│   └── monitoring/
+├── deploy/
+│   └── egress-proxy/                 # Proxy artifacts; deploy independently of API
+├── scripts/
+├── docs/
+│   ├── architecture/
+│   └── operations/
+│       └── RENDER_GITHUB_DEPLOYMENT.md
+├── .github/workflows/
+├── .env.example
+├── pyproject.toml
+├── README.md
+└── render.yaml
+```
+
+Do not add `Dockerfile`, `docker-compose.yml`, or `infra/docker/` to the target structure. Docker is not a required development, CI, build, or deployment dependency.
+
+### Render API service
+
+- Blueprint: repository-root `render.yaml`.
+- Runtime: Render native Python runtime (not Docker).
+- Build: `python -m pip install --upgrade pip && python -m pip install .`.
+- Start: `python -m uvicorn dang.main:create_app --factory --host 0.0.0.0 --port $PORT`.
+- Health check: `GET /health`.
+- Automatic deploy: every commit pushed to the branch selected in the Render Blueprint.
+- Secrets: enter `SUPABASE_URL` and `SUPABASE_SECRET_KEY` in Render's Environment settings; never commit production values.
+
+The root `pyproject.toml` already configures setuptools to install the package from `apps/api/src`. The start command uses the side-effect-free FastAPI factory implemented in `dang/main.py`.
+
+### Deployment scope and safety
+
+The first Blueprint provisions only the stateless HTTP API. It deliberately leaves AgentCore, audio, knowledge ingestion, recovery, operation workers, and schedulers disabled. The Blueprint does not provision Redis, ClamAV, OCR binaries, embedding-model hosting, background workers, or Squid. Each such dependency needs a separate cloud-service design, resource sizing, security review, and acceptance gate before enabling its feature flag.
+
+Supabase remains the approved source of truth; no replacement project or migration is part of this change. Do not store durable user files or model weights on the API service's ephemeral filesystem. Remote-tool egress remains gated until proxy/network isolation is validated.
+
+The service plan in the initial Blueprint is `starter` (paid). A free plan may be selected for a temporary proof-of-concept, with the understanding that free services can spin down after inactivity and are not suitable for dependable production availability.
+
+Operator steps, environment setup, verification, automatic deployment, and rollback are documented in `docs/operations/RENDER_GITHUB_DEPLOYMENT.md`. This architecture change does not itself authorize a production deployment, database writes, external integration activation, or PR merge.
