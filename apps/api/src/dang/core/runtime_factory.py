@@ -327,7 +327,8 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
             )
         if len(gemini_models) > 100 or len(set(gemini_models)) != len(gemini_models):
             raise RuntimeError("DANG_LLM_GEMINI_MODELS must contain 1 to 100 unique model IDs")
-        if any(not re.fullmatch(r"gemini-[A-Za-z0-9][A-Za-z0-9._-]{0,127}", model) for model in gemini_models):
+        model_id_pattern = r"gemini-[A-Za-z0-9][A-Za-z0-9._-]{0,127}"
+        if any(not re.fullmatch(model_id_pattern, model) for model in gemini_models):
             raise RuntimeError("DANG_LLM_GEMINI_MODELS contains an invalid Gemini model ID")
         for model in gemini_models:
             provider_id = "gemini" if len(gemini_models) == 1 else f"gemini:{model}"
