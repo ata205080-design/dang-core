@@ -316,6 +316,13 @@ def test_restore_never_bypasses_approval_required_tool_steps():
     tool = make_tool()
     approval_tool = tool.model_copy(update={"approval_required": True})
     plan = make_plan(approval_tool)
+    approval_step = plan.steps[0].model_copy(update={"approval_required": True})
+    plan = ExecutionPlan(
+        plan_id=plan.plan_id,
+        goal=plan.goal,
+        steps=(approval_step, plan.steps[1]),
+        final_response_instructions=plan.final_response_instructions,
+    )
     payload = encode_resume_envelope(
         plan=plan,
         organization_id=ORGANIZATION_ID,
