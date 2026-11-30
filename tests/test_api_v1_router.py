@@ -1,0 +1,27 @@
+from fastapi.testclient import TestClient
+
+from dang.app import create_app
+
+
+def test_v1_aggregator_preserves_existing_endpoint_paths() -> None:
+    app = create_app(supabase_client=object())
+    paths = {route.path for route in app.routes}
+
+    assert "/v1/audio/transcriptions" in paths
+    assert "/v1/knowledge/documents" in paths
+    assert "/v1/billing/subscription" in paths
+    assert "/v1/models/catalog" in paths
+    assert "/v1/privacy/account-deletion" in paths
+    assert "/v1/approvals" in paths
+    assert "/v1/agent/run" in paths
+    assert "/v1/operations/accept" in paths
+    assert "/health" in paths
+
+
+def test_health_route_reports_liveness_without_exposing_runtime_details() -> None:
+    client = TestClient(create_app(supabase_client=object()))
+
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "service": "dang-core-api"}
