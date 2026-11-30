@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Literal, Protocol
 from uuid import UUID
@@ -134,6 +134,20 @@ class DurableRunStore(Protocol):
         checkpoint_version: int,
         snapshot: dict,
     ) -> bool: ...
+
+    async def resume_run(
+        self,
+        *,
+        organization_id: UUID,
+        run_id: UUID,
+        actor_id: UUID,
+        request_id: UUID,
+        worker_id: str,
+        lease_seconds: int,
+        expected_checkpoint_version: int,
+        expected_snapshot_version: int,
+        idempotency_key: str,
+    ) -> RunLease: ...
 
 
 _TERMINAL_STATUSES = frozenset({"succeeded", "blocked", "failed", "cancelled"})
@@ -316,6 +330,66 @@ class DurableRunCoordinator:
         ):
             raise DurableRunLeaseUnavailable("DURABLE_RUN_RENEWAL_FENCE_INVALID")
         return renewed
+
+    async def resume(
+        self,
+        record: DurableRunRecord,
+        *,
+        actor_id: UUID,
+        expected_checkpoint_version: int,
+        expected_snapshot_version: int,
+        idempotency_key: str,
+    ) -> DurableRunStart:
+        """Resume an actor-owned waiting run using a fresh fenced lease.
+
+        The actor ID must come from verified server authentication context.
+        The database independently verifies active membership and ownership.
+        Approval-waiting runs are never resumed through this generic path.
+        """
+        if actor_id != record.actor_id:
+            raise DurableRunActorNotAuthorized("DURABLE_RUN_ACTOR_NOT_AUTHORIZED")
+        if record.status not in {"waiting_for_user", "paused"}:
+            return DurableRunStart(outcome="not_claimable", record=record)
+        if not isinstance(expected_checkpoint_version, int) or expected_checkpoint_version < 1:
+            raise ValueError("Checkpoint version must be positive")
+        if not isinstance(expected_snapshot_version, int) or expected_snapshot_version < 0:
+            raise ValueError("Snapshot version must be non-negative")
+        if (
+            not isinstance(idempotency_key, str)
+            or not 1 <= len(idempotency_key.strip()) <= 200
+        ):
+            raise ValueError("Resume idempotency key must contain 1 to 200 characters")
+        lease = await self._store.resume_run(
+            organization_id=record.organization_id,
+            run_id=record.run_id,
+            actor_id=actor_id,
+            request_id=record.request_id,
+            worker_id=self._worker_id,
+            lease_seconds=self._lease_seconds,
+            expected_checkpoint_version=expected_checkpoint_version,
+            expected_snapshot_version=expected_snapshot_version,
+            idempotency_key=idempotency_key.strip(),
+        )
+        if not isinstance(lease, RunLease) or lease.run_id != record.run_id:
+            raise DurableRunStoreContractError("DURABLE_RUN_RESUME_LEASE_INVALID")
+        if lease.outcome == RunLeaseOutcome.ACQUIRED:
+            if (
+                not isinstance(lease.lease_token, UUID)
+                or lease.worker_id != self._worker_id
+                or not isinstance(lease.expires_at, datetime)
+                or lease.expires_at.tzinfo is None
+                or lease.expires_at.utcoffset() is None
+                or lease.expires_at <= datetime.now(UTC)
+            ):
+                raise DurableRunLeaseUnavailable("DURABLE_RUN_RESUME_FENCE_INVALID")
+            return DurableRunStart(
+                outcome="acquired",
+                record=replace(record, status="running"),
+                lease=lease,
+            )
+        if lease.outcome == RunLeaseOutcome.BUSY:
+            return DurableRunStart(outcome="busy", record=record)
+        return DurableRunStart(outcome="not_claimable", record=record)
 
     async def suspend(
         self,
@@ -541,4 +615,29 @@ class SupabaseDurableRunStore:
             state=state,
             checkpoint_version=checkpoint_version,
             snapshot=snapshot,
+        )
+
+    async def resume_run(
+        self,
+        *,
+        organization_id: UUID,
+        run_id: UUID,
+        actor_id: UUID,
+        request_id: UUID,
+        worker_id: str,
+        lease_seconds: int,
+        expected_checkpoint_version: int,
+        expected_snapshot_version: int,
+        idempotency_key: str,
+    ) -> RunLease:
+        return await self._persistence.resume_run(
+            organization_id=organization_id,
+            run_id=run_id,
+            actor_id=actor_id,
+            request_id=request_id,
+            worker_id=worker_id,
+            lease_seconds=lease_seconds,
+            expected_checkpoint_version=expected_checkpoint_version,
+            expected_snapshot_version=expected_snapshot_version,
+            idempotency_key=idempotency_key,
         )
