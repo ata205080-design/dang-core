@@ -44,6 +44,7 @@ from dang.tools.recovery_batch import RecoveryBatchRunner
 from dang.tools.recovery_runtime import build_recovery_batch_runner
 from dang.tools.recovery_verifiers import ToolEffectVerifierRegistry
 from dang.tools.operation_scheduler import build_operation_scheduler
+from dang.tools.egress_policy import require_egress_policy_acknowledgement
 
 logger = logging.getLogger(__name__)
 agent_bearer = HTTPBearer(auto_error=False)
@@ -130,6 +131,7 @@ def create_app(
 
     recovery_enabled = os.getenv("DANG_RECOVERY_ENABLED", "").lower() == "true"
     if recovery_batch_runner is None and recovery_enabled:
+        require_egress_policy_acknowledgement()
         recovery_batch_runner, configured_key = _configured_recovery_runner(supabase_client)
         recovery_webhook_key = recovery_webhook_key or configured_key
 
