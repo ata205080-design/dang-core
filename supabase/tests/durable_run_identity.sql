@@ -8,7 +8,7 @@ declare
     v_second_actor uuid := gen_random_uuid();
     v_non_member uuid := gen_random_uuid();
     v_request uuid := gen_random_uuid();
-    v_fingerprint text := 'sha256:v1:' || repeat('a', 64);
+    v_fingerprint text := 'sha256:v2:' || repeat('a', 64);
     v_replay jsonb;
     v_result jsonb;
 begin
@@ -31,7 +31,7 @@ begin
     end if;
 
     v_result := public.create_or_get_agent_run(
-        v_org, v_actor, v_request, 'sha256:v1:' || repeat('b', 64)
+        v_org, v_actor, v_request, 'sha256:v2:' || repeat('b', 64)
     );
     if v_result->>'outcome' <> 'conflict' then
         raise exception 'Changed request fingerprint must conflict, got %', v_result;
