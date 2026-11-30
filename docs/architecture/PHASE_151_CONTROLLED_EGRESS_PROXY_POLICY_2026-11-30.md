@@ -24,6 +24,12 @@ The proxy must be reachable only from the DANG application network. Do not
 publish port 3128 publicly. The source CIDR in the Squid template
 (`172.30.0.0/16`) must be replaced with the actual isolated application subnet.
 
+At deployment, mount `squid.conf` as `/etc/squid/squid.conf` and copy the
+operator-populated `allowed_domains.example.txt` to
+`/etc/squid/allowed_domains.txt`. Keep that allowlist under change control; do
+not add wildcard or parent-domain entries unless each subdomain is explicitly
+approved.
+
 ## Deployment topology requirements
 
 - Put DANG workers and the proxy on a private client network.
