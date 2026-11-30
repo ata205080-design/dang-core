@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import os
 import re
+
+import httpx
 from collections.abc import Mapping
 from uuid import UUID
 
@@ -304,6 +306,85 @@ def build_mcp_targets_from_environment() -> dict[tuple[UUID, str], McpTarget]:
     return targets
 
 
+def _discover_gemini_generate_models(
+    *,
+    api_key: str,
+    allow_preview: bool,
+) -> list[str]:
+    """Discover all API-key-visible Gemini models that advertise generateContent."""
+    url = "https://generativelanguage.googleapis.com/v1beta/models"
+    model_pattern = re.compile(r"models/(gemini-[A-Za-z0-9][A-Za-z0-9._-]{0,127})")
+    retired_markers = ("retired", "deprecated", "discontinued", "end_of_life")
+    preview_markers = ("preview", "experimental", "-exp", "_exp")
+    discovered: list[str] = []
+    page_token: str | None = None
+
+    try:
+        with httpx.Client(timeout=15.0, follow_redirects=False) as client:
+            for _ in range(20):
+                params: dict[str, str | int] = {"pageSize": 100}
+                if page_token:
+                    params["pageToken"] = page_token
+                response = client.get(
+                    url,
+                    params=params,
+                    headers={"x-goog-api-key": api_key},
+                )
+                response.raise_for_status()
+                payload = response.json()
+                if not isinstance(payload, dict):
+                    raise RuntimeError("Gemini model catalog returned an invalid response")
+                models = payload.get("models", [])
+                if not isinstance(models, list):
+                    raise RuntimeError("Gemini model catalog returned an invalid model list")
+                for model in models:
+                    if not isinstance(model, dict):
+                        continue
+                    name = model.get("name")
+                    if not isinstance(name, str):
+                        continue
+                    match = model_pattern.fullmatch(name)
+                    if match is None:
+                        continue
+                    methods = model.get("supportedGenerationMethods")
+                    if not isinstance(methods, list) or "generateContent" not in methods:
+                        continue
+                    lifecycle = str(
+                        model.get("lifecycleStatus") or model.get("launchStage") or ""
+                    ).lower()
+                    description = " ".join(
+                        str(model.get(field, ""))
+                        for field in ("name", "displayName", "description")
+                    ).lower()
+                    if any(
+                        marker in lifecycle or marker in description
+                        for marker in retired_markers
+                    ):
+                        continue
+                    if not allow_preview and any(
+                        marker in lifecycle or marker in description
+                        for marker in preview_markers
+                    ):
+                        continue
+                    discovered.append(match.group(1))
+                page_token = payload.get("nextPageToken")
+                if not isinstance(page_token, str) or not page_token:
+                    break
+            if page_token:
+                raise RuntimeError(
+                    "Gemini model catalog exceeded the 2000-model pagination safety limit"
+                )
+    except httpx.HTTPError as exc:
+        raise RuntimeError("Gemini model discovery is temporarily unavailable") from exc
+
+    unique_models = list(dict.fromkeys(discovered))
+    if not unique_models:
+        raise RuntimeError(
+            "No Gemini models with generateContent are available to the configured API key"
+        )
+    return unique_models
+
+
 def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPolicy]:
     languages = _csv_setting("DANG_LLM_LANGUAGES")
     tasks = frozenset({"planning", "response", "summarization"})
@@ -324,6 +405,15 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
         "DANG_LLM_GEMINI_PREVIEW_MODELS_ENABLED",
         False,
     )
+    if len(gemini_models) == 1 and gemini_models[0].lower() in {"all", "*"}:
+        if not gemini_key:
+            raise RuntimeError("DANG_LLM_GEMINI_API_KEY is required for dynamic Gemini discovery")
+        gemini_models = _discover_gemini_generate_models(
+            api_key=gemini_key,
+            allow_preview=allow_preview_models,
+        )
+    elif any(value.lower() in {"all", "*"} for value in gemini_models):
+        raise RuntimeError("The Gemini all-model selector cannot be combined with explicit model IDs")
     if gemini_key or gemini_models:
         if not gemini_key or not gemini_models:
             raise RuntimeError(
