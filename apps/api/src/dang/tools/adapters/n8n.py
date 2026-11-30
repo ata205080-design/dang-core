@@ -61,7 +61,10 @@ class N8nAdapter:
             or "\r" in shared_secret
             or "\n" in shared_secret
         ):
-            raise ValueError("The gateway secret must contain at least 32 characters and at most 4096 safe characters")
+            raise ValueError(
+                "The gateway secret must contain at least 32 characters "
+                "and at most 4096 safe characters"
+            )
         if (
             isinstance(timeout_seconds, bool)
             or not isinstance(timeout_seconds, int)
