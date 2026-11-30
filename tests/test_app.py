@@ -454,3 +454,78 @@ def test_operation_accept_endpoint_rejects_caller_supplied_actor_identity():
 
     assert response.status_code == 422
     assert agent.calls == []
+
+
+
+class KnowledgeWorkerFake:
+    async def run_batch(self, *, limit=10):
+        return type(
+            "KnowledgeBatchReport",
+            (),
+            {"claimed": limit, "completed": limit - 1, "failed": 0, "deferred": 1},
+        )()
+
+
+def test_knowledge_worker_scheduler_is_disabled_by_default(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.delenv("DANG_KNOWLEDGE_WORKER_ENABLED", raising=False)
+    application = create_app(
+        supabase_client=object(),
+        knowledge_runtime=SimpleNamespace(worker=KnowledgeWorkerFake()),
+    )
+    assert application.state.knowledge_scheduler is None
+
+
+def test_knowledge_worker_scheduler_requires_a_configured_worker(monkeypatch):
+    monkeypatch.setenv("DANG_KNOWLEDGE_WORKER_ENABLED", "true")
+    with pytest.raises(RuntimeError, match="requires a configured knowledge worker"):
+        create_app(supabase_client=object())
+
+
+def test_knowledge_worker_scheduler_starts_and_stops_with_fastapi_lifespan(monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setenv("DANG_KNOWLEDGE_WORKER_ENABLED", "true")
+    monkeypatch.setenv("DANG_KNOWLEDGE_WORKER_INTERVAL_SECONDS", "30")
+    monkeypatch.setenv("DANG_KNOWLEDGE_WORKER_BATCH_SIZE", "6")
+    application = create_app(
+        supabase_client=object(),
+        knowledge_runtime=SimpleNamespace(worker=KnowledgeWorkerFake()),
+    )
+    scheduler = application.state.knowledge_scheduler
+    assert scheduler is not None
+
+    with TestClient(application):
+        assert scheduler.running
+        job = scheduler.get_job("dang-knowledge-ingestion-poll")
+        assert job is not None
+        assert job.trigger.interval.total_seconds() == 30
+
+    assert not scheduler.running
+
+
+def test_knowledge_worker_scheduler_poll_uses_configured_batch_size(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    class RecordingKnowledgeWorker(KnowledgeWorkerFake):
+        def __init__(self):
+            self.calls = []
+
+        async def run_batch(self, *, limit=10):
+            self.calls.append(limit)
+            return await super().run_batch(limit=limit)
+
+    monkeypatch.setenv("DANG_KNOWLEDGE_WORKER_ENABLED", "true")
+    monkeypatch.setenv("DANG_KNOWLEDGE_WORKER_BATCH_SIZE", "7")
+    worker = RecordingKnowledgeWorker()
+    application = create_app(
+        supabase_client=object(),
+        knowledge_runtime=SimpleNamespace(worker=worker),
+    )
+    job = application.state.knowledge_scheduler.get_job("dang-knowledge-ingestion-poll")
+
+    assert job is not None
+    asyncio.run(job.func())
+    assert worker.calls == [7]
