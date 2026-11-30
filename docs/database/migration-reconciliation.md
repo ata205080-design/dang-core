@@ -80,4 +80,6 @@ The current release requirement is therefore 7 exact baseline SQL files recovere
 
 ## Baseline gate hardening — 2026-11-30
 
+CI behavior note (2026-11-30): the Python Quality workflow reports missing baseline sources in non-strict mode so the diagnostic does not force every feature-test run to fail before its test results can be evaluated. This is not a release waiver. The strict command `python scripts/check_migration_baseline.py --strict` remains a required pre-deployment gate, and canonical database migration remains blocked until all seven exact source files are recovered and replayed on a disposable project.
+
 The strict baseline source check now rejects zero-byte SQL placeholders as missing canonical sources. A filename-only or empty-file placeholder cannot satisfy the source-of-truth gate. A regression test covers this case. This does not recover the seven missing SQL bodies and does not change the deployment block; exact original migration sources are still required.
