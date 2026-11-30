@@ -252,3 +252,8 @@ Suspension is now designed to leave the run non-claimable. Resume remains intent
 - Idempotent replay rechecks active organization membership and actor ownership, so a retry cannot continue after the actor has been suspended.
 - Expanded SQL coverage to reject stale snapshot versions and foreign actors while asserting the suspended run and expired lease remain unchanged.
 - The migration remains unapplied and these expanded tests remain unexecuted until a working CI runner is available.
+### Phase 163 follow-up — Monotonic Harness snapshot revision
+
+- Hardened `suspend_agent_run` to require a numeric Harness snapshot version. On the first checkpoint it must be at least 1; on later suspensions it must be strictly greater than the previously persisted snapshot version, in addition to the checkpoint-version fence.
+- Updated the disposable SQL fixture snapshots to include Harness versions and added a Python coordinator test proving an unversioned snapshot is rejected before the persistence RPC.
+- Removed a duplicated trailing SQL fragment discovered during source review; the suspension migration now contains exactly one transaction and one RPC definition.
