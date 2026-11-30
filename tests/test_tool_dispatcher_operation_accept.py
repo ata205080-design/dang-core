@@ -1,7 +1,11 @@
+import hashlib
+import json
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 
+from dang.tools.approvals import ApprovalRecord
 from dang.tools.contracts import (
     ExecutionStatus,
     RiskLevel,
@@ -177,12 +181,6 @@ async def test_accept_operation_replays_succeeded_operation_without_execution():
 
 @pytest.mark.asyncio
 async def test_accept_operation_enqueues_only_after_matching_second_party_approval():
-    import hashlib
-    import json
-    from datetime import UTC, datetime, timedelta
-
-    from dang.tools.approvals import ApprovalRecord
-
     context, tool, request, executor = make_setup(
         risk_level=RiskLevel.HIGH,
         approval_required=True,
