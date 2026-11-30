@@ -33,6 +33,7 @@ def test_developer_catalog_normalizes_generation_and_embedding_methods():
     assert model["capabilities"] == ["generate_content", "count_tokens", "embeddings"]
     assert model["lifecycle_status"] == "unspecified"
     assert model["availability"] == "catalog_listed_not_execution_verified"
+    assert model["execution_eligible"] is False
     assert model["modalities"]["metadata_complete"] is False
 
 
@@ -69,6 +70,7 @@ def test_agent_platform_catalog_keeps_surface_and_actions_separate():
     assert model["surface"] == "agent_platform_model_garden"
     assert model["capabilities"] == ["model_garden_deployable"]
     assert model["availability"] == "model_garden_listed_not_inference_verified"
+    assert model["execution_eligible"] is False
 
 
 def test_catalog_discovers_both_google_surfaces_without_static_model_ids():
