@@ -122,6 +122,8 @@ class LoopUsageDelta(BaseModel):
     model_calls: int = Field(default=0, ge=0, le=300)
     total_tokens: int = Field(default=0, ge=0, le=2_000_000)
     estimated_cost_microusd: int = Field(default=0, ge=0, le=100_000_000)
+    unmetered_model_calls: int = Field(default=0, ge=0, le=300)
+    unpriced_model_calls: int = Field(default=0, ge=0, le=300)
 
 
 def record_trusted_usage(
@@ -145,6 +147,8 @@ def record_trusted_usage(
         total_tokens=current.total_tokens + delta.total_tokens,
         estimated_cost_microusd=current.estimated_cost_microusd
         + delta.estimated_cost_microusd,
+        unmetered_model_calls=current.unmetered_model_calls + delta.unmetered_model_calls,
+        unpriced_model_calls=current.unpriced_model_calls + delta.unpriced_model_calls,
     )
     return HarnessSnapshot.model_validate(
         {
