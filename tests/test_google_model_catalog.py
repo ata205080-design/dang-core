@@ -6,6 +6,7 @@ import httpx
 
 from dang.models.catalog import (
     GoogleModelCatalogService,
+    _agent_platform_catalog_host,
     _agent_platform_model,
     _developer_model,
 )
@@ -132,3 +133,11 @@ def test_catalog_discovers_both_google_surfaces_without_static_model_ids():
         assert result["execution_verification"] == "not_performed"
 
     asyncio.run(run())
+
+
+
+def test_agent_platform_catalog_uses_supported_endpoint_host_patterns():
+    assert _agent_platform_catalog_host("global") == "https://aiplatform.googleapis.com"
+    assert _agent_platform_catalog_host("us") == "https://aiplatform.us.rep.googleapis.com"
+    assert _agent_platform_catalog_host("eu") == "https://aiplatform.eu.rep.googleapis.com"
+    assert _agent_platform_catalog_host("us-central1") == "https://us-central1-aiplatform.googleapis.com"
