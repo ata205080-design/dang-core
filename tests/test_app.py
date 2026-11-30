@@ -410,3 +410,33 @@ def test_operation_accept_endpoint_rejects_missing_bearer_token():
 
     assert response.status_code == 401
     assert agent.calls == []
+
+
+def test_operation_accept_endpoint_rejects_caller_supplied_actor_identity():
+    from uuid import uuid4
+
+    agent = OperationAcceptAgentFake(None)
+    response = TestClient(
+        create_app(
+            supabase_client=object(),
+            agent_core=agent,
+            identity_provider=IdentityProviderFake(),
+        )
+    ).post(
+        "/v1/operations/accept",
+        headers={"Authorization": "Bearer user-access-token"},
+        json={
+            "organization_id": str(uuid4()),
+            "user_id": str(uuid4()),
+            "role": "owner",
+            "request": {
+                "tool_id": "inventory.update",
+                "tool_version": "1",
+                "arguments": {},
+                "idempotency_key": "inventory-update-0003",
+            },
+        },
+    )
+
+    assert response.status_code == 422
+    assert agent.calls == []
