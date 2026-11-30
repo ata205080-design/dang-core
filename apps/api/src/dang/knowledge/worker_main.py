@@ -32,7 +32,7 @@ async def run_worker() -> None:
         raise RuntimeError("Knowledge worker runtime is not configured")
     batch_size = _integer_setting("DANG_KNOWLEDGE_WORKER_BATCH_SIZE", 4, 1, 10)
     poll_seconds = settings.dang_knowledge_worker_poll_seconds
-    logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper())
+    logging.basicConfig(level=settings.log_level)
     logger = logging.getLogger(__name__)
     logger.info("Knowledge ingestion worker started")
     while True:
