@@ -1,0 +1,88 @@
+# Phase 152 — Squid Runtime Validation and Network Isolation
+
+Date: 2026-11-30
+Status: **Validation harness added; runtime execution NOT VERIFIED**
+
+## Scope
+
+This phase adds a repeatable command for checking the Squid configuration with
+the exact deployment image and probing a running private proxy. It does not
+deploy Squid, change firewall/routing rules, or enable outbound integrations.
+
+## Prerequisites
+
+- A Linux host or CI runner with Docker and curl.
+- The exact Squid container image/version intended for deployment.
+- A running Squid instance reachable only on the private application network.
+- An operator-managed allowlist containing the exact approved test FQDN.
+- A second resolvable FQDN that is intentionally absent from that allowlist.
+- The DANG application worker must not have a direct outbound route that
+  bypasses Squid. This is a network/firewall requirement, not established by
+  this script.
+
+Do not expose TCP/3128 publicly. Replace the sample client CIDR in
+`deploy/egress-proxy/squid.conf` with the actual isolated application subnet.
+The allowlist template is intentionally empty.
+
+## Run
+
+From the repository root:
+
+```bash
+chmod +x scripts/validate_egress_proxy.sh
+
+SQUID_IMAGE='your-exact-squid-image:version' \
+PROXY_URL='http://PRIVATE_PROXY_IP:3128' \
+ALLOWED_TEST_FQDN='approved.example.com' \
+BLOCKED_TEST_FQDN='unapproved.example.net' \
+./scripts/validate_egress_proxy.sh
+```
+
+The values above are examples only. Use real operator-approved test hosts and
+the exact image/version selected for the deployment. Do not add these example
+domains to a production allowlist without a documented business requirement.
+
+The script:
+1. Runs `squid -k parse` inside the supplied Squid image against the checked-in
+   configuration and allowlist template.
+2. Confirms an approved HTTPS FQDN can reach an HTTP endpoint through the
+   running proxy.
+3. Expects an unapproved FQDN to fail.
+4. Expects the metadata IP literal `169.254.169.254` to fail.
+5. Expects plain HTTP to fail.
+6. Expects CONNECT to TCP/444 to fail.
+
+A successful run proves only these specific checks. It is not a full network
+isolation or DNS-rebinding security attestation.
+
+## Mandatory manual / infrastructure gates
+
+The following checks are not automated by the script and remain release
+blockers:
+
+- DNS rebinding: change A and AAAA answers from public to private/metadata
+  destinations between validation and connection; verify the connection is
+  denied. Repeat after DNS cache expiry.
+- IPv4 and IPv6: loopback, RFC1918, CGNAT, link-local, multicast, reserved,
+  IPv4-mapped IPv6, IPv6 ULA, and IPv6 link-local.
+- Redirects: ensure clients do not follow redirects to unapproved hosts and
+  the proxy denies independent attempts to those hosts.
+- Direct egress: from every DANG worker/container/network namespace, verify
+  public and private destinations cannot be reached except through explicitly
+  permitted internal services and the proxy.
+- Proxy exposure: verify TCP/3128 is unreachable from the public Internet.
+- Restart and recovery: repeat probes after Squid restart and DNS cache expiry.
+- Runtime wiring: verify all four HTTPX adapters use the explicit proxy and
+  ambient proxy environment variables cannot create an alternate route.
+
+Capture the exact image digest, Squid version, host/network topology, test
+commands, timestamps, and raw exit statuses as release evidence.
+
+## Runtime activation rule
+
+Keep `DANG_EGRESS_POLICY_ENFORCED=false` until every mandatory gate above has
+passed and evidence has been reviewed. Do not activate the flag based only on
+configuration parsing or this basic probe script.
+
+No live Supabase migration, production deployment, firewall change, proxy
+activation, or integration enablement is authorized by this phase.
