@@ -8,9 +8,9 @@ class Settings(BaseSettings):
     """Validated environment settings for the existing DANG API runtime.
 
     Loading is explicit: importing this module never reads the environment.
-    The initial inventory covers settings currently read by the FastAPI
-    application factory. Additional package-level settings are added only
-    after their consumers have been audited.
+    This model covers the API startup path plus the worker and Harness
+    configuration explicitly migrated to it. Other package-level consumers
+    remain environment-backed until their contracts are audited and migrated.
     """
 
     model_config = SettingsConfigDict(
