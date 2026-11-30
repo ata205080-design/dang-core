@@ -335,7 +335,10 @@ begin
     end if;
 
     if v_operation.status = 'running'
-       and v_operation.lease_expires_at <= clock_timestamp() then
+       and (
+           v_operation.lease_expires_at is null
+           or v_operation.lease_expires_at <= clock_timestamp()
+       ) then
         -- A crashed worker may already have caused an external side effect.
         -- Never auto-retry an ambiguous in-flight operation.
         update public.agent_operations
@@ -346,7 +349,8 @@ begin
                lease_expires_at = null,
                completed_at = clock_timestamp(),
                updated_at = clock_timestamp()
-         where id = v_operation.id;
+         where organization_id = p_organization_id
+           and id = p_operation_id;
         return jsonb_build_object('outcome', 'unknown_outcome');
     end if;
 
@@ -461,8 +465,11 @@ begin
         select id
           from public.agent_operations
          where status = 'running'
-           and lease_expires_at <= clock_timestamp()
-         order by lease_expires_at, created_at
+           and (
+               lease_expires_at is null
+               or lease_expires_at <= clock_timestamp()
+           )
+         order by lease_expires_at nulls first, created_at
          for update skip locked
          limit p_limit
     )
