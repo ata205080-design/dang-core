@@ -33,9 +33,23 @@ def load_baseline_manifest(repo_root: Path) -> tuple[tuple[str, str], ...]:
     return tuple(parsed)
 
 
+_NON_AUTHORITATIVE_SOURCE_MARKERS = (
+    "generated schema baseline candidate",
+    "not a historical migration",
+    "not approved for direct production application",
+)
+
+
 def _has_tracked_source(path: Path) -> bool:
-    """A placeholder or empty SQL file is not an authoritative migration source."""
-    return path.is_file() and path.stat().st_size > 0
+    """Reject empty placeholders and explicitly reconstructed schema candidates."""
+    if not path.is_file() or path.stat().st_size == 0:
+        return False
+    try:
+        with path.open("r", encoding="utf-8") as source:
+            header = "".join(source.readline() for _ in range(20)).lower()
+    except (OSError, UnicodeDecodeError):
+        return False
+    return not any(marker in header for marker in _NON_AUTHORITATIVE_SOURCE_MARKERS)
 
 
 def missing_baseline_sources(repo_root: Path) -> tuple[tuple[str, str], ...]:
