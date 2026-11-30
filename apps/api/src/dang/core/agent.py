@@ -35,6 +35,7 @@ from dang.tools.contracts import (
     ExecutionStatus,
     ToolExecutionRequest,
     ToolExecutionResult,
+    ToolExecutionRequest,
     TrustedExecutionContext,
 )
 from dang.tools.dispatcher import ToolDispatcher
@@ -117,6 +118,29 @@ class AgentCore:
         self._max_knowledge_hits = max_knowledge_hits
         self._max_knowledge_context_chars = max_knowledge_context_chars
         self._harness_policy = harness_policy or HarnessPolicy()
+
+    async def accept_operation(
+        self,
+        *,
+        request: ToolExecutionRequest,
+        context: TrustedExecutionContext,
+    ) -> ToolExecutionResult:
+        """Authorize and durably enqueue a caller-requested tool operation."""
+        if self._operation_ledger is None:
+            raise RuntimeError("Durable operation acceptance is not configured")
+        tools = await self._tool_registry.list_available(context.organization_id)
+        effective_permissions = set(context.permissions)
+        effective_permissions.update(
+            f"tool:{tool.tool_id}:execute"
+            for tool in tools
+            if context.role in tool.allowed_roles
+        )
+        trusted_context = context.model_copy(update={"permissions": effective_permissions})
+        return await self._dispatcher.accept_operation(
+            request,
+            trusted_context,
+            ledger=self._operation_ledger,
+        )
 
     async def handle(
         self,
