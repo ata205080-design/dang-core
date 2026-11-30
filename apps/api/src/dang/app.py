@@ -4,10 +4,7 @@ from uuid import uuid4
 
 from fastapi import FastAPI
 
-from dang.api.v1.actions import build_actions_router
-from dang.api.v1.agents import build_agent_router
-from dang.api.v1.router import router as api_v1_router
-from dang.api.v1.runs import build_runs_router
+from dang.api.v1.router import build_api_v1_router
 from dang.audio.runtime import AudioRuntime, build_audio_runtime
 from dang.billing.service import BillingService
 from dang.conversations.runtime_factory import build_conversation_memory_service
@@ -189,26 +186,15 @@ def create_app(
     application.state.operation_scheduler = operation_scheduler
     application.state.conversation_store = conversation_store
     application.state.conversation_memory_service = conversation_memory_service
-    application.include_router(api_v1_router)
     application.include_router(
-        build_agent_router(
+        build_api_v1_router(
             agent_core=agent_core,
             identity_provider=identity_provider,
             conversation_store=conversation_store,
             conversation_memory_service=conversation_memory_service,
-        )
-    )
-    application.include_router(
-        build_actions_router(
-            agent_core=agent_core,
-            identity_provider=identity_provider,
             operation_ledger=operation_ledger,
             operation_worker=operation_worker,
             operation_worker_key=operation_worker_key,
-        )
-    )
-    application.include_router(
-        build_runs_router(
             recovery_batch_runner=recovery_batch_runner,
             recovery_webhook_key=recovery_webhook_key,
         )
