@@ -258,8 +258,10 @@ class SupabaseExecutionPersistence:
             raise ValueError("Run lease duration must be between 15 and 300 seconds")
         if (
             not isinstance(expected_checkpoint_version, int)
+            or isinstance(expected_checkpoint_version, bool)
             or expected_checkpoint_version < 1
             or not isinstance(expected_snapshot_version, int)
+            or isinstance(expected_snapshot_version, bool)
             or expected_snapshot_version < 0
         ):
             raise ValueError("Run resume versions are invalid")
