@@ -61,6 +61,41 @@ class FakeDurableRunStore:
         )
 
 
+def test_request_fingerprint_is_explicitly_versioned_and_stable():
+    first = request_fingerprint(
+        user_request="Check inventory",
+        language="en",
+        data_classification="internal",
+    )
+    second = request_fingerprint(
+        user_request="Check inventory",
+        language="en",
+        data_classification="internal",
+    )
+
+    assert first == second
+    assert first.startswith("sha256:v1:")
+    digest = first.removeprefix("sha256:v1:")
+    assert len(digest) == 64
+    assert all(character in "0123456789abcdef" for character in digest)
+    assert "Check inventory" not in first
+
+
+def test_request_fingerprint_changes_when_classification_changes():
+    internal = request_fingerprint(
+        user_request="Check inventory",
+        language="en",
+        data_classification="internal",
+    )
+    confidential = request_fingerprint(
+        user_request="Check inventory",
+        language="en",
+        data_classification="confidential",
+    )
+
+    assert internal != confidential
+
+
 @pytest.mark.asyncio
 async def test_begin_creates_run_and_claims_fenced_lease():
     org, actor, request_id = uuid4(), uuid4(), uuid4()
