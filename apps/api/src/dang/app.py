@@ -510,7 +510,12 @@ def create_app(
             if error_status is not None:
                 raise HTTPException(
                     status_code=error_status,
-                    detail={"code": result.error_code, "operation_id": str(result.operation_id) if result.operation_id else None},
+                    detail={
+                        "code": result.error_code,
+                        "operation_id": (
+                            str(result.operation_id) if result.operation_id else None
+                        ),
+                    },
                 )
         if result.status.value == "rejected":
             raise HTTPException(
