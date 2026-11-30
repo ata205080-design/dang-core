@@ -1212,3 +1212,30 @@ async def test_resume_replays_same_idempotency_key_without_new_fence():
 
     assert first.lease.lease_token == second.lease.lease_token
     assert len(store.resume_idempotency) == 1
+
+
+@pytest.mark.parametrize(
+    ("harness_state", "durable_status"),
+    [
+        ("completed", "succeeded"),
+        ("failed", "failed"),
+        ("rejected", "blocked"),
+        ("cancelled", "cancelled"),
+        ("unknown_outcome", "blocked"),
+    ],
+)
+def test_harness_terminal_states_map_to_canonical_run_statuses(
+    harness_state, durable_status
+):
+    from dang.core.durable_run import durable_terminal_status
+    from dang.core.harness import HarnessState
+
+    assert durable_terminal_status(HarnessState(harness_state)) == durable_status
+
+
+def test_nonterminal_harness_state_has_no_durable_terminal_mapping():
+    from dang.core.durable_run import durable_terminal_status
+    from dang.core.harness import HarnessState
+
+    with pytest.raises(ValueError, match="not a supported terminal outcome"):
+        durable_terminal_status(HarnessState.RUNNING)
