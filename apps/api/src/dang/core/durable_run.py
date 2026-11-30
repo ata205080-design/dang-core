@@ -1,0 +1,164 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Literal, Protocol
+from uuid import UUID
+
+from dang.tools.supabase_execution_persistence import RunLease, RunLeaseOutcome
+
+
+class DurableRunLifecycleError(RuntimeError):
+    """Base error for a fail-closed durable run lifecycle."""
+
+
+class DurableRunIdentityConflict(DurableRunLifecycleError):
+    """A request ID was reused for a different tenant, actor, or request."""
+
+
+class DurableRunLeaseUnavailable(DurableRunLifecycleError):
+    """A run lease could not be acquired; callers must not execute tools."""
+
+
+@dataclass(frozen=True)
+class DurableRunRecord:
+    run_id: UUID
+    organization_id: UUID
+    actor_id: UUID
+    request_id: UUID
+    request_fingerprint: str
+    status: str
+
+
+@dataclass(frozen=True)
+class DurableRunStart:
+    outcome: Literal["acquired", "busy", "terminal", "not_claimable"]
+    record: DurableRunRecord
+    lease: RunLease | None = None
+
+
+class DurableRunStore(Protocol):
+    """Persistence boundary; implementations must make create-or-get atomic.
+
+    create_or_get_run must enforce a unique (organization_id, request_id)
+    identity and persist a server-computed immutable request fingerprint.
+    It must never reset an existing run's status or replace its fingerprint.
+    """
+
+    async def create_or_get_run(
+        self,
+        *,
+        organization_id: UUID,
+        actor_id: UUID,
+        request_id: UUID,
+        request_fingerprint: str,
+    ) -> DurableRunRecord: ...
+
+    async def claim_run(
+        self,
+        *,
+        organization_id: UUID,
+        run_id: UUID,
+        worker_id: str,
+        lease_seconds: int,
+    ) -> RunLease: ...
+
+
+_TERMINAL_STATUSES = frozenset({"succeeded", "blocked", "failed", "cancelled"})
+
+
+def request_fingerprint(
+    *,
+    user_request: str,
+    language: str,
+    data_classification: str,
+) -> str:
+    """Hash immutable user-visible request inputs; never persist raw prompt here."""
+    if not user_request.strip():
+        raise ValueError("User request must not be empty")
+    if not language.strip():
+        raise ValueError("Language must not be empty")
+    if data_classification not in {"public", "internal", "confidential", "restricted"}:
+        raise ValueError("Invalid data classification")
+    canonical = json.dumps(
+        {
+            "user_request": user_request,
+            "language": language,
+            "data_classification": data_classification,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+class DurableRunCoordinator:
+    """Create/load one tenant-scoped run and acquire its execution fence.
+
+    This coordinator intentionally does not create database rows itself. The
+    store adapter must implement atomic create-or-get using a verified schema.
+    """
+
+    def __init__(
+        self,
+        *,
+        store: DurableRunStore,
+        worker_id: str,
+        lease_seconds: int = 60,
+    ) -> None:
+        if not 1 <= len(worker_id.strip()) <= 128:
+            raise ValueError("Worker ID must contain between 1 and 128 characters")
+        if not 15 <= lease_seconds <= 300:
+            raise ValueError("Run lease duration must be between 15 and 300 seconds")
+        self._store = store
+        self._worker_id = worker_id.strip()
+        self._lease_seconds = lease_seconds
+
+    async def begin(
+        self,
+        *,
+        organization_id: UUID,
+        actor_id: UUID,
+        request_id: UUID,
+        user_request: str,
+        language: str,
+        data_classification: str = "internal",
+    ) -> DurableRunStart:
+        fingerprint = request_fingerprint(
+            user_request=user_request,
+            language=language,
+            data_classification=data_classification,
+        )
+        record = await self._store.create_or_get_run(
+            organization_id=organization_id,
+            actor_id=actor_id,
+            request_id=request_id,
+            request_fingerprint=fingerprint,
+        )
+        if (
+            record.organization_id != organization_id
+            or record.actor_id != actor_id
+            or record.request_id != request_id
+            or record.request_fingerprint != fingerprint
+        ):
+            raise DurableRunIdentityConflict("DURABLE_RUN_IDENTITY_CONFLICT")
+        if record.status in _TERMINAL_STATUSES:
+            return DurableRunStart(outcome="terminal", record=record)
+        lease = await self._store.claim_run(
+            organization_id=organization_id,
+            run_id=record.run_id,
+            worker_id=self._worker_id,
+            lease_seconds=self._lease_seconds,
+        )
+        if lease.run_id != record.run_id:
+            raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_ID_MISMATCH")
+        if lease.outcome == RunLeaseOutcome.ACQUIRED:
+            if lease.lease_token is None or lease.expires_at is None:
+                raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_FENCE_MISSING")
+            return DurableRunStart(outcome="acquired", record=record, lease=lease)
+        if lease.outcome == RunLeaseOutcome.BUSY:
+            return DurableRunStart(outcome="busy", record=record)
+        return DurableRunStart(outcome="not_claimable", record=record)
