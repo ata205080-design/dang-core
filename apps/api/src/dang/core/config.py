@@ -22,6 +22,7 @@ class Settings(BaseSettings):
         validate_default=True,
     )
 
+    log_level: str = "INFO"
     supabase_url: str = ""
     supabase_secret_key: SecretStr = SecretStr("")
 
@@ -138,6 +139,14 @@ class Settings(BaseSettings):
     dang_harness_max_cost_microusd: int = 5_000_000
     dang_harness_require_usage_metadata: bool = False
     dang_harness_require_cost_metadata: bool = False
+
+    @field_validator("log_level")
+    @classmethod
+    def validate_log_level(cls, value: str) -> str:
+        normalized = value.strip().upper()
+        if normalized not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+            raise ValueError("LOG_LEVEL must be DEBUG, INFO, WARNING, ERROR, or CRITICAL")
+        return normalized
 
     @field_validator(
         "dang_recovery_enabled",
