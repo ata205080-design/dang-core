@@ -103,3 +103,31 @@ The first domain-level coordinator contract and fake-store tests have been added
 This is deliberately a domain contract plus fake adapter only. It is **not wired into AgentCore or the runtime**, and no Supabase create/get-or-create adapter exists yet. The canonical database does not currently prove a persisted request-fingerprint column/contract, so no database adapter was guessed or implemented.
 
 The latest test commit was read back from GitHub. A workflow run was returned for the immediately preceding commit, but its job exposed no steps; the latest commit currently has no workflow run returned by the connected commit-runs query. Therefore these tests are **not verified as executed or passing**. Static review found no lines over the configured 100-character Ruff limit; this is not a substitute for running Ruff or pytest.
+
+
+## Canonical schema confirmation — 2026-11-30
+
+A further read-only inspection of the canonical `public.agent_runs` table confirmed:
+
+- `id`: UUID primary key with `gen_random_uuid()` default.
+- `organization_id`: UUID, not null.
+- `user_id`: nullable UUID.
+- `request_id`: text, not null; unique with `organization_id`.
+- `status`: text, not null, default `queued`.
+- `request_summary`: nullable text.
+- `created_at`: timestamptz, not null, default `now()`.
+- `finished_at`: nullable timestamptz.
+- No `request_fingerprint` column exists in the live table.
+- The organization/request uniqueness constraint is present. The database does not currently enforce actor identity or payload fingerprint as part of this key.
+
+Consequences:
+
+1. The domain coordinator's UUID `request_id` must be mapped deliberately to the live text column; do not assume the database column is UUID-typed.
+2. Existing rows cannot be safely distinguished as same-payload retries versus changed-payload reuse using the current live columns alone.
+3. `request_summary` must not be repurposed as an integrity fingerprint or raw prompt store.
+4. Production create-or-get remains blocked until an additive, reviewed schema/RPC contract persists a cryptographic request fingerprint and actor binding under the organization/request unique identity. This requires a migration based on the verified canonical baseline, which remains unavailable in source form.
+5. The current coordinator remains a protocol/fake-store implementation only; no live data was written.
+
+## Latest CI observation — 2026-11-30
+
+The workflow run for commit `97fb76c7c66c59cbbe3399d7860ce78dbc947764` (run `46386604503`) completed as failure in approximately two seconds. Its job reports `runner_id=0`, empty runner name and an empty steps array. No workflow step began. The latest commit `3e1b2faac8d2762ddbdcf96d480a8ed1bfb17e64` has no run returned by the connected commit-runs query. No test pass/fail conclusion can be drawn from this CI evidence.
