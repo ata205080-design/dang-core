@@ -144,12 +144,27 @@ begin
             return jsonb_build_object('outcome', 'lost');
         end if;
 
+        select c.*
+          into v_checkpoint
+          from public.agent_run_checkpoints c
+         where c.organization_id = p_organization_id
+           and c.run_id = p_run_id
+         for update;
+
+        if not found
+           or v_checkpoint.checkpoint_version <> v_prior.expected_checkpoint_version
+           or v_checkpoint.snapshot->>'state' <> 'running'
+           or v_checkpoint.snapshot->>'version' <> (v_prior.expected_snapshot_version + 1)::text then
+            return jsonb_build_object('outcome', 'lost');
+        end if;
+
         return jsonb_build_object(
             'outcome', 'acquired',
             'worker_id', v_lease.worker_id,
             'lease_token', v_lease.lease_token,
             'expires_at', v_lease.expires_at,
             'checkpoint_version', v_prior.expected_checkpoint_version,
+            'snapshot', v_checkpoint.snapshot,
             'replayed', true
         );
     end if;
@@ -267,6 +282,7 @@ begin
         'lease_token', v_lease.lease_token,
         'expires_at', v_lease.expires_at,
         'checkpoint_version', p_expected_checkpoint_version,
+        'snapshot', v_snapshot,
         'replayed', false
     );
 end;
