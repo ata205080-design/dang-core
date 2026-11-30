@@ -25,7 +25,11 @@ from dang.core.loop_controller import (
 )
 from dang.guardrails.engine import GuardrailDecision, GuardrailEngine
 from dang.knowledge.contracts import KnowledgeSearchResult
-from dang.planner.bindings import ArgumentBindingError, get_json_pointer, set_json_pointer
+from dang.planner.bindings import (
+    ArgumentBindingError,
+    get_json_pointer,
+    set_json_pointer,
+)
 from dang.planner.planner import ExecutionPlan, Planner
 from dang.tools.contracts import (
     ExecutionStatus,
