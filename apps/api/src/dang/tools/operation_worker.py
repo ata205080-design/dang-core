@@ -5,6 +5,7 @@ import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol
+from uuid import UUID
 
 from dang.tools.operation_ledger import (
     OperationClaimOutcome,
@@ -169,6 +170,12 @@ class OperationOutboxWorker:
         if operation.outcome != OperationClaimOutcome.ACQUIRED:
             return await self._retry_event(event, "OPERATION_CLAIM_UNEXPECTED_OUTCOME")
 
+        lease_error = self._validate_claimed_operation(operation, event, operation_id)
+        if lease_error is not None:
+            # Do not execute until the database lease is proven to belong to
+            # this worker and to the exact relational operation being handled.
+            return await self._retry_event(event, lease_error)
+
         handler_task = asyncio.create_task(self._handler.execute(operation))
         heartbeat = asyncio.create_task(self._renew_operation_lease(operation))
         try:
@@ -294,6 +301,47 @@ class OperationOutboxWorker:
         if execution.status == "unknown_outcome":
             return await self._ack_event(event, "quarantined")
         return await self._ack_event(event, "succeeded")
+
+    def _validate_claimed_operation(
+        self,
+        operation: OperationLease,
+        event: OutboxLease,
+        expected_operation_id: UUID,
+    ) -> str | None:
+        if (
+            not isinstance(operation.operation_id, UUID)
+            or operation.operation_id != expected_operation_id
+            or not isinstance(operation.organization_id, UUID)
+            or operation.organization_id != event.organization_id
+            or not isinstance(operation.actor_user_id, UUID)
+            or not isinstance(operation.operation_type, str)
+            or not operation.operation_type.strip()
+            or not isinstance(operation.idempotency_key, str)
+            or not operation.idempotency_key.strip()
+            or not isinstance(operation.payload, dict)
+            or operation.status != "running"
+            or operation.lease_worker_id != self._worker_id
+        ):
+            return "OPERATION_LEASE_IDENTITY_INVALID"
+
+        if (
+            not isinstance(operation.lease_token, UUID)
+            or not isinstance(operation.lease_generation, int)
+            or isinstance(operation.lease_generation, bool)
+            or operation.lease_generation < 1
+        ):
+            return "OPERATION_LEASE_FENCE_INVALID"
+
+        expires_at = operation.lease_expires_at
+        if not isinstance(expires_at, datetime):
+            return "OPERATION_LEASE_EXPIRY_INVALID"
+        if expires_at.tzinfo is None or expires_at.utcoffset() is None:
+            return "OPERATION_LEASE_EXPIRY_NOT_TIMEZONE_AWARE"
+        if (expires_at - datetime.now(UTC)).total_seconds() <= max(
+            5, self._lease_seconds // 3
+        ):
+            return "OPERATION_LEASE_EXPIRED_OR_TOO_CLOSE_TO_EXPIRY"
+        return None
 
     async def _renew_operation_lease(self, operation: OperationLease) -> None:
         if (
