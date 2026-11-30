@@ -104,6 +104,23 @@ class OperationWorkerFake:
         return BatchResult(discovered=limit, processed=limit - 1)
 
 
+@dataclass(frozen=True)
+class OperationBatchReportFake:
+    claimed: int = 1
+    succeeded: int = 1
+    retry_scheduled: int = 0
+    dead_lettered: int = 0
+    quarantined: int = 0
+    ignored: int = 0
+    expired_operations_reconciled: int = 0
+
+
+class SchedulerWorkerFake(OperationWorkerFake):
+    async def run_once(self, *, limit=25):
+        self.calls.append(limit)
+        return OperationBatchReportFake()
+
+
 class AgentCoreWithWorkerFake:
     def __init__(self, worker=None, ledger=None):
         self._operation_worker = worker
@@ -270,6 +287,26 @@ def test_operation_scheduler_starts_and_stops_with_fastapi_lifespan(monkeypatch)
         assert job.trigger.interval.total_seconds() == 60
 
     assert not scheduler.running
+
+
+def test_operation_scheduler_poll_executes_worker_and_accepts_batch_report(monkeypatch):
+    import asyncio
+
+    monkeypatch.setenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "k" * 40)
+    monkeypatch.setenv("DANG_OPERATION_SCHEDULER_ENABLED", "true")
+    monkeypatch.setenv("DANG_OPERATION_SCHEDULER_INTERVAL_SECONDS", "60")
+    monkeypatch.setenv("DANG_OPERATION_SCHEDULER_BATCH_SIZE", "7")
+    worker = SchedulerWorkerFake()
+    application = create_app(
+        supabase_client=object(),
+        agent_core=AgentCoreWithWorkerFake(worker),
+    )
+    scheduler = application.state.operation_scheduler
+    job = scheduler.get_job("dang-operation-outbox-poll")
+
+    assert job is not None
+    asyncio.run(job.func())
+    assert worker.calls == [7]
 
 
 def test_operation_scheduler_rejects_invalid_interval(monkeypatch):
