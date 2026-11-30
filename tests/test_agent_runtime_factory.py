@@ -477,3 +477,10 @@ def test_model_router_factory_loads_explicit_provider_pricing(monkeypatch):
     capabilities = router._providers["gemini"].capabilities
     assert capabilities.input_cost_microusd_per_1k_tokens == 1250
     assert capabilities.output_cost_microusd_per_1k_tokens == 5000
+
+
+def test_model_router_factory_rejects_unbounded_provider_pricing(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv("DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K", "9999999999999999")
+    with pytest.raises(RuntimeError, match="between 0 and"):
+        build_model_router_from_environment()
