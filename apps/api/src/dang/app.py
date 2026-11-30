@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -37,7 +38,7 @@ from dang.knowledge.runtime_factory import build_knowledge_runtime
 from dang.privacy.api import router as privacy_router
 from dang.tools.adapters.n8n_observer import N8nExecutionObserver
 from dang.tools.approval_api import router as approval_router
-from dang.tools.contracts import TrustedExecutionContext
+from dang.tools.contracts import ToolExecutionRequest, TrustedExecutionContext
 from dang.tools.recovery_batch import RecoveryBatchRunner
 from dang.tools.recovery_runtime import build_recovery_batch_runner
 from dang.tools.recovery_verifiers import ToolEffectVerifierRegistry
@@ -55,6 +56,14 @@ class AgentRunBody(BaseModel):
     language: str = Field(default="en", min_length=2, max_length=20)
     conversation_id: UUID | None = None
     request_id: UUID | None = None
+
+
+class OperationAcceptBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    organization_id: UUID
+    request_id: UUID | None = None
+    request: ToolExecutionRequest
 
 
 def _configured_recovery_runner(
@@ -426,6 +435,92 @@ def create_app(
             raise HTTPException(status_code=401, detail="Unauthorized")
         result = await recovery_batch_runner.run_batch()
         return asdict(result)
+
+    @application.post("/v1/operations/accept", tags=["operations"])
+    async def accept_operation(
+        body: OperationAcceptBody,
+        credentials: HTTPAuthorizationCredentials | None = Depends(agent_bearer),  # noqa: B008
+    ):
+        if agent_core is None or operation_ledger is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Durable operation acceptance is not configured",
+            )
+        if credentials is None or not credentials.credentials:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Bearer access token is required",
+            )
+        try:
+            identity = await identity_provider.authenticate(
+                access_token=credentials.credentials,
+                organization_id=body.organization_id,
+            )
+        except IdentityAuthenticationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired access token",
+            ) from exc
+        except IdentityAuthorizationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Active organization membership is required",
+            ) from exc
+        except IdentityProviderUnavailableError as exc:
+            logger.exception("Operation acceptance identity verification failed")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Identity verification service is unavailable",
+            ) from exc
+
+        context = TrustedExecutionContext(
+            request_id=body.request_id or uuid4(),
+            trace_id=uuid4(),
+            organization_id=identity.organization_id,
+            user_id=identity.user_id,
+            role=identity.role,
+            permissions=set(),
+        )
+        try:
+            result = await agent_core.accept_operation(
+                request=body.request,
+                context=context,
+            )
+        except httpx.HTTPError as exc:
+            logger.exception("Durable operation acceptance failed")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Operation acceptance service is unavailable",
+            ) from exc
+        except (TypeError, ValueError, RuntimeError) as exc:
+            logger.exception("Durable operation acceptance failed")
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Operation request could not be accepted",
+            ) from exc
+
+        if result.error_code:
+            error_status = {
+                "TOOL_NOT_FOUND": status.HTTP_404_NOT_FOUND,
+                "POLICY_DENIED": status.HTTP_403_FORBIDDEN,
+                "OPERATION_IDEMPOTENCY_CONFLICT": status.HTTP_409_CONFLICT,
+                "INVALID_TOOL_ARGUMENTS": status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "TOOL_VERSION_MISMATCH": status.HTTP_422_UNPROCESSABLE_ENTITY,
+            }.get(result.error_code)
+            if error_status is not None:
+                raise HTTPException(
+                    status_code=error_status,
+                    detail={"code": result.error_code, "operation_id": str(result.operation_id) if result.operation_id else None},
+                )
+        response_status = (
+            status.HTTP_202_ACCEPTED
+            if result.status.value in {"accepted", "awaiting_approval"}
+            else status.HTTP_200_OK
+        )
+        return JSONResponse(
+            status_code=response_status,
+            content=result.model_dump(mode="json"),
+        )
 
     @application.get(
         "/v1/operations/{operation_id}",
