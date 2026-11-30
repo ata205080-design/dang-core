@@ -1,3 +1,4 @@
+import asyncio
 from uuid import uuid4
 
 import pytest
@@ -295,5 +296,58 @@ async def test_worker_blocks_execution_when_checkpoint_restore_is_corrupt():
 
     assert result.outcome == "blocked_checkpoint"
     assert "SNAPSHOT_INVALID" in result.detail
+    assert handler.harness_calls == []
+    assert len(persistence.released) == 1
+
+
+@pytest.mark.asyncio
+async def test_worker_blocks_on_unexpected_checkpoint_store_failure():
+    organization_id, run_id = uuid4(), uuid4()
+    persistence = PersistenceFake()
+    handler = HarnessAwareHandlerFake()
+    worker = RecoveryWorker(
+        persistence=persistence,
+        coordinator=CoordinatorFake(
+            RecoveryPlan(run_id=run_id, action=RecoveryAction.START_PENDING_STEP)
+        ),
+        handler=handler,
+        worker_id="recovery-worker-harness",
+        checkpoint_store=CheckpointStoreFake(error=TimeoutError("database unavailable")),
+    )
+
+    result = await worker.run_once(
+        organization_id=organization_id,
+        run_id=run_id,
+    )
+
+    assert result.outcome == "blocked_checkpoint"
+    assert result.detail == "HARNESS_CHECKPOINT_STORE_UNAVAILABLE"
+    assert handler.calls == []
+    assert handler.harness_calls == []
+    assert len(persistence.released) == 1
+
+
+@pytest.mark.asyncio
+async def test_worker_propagates_checkpoint_cancellation_and_releases_lease():
+    organization_id, run_id = uuid4(), uuid4()
+    persistence = PersistenceFake()
+    handler = HarnessAwareHandlerFake()
+    worker = RecoveryWorker(
+        persistence=persistence,
+        coordinator=CoordinatorFake(
+            RecoveryPlan(run_id=run_id, action=RecoveryAction.START_PENDING_STEP)
+        ),
+        handler=handler,
+        worker_id="recovery-worker-harness",
+        checkpoint_store=CheckpointStoreFake(error=asyncio.CancelledError()),
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await worker.run_once(
+            organization_id=organization_id,
+            run_id=run_id,
+        )
+
+    assert handler.calls == []
     assert handler.harness_calls == []
     assert len(persistence.released) == 1
