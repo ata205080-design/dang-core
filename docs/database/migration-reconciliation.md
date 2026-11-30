@@ -266,3 +266,20 @@ Suspension is now designed to leave the run non-claimable. Resume remains intent
 
 - The coordinator now allows a `running` record to reach the resume RPC when an idempotency key is supplied. This supports a retry after the caller reloads the run row following a lost response; the database checks the existing idempotency record before considering a new waiting-state transition.
 - Added a regression test that resumes once, reloads the run as `running`, and confirms the same key returns the same still-active fencing token rather than being rejected by the Python status pre-check.
+## Phase 165 — Approval-gated durable resume boundary (2026-11-30)
+
+Read-only source audit confirmed the existing approval system already enforces a separate gate: the decision RPC derives the approver from `auth.uid()`, requires owner/admin/manager role, rejects self-approval, and only decides pending unexpired approvals. Exact tool arguments are stored in a service-role-only `approval_execution_payloads` table. The approved-snapshot RPC checks tenant, approval ID, requester, tool key/version, payload fingerprint, approved status, expiry, and distinct approver. ToolDispatcher recomputes the fingerprint and requires an exact snapshot match before dispatch.
+
+The generic Durable Run resume RPC intentionally excludes `waiting_for_approval`.
+
+### Remaining integration gap
+
+- AgentCore returns `awaiting_approval` and a Harness snapshot, but the foreground path does not yet persist a durable run/checkpoint or the approval ID into the checkpoint's plan envelope.
+- The existing `AgentResumeEnvelope` refuses approval-gated steps until the approval gate is satisfied, but it remains a source-level serialization contract and is not yet embedded in Harness checkpoints by AgentCore.
+- An approval-specific resume RPC would be premature until the exact pending step, plan envelope, approval ID, tenant/actor/request identity, tool version, payload fingerprint, and original idempotency key are persisted together.
+
+### Decision
+
+Do not add an approval-specific resume RPC or wire AgentCore yet. Before that integration, persist the plan envelope and pending step; then require a currently valid approval, exact approved execution snapshot, fresh run fencing token, atomic run/checkpoint transition, original tool idempotency key, and an audit event linking approver, approval, run, and resumed worker.
+
+Source contract and next gate are documented in `docs/architecture/PHASE_165_APPROVAL_DURABLE_RESUME_GATE_2026-11-30.md`. This phase was read-only apart from documentation; no production database, migration ledger, data, worker, deployment, or external integration was changed.
