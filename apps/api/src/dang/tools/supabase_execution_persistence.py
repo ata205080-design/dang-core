@@ -87,7 +87,7 @@ class SupabaseExecutionPersistence:
         if (
             not isinstance(request_fingerprint, str)
             or len(request_fingerprint) != 74
-            or not request_fingerprint.startswith("sha256:v1:")
+            or not request_fingerprint.startswith(("sha256:v1:", "sha256:v2:"))
             or any(char not in "0123456789abcdef" for char in request_fingerprint[10:])
         ):
             raise ValueError("Request fingerprint must be a versioned SHA-256 digest")
