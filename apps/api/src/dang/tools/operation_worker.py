@@ -98,7 +98,11 @@ class OperationOutboxWorker:
         if not 1 <= limit <= 100:
             raise ValueError("Batch limit must be between 1 and 100")
         reconciled = await self._ledger.reconcile_expired_operations(limit=min(limit * 4, 1000))
-        events = await self._ledger.claim_outbox(worker_id=self._worker_id, limit=limit)
+        events = await self._ledger.claim_outbox(
+            worker_id=self._worker_id,
+            limit=limit,
+            lease_seconds=self._lease_seconds,
+        )
         succeeded = retry_scheduled = dead_lettered = quarantined = ignored = 0
         for event in events:
             outcome = await self._process_event(event)
