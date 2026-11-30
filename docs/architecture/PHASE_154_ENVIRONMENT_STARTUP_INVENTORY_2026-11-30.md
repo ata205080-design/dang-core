@@ -134,3 +134,8 @@ When egress configuration was wired through Pydantic Settings, its permissive bo
 ## Compatibility review
 
 The operation worker ID default was checked against the pre-centralization runtime factory. Its previous fallback was `dang-operation-worker`; the centralized `Settings` default has been corrected to preserve that exact fallback. The `.env.example` continues to explicitly set `dang-operation-worker-01`, so deployments loading that example retain their explicit configured value. No runtime identity behavior is intentionally changed by centralization.
+
+
+## Harness budget configuration centralization
+
+The existing Harness budget contract has now been moved into the same validated `Settings` snapshot: wall time, steps, tool calls, model calls, total tokens, estimated cost (micro-USD), and the usage/cost metadata requirements. The existing defaults and bounds were preserved. `build_harness_policy_from_environment` now accepts an optional Settings snapshot (and retains its no-argument compatibility path), and Agent Core passes its already-loaded snapshot into the policy builder. Strict `true`/`false` parsing is preserved for both metadata flags. Tests were added for defaults, configured values, all budget bounds, invalid numeric input, and strict metadata flags; execution remains pending.
