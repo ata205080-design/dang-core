@@ -8,6 +8,7 @@ import httpx
 
 from dang.audio.contracts import GoogleAccessTokenSource
 from dang.audio.google import GoogleADCAuthTokenSource
+from dang.models.execution import model_supports_text_generation
 
 
 _GEMINI_NAME = re.compile(r"(?:^|/)gemini[-/]", re.IGNORECASE)
@@ -46,6 +47,8 @@ def _developer_model(raw: Mapping[str, Any]) -> dict[str, Any] | None:
     capabilities = []
     if "generateContent" in methods:
         capabilities.append("generate_content")
+    if model_supports_text_generation(raw):
+        capabilities.append("text_generation")
     if "countTokens" in methods:
         capabilities.append("count_tokens")
     if "embedContent" in methods or "batchEmbedContents" in methods:
