@@ -1,0 +1,111 @@
+name: Durable Run PostgreSQL Contract
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/migrations/**"
+      - "supabase/tests/durable_run_*.sql"
+      - "supabase/tests/run_step_lease_fencing.sql"
+      - "tests/sql/bootstrap_knowledge_schema.sql"
+      - ".github/workflows/durable-run-postgres.yml"
+  push:
+    branches: [feature/backend-architecture-alignment]
+    paths:
+      - "supabase/migrations/**"
+      - "supabase/tests/durable_run_*.sql"
+      - "supabase/tests/run_step_lease_fencing.sql"
+      - "tests/sql/bootstrap_knowledge_schema.sql"
+      - ".github/workflows/durable-run-postgres.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  durable-run-postgres:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Bootstrap disposable DANG schema fixture
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_knowledge_schema.sql
+
+      # Apply only the dependencies required by the durable-run contracts,
+      # in their authoritative timestamp order. This fixture is disposable;
+      # it is not a replacement for the seven canonical historical baselines.
+      - name: Apply tool execution persistence
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126180000_dang_tool_execution_persistence.sql
+      - name: Apply approval request creation
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126183000_dang_approval_request_creation.sql
+      - name: Apply approval decisions
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126190000_dang_approval_decisions.sql
+      - name: Apply approval inbox
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126200000_dang_approval_inbox.sql
+      - name: Apply private approval execution payloads
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126210000_dang_private_approval_execution_payloads.sql
+      - name: Apply idempotency lease fencing
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126220000_dang_idempotency_lease_fencing.sql
+      - name: Apply durable run-step recovery
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126230000_dang_run_step_recovery.sql
+      - name: Apply run-step workflow reference
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126233000_dang_run_step_workflow_reference.sql
+      - name: Apply atomic run leases
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126240000_dang_atomic_run_leases.sql
+      - name: Apply recoverable run candidate discovery
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126250000_dang_recovery_candidate_source.sql
+      - name: Apply run-step update lease fencing
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128180000_dang_run_step_update_lease_fencing.sql
+      - name: Apply operation ledger and transactional outbox
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129100000_dang_operation_ledger_transactional_outbox.sql
+      - name: Apply operation status read API
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129110000_dang_operation_status_read_api.sql
+      - name: Apply run-step lease takeover
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130110000_dang_run_step_lease_takeover.sql
+      - name: Apply actor-bound durable run identity
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130120000_dang_durable_run_identity.sql
+      - name: Apply fenced terminal lifecycle
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130130000_dang_durable_run_terminal_lifecycle.sql
+      - name: Apply atomic suspension lifecycle
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130140000_dang_durable_run_atomic_suspension.sql
+      - name: Apply idempotent resume lifecycle
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130150000_dang_durable_run_atomic_resume.sql
+
+      - name: Test run-step lease fencing and takeover
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/run_step_lease_fencing.sql
+      - name: Test durable run identity and replay
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/durable_run_identity.sql
+      - name: Test terminal lifecycle
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/durable_run_terminal_lifecycle.sql
+      - name: Test atomic suspension and no-reclaim
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/durable_run_atomic_suspension.sql
+      - name: Test idempotent resume, fencing, and audit
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/durable_run_atomic_resume.sql
+      - name: Test operation ledger and outbox contracts
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/operation_ledger_outbox.sql
