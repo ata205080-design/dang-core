@@ -250,5 +250,4 @@ def build_agent_router(
             ],
         }
 
-
     return router
