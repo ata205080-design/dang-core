@@ -11,6 +11,31 @@ from uuid import UUID
 from dang.integrations.supabase_rest import SupabaseRestClient
 
 
+_SENSITIVE_RESULT_KEY_PARTS = (
+    "password",
+    "secret",
+    "token",
+    "authorization",
+    "cookie",
+    "credential",
+    "api_key",
+    "apikey",
+)
+
+
+def _contains_sensitive_result_key(value: Any) -> bool:
+    if isinstance(value, dict):
+        for key, child in value.items():
+            normalized = str(key).lower().replace("-", "_")
+            if any(part in normalized for part in _SENSITIVE_RESULT_KEY_PARTS):
+                return True
+            if _contains_sensitive_result_key(child):
+                return True
+    elif isinstance(value, list):
+        return any(_contains_sensitive_result_key(item) for item in value)
+    return False
+
+
 def canonical_operation_fingerprint(
     *,
     organization_id: UUID,
@@ -381,6 +406,8 @@ class SupabaseOperationLedger:
             raise ValueError("Operation status RPC returned an invalid request ID")
         if response["result"] is not None and not isinstance(response["result"], dict):
             raise TypeError("Operation status result must be an object or null")
+        if _contains_sensitive_result_key(response["result"]):
+            raise ValueError("Operation status result contains a sensitive field")
         if response["error_code"] is not None and not isinstance(response["error_code"], str):
             raise TypeError("Operation status error code must be a string or null")
         for field in ("created_at", "updated_at"):
