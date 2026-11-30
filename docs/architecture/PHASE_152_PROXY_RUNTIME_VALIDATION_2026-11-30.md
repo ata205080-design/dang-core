@@ -123,6 +123,16 @@ Phase 152 remains **NOT VERIFIED** until the Squid runtime job executes all
 steps and the separate manual network-isolation gates are evidenced.
 
 
+## Follow-up probe hardening
+
+A review found that the earlier approved-host probe accepted any origin HTTP
+status, including a Squid-generated 403. That could falsely report success even
+when the allowlisted destination was denied. The probe and CI readiness loop now
+require `CONNECT=200` before accepting an origin HTTP response, and a regression
+test protects this requirement. This is a source-level correction only; it has
+not yet been executed in GitHub Actions because the hosted runner is still not
+being assigned.
+
 ## Supplementary static checks
 
 While GitHub-hosted runners were unavailable, the validation script was copied into
