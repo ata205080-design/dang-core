@@ -24,6 +24,7 @@ declare
     v_new_token uuid;
     v_status text;
     v_checkpoint_version integer;
+    v_checkpoint_state text;
     v_expiry timestamptz;
     v_snapshot jsonb;
     v_audit_count integer;
@@ -77,10 +78,10 @@ begin
     select status into v_status
       from public.agent_runs
      where organization_id = v_org and id = v_run;
-    select snapshot into v_snapshot
+    select snapshot, state into v_snapshot, v_checkpoint_state
       from public.agent_run_checkpoints
      where organization_id = v_org and run_id = v_run;
-    if v_status <> 'running'
+    if v_status <> 'running' or v_checkpoint_state <> 'running'
        or v_snapshot->>'state' <> 'running'
        or v_snapshot->>'version' <> '8'
        or v_snapshot->>'checkpoint_version' <> '1' then
