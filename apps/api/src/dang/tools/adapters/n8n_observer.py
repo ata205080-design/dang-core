@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import ipaddress
+import json
+import re
 from typing import Any, ClassVar
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import httpx
 
@@ -31,14 +34,53 @@ class N8nExecutionObserver:
         api_key: str,
         timeout_seconds: float = 10.0,
         transport: httpx.AsyncBaseTransport | None = None,
+        max_response_bytes: int = 2_097_152,
     ) -> None:
+        if not isinstance(base_url, str):
+            raise ValueError("n8n API base URL must be a string")
         normalized_url = base_url.rstrip("/")
-        if not normalized_url.startswith("https://"):
-            raise ValueError("n8n API base URL must use HTTPS")
-        if not api_key.strip():
-            raise ValueError("n8n API key is required")
-        if not 1 <= timeout_seconds <= 60:
+        parsed = urlsplit(normalized_url)
+        hostname = (parsed.hostname or "").lower().rstrip(".")
+        try:
+            ipaddress.ip_address(hostname)
+        except ValueError:
+            pass
+        else:
+            raise ValueError("n8n API base URL must use a DNS hostname")
+        if (
+            parsed.scheme != "https"
+            or not hostname
+            or parsed.port not in {None, 443}
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.query
+            or parsed.fragment
+            or not parsed.path.startswith("/")
+            or "\\" in parsed.path
+            or any(part in {".", ".."} for part in parsed.path.split("/"))
+            or re.search(r"%(?:2e|2f|5c)", parsed.path, flags=re.IGNORECASE)
+        ):
+            raise ValueError("n8n API base URL must be a fixed HTTPS endpoint")
+        if (
+            not isinstance(api_key, str)
+            or not api_key.strip()
+            or len(api_key) > 4096
+            or "\\r" in api_key
+            or "\\n" in api_key
+        ):
+            raise ValueError("n8n API key is invalid")
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, (int, float))
+            or not 1 <= timeout_seconds <= 60
+        ):
             raise ValueError("Timeout must be between 1 and 60 seconds")
+        if (
+            isinstance(max_response_bytes, bool)
+            or not isinstance(max_response_bytes, int)
+            or not 1 <= max_response_bytes <= 8_388_608
+        ):
+            raise ValueError("n8n response limit must be between 1 byte and 8 MiB")
         self._base_url = normalized_url
         self._api_key = api_key
         self._timeout = httpx.Timeout(
@@ -46,6 +88,7 @@ class N8nExecutionObserver:
             connect=min(timeout_seconds, 5.0),
         )
         self._transport = transport
+        self._max_response_bytes = max_response_bytes
 
     async def get_execution_state(
         self, *, workflow_id: str, execution_id: str
@@ -57,19 +100,37 @@ class N8nExecutionObserver:
         url = f"{self._base_url}/api/v1/executions/{encoded_execution_id}"
         headers = {"X-N8N-API-KEY": self._api_key, "Accept": "application/json"}
 
-        async with httpx.AsyncClient(
-            timeout=self._timeout,
-            transport=self._transport,
-            follow_redirects=False,
-        ) as client:
-            response = await client.get(
+        content = bytearray()
+        async with (
+            httpx.AsyncClient(
+                timeout=self._timeout,
+                transport=self._transport,
+                follow_redirects=False,
+                trust_env=False,
+            ) as client,
+            client.stream(
+                "GET",
                 url,
                 params={"includeData": "true"},
                 headers=headers,
-            )
+            ) as response,
+        ):
             response.raise_for_status()
-            payload: Any = response.json()
+            content_length = response.headers.get("content-length")
+            if content_length is not None:
+                try:
+                    if int(content_length) > self._max_response_bytes:
+                        raise ValueError("n8n execution response exceeds configured limit")
+                except ValueError as exc:
+                    if "exceeds configured limit" in str(exc):
+                        raise
+                    raise ValueError("n8n execution response has invalid Content-Length") from exc
+            async for chunk in response.aiter_bytes():
+                content.extend(chunk)
+                if len(content) > self._max_response_bytes:
+                    raise ValueError("n8n execution response exceeds configured limit")
 
+        payload: Any = json.loads(content)
         if not isinstance(payload, dict):
             raise TypeError("n8n execution response must be an object")
 
