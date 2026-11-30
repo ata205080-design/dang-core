@@ -20,6 +20,7 @@ def test_settings_can_be_constructed_without_loading_process_environment() -> No
     assert settings.dang_operation_scheduler_batch_size == 25
     assert settings.dang_knowledge_worker_interval_seconds == 5
     assert settings.dang_knowledge_worker_batch_size == 10
+    assert settings.dang_knowledge_worker_poll_seconds == 2.0
 
 
 def test_recovery_requires_its_existing_credentials_when_enabled() -> None:
@@ -156,3 +157,22 @@ def test_knowledge_scheduler_settings_accept_configured_values(
 
     assert settings.dang_knowledge_worker_interval_seconds == 20
     assert settings.dang_knowledge_worker_batch_size == 12
+
+
+@pytest.mark.parametrize("value", ["0", "0.09", "60.1", "invalid"])
+def test_knowledge_worker_poll_interval_is_bounded_and_typed(
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+) -> None:
+    monkeypatch.setenv("DANG_KNOWLEDGE_WORKER_POLL_SECONDS", value)
+
+    with pytest.raises(ValueError):
+        get_settings()
+
+
+def test_knowledge_worker_poll_interval_accepts_configured_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DANG_KNOWLEDGE_WORKER_POLL_SECONDS", "3.5")
+
+    assert get_settings().dang_knowledge_worker_poll_seconds == 3.5
