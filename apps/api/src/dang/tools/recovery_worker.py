@@ -108,11 +108,20 @@ class RecoveryWorker:
                     organization_id=organization_id,
                     run_id=run_id,
                 )
-            except HarnessPersistenceError as exc:
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                # Any checkpoint-store failure is a hard stop: never fall back to
+                # legacy execution when durable state could not be verified.
+                error_code = (
+                    str(exc)
+                    if isinstance(exc, HarnessPersistenceError)
+                    else "HARNESS_CHECKPOINT_STORE_UNAVAILABLE"
+                )
                 return RecoveryWorkerResult(
                     outcome="blocked_checkpoint",
                     plan=plan,
-                    detail=str(exc),
+                    detail=error_code,
                 )
 
         if plan.action not in self._DELEGATABLE_ACTIONS:
