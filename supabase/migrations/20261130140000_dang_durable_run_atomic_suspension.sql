@@ -81,6 +81,7 @@ begin
        or p_request_id is null
        or p_lease_token is null
        or length(btrim(coalesce(p_worker_id, ''))) not between 1 and 128
+       or p_state is null
        or p_state not in ('waiting_for_approval', 'waiting_for_user', 'paused')
        or p_checkpoint_version is null
        or p_checkpoint_version < 1
