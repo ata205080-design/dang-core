@@ -76,3 +76,24 @@ class ModelExecutionRegistry:
             for route in self._routes.values()
             if route.surface == surface and route.model_id == model_id
         )
+
+
+
+def lifecycle_allows_execution(
+    lifecycle_status: str,
+    *,
+    allow_preview: bool = False,
+) -> bool:
+    """Fail closed for retired models and require explicit opt-in for preview models."""
+    normalized = lifecycle_status.strip().lower()
+    if any(
+        marker in normalized
+        for marker in ("retired", "deprecated", "discontinued", "end_of_life")
+    ):
+        return False
+    if not allow_preview and any(
+        marker in normalized
+        for marker in ("preview", "experimental", "alpha", "beta")
+    ):
+        return False
+    return True
