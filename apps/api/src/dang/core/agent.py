@@ -5,7 +5,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 from typing import Literal, Protocol
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from dang.core.harness import (
     HarnessPolicy,
@@ -155,7 +155,9 @@ class AgentCore:
         access_token: str | None = None,
     ) -> AgentRunResult:
         run_snapshot = HarnessSnapshot(
-            run_id=context.request_id,
+            # This is an in-memory Harness snapshot only. A durable run ID
+            # must come from the database create-or-replay RPC, never request_id.
+            run_id=uuid4(),
             organization_id=context.organization_id,
             actor_id=context.user_id,
             request_id=context.request_id,
