@@ -199,3 +199,8 @@ Historical-source recovery is blocked on the external authoritative source (orig
 ### Outcome
 
 The release guard is stronger against accidentally promoting a reconstructed candidate as a historical migration. Historical source recovery and CI runner allocation remain open. No production schema, data, migration ledger, deployment, or integration was changed.
+### Latest-head workflow status — Phase 162 commit
+
+- Python Quality run `46492692002`, Squid Egress Proxy Runtime run `46492692063`, and Google Play RTDN Ordering SQL run `46492677079` all completed as failures for head `029467fe472950666daa0c1141cbe25fbaa8fb29`.
+- The corresponding job step lists are empty (`steps: []`); no checkout, Python test, lint, PostgreSQL bootstrap, SQL replay, or Squid runtime probe is shown as executed.
+- The GitHub job-log endpoint returned `BlobNotFound` on the prior retry. Root cause remains unconfirmed because account Actions settings and billing controls are not exposed by the available repository read endpoints.
