@@ -473,3 +473,29 @@ async def test_handler_fails_closed_when_tool_is_missing_or_disabled():
     assert result.status == "final_failure"
     assert result.error_code == "TOOL_NOT_FOUND_OR_DISABLED"
     assert dispatcher.calls == []
+
+
+@pytest.mark.asyncio
+async def test_handler_preserves_provider_execution_id_for_accepted_external_work():
+    operation, request_id, _ = make_operation()
+    identity = AuthenticatedOrganizationUser(
+        user_id=operation.actor_user_id,
+        organization_id=operation.organization_id,
+        role="operator",
+    )
+    dispatcher = DispatcherFake(ToolExecutionResult(
+        request_id=request_id,
+        status=ExecutionStatus.ACCEPTED,
+        workflow_execution_id="n8n-execution-42",
+    ))
+    handler = SupabaseToolOperationHandler(
+        identity_provider=IdentityFake(identity=identity),
+        registry=RegistryFake(make_tool(organization_id=operation.organization_id)),
+        dispatcher=dispatcher,
+    )
+
+    result = await handler.execute(operation)
+
+    assert result.status == "unknown_outcome"
+    assert result.error_code == "TOOL_EXECUTION_ACCEPTED_PENDING_RECONCILIATION"
+    assert result.result == {"workflow_execution_id": "n8n-execution-42"}
