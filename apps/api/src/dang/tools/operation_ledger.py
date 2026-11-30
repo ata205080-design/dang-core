@@ -214,6 +214,21 @@ class SupabaseOperationLedger:
             )
         return leases
 
+    async def renew_outbox_lease(
+        self, *, outbox_id: UUID, lease_token: UUID, lease_seconds: int = 60
+    ) -> bool:
+        result = await self._client.rpc(
+            "renew_agent_outbox_lease",
+            {
+                "p_outbox_id": str(outbox_id),
+                "p_lease_token": str(lease_token),
+                "p_lease_seconds": lease_seconds,
+            },
+        )
+        if not isinstance(result, bool):
+            raise TypeError("Outbox lease renewal RPC returned a non-boolean result")
+        return result
+
     async def complete_outbox(self, *, outbox_id: UUID, lease_token: UUID) -> bool:
         result = await self._client.rpc(
             "complete_agent_outbox",
