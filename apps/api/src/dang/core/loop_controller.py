@@ -124,10 +124,19 @@ class LoopUsageDelta(BaseModel):
     estimated_cost_microusd: int = Field(default=0, ge=0, le=100_000_000)
 
 
-def record_trusted_usage(snapshot: HarnessSnapshot, delta: LoopUsageDelta) -> HarnessSnapshot:
-    """Return a new run snapshot with metering from trusted runtime adapters."""
-    from dang.core.harness import HarnessCounters
+def record_trusted_usage(
+    snapshot: HarnessSnapshot,
+    delta: LoopUsageDelta,
+    *,
+    expected_version: int,
+) -> HarnessSnapshot:
+    """Apply trusted adapter metering with optimistic concurrency while RUNNING."""
+    from dang.core.harness import HarnessCounters, HarnessState, HarnessTransitionError
 
+    if snapshot.version != expected_version:
+        raise HarnessTransitionError("HARNESS_VERSION_CONFLICT")
+    if snapshot.state != HarnessState.RUNNING:
+        raise HarnessTransitionError("HARNESS_USAGE_STATE_NOT_RUNNING")
     current = snapshot.counters
     updated = HarnessCounters(
         completed_steps=current.completed_steps + delta.completed_steps,
