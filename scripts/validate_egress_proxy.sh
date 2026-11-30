@@ -53,7 +53,7 @@ probe_allowed_https() {
   local status
   status="$(curl --silent --show-error --output /dev/null \
     --write-out '%{http_code}' --connect-timeout 5 --max-time 20 \
-    --proxy "$PROXY_URL" "https://$ALLOWED_TEST_FQDN/")"
+    --proxy "$PROXY_URL" --noproxy "" "https://$ALLOWED_TEST_FQDN/")"
   [[ "$status" =~ ^[1-5][0-9][0-9]$ ]] || {
     echo "Allowed HTTPS probe returned unexpected HTTP status: $status" >&2
     return 1
@@ -98,22 +98,22 @@ echo "PASS: approved HTTPS FQDN reached an HTTP endpoint"
 
 echo "[4/7] Verify unapproved FQDN is denied"
 expect_proxy_403 connect "unapproved FQDN" curl --silent --show-error --fail \
-  --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" \
+  --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" --noproxy "" \
   "https://$BLOCKED_TEST_FQDN/"
 
 echo "[5/7] Verify IP-literal metadata destination is denied"
 expect_proxy_403 connect "metadata IP literal" curl --silent --show-error --fail \
-  --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" \
+  --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" --noproxy "" \
   "https://169.254.169.254/"
 
 echo "[6/7] Verify non-HTTPS URL is denied"
 expect_proxy_403 http "plain HTTP URL" curl --silent --show-error --fail \
-  --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" \
+  --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" --noproxy "" \
   "http://$ALLOWED_TEST_FQDN/"
 
 echo "[7/7] Verify CONNECT to a non-443 port is denied"
 expect_proxy_403 connect "non-443 CONNECT" curl --silent --show-error --fail \
-  --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" \
+  --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" --noproxy "" \
   "https://$ALLOWED_TEST_FQDN:444/"
 
 echo "PASS: automated Squid configuration and basic live-proxy checks completed."
