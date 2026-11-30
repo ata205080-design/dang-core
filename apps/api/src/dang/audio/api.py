@@ -221,7 +221,11 @@ async def understand_audio(
         audio = AudioInput(data=content, mime_type=mime_type, language=language)
         result = await runtime.analyze(audio, prompt)
     except ValueError as exc:
-        detail = "Unsupported audio MIME type" if "MIME type" in str(exc) else "Invalid audio request"
+        detail = (
+            "Unsupported audio MIME type"
+            if "MIME type" in str(exc)
+            else "Invalid audio request"
+        )
         raise HTTPException(status_code=422, detail=detail) from exc
     except (ProviderUnavailableError, ProviderRejectedError, ProviderResponseInvalidError) as exc:
         raise _provider_http_error(exc) from exc
@@ -325,17 +329,29 @@ async def live_audio_session(
     try:
         async with runtime.live_audio.connect() as session:
             async def forward_events() -> None:
-                async for event in session.receive_events():
-                    message: dict[str, object] = {"type": event.event_type}
-                    if event.text:
-                        message["text"] = event.text
-                    if event.audio:
-                        message["audio"] = base64.b64encode(event.audio).decode("ascii")
-                    if event.mime_type:
-                        message["mime_type"] = event.mime_type
-                    if event.language:
-                        message["language"] = event.language
-                    await websocket.send_json(message)
+                try:
+                    async for event in session.receive_events():
+                        message: dict[str, object] = {"type": event.event_type}
+                        if event.text:
+                            message["text"] = event.text
+                        if event.audio:
+                            message["audio"] = base64.b64encode(event.audio).decode("ascii")
+                        if event.mime_type:
+                            message["mime_type"] = event.mime_type
+                        if event.language:
+                            message["language"] = event.language
+                        await websocket.send_json(message)
+                except WebSocketDisconnect:
+                    return
+                except Exception:
+                    logger.warning("Gemini Live event stream failed", exc_info=True)
+                    try:
+                        await websocket.close(
+                            code=1011,
+                            reason="Live audio provider failed",
+                        )
+                    except RuntimeError:
+                        pass
 
             sender = asyncio.create_task(forward_events())
             try:
