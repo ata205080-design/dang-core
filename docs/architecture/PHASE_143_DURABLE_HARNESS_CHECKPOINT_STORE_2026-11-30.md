@@ -13,6 +13,7 @@ Branch: `feature/operation-ledger-outbox`
 - Restore validates the requested run ID and organization against the snapshot, and fails closed if the latest checkpoint is corrupt, unsupported, or not committed. It never silently falls back to an older checkpoint.
 - Checkpoint dictionaries reject common credential-bearing key names (password, secret, token, authorization, cookie, credential, API key).
 - Added tests for round-trip restore, append index allocation, missing run/lease, rejected writes, oversized/secret payloads, corrupt latest checkpoint, and tenant mismatch.
+- RecoveryWorker can optionally restore the latest checkpoint while holding its run lease and pass it to a Harness-aware recovery handler. If a checkpoint exists but the handler cannot consume it, execution is deferred. If restore is corrupt or unavailable, execution is blocked and the lease is released.
 
 ## Existing database contract reused
 
@@ -24,7 +25,7 @@ The run-step RPC requires an existing `agent_runs` row, and writes of succeeded/
 
 ## Explicit limitations
 
-- The adapter is not yet wired into AgentCore or the RecoveryWorker. It is a tested persistence boundary, not a claim that requests now resume after a server restart.
+- The adapter is not yet wired into the foreground AgentCore request path. RecoveryWorker can restore and hand the snapshot to an explicitly Harness-aware handler, but no production handler currently reconstructs the full plan and resumes the remaining AgentCore steps.
 - The current application request path still lacks a verified, wired run-creation call that creates the `agent_runs` row before the API run. The seven canonical baseline migration SQL bodies are missing, so the exact run table creation/status contract cannot be reconstructed safely.
 - A run's plan, current execution cursor, prior tool outputs, and pending approvals still need a canonical, bounded resume envelope and orchestrator integration. Do not serialize credentials, raw authorization data, or unrestricted tool payloads into a checkpoint.
 - Existing feature migrations are source-only. The canonical database migration gate remains blocked until all seven exact baseline SQL files are recovered and the complete chain is replayed and reviewed.
@@ -35,6 +36,6 @@ The run-step RPC requires an existing `agent_runs` row, and writes of succeeded/
 1. Recover and verify the seven original baseline SQL sources.
 2. Confirm the canonical `agent_runs` create/status/request-id contract and wire run creation before AgentCore dispatch.
 3. Claim/heartbeat/release the existing run lease around the entire run lifecycle.
-4. Save sanitized Harness snapshots after each durable boundary, using the active lease token.
-5. Restore the latest snapshot and reconstruct the exact pending plan step without redispatching completed or ambiguous side effects.
+4. Wire foreground run creation to the durable run lifecycle and save sanitized Harness snapshots after each durable boundary, using the active lease token.
+5. Implement a production Harness-aware recovery handler that reconstructs the exact pending plan step without redispatching completed or ambiguous side effects.
 6. Add API-level authenticated resume and worker integration tests against disposable PostgreSQL, then staging.
