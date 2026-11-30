@@ -260,3 +260,21 @@ def test_harness_budgets_accept_configured_values(
     assert settings.dang_harness_max_total_tokens == 50000
     assert settings.dang_harness_require_usage_metadata is True
     assert settings.dang_harness_require_cost_metadata is True
+
+
+def test_settings_capture_only_managed_dynamic_api_and_mcp_secrets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DANG_API_SECRET_INVENTORY", "api-secret-value-123456")
+    monkeypatch.setenv("DANG_MCP_SECRET_CRM", "mcp-secret-value-123456")
+    monkeypatch.setenv("OTHER_SECRET", "must-not-be-captured")
+
+    settings = get_settings()
+
+    assert settings.get_dynamic_secret("DANG_API_SECRET_INVENTORY") == "api-secret-value-123456"
+    assert settings.get_dynamic_secret("DANG_MCP_SECRET_CRM") == "mcp-secret-value-123456"
+    assert settings.get_dynamic_secret("DANG_API_SECRET_MISSING") == ""
+    assert "api-secret-value-123456" not in repr(settings)
+    assert "mcp-secret-value-123456" not in repr(settings)
+    with pytest.raises(ValueError, match="managed namespace"):
+        settings.get_dynamic_secret("SUPABASE_SERVICE_ROLE_KEY")
