@@ -310,3 +310,24 @@ def test_restore_rejects_success_result_that_no_longer_matches_output_schema():
             request_id=REQUEST_ID,
             actor_role="manager",
         )
+
+
+def test_restore_never_bypasses_approval_required_tool_steps():
+    tool = make_tool()
+    approval_tool = tool.model_copy(update={"approval_required": True})
+    plan = make_plan(approval_tool)
+    payload = encode_resume_envelope(
+        plan=plan,
+        organization_id=ORGANIZATION_ID,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
+    )
+    with pytest.raises(ResumeContractError, match="APPROVAL_GATE_REQUIRED"):
+        restore_resume_envelope(
+            payload,
+            current_tools=[approval_tool],
+            organization_id=ORGANIZATION_ID,
+            actor_id=ACTOR_ID,
+            request_id=REQUEST_ID,
+            actor_role="manager",
+        )
