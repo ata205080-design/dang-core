@@ -41,6 +41,7 @@ def test_settings_can_be_constructed_without_loading_process_environment() -> No
     assert settings.dang_embedding_max_length == 1024
     assert settings.dang_embedding_server_batch_size == 8
     assert settings.dang_embedding_port == 8081
+    assert settings.log_level == "INFO"
 
 
 def test_recovery_requires_its_existing_credentials_when_enabled() -> None:
@@ -373,3 +374,20 @@ def test_embedding_fp16_flag_is_strict(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(ValueError):
         get_settings()
+
+
+@pytest.mark.parametrize("value", ["TRACE", "VERBOSE", ""])
+def test_log_level_rejects_unsupported_values(
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+) -> None:
+    monkeypatch.setenv("LOG_LEVEL", value)
+
+    with pytest.raises(ValueError, match="LOG_LEVEL"):
+        get_settings()
+
+
+def test_log_level_normalizes_supported_values(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LOG_LEVEL", "warning")
+
+    assert get_settings().log_level == "WARNING"
