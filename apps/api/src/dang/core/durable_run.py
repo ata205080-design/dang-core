@@ -87,8 +87,14 @@ def request_fingerprint(
     user_request: str,
     language: str,
     data_classification: str,
+    knowledge_context: str = "",
+    conversation_context: str = "",
 ) -> str:
-    """Hash immutable user-visible request inputs; never persist raw prompt here."""
+    """Hash every caller-supplied context input that can change the execution plan.
+
+    Only the versioned digest is persisted; raw prompts and retrieved context are
+    never written to the durable run identity record.
+    """
     if not isinstance(user_request, str) or not user_request.strip():
         raise ValueError("User request must be a non-empty string")
     if not isinstance(language, str) or not language.strip():
@@ -97,11 +103,17 @@ def request_fingerprint(
         "public", "internal", "confidential", "restricted"
     }:
         raise ValueError("Invalid data classification")
+    if not isinstance(knowledge_context, str):
+        raise ValueError("Knowledge context must be a string")
+    if not isinstance(conversation_context, str):
+        raise ValueError("Conversation context must be a string")
     canonical = json.dumps(
         {
             "user_request": user_request,
             "language": language,
             "data_classification": data_classification,
+            "knowledge_context": knowledge_context,
+            "conversation_context": conversation_context,
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -142,6 +154,8 @@ class DurableRunCoordinator:
         user_request: str,
         language: str,
         data_classification: str = "internal",
+        knowledge_context: str = "",
+        conversation_context: str = "",
     ) -> DurableRunStart:
         identity_values = (organization_id, actor_id, request_id)
         if not all(isinstance(value, UUID) for value in identity_values):
@@ -150,6 +164,8 @@ class DurableRunCoordinator:
             user_request=user_request,
             language=language,
             data_classification=data_classification,
+            knowledge_context=knowledge_context,
+            conversation_context=conversation_context,
         )
         record = await self._store.create_or_get_run(
             organization_id=organization_id,
