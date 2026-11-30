@@ -124,3 +124,8 @@ Additional read-only inspection of canonical project `xxcofgrqofonjqrckkze` and 
 5. The existing `AgentResumeEnvelope` encoder/restore contract is a standalone module; current AgentCore and runtime factory do not call it. Full plan reconstruction and remaining-step execution therefore remain unintegrated.
 
 These are source/runtime blockers, not just missing tests. No SQL, DDL, database rows, migrations, secrets, worker activation, or deployments were changed during this audit. Evidence came from PostgreSQL catalog SELECTs and read-only GitHub source inspection. Phase 143 remains blocked.
+
+
+### Clarification to the composite-key prerequisite
+
+The feature migration sequence was inspected further. `20261126180000_dang_tool_execution_persistence.sql` adds `UNIQUE (organization_id, id)` to `agent_runs` before creating `agent_run_steps`; this is the intended prerequisite for the later composite foreign keys in the run-step and lease migrations. Therefore the live catalog finding above does **not** by itself prove that the ordered feature migration chain is invalid. It proves only that the prerequisite is not yet present in the canonical live database because the feature migration set is unapplied. The required validation remains a complete ordered replay from the exact seven baseline migrations on a disposable database, including this prerequisite and all later migrations. The live `agent_runs.status` CHECK still lacks `awaiting_approval`; this must be checked against the complete migration chain before relying on any run-level status transition. No database changes were made.
