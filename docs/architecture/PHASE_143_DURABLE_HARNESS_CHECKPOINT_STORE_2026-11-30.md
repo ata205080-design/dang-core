@@ -86,3 +86,10 @@ A source review found that a run containing only harness.checkpoint.v1 metadata 
 The coordinator now returns NO_STEPS when no executable run-step rows exist, with an explicit instruction to restore/reconstruct the executable plan before dispatch. A regression test covers multiple checkpoint-only rows. Existing raw step indices remain unchanged when executable rows and checkpoint metadata are interleaved.
 
 This is a source-level correction only. Tests have been added but are not claimed as passing until a usable test run is observed.
+
+
+## Follow-up — strict step-index typing (2026-11-30)
+
+- Hardened the run-step persistence adapter and Harness checkpoint store to require exact integer step indexes. Python booleans are no longer accepted as integers (False == 0 and True == 1 would otherwise allow malformed JSON metadata to pass contiguous-index checks).
+- The persistence adapter now rejects boolean/invalid indexes on both writes and resume-state reads; the Harness checkpoint store independently applies the same strict check before interpreting stored steps.
+- Added regression tests for boolean indexes at both boundaries. Source and tests were read back from the branch; automated execution is not yet verified.
