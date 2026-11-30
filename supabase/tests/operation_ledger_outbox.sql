@@ -346,10 +346,11 @@ begin
         raise exception 'manager resolution was not audited';
     end if;
 
-    if (public.claim_agent_operation(
+    v_claim := public.claim_agent_operation(
         v_org, v_unleased_operation_id, 'missing-lease-worker', 30
-    )->>'outcome') <> 'acquired' then
-        raise exception 'missing-lease test operation was not initially claimed';
+    );
+    if v_claim->>'outcome' <> 'acquired' then
+        raise exception 'missing-lease test operation was not initially claimed: %', v_claim;
     end if;
     update public.agent_operations
        set lease_token = null,
