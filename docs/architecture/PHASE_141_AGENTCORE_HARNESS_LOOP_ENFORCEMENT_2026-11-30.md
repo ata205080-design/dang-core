@@ -42,7 +42,7 @@ Loop tests cover metadata-required pause behavior.
 - A running synchronous tool call cannot be preempted by this in-process controller. Durable worker cancellation, lease fencing, and restart-safe resume remain required.
 - Multi-step plans remain synchronous; existing durable acceptance for one independent tool is unchanged.
 - Human approval UI and authenticated user-choice resume are not implemented.
-- Wall-clock timing starts after tool discovery and RAG retrieval because snapshot creation is currently inside AgentCore after those calls.
+- Wall-clock timing starts at AgentCore request entry, before tool discovery and RAG retrieval, and is checked before each next tool/final model call.
 - Model-call counters count successful AgentCore planner/responder invocations; failed provider attempts are not yet separately metered.
 
 ## Verification
