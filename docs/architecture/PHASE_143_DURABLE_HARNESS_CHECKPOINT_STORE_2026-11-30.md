@@ -153,3 +153,11 @@ The resulting commit's Python Quality run still completed as failure in approxim
 - The disposable PostgreSQL bootstrap created the `extensions` schema and pgvector extension but did not install pgcrypto. The run-step RPCs call `extensions.digest(...)`; added `CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions` before granting extension-schema function privileges.
 - Both changes were read back from the working branch. The resulting Python Quality run (#2231) still failed in approximately three seconds with no reported job steps or downloadable logs. Consequently, it is not possible to attribute that run to SQL, Python, the runner, or another setup failure. No successful test run has been verified.
 - Phase 143 remains blocked on durable AgentCore run identity/creation, lease acquisition and checkpoint wiring, a production Harness-aware recovery handler, full resume-envelope integration, exact baseline source recovery, and a successful disposable PostgreSQL replay plus test run.
+
+
+## Checkpoint SQL round-trip coverage — 2026-11-30
+
+- Extended `supabase/tests/run_step_lease_fencing.sql` to persist a versioned `harness.checkpoint.v1` metadata row using the active worker lease, then read it back through `get_agent_run_resume_state` and assert run identity, tenant identity, checkpoint schema version, and checkpoint payload content.
+- The same disposable SQL test then expires the first lease, confirms the old fencing token cannot update the unfinished tool step, and confirms the newly claimed lease can take over that step. This now covers checkpoint RPC round-trip and lease takeover in one transaction-scoped test fixture.
+- The SQL test file was read back after the write. Python Quality run #2235 still failed before reporting any job steps (`steps: null`, `logs_url: null`); its log endpoint was unavailable (404). Thus this test has not executed in CI and is not marked passed.
+- Local PostgreSQL tooling was not available in the execution environment, so no local SQL replay is claimed. Next verification requires a functioning disposable PostgreSQL CI runner or an equivalent local PostgreSQL environment.
