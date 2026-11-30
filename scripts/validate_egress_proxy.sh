@@ -137,7 +137,7 @@ expect_proxy_403() {
   local label="$2"
   shift 2
   local output
-  if output="$("$@" --write-out '\\nCONNECT=%{http_connect} HTTP=%{http_code}\\n' 2>&1)"; then
+  if output="$("$@" --write-out '\nCONNECT=%{http_connect} HTTP=%{http_code}\n' 2>&1)"; then
     echo "FAIL: proxy unexpectedly allowed $label" >&2
     return 1
   fi
