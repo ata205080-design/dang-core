@@ -170,6 +170,44 @@ class SupabaseExecutionPersistence:
             raise TypeError("Run lease release RPC returned a non-boolean result")
         return result
 
+    async def complete_run(
+        self, *, organization_id: UUID, run_id: UUID, worker_id: str,
+        lease_token: UUID, status: str, error_code: str | None = None,
+        result_summary: str | None = None,
+    ) -> bool:
+        """Finish a run only for its current lease owner; the RPC releases that lease atomically."""
+        if status not in {"succeeded", "failed"}:
+            raise ValueError("Run completion status must be succeeded or failed")
+        if not isinstance(worker_id, str) or not 1 <= len(worker_id.strip()) <= 128:
+            raise ValueError("Worker ID must contain between 1 and 128 characters")
+        if not isinstance(lease_token, UUID):
+            raise ValueError("Run completion requires a UUID fencing token")
+        if error_code is not None and (
+            not isinstance(error_code, str) or len(error_code) > 128
+        ):
+            raise ValueError("Run completion error code must not exceed 128 characters")
+        if status == "succeeded" and error_code is not None:
+            raise ValueError("Successful run completion cannot include an error code")
+        if result_summary is not None and (
+            not isinstance(result_summary, str) or len(result_summary) > 4000
+        ):
+            raise ValueError("Run result summary must not exceed 4000 characters")
+        result = await self._client.rpc(
+            "complete_agent_run",
+            {
+                "p_organization_id": str(organization_id),
+                "p_run_id": str(run_id),
+                "p_worker_id": worker_id.strip(),
+                "p_lease_token": str(lease_token),
+                "p_status": status,
+                "p_error_code": error_code,
+                "p_result_summary": result_summary,
+            },
+        )
+        if not isinstance(result, bool):
+            raise TypeError("Durable run completion RPC returned a non-boolean result")
+        return result
+
     async def reserve_idempotency(
         self, *, organization_id: UUID, idempotency_key: str,
         request_id: str, payload_fingerprint: str,
