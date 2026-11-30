@@ -49,7 +49,7 @@ Multiple application replicas may poll concurrently without claiming the same le
 
 ## Validation
 
-Source-level tests were added. GitHub Actions runner allocation has previously failed before any job steps were reported (`steps: null`, no job logs); the new head must receive a fresh run and a usable runner before a test-pass claim can be made. No production runtime verification is claimed.
+Source-level tests were added. A fresh GitHub Actions run for head `b7ca302f1ed3a1086c93d0fc692b0e60eea1dee4` (run `46415013940`, job `141835368371`) completed as failed before any job steps were reported (`steps: null`, no job log URL); the failure is consistent with the previously documented runner-allocation issue and provides no actionable code-level test result. No test-pass claim or production runtime verification is made.
 
 ## Next gate
 
