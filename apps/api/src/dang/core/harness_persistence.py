@@ -37,7 +37,7 @@ class RunStepPersistence(Protocol):
 
 _CHECKPOINT_STEP_TYPE = "harness.checkpoint.v1"
 _CHECKPOINT_SCHEMA_VERSION = 1
-_MAX_CHECKPOINT_BYTES = 60 * 1024
+_MAX_CHECKPOINT_BYTES = 48 * 1024
 _SENSITIVE_KEY_PARTS = (
     "password",
     "secret",
