@@ -46,3 +46,24 @@ def test_non_strict_baseline_check_reports_missing_source_without_failing(
 
     assert main() == 0
     assert "applied canonical baseline migration sources are missing" in capsys.readouterr().out
+
+def test_strict_baseline_gate_rejects_empty_placeholder_source(
+    tmp_path, monkeypatch, capsys
+):
+    _write_manifest(
+        tmp_path,
+        [{"version": "20261116100312", "name": "dang_initial_private_schema"}],
+    )
+    placeholder = (
+        tmp_path / "supabase" / "migrations"
+        / "20261116100312_dang_initial_private_schema.sql"
+    )
+    placeholder.write_text("", encoding="utf-8")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["check_migration_baseline.py", "--strict", "--repo-root", str(tmp_path)],
+    )
+
+    assert main() == 1
+    assert "applied canonical baseline migration sources are missing" in capsys.readouterr().out
