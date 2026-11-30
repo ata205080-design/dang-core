@@ -7,6 +7,7 @@ from dang.integrations.clamav import ClamAVScanner
 from dang.integrations.ocrmypdf import OCRmyPDFProcessor
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.embeddings import TextEmbeddingInferenceProvider
+from dang.knowledge.google import GoogleGeminiEmbeddingProvider, GoogleGeminiLanguageDetector
 from dang.knowledge.extractors import DocumentTextExtractor
 from dang.knowledge.ingestion import KnowledgeIngestionPipeline, TokenAwareChunker
 from dang.knowledge.ocr import (
@@ -125,10 +126,21 @@ def build_knowledge_runtime(
 ) -> KnowledgeRuntime:
     """Build the knowledge runtime with malware scanning, PDF OCR, and image OCR."""
     embedding_url = os.getenv("DANG_EMBEDDING_BASE_URL", "").strip()
+    embedding_provider = os.getenv("DANG_EMBEDDING_PROVIDER", "gemini").strip().lower()
+    gemini_api_key = (
+        os.getenv("GEMINI_API_KEY", "").strip()
+        or os.getenv("DANG_LLM_GEMINI_API_KEY", "").strip()
+    )
     tokenizer_path = os.getenv("DANG_TOKENIZER_JSON", "").strip()
     clamav_host = os.getenv("DANG_CLAMAV_HOST", "").strip()
-    if not embedding_url:
-        raise RuntimeError("DANG_EMBEDDING_BASE_URL must be configured")
+    if embedding_provider not in {"gemini", "tei"}:
+        raise RuntimeError("DANG_EMBEDDING_PROVIDER must be gemini or tei")
+    if embedding_provider == "gemini" and not gemini_api_key:
+        raise RuntimeError(
+            "GEMINI_API_KEY or DANG_LLM_GEMINI_API_KEY is required for Gemini Embedding 2"
+        )
+    if embedding_provider == "tei" and not embedding_url:
+        raise RuntimeError("DANG_EMBEDDING_BASE_URL must be configured for TEI embeddings")
     if not tokenizer_path:
         raise RuntimeError("DANG_TOKENIZER_JSON must point to a local tokenizer.json file")
     if not clamav_host:
@@ -193,11 +205,27 @@ def build_knowledge_runtime(
         max_scan_bytes=max_upload_bytes,
     )
     tokenizer = LocalTokenizerCodec(Path(tokenizer_path))
-    embeddings = build_embedding_provider(
-        base_url=embedding_url,
-        dimensions=dimensions,
-        batch_size=batch_size,
-    )
+    language_detector = None
+    if embedding_provider == "gemini":
+        embeddings = GoogleGeminiEmbeddingProvider(
+            api_key=gemini_api_key,
+            model=os.getenv("DANG_GEMINI_EMBEDDING_MODEL", "gemini-embedding-2").strip(),
+            dimensions=dimensions,
+            max_concurrency=batch_size,
+        )
+        language_detector = GoogleGeminiLanguageDetector(
+            api_key=gemini_api_key,
+            model=os.getenv(
+                "DANG_GEMINI_LANGUAGE_MODEL",
+                "gemini-3.1-flash-lite",
+            ).strip(),
+        )
+    else:
+        embeddings = build_embedding_provider(
+            base_url=embedding_url,
+            dimensions=dimensions,
+            batch_size=batch_size,
+        )
     repository = SupabaseKnowledgeRepository(supabase_client)
     extractor, pdf_ocr = build_pdf_ocr_components(
         engine=ocr_engine,
@@ -225,6 +253,7 @@ def build_knowledge_runtime(
         embedding_dimensions=dimensions,
         malware_scanner=scanner,
         pdf_ocr=pdf_ocr,
+        language_detector=language_detector,
     )
     reranker_url = os.getenv("DANG_RERANKER_BASE_URL", "").strip()
     reranker = None
