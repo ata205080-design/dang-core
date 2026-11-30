@@ -104,6 +104,21 @@ def test_migration_inventory_rejects_malformed_sql_filename(tmp_path):
 def test_reconstructed_schema_candidate_cannot_satisfy_historical_baseline(
     tmp_path,
 ):
+    manifest_dir = tmp_path / "docs/database"
+    manifest_dir.mkdir(parents=True)
+    (manifest_dir / "baseline-migrations.json").write_text(
+        json.dumps(
+            {
+                "applied_baseline": [
+                    {
+                        "version": "20261116100312",
+                        "name": "dang_initial_private_schema",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
     migrations = tmp_path / "supabase/migrations"
     migrations.mkdir(parents=True)
     candidate = migrations / "20261116100312_dang_initial_private_schema.sql"
@@ -120,6 +135,21 @@ def test_reconstructed_schema_candidate_cannot_satisfy_historical_baseline(
 
 
 def test_real_migration_sql_is_not_rejected_by_candidate_guard(tmp_path):
+    manifest_dir = tmp_path / "docs/database"
+    manifest_dir.mkdir(parents=True)
+    (manifest_dir / "baseline-migrations.json").write_text(
+        json.dumps(
+            {
+                "applied_baseline": [
+                    {
+                        "version": "20261116100312",
+                        "name": "dang_initial_private_schema",
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
     migrations = tmp_path / "supabase/migrations"
     migrations.mkdir(parents=True)
     source = migrations / "20261116100312_dang_initial_private_schema.sql"
