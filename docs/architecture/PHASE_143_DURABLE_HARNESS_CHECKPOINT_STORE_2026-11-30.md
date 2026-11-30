@@ -9,6 +9,8 @@ Branch: `feature/operation-ledger-outbox`
 - Checkpoints are appended as `harness.checkpoint.v1` run-step records; existing tool-step rows are not overwritten.
 - Each write requires a caller-supplied UUID lease token. The existing database trigger and RPC contract enforce active run-lease fencing at the write boundary.
 - The next append index is derived from the tenant-scoped, contiguous run-step state. A single active lease owner is required to avoid concurrent index allocation.
+- The checkpoint payload limit is 48 KiB to leave headroom for PostgreSQL JSONB storage overhead under the existing 64 KiB database guard.
+- Recovery planning explicitly skips `harness.checkpoint.v1` metadata rows while preserving their real step indexes, so snapshots are not mistaken for executable plan steps.
 - Snapshots are JSON encoded, schema-versioned, capped at 60 KiB (below the database 64 KiB row-payload guard), and restored through Pydantic validation.
 - Restore validates the requested run ID and organization against the snapshot, and fails closed if the latest checkpoint is corrupt, unsupported, or not committed. It never silently falls back to an older checkpoint. Save rejects stale or duplicate snapshot versions before appending.
 - Checkpoint dictionaries reject common credential-bearing key names (password, secret, token, authorization, cookie, credential, API key).
