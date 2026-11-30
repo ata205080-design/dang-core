@@ -73,6 +73,14 @@ def _developer_model(raw: Mapping[str, Any]) -> dict[str, Any] | None:
     }
 
 
+def _agent_platform_catalog_host(region: str) -> str:
+    if region == "global":
+        return "https://aiplatform.googleapis.com"
+    if region in {"us", "eu"}:
+        return f"https://aiplatform.{region}.rep.googleapis.com"
+    return f"https://{region}-aiplatform.googleapis.com"
+
+
 def _agent_platform_model(raw: Mapping[str, Any]) -> dict[str, Any] | None:
     name = raw.get("name")
     if not isinstance(name, str) or not _GEMINI_NAME.search(name):
@@ -162,11 +170,7 @@ class GoogleModelCatalogService:
         if not self.project_id:
             return []
         token = await self._token_source.get_access_token()
-        host = (
-            "https://aiplatform.googleapis.com"
-            if self.region == "global"
-            else f"https://{self.region}-aiplatform.googleapis.com"
-        )
+        host = _agent_platform_catalog_host(self.region)
         # Publisher model listing is currently exposed by the v1beta1 Model Garden API.
         url = f"{host}/v1beta1/publishers/google/models"
         page_token: str | None = None
