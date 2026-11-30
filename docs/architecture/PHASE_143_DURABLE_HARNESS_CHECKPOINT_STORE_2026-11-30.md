@@ -129,3 +129,10 @@ These are source/runtime blockers, not just missing tests. No SQL, DDL, database
 ### Clarification to the composite-key prerequisite
 
 The feature migration sequence was inspected further. `20261126180000_dang_tool_execution_persistence.sql` adds `UNIQUE (organization_id, id)` to `agent_runs` before creating `agent_run_steps`; this is the intended prerequisite for the later composite foreign keys in the run-step and lease migrations. Therefore the live catalog finding above does **not** by itself prove that the ordered feature migration chain is invalid. It proves only that the prerequisite is not yet present in the canonical live database because the feature migration set is unapplied. The required validation remains a complete ordered replay from the exact seven baseline migrations on a disposable database, including this prerequisite and all later migrations. The live `agent_runs.status` CHECK still lacks `awaiting_approval`; this must be checked against the complete migration chain before relying on any run-level status transition. No database changes were made.
+
+
+## CI migration-coverage correction — 2026-11-30
+
+A workflow audit found that `.github/workflows/python-quality.yml` applied `20261126230000_dang_run_step_recovery.sql` and then the run-lease migration, but omitted `20261126233000_dang_run_step_workflow_reference.sql`. That omitted migration adds `workflow_id` and replaces the run-step RPC signature used by the current recovery/checkpoint adapter. The Python Quality workflow now applies this migration in timestamp order between the run-step recovery and atomic run-lease migrations. The workflow file was read back after the branch write.
+
+The resulting commit's Python Quality run still completed as failure in approximately three seconds; GitHub returned `steps: null` and `logs_url: null`. A retry of the previous failed job also completed as failure without logs. Therefore this workflow edit is source-verified but its SQL replay and Python tests remain unverified. No production migration or database change was performed.
