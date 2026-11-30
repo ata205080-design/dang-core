@@ -73,12 +73,16 @@ class N8nExecutionObserver:
         if not isinstance(payload, dict):
             raise TypeError("n8n execution response must be an object")
 
+        returned_execution_id = payload.get("id")
+        if str(returned_execution_id) != execution_id:
+            raise ValueError("n8n returned a different execution")
+
         returned_workflow_id = payload.get("workflowId")
         if returned_workflow_id != workflow_id:
             raise ValueError("n8n execution belongs to a different workflow")
 
         status = payload.get("status")
-        if status not in self._SUPPORTED_STATUSES:
+        if not isinstance(status, str) or status not in self._SUPPORTED_STATUSES:
             status = "unknown"
 
         execution_data = payload.get("data")
