@@ -63,7 +63,7 @@ class N8nExecutionObserver:
             raise ValueError("n8n API base URL must be a fixed HTTPS endpoint")
         if (
             not isinstance(api_key, str)
-            or not api_key.strip()
+            or len(api_key.strip()) < 16
             or len(api_key) > 4096
             or "\r" in api_key
             or "\n" in api_key
