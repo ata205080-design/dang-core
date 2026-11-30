@@ -176,8 +176,8 @@ class SupabaseExecutionPersistence:
         result_summary: str | None = None,
     ) -> bool:
         """Finish a run only for its current lease owner; the RPC releases that lease atomically."""
-        if status not in {"succeeded", "failed"}:
-            raise ValueError("Run completion status must be succeeded or failed")
+        if status not in {"succeeded", "failed", "blocked", "cancelled"}:
+            raise ValueError("Run completion status must be succeeded, failed, blocked, or cancelled")
         if not isinstance(worker_id, str) or not 1 <= len(worker_id.strip()) <= 128:
             raise ValueError("Worker ID must contain between 1 and 128 characters")
         if not isinstance(lease_token, UUID):
@@ -188,6 +188,8 @@ class SupabaseExecutionPersistence:
             raise ValueError("Run completion error code must not exceed 128 characters")
         if status == "succeeded" and error_code is not None:
             raise ValueError("Successful run completion cannot include an error code")
+        if status != "succeeded" and (not isinstance(error_code, str) or not error_code.strip()):
+            raise ValueError("Non-successful run completion requires an error code")
         if result_summary is not None and (
             not isinstance(result_summary, str) or len(result_summary) > 4000
         ):
