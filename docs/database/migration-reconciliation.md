@@ -283,3 +283,11 @@ The generic Durable Run resume RPC intentionally excludes `waiting_for_approval`
 Do not add an approval-specific resume RPC or wire AgentCore yet. Before that integration, persist the plan envelope and pending step; then require a currently valid approval, exact approved execution snapshot, fresh run fencing token, atomic run/checkpoint transition, original tool idempotency key, and an audit event linking approver, approval, run, and resumed worker.
 
 Source contract and next gate are documented in `docs/architecture/PHASE_165_APPROVAL_DURABLE_RESUME_GATE_2026-11-30.md`. This phase was read-only apart from documentation; no production database, migration ledger, data, worker, deployment, or external integration was changed.
+## Phase 166 — Dedicated ordered Durable Run PostgreSQL replay workflow (2026-11-30)
+
+- Added `.github/workflows/durable-run-postgres.yml`, a dedicated PostgreSQL 17 + pgvector disposable integration workflow.
+- The workflow bootstraps the documented disposable fixture and applies the exact tracked Durable Run dependency migrations in numeric timestamp order: tool execution/approval, idempotency fencing, run-step persistence/workflow references, atomic leases, recovery discovery, lease fencing, operation ledger/status, run-step takeover, durable identity, terminal lifecycle, atomic suspension, and idempotent resume.
+- After the migration chain it executes the run-step fencing, durable identity, terminal lifecycle, atomic suspension, atomic resume, and operation-ledger SQL contract tests.
+- The workflow is triggered by relevant file changes on the active feature branch, pull requests targeting main, and manual dispatch.
+- This dedicated workflow validates only the tracked feature dependency chain against the explicitly disposable bootstrap fixture. It does not replace the seven missing historical baseline SQL files and does not authorize a canonical database migration.
+- CI runner allocation is still failing before steps in the existing workflows; this new workflow has not yet produced a confirmed successful run.
