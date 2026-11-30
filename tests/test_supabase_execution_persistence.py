@@ -703,3 +703,84 @@ async def test_suspend_run_rejects_non_boolean_rpc_response():
             checkpoint_version=1,
             snapshot=snapshot,
         )
+
+
+@pytest.mark.asyncio
+async def test_resume_run_uses_authenticated_identity_versions_and_idempotency():
+    import json
+
+    organization_id, run_id, actor_id, request_id = uuid4(), uuid4(), uuid4(), uuid4()
+    observed = {}
+
+    def handler(request):
+        assert request.url.path.endswith("/rpc/resume_agent_run")
+        observed.update(json.loads(request.read()))
+        return httpx.Response(
+            200,
+            json={
+                "outcome": "acquired",
+                "worker_id": "worker-1",
+                "lease_token": str(uuid4()),
+                "expires_at": (datetime.now(UTC) + timedelta(seconds=60)).isoformat(),
+            },
+        )
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    lease = await SupabaseExecutionPersistence(client).resume_run(
+        organization_id=organization_id,
+        run_id=run_id,
+        actor_id=actor_id,
+        request_id=request_id,
+        worker_id="worker-1",
+        lease_seconds=60,
+        expected_checkpoint_version=4,
+        expected_snapshot_version=9,
+        idempotency_key="resume-4",
+    )
+
+    assert lease.outcome == RunLeaseOutcome.ACQUIRED
+    assert observed == {
+        "p_organization_id": str(organization_id),
+        "p_run_id": str(run_id),
+        "p_actor_id": str(actor_id),
+        "p_request_id": str(request_id),
+        "p_worker_id": "worker-1",
+        "p_lease_seconds": 60,
+        "p_expected_checkpoint_version": 4,
+        "p_expected_snapshot_version": 9,
+        "p_idempotency_key": "resume-4",
+    }
+
+
+@pytest.mark.asyncio
+async def test_resume_run_rejects_invalid_versions_and_idempotency_key_before_rpc():
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(
+            lambda request: pytest.fail("RPC must not run for invalid resume input")
+        ),
+    )
+    persistence = SupabaseExecutionPersistence(client)
+    common = {
+        "organization_id": uuid4(),
+        "run_id": uuid4(),
+        "actor_id": uuid4(),
+        "request_id": uuid4(),
+        "worker_id": "worker-1",
+        "lease_seconds": 60,
+        "expected_checkpoint_version": 1,
+        "expected_snapshot_version": 0,
+        "idempotency_key": "resume-1",
+    }
+    for overrides in (
+        {"expected_checkpoint_version": 0},
+        {"expected_snapshot_version": -1},
+        {"idempotency_key": " "},
+    ):
+        with pytest.raises(ValueError):
+            await persistence.resume_run(**{**common, **overrides})
