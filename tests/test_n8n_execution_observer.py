@@ -241,3 +241,11 @@ def test_observer_rejects_api_key_with_newlines():
             base_url="https://n8n.example.test",
             api_key="test-api-key-not-a-real-secret\rInjected: yes",
         )
+
+
+def test_observer_requires_minimum_api_key_length():
+    with pytest.raises(ValueError, match="API key is invalid"):
+        N8nExecutionObserver(
+            base_url="https://n8n.example.test",
+            api_key="too-short",
+        )
