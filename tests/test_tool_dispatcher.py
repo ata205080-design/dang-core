@@ -394,7 +394,13 @@ async def test_in_memory_replay_is_checked_against_output_schema(setup):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("replay_status", ["succeeded", "failed"])
-async def test_in_memory_replay_rejects_sensitive_result_keys(setup, replay_status):
+@pytest.mark.parametrize(
+    "sensitive_key",
+    ["access_token", "api-key", "nestedAuthorization", "password_hash"],
+)
+async def test_in_memory_replay_rejects_sensitive_result_keys(
+    setup, replay_status, sensitive_key
+):
     import hashlib
     import json
 
@@ -433,7 +439,7 @@ async def test_in_memory_replay_rejects_sensitive_result_keys(setup, replay_stat
         response={
             "request_id": str(context.request_id),
             "status": replay_status,
-            "result": {"count": 5, "access_token": "must-not-be-returned"},
+            "result": {"count": 5, sensitive_key: {"nested": "must-not-be-returned"}},
         },
     )
 
