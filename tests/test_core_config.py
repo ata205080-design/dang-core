@@ -195,3 +195,59 @@ def test_egress_attestation_accepts_exact_true_value(
     monkeypatch.setenv("DANG_EGRESS_POLICY_ENFORCED", "true")
 
     assert get_settings().dang_egress_policy_enforced is True
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("DANG_HARNESS_MAX_WALL_TIME_SECONDS", "0"),
+        ("DANG_HARNESS_MAX_WALL_TIME_SECONDS", "3601"),
+        ("DANG_HARNESS_MAX_STEPS", "101"),
+        ("DANG_HARNESS_MAX_TOOL_CALLS", "201"),
+        ("DANG_HARNESS_MAX_MODEL_CALLS", "301"),
+        ("DANG_HARNESS_MAX_TOTAL_TOKENS", "2000001"),
+        ("DANG_HARNESS_MAX_COST_MICROUSD", "100000001"),
+        ("DANG_HARNESS_MAX_STEPS", "not-an-integer"),
+    ],
+)
+def test_harness_budgets_are_bounded_and_typed(
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    value: str,
+) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValueError):
+        get_settings()
+
+
+@pytest.mark.parametrize("name", [
+    "DANG_HARNESS_REQUIRE_USAGE_METADATA",
+    "DANG_HARNESS_REQUIRE_COST_METADATA",
+])
+def test_harness_metadata_flags_are_strict_booleans(
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+) -> None:
+    monkeypatch.setenv(name, "yes")
+
+    with pytest.raises(ValueError):
+        get_settings()
+
+
+def test_harness_budgets_accept_configured_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DANG_HARNESS_MAX_WALL_TIME_SECONDS", "120")
+    monkeypatch.setenv("DANG_HARNESS_MAX_TOOL_CALLS", "7")
+    monkeypatch.setenv("DANG_HARNESS_MAX_TOTAL_TOKENS", "50000")
+    monkeypatch.setenv("DANG_HARNESS_REQUIRE_USAGE_METADATA", "true")
+    monkeypatch.setenv("DANG_HARNESS_REQUIRE_COST_METADATA", "true")
+
+    settings = get_settings()
+
+    assert settings.dang_harness_max_wall_time_seconds == 120
+    assert settings.dang_harness_max_tool_calls == 7
+    assert settings.dang_harness_max_total_tokens == 50000
+    assert settings.dang_harness_require_usage_metadata is True
+    assert settings.dang_harness_require_cost_metadata is True
