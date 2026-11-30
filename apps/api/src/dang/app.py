@@ -247,6 +247,11 @@ def create_app(
     application.state.audio_runtime = audio_runtime
     application.state.knowledge_scheduler = knowledge_scheduler
     application.state.agent_core = agent_core
+    application.state.model_router = getattr(
+        getattr(agent_core, "_planner", None),
+        "_model_router",
+        None,
+    )
     application.state.operation_worker = operation_worker
     application.state.operation_ledger = operation_ledger
     application.state.operation_scheduler = operation_scheduler
