@@ -104,7 +104,7 @@ def create_app(
         knowledge_runtime = build_knowledge_runtime(supabase_client=supabase_client, settings=settings)
 
     if audio_runtime is None and settings.dang_audio_enabled:
-        audio_runtime = build_audio_runtime()
+        audio_runtime = build_audio_runtime(settings)
 
     agent_core_enabled = settings.dang_agent_core_enabled
     if agent_core is None and agent_core_enabled:
