@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 from decimal import Decimal
 from uuid import UUID
 
@@ -78,8 +77,13 @@ def get_google_play_subscription_service(request: Request) -> GooglePlaySubscrip
     if isinstance(configured, GooglePlaySubscriptionService):
         return configured
 
-    package_name = os.getenv("GOOGLE_PLAY_PACKAGE_NAME", "").strip()
-    service_account_json = os.getenv("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON", "")
+    settings = getattr(request.app.state, "settings", None)
+    if settings is None:
+        from dang.core.config import get_settings
+
+        settings = get_settings()
+    package_name = settings.google_play_package_name.strip()
+    service_account_json = settings.google_play_service_account_json.get_secret_value()
     supabase_client = getattr(request.app.state, "supabase_rest", None)
     if not package_name or not service_account_json or supabase_client is None:
         return None
