@@ -1,0 +1,43 @@
+# Durable Run Identity Contract
+
+## Identity
+
+A durable run is identified by the tuple:
+
+- `organization_id`
+- `actor_id`
+- `request_id`
+
+The database enforces one run per `(organization_id, request_id)`. Replays must return the same run only when the actor and immutable request fingerprint also match. Reusing a request ID with a different actor or execution input is a conflict, not a retry.
+
+## Fingerprint version 2
+
+The server computes a canonical SHA-256 fingerprint over:
+
+- User request text
+- Response language
+- Data classification
+- Retrieved knowledge context supplied to planning
+- Conversation context supplied to planning
+
+The stored value is `sha256:v2:<64 lowercase hex characters>`. Raw prompts and context are not stored in the identity column. The digest is an idempotency comparison value, not encryption or anonymization; low-entropy input can still be guessed offline, so access to run metadata remains restricted.
+
+The persistence adapter continues to accept the previous `sha256:v1:` representation for compatibility with any already-created records. New fingerprints are emitted as v2. The additive SQL migration accepts both versions so old records remain readable while new requests bind all known planning context.
+
+## Trust boundary
+
+The RPC is executable only by `service_role`; `anon` and `authenticated` cannot call it. The SECURITY DEFINER function still checks that the supplied actor is an active member of the supplied organization. The actor ID must originate from verified server-side identity context and must never be accepted from model output or an untrusted request body.
+
+## Lifecycle integration gate
+
+Creating a durable identity is not equivalent to executing a durable run. Before AgentCore uses this store, the runtime must:
+
+1. Create or replay the actor-bound run.
+2. Acquire a valid lease and fencing token.
+3. Use the database run UUID, never the HTTP request UUID, as the Harness run ID.
+4. Persist checkpoints and step transitions under the active fencing token.
+5. Persist the terminal or waiting state under the same lease contract.
+6. Release or expire the lease safely on every exit path.
+7. Restore only tenant-scoped, version-valid checkpoints and avoid replaying completed external side effects.
+
+Until those lifecycle operations are wired and tested end-to-end, the durable run identity feature remains infrastructure-only and is not advertised as production execution recovery.
