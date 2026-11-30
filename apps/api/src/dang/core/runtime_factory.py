@@ -73,7 +73,10 @@ def build_harness_policy_from_environment(
     settings: Settings | None = None,
 ) -> HarnessPolicy:
     """Build bounded Agent execution limits from one validated settings snapshot."""
-    settings = settings or get_settings()
+    try:
+        settings = settings or get_settings()
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
     return HarnessPolicy(
         max_wall_time_seconds=settings.dang_harness_max_wall_time_seconds,
         max_steps=settings.dang_harness_max_steps,
