@@ -27,14 +27,16 @@ def test_recovery_requires_its_existing_credentials_when_enabled() -> None:
         settings.validate_runtime_requirements()
 
 
-def test_settings_singleton_is_explicitly_loaded_and_cached(monkeypatch: pytest.MonkeyPatch) -> None:
-    get_settings.cache_clear()
-    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
-    monkeypatch.setenv("SUPABASE_SECRET_KEY", "test-secret")
-
+def test_settings_read_current_environment_on_each_explicit_load(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SUPABASE_URL", "https://first.example.supabase.co")
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", "first-secret")
     first = get_settings()
+
+    monkeypatch.setenv("SUPABASE_URL", "https://second.example.supabase.co")
     second = get_settings()
 
-    assert first is second
-    assert first.supabase_url == "https://example.supabase.co"
-    get_settings.cache_clear()
+    assert first.supabase_url == "https://first.example.supabase.co"
+    assert second.supabase_url == "https://second.example.supabase.co"
+    assert first is not second
