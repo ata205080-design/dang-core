@@ -95,6 +95,7 @@ class HarnessSnapshot(BaseModel):
     checkpoint_version: int = Field(default=0, ge=0)
     checkpoint: dict[str, Any] = Field(default_factory=dict)
     counters: HarnessCounters = Field(default_factory=HarnessCounters)
+    policy: HarnessPolicy = Field(default_factory=HarnessPolicy)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     last_error_code: str | None = Field(default=None, min_length=1, max_length=128)
