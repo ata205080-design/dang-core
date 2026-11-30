@@ -22,6 +22,7 @@ declare
     v_operation_id uuid;
     v_other_operation_id uuid;
     v_result jsonb;
+    v_status jsonb;
     v_outbox_first public.agent_outbox%rowtype;
     v_outbox_second public.agent_outbox%rowtype;
     v_claim jsonb;
@@ -143,6 +144,56 @@ begin
     v_other_operation_id := (v_result->>'operation_id')::uuid;
     if v_other_operation_id = v_operation_id then
         raise exception 'actor scope returned the same operation identifier';
+    end if;
+
+    -- Authenticated users can read their own operation status only.
+    perform set_config('request.jwt.claim.sub', v_actor::text, true);
+    v_status := public.get_agent_operation_status(v_org, v_operation_id);
+    if v_status is null
+       or (v_status->>'operation_id')::uuid <> v_operation_id
+       or v_status->>'status' <> 'accepted' then
+        raise exception 'actor could not read own operation status: %', v_status;
+    end if;
+
+    -- A different ordinary member must not read another actor's operation.
+    perform set_config('request.jwt.claim.sub', v_other_actor::text, true);
+    v_status := public.get_agent_operation_status(v_org, v_operation_id);
+    if v_status is not null then
+        raise exception 'ordinary member read another actor operation: %', v_status;
+    end if;
+
+    -- An authorized manager may inspect an operation within the same tenant.
+    perform set_config('request.jwt.claim.sub', v_manager::text, true);
+    v_status := public.get_agent_operation_status(v_org, v_other_operation_id);
+    if v_status is null
+       or (v_status->>'operation_id')::uuid <> v_other_operation_id then
+        raise exception 'manager could not read tenant operation status: %', v_status;
+    end if;
+
+    -- Missing authentication must fail closed.
+    perform set_config('request.jwt.claim.sub', '', true);
+    begin
+        perform public.get_agent_operation_status(v_org, v_operation_id);
+        raise exception 'unauthenticated operation status lookup unexpectedly succeeded';
+    exception
+        when insufficient_privilege then
+            null;
+    end;
+
+    if not has_function_privilege(
+        'authenticated',
+        'public.get_agent_operation_status(uuid, uuid)',
+        'execute'
+    ) or has_function_privilege(
+        'anon',
+        'public.get_agent_operation_status(uuid, uuid)',
+        'execute'
+    ) or has_function_privilege(
+        'public',
+        'public.get_agent_operation_status(uuid, uuid)',
+        'execute'
+    ) then
+        raise exception 'operation status RPC grants are not restricted to authenticated users';
     end if;
 
     -- Outbox delivery can be reclaimed, but a stale lease cannot acknowledge it.
