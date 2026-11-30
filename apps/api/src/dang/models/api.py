@@ -54,7 +54,10 @@ async def list_model_catalog(
     service: GoogleModelCatalogService | None = None
     try:
         service = GoogleModelCatalogService(
-            api_key=os.getenv("GEMINI_API_KEY", ""),
+            api_key=(
+                os.getenv("GEMINI_API_KEY", "").strip()
+                or os.getenv("DANG_LLM_GEMINI_API_KEY", "").strip()
+            ),
             project_id=os.getenv("GOOGLE_CLOUD_PROJECT", ""),
             region=os.getenv("GOOGLE_CLOUD_MODEL_CATALOG_LOCATION", "us-central1"),
         )
