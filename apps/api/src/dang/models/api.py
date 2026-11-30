@@ -50,12 +50,13 @@ async def list_model_catalog(
             detail="Identity verification service is unavailable",
         ) from exc
 
-    service = GoogleModelCatalogService(
-        api_key=os.getenv("GEMINI_API_KEY", ""),
-        project_id=os.getenv("GOOGLE_CLOUD_PROJECT", ""),
-        region=os.getenv("GOOGLE_CLOUD_MODEL_CATALOG_LOCATION", "us-central1"),
-    )
+    service: GoogleModelCatalogService | None = None
     try:
+        service = GoogleModelCatalogService(
+            api_key=os.getenv("GEMINI_API_KEY", ""),
+            project_id=os.getenv("GOOGLE_CLOUD_PROJECT", ""),
+            region=os.getenv("GOOGLE_CLOUD_MODEL_CATALOG_LOCATION", "us-central1"),
+        )
         if not service.api_key and not service.project_id:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -109,4 +110,5 @@ async def list_model_catalog(
             detail="Google model catalog is temporarily unavailable",
         ) from exc
     finally:
-        await service.close()
+        if service is not None:
+            await service.close()
