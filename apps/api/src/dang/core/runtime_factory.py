@@ -320,6 +320,10 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
         if gemini_models_raw
         else ([legacy_gemini_model] if legacy_gemini_model else [])
     )
+    allow_preview_models = _bool_setting(
+        "DANG_LLM_GEMINI_PREVIEW_MODELS_ENABLED",
+        False,
+    )
     if gemini_key or gemini_models:
         if not gemini_key or not gemini_models:
             raise RuntimeError(
@@ -353,6 +357,7 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
                 model=model,
                 api_key=gemini_key,
                 capabilities=capabilities,
+                allow_preview_models=allow_preview_models,
             )
 
     openai_base = os.getenv("DANG_LLM_OPENAI_BASE_URL", "").strip()
