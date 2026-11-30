@@ -267,3 +267,10 @@ These are source/runtime blockers, not just missing tests. No SQL, DDL, database
 ### Clarification — ordered migration prerequisite
 
 The feature migration `20261126180000_dang_tool_execution_persistence.sql` adds the required `UNIQUE (organization_id, id)` constraint to `agent_runs` before creating `agent_run_steps`; this is the intended prerequisite for later composite foreign keys. The live database currently lacks that constraint because the feature migration set is not applied. This is not proof that the ordered chain itself is invalid. A complete disposable replay from the exact seven baseline migrations remains mandatory. The live `agent_runs.status` CHECK does not include `awaiting_approval`; the full migration sequence must be checked for a deliberate status constraint update before relying on such a run-level state. No database changes were made.
+
+
+## CI migration-coverage correction — 2026-11-30
+
+A workflow audit found that `.github/workflows/python-quality.yml` applied `20261126230000_dang_run_step_recovery.sql` and then the run-lease migration, but omitted `20261126233000_dang_run_step_workflow_reference.sql`. That omitted migration adds `workflow_id` and replaces the run-step RPC signature used by the current recovery/checkpoint adapter. The Python Quality workflow now applies this migration in timestamp order between the run-step recovery and atomic run-lease migrations. The workflow file was read back after the branch write.
+
+The resulting commit's Python Quality run still completed as failure in approximately three seconds; GitHub returned `steps: null` and `logs_url: null`. A retry of the previous failed job also completed as failure without logs. Therefore this workflow edit is source-verified but its SQL replay and Python tests remain unverified. No production migration or database change was performed.
