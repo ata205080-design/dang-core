@@ -38,6 +38,9 @@ class AgentResumeEnvelope(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     schema_version: int = Field(ge=1, le=1)
+    organization_id: UUID
+    actor_id: UUID
+    request_id: UUID
     plan: dict[str, Any]
     completed_steps: tuple[CompletedStepRecord, ...] = ()
 
@@ -102,6 +105,9 @@ def _plan_payload(plan: ExecutionPlan) -> dict[str, Any]:
 def encode_resume_envelope(
     *,
     plan: ExecutionPlan,
+    organization_id: UUID,
+    actor_id: UUID,
+    request_id: UUID,
     completed_results: tuple[tuple[str, ToolExecutionResult], ...] = (),
 ) -> dict[str, Any]:
     """Serialize a plan and only successful step outputs; never persist tool definitions."""
@@ -112,6 +118,10 @@ def encode_resume_envelope(
             raise ResumeContractError("RESUME_DUPLICATE_COMPLETED_STEP")
         if result.status != ExecutionStatus.SUCCEEDED or result.result is None:
             raise ResumeContractError("RESUME_ONLY_SUCCESSFUL_STEP_RESULTS_ALLOWED")
+        if result.request_id != request_id:
+            raise ResumeContractError("RESUME_RESULT_REQUEST_SCOPE_MISMATCH")
+        if result.request_id != request_id:
+            raise ResumeContractError("RESUME_RESULT_REQUEST_SCOPE_MISMATCH")
         seen.add(step_id)
         completed.append(
             {
@@ -121,6 +131,9 @@ def encode_resume_envelope(
         )
     payload = AgentResumeEnvelope(
         schema_version=1,
+        organization_id=organization_id,
+        actor_id=actor_id,
+        request_id=request_id,
         plan=_plan_payload(plan),
         completed_steps=tuple(completed),
     ).model_dump(mode="json")
@@ -144,6 +157,8 @@ def restore_resume_envelope(
     *,
     current_tools: tuple[ToolDefinition, ...] | list[ToolDefinition],
     organization_id: UUID,
+    actor_id: UUID,
+    request_id: UUID,
     actor_role: str,
 ) -> tuple[ExecutionPlan, dict[str, ToolExecutionResult]]:
     """Rebuild only against current tenant/role-authorized tool definitions."""
@@ -164,6 +179,12 @@ def restore_resume_envelope(
         raise ResumeContractError("RESUME_STATE_INVALID") from exc
     if len(encoded) > _MAX_RESUME_BYTES:
         raise ResumeContractError("RESUME_STATE_TOO_LARGE")
+    if (
+        envelope.organization_id != organization_id
+        or envelope.actor_id != actor_id
+        or envelope.request_id != request_id
+    ):
+        raise ResumeContractError("RESUME_TENANT_ACTOR_OR_REQUEST_MISMATCH")
 
     available: dict[str, ToolDefinition] = {}
     for tool in current_tools:
@@ -183,9 +204,18 @@ def restore_resume_envelope(
     try:
         if not 1 <= len(raw_plan["steps"]) <= 12:
             raise ResumeContractError("RESUME_PLAN_STEP_LIMIT_INVALID")
-        if sum(item.get("kind") == "respond" for item in raw_plan["steps"] if isinstance(item, dict)) > 1:
+        respond_count = sum(
+            item.get("kind") == "respond"
+            for item in raw_plan["steps"]
+            if isinstance(item, dict)
+        )
+        if respond_count > 1:
             raise ResumeContractError("RESUME_PLAN_RESPOND_STEP_INVALID")
-        if any(item.get("kind") == "respond" for item in raw_plan["steps"][:-1] if isinstance(item, dict)):
+        if any(
+            item.get("kind") == "respond"
+            for item in raw_plan["steps"][:-1]
+            if isinstance(item, dict)
+        ):
             raise ResumeContractError("RESUME_PLAN_RESPOND_STEP_INVALID")
         plan_id = UUID(raw_plan["plan_id"])
         steps: list[PlannedStep] = []
@@ -216,14 +246,19 @@ def restore_resume_envelope(
             elif kind != "respond":
                 raise ResumeContractError("RESUME_STEP_KIND_INVALID")
             raw_bindings = raw.get("bindings", [])
-            if kind == "respond" and (raw.get("tool_id") is not None or raw["arguments"] or raw_bindings):
+            if kind == "respond" and (
+                raw.get("tool_id") is not None or raw["arguments"] or raw_bindings
+            ):
                 raise ResumeContractError("RESUME_RESPOND_STEP_INVALID")
             bindings_list: list[ArgumentBinding] = []
             binding_targets: set[str] = set()
             for item in raw_bindings:
                 source_step_id = item["source_step_id"]
                 target_pointer = item["target_pointer"]
-                if source_step_id not in dependencies or source_step_id not in prior_tool_steps:
+                if (
+                    source_step_id not in dependencies
+                    or source_step_id not in prior_tool_steps
+                ):
                     raise ResumeContractError("RESUME_BINDING_SOURCE_INVALID")
                 if target_pointer in binding_targets:
                     raise ResumeContractError("RESUME_BINDING_TARGET_DUPLICATE")
