@@ -14,7 +14,6 @@ from dang.audio.contracts import (
     SpeechToTextProvider,
     TextToSpeechProvider,
 )
-from dang.models.execution import ModelExecutionRegistry, ModelExecutionRoute
 from dang.audio.google import (
     GoogleADCAuthTokenSource,
     GoogleChirp3SpeechToText,
@@ -25,6 +24,7 @@ from dang.audio.google import (
     GoogleGeminiEnterpriseTTS,
     GoogleGeminiTextToSpeech,
 )
+from dang.models.execution import ModelExecutionRegistry, ModelExecutionRoute
 
 
 @dataclass(frozen=True)
