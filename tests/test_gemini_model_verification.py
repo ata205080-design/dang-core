@@ -116,3 +116,63 @@ async def test_gemini_provider_rejects_model_unavailable_to_api_key():
         )
         with pytest.raises(ProviderRejectedError, match="not available"):
             await provider.generate(_request())
+
+
+
+@pytest.mark.asyncio
+async def test_gemini_provider_requires_preview_opt_in():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "name": "models/gemini-3.8-flash-preview",
+                    "displayName": "Gemini 3.8 Flash Preview",
+                    "supportedGenerationMethods": ["generateContent"],
+                },
+            )
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {"parts": [{"text": "preview response"}]},
+                        "finishReason": "STOP",
+                    }
+                ]
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = GeminiProvider(
+            model="gemini-3.8-flash-preview",
+            api_key="test-api-key",
+            capabilities=_capabilities("gemini-3.8-flash-preview"),
+            client=client,
+        )
+        with pytest.raises(ProviderRejectedError, match="preview or experimental"):
+            await provider.generate(_request())
+
+
+@pytest.mark.asyncio
+async def test_gemini_provider_rejects_retired_models_even_with_preview_opt_in():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "name": "models/gemini-retired",
+                "lifecycleStatus": "RETIRED",
+                "supportedGenerationMethods": ["generateContent"],
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = GeminiProvider(
+            model="gemini-retired",
+            api_key="test-api-key",
+            capabilities=_capabilities("gemini-retired"),
+            client=client,
+            allow_preview_models=True,
+        )
+        with pytest.raises(ProviderRejectedError, match="retired or deprecated"):
+            await provider.generate(_request())
