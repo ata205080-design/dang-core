@@ -186,3 +186,30 @@ The current runtime workflow sets `SQUID_IMAGE=ubuntu/squid:latest`. This is a m
 ## Current gate decision
 
 Phase 152 remains **NOT VERIFIED**. Required blockers are: (1) restore GitHub-hosted runner assignment, (2) pin the approved Squid image by digest and align deployment/test image identity, and (3) execute and retain evidence for all mandatory manual network-isolation gates listed above. Keep `DANG_EGRESS_POLICY_ENFORCED=false`.
+
+
+## Latest CI evidence — head `5885c12e` (2026-11-30)
+
+After the knowledge-worker and runtime hardening changes, GitHub Actions was
+checked again. All three workflows failed before a runner was assigned:
+
+| Workflow | Run ID | Job ID | Requested runner | Runner ID | Steps |
+|---|---:|---:|---|---:|---:|
+| Python Quality (push) | 46446097998 | 141943814674 | ubuntu-latest | 0 | 0 |
+| Squid Egress Proxy Runtime (push) | 46446097948 | 141943815009 | ubuntu-24.04 | 0 | 0 |
+| Google Play RTDN Ordering SQL (push) | 46446098082 | 141943815086 | ubuntu-latest | 0 | 0 |
+
+All jobs have empty runner names and no executed steps. The Python Quality job
+log is unavailable (`BlobNotFound`). Since unrelated workflows fail in the
+same pre-runner state, these results do not establish a code/test failure and
+do not establish a successful test run. The current commit's Python tests,
+Ruff checks, SQL replay, and Squid runtime probes remain unverified.
+
+The source changes added since the previous evidence include: (1) explicit
+embedding private-HTTP configuration, (2) an opt-in FastAPI knowledge queue
+scheduler, (3) lease heartbeats during object-storage downloads, and (4)
+strict parsing of the reranker private-HTTP setting. These changes have
+regression tests in the branch, but those tests have not executed in CI.
+
+**Gate remains closed:** do not enable production egress enforcement, start
+production queue workers, deploy, or merge based on these unexecuted tests.
