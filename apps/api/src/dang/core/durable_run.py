@@ -382,6 +382,18 @@ class DurableRunCoordinator:
                 or lease.expires_at <= datetime.now(UTC)
             ):
                 raise DurableRunLeaseUnavailable("DURABLE_RUN_RESUME_FENCE_INVALID")
+            checkpoint = lease.checkpoint_snapshot
+            if (
+                not isinstance(checkpoint, dict)
+                or checkpoint.get("run_id") != str(record.run_id)
+                or checkpoint.get("organization_id") != str(record.organization_id)
+                or checkpoint.get("actor_id") != str(record.actor_id)
+                or checkpoint.get("request_id") != str(record.request_id)
+                or checkpoint.get("state") != HarnessState.RUNNING.value
+                or checkpoint.get("version") != expected_snapshot_version + 1
+                or checkpoint.get("checkpoint_version") != expected_checkpoint_version
+            ):
+                raise DurableRunStoreContractError("DURABLE_RUN_RESUME_CHECKPOINT_INVALID")
             return DurableRunStart(
                 outcome="acquired",
                 record=replace(record, status="running"),
