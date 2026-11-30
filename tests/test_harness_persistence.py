@@ -127,7 +127,7 @@ async def test_checkpoint_store_rejects_secret_fields_and_oversized_payloads():
     with pytest.raises(HarnessPersistenceError, match="SECRET_FIELD"):
         await store.save(secret_snapshot, lease_token=uuid4())
 
-    large_snapshot = make_snapshot(checkpoint={"data": "x" * (61 * 1024)})
+    large_snapshot = make_snapshot(checkpoint={"data": "x" * (49 * 1024)})
     large_store = SupabaseHarnessCheckpointStore(
         PersistenceFake(run_id=large_snapshot.run_id)
     )
