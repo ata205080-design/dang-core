@@ -98,14 +98,22 @@ class OperationOutboxWorker:
         if not 1 <= limit <= 100:
             raise ValueError("Batch limit must be between 1 and 100")
         reconciled = await self._ledger.reconcile_expired_operations(limit=min(limit * 4, 1000))
-        events = await self._ledger.claim_outbox(
-            worker_id=self._worker_id,
-            limit=limit,
-            lease_seconds=self._lease_seconds,
-        )
+        claimed = 0
         succeeded = retry_scheduled = dead_lettered = quarantined = ignored = 0
-        for event in events:
-            outcome = await self._process_event(event)
+        # Claim only immediately before processing. Claiming a whole batch and
+        # executing it serially lets later delivery leases expire while queued.
+        for _ in range(limit):
+            events = await self._ledger.claim_outbox(
+                worker_id=self._worker_id,
+                limit=1,
+                lease_seconds=self._lease_seconds,
+            )
+            if not events:
+                break
+            if len(events) != 1:
+                raise RuntimeError("Outbox claim RPC exceeded the requested single-event limit")
+            claimed += 1
+            outcome = await self._process_event(events[0])
             if outcome == "succeeded":
                 succeeded += 1
             elif outcome == "retry_scheduled":
@@ -117,7 +125,7 @@ class OperationOutboxWorker:
             else:
                 ignored += 1
         return OutboxBatchReport(
-            claimed=len(events),
+            claimed=claimed,
             succeeded=succeeded,
             retry_scheduled=retry_scheduled,
             dead_lettered=dead_lettered,
