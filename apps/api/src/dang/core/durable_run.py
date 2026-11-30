@@ -120,7 +120,7 @@ def request_fingerprint(
         ensure_ascii=False,
     )
     digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-    return f"sha256:v1:{digest}"
+    return f"sha256:v2:{digest}"
 
 
 class DurableRunCoordinator:
