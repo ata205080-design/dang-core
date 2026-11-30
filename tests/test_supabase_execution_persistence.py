@@ -509,3 +509,51 @@ async def test_renew_run_lease_lost_outcome_has_no_execution_token():
     )
     assert renewed.outcome == RunLeaseOutcome.LOST
     assert renewed.lease_token is None
+
+
+@pytest.mark.asyncio
+async def test_release_run_lease_uses_exact_worker_and_fencing_token():
+    organization_id, run_id, lease_token = uuid4(), uuid4(), uuid4()
+
+    def handler(request):
+        import json as json_module
+        assert request.url.path.endswith("/rpc/release_agent_run_lease")
+        assert json_module.loads(request.read()) == {
+            "p_organization_id": str(organization_id),
+            "p_run_id": str(run_id),
+            "p_worker_id": "worker-1",
+            "p_lease_token": str(lease_token),
+        }
+        return httpx.Response(200, json=True)
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    released = await SupabaseExecutionPersistence(client).release_run_lease(
+        organization_id=organization_id,
+        run_id=run_id,
+        worker_id="worker-1",
+        lease_token=lease_token,
+    )
+
+    assert released is True
+
+
+@pytest.mark.asyncio
+async def test_release_run_lease_rejects_non_boolean_rpc_response():
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={"released": True})
+        ),
+    )
+    with pytest.raises(TypeError, match="non-boolean"):
+        await SupabaseExecutionPersistence(client).release_run_lease(
+            organization_id=uuid4(),
+            run_id=uuid4(),
+            worker_id="worker-1",
+            lease_token=uuid4(),
+        )
