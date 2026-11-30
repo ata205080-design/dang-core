@@ -36,6 +36,7 @@ from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.api import router as knowledge_router
 from dang.knowledge.runtime import KnowledgeRuntime
 from dang.knowledge.runtime_factory import build_knowledge_runtime
+from dang.knowledge.scheduler import build_knowledge_scheduler
 from dang.privacy.api import router as privacy_router
 from dang.tools.adapters.n8n_observer import N8nExecutionObserver
 from dang.tools.approval_api import router as approval_router
@@ -190,14 +191,31 @@ def create_app(
         enabled=scheduler_enabled_raw == "true",
     )
 
+    knowledge_worker = getattr(knowledge_runtime, "worker", None)
+    knowledge_worker_enabled_raw = os.getenv(
+        "DANG_KNOWLEDGE_WORKER_ENABLED", "false"
+    ).strip().lower()
+    if knowledge_worker_enabled_raw not in {"true", "false"}:
+        raise RuntimeError("DANG_KNOWLEDGE_WORKER_ENABLED must be true or false")
+    knowledge_scheduler = build_knowledge_scheduler(
+        worker=knowledge_worker,
+        enabled=knowledge_worker_enabled_raw == "true",
+    )
+
     @asynccontextmanager
     async def lifespan(_application: FastAPI):
         if operation_scheduler is not None:
             operation_scheduler.start()
             logger.info("DANG operation outbox scheduler started")
+        if knowledge_scheduler is not None:
+            knowledge_scheduler.start()
+            logger.info("DANG knowledge ingestion scheduler started")
         try:
             yield
         finally:
+            if knowledge_scheduler is not None and knowledge_scheduler.running:
+                knowledge_scheduler.shutdown(wait=False)
+                logger.info("DANG knowledge ingestion scheduler stopped")
             if operation_scheduler is not None and operation_scheduler.running:
                 operation_scheduler.shutdown(wait=False)
                 logger.info("DANG operation outbox scheduler stopped")
@@ -214,6 +232,7 @@ def create_app(
     application.state.billing_service = BillingService(supabase_client)
     application.state.recovery_batch_runner = recovery_batch_runner
     application.state.knowledge_runtime = knowledge_runtime
+    application.state.knowledge_scheduler = knowledge_scheduler
     application.state.agent_core = agent_core
     application.state.operation_worker = operation_worker
     application.state.operation_ledger = operation_ledger
