@@ -14,6 +14,8 @@ def test_settings_can_be_constructed_without_loading_process_environment() -> No
 
     assert settings.dang_audio_enabled is False
     assert settings.dang_operation_scheduler_enabled is False
+    assert settings.dang_operation_scheduler_interval_seconds == 5
+    assert settings.dang_operation_scheduler_batch_size == 25
 
 
 def test_recovery_requires_its_existing_credentials_when_enabled() -> None:
@@ -60,3 +62,36 @@ def test_strict_feature_flags_reject_non_boolean_values(
 
     with pytest.raises(ValueError):
         get_settings()
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("DANG_OPERATION_SCHEDULER_INTERVAL_SECONDS", "0"),
+        ("DANG_OPERATION_SCHEDULER_INTERVAL_SECONDS", "301"),
+        ("DANG_OPERATION_SCHEDULER_BATCH_SIZE", "0"),
+        ("DANG_OPERATION_SCHEDULER_BATCH_SIZE", "101"),
+        ("DANG_OPERATION_SCHEDULER_BATCH_SIZE", "not-an-integer"),
+    ],
+)
+def test_operation_scheduler_settings_are_bounded_and_typed(
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    value: str,
+) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValueError):
+        get_settings()
+
+
+def test_operation_scheduler_settings_accept_configured_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DANG_OPERATION_SCHEDULER_INTERVAL_SECONDS", "15")
+    monkeypatch.setenv("DANG_OPERATION_SCHEDULER_BATCH_SIZE", "40")
+
+    settings = get_settings()
+
+    assert settings.dang_operation_scheduler_interval_seconds == 15
+    assert settings.dang_operation_scheduler_batch_size == 40
