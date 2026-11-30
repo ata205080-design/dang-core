@@ -21,6 +21,15 @@ def test_settings_can_be_constructed_without_loading_process_environment() -> No
     assert settings.dang_knowledge_worker_interval_seconds == 5
     assert settings.dang_knowledge_worker_batch_size == 10
     assert settings.dang_knowledge_worker_poll_seconds == 2.0
+    assert settings.dang_egress_policy_enforced is False
+    assert settings.dang_harness_max_wall_time_seconds == 300
+    assert settings.dang_harness_max_steps == 12
+    assert settings.dang_harness_max_tool_calls == 20
+    assert settings.dang_harness_max_model_calls == 30
+    assert settings.dang_harness_max_total_tokens == 100_000
+    assert settings.dang_harness_max_cost_microusd == 5_000_000
+    assert settings.dang_harness_require_usage_metadata is False
+    assert settings.dang_harness_require_cost_metadata is False
 
 
 def test_recovery_requires_its_existing_credentials_when_enabled() -> None:
