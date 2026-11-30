@@ -128,10 +128,12 @@ async def test_accept_operation_persists_versioned_snapshot_without_calling_exec
     assert accepted["operation_type"] == "tool.execute.v1"
     assert accepted["idempotency_key"] == request.idempotency_key
     assert accepted["request_id"] == str(context.request_id)
-    assert accepted["payload"]["contract_version"] == "1.0"
+    assert accepted["payload"]["contract_version"] == "1.1"
     assert accepted["payload"]["tool"] == {
         "tool_id": request.tool_id,
         "version": request.tool_version,
+        "execution_provider": "n8n",
+        "workflow_id": "wf-inventory-read",
     }
     assert accepted["payload"]["execution"]["idempotency_key"] == request.idempotency_key
 
@@ -261,6 +263,8 @@ async def test_accept_operation_revalidates_approved_snapshot_before_enqueueing(
         {
             "tool_id": request.tool_id,
             "version": request.tool_version,
+            "execution_provider": "n8n",
+            "workflow_id": "wf-inventory-read",
             "organization_id": str(context.organization_id),
             "actor_user_id": str(context.user_id),
             "arguments": request.arguments,
@@ -309,6 +313,8 @@ async def test_accept_operation_rejects_approved_snapshot_mismatch():
         {
             "tool_id": request.tool_id,
             "version": request.tool_version,
+            "execution_provider": "n8n",
+            "workflow_id": "wf-inventory-read",
             "organization_id": str(context.organization_id),
             "actor_user_id": str(context.user_id),
             "arguments": request.arguments,
