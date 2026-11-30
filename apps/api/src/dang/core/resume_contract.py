@@ -248,6 +248,8 @@ def restore_resume_envelope(
                     or tool.risk_level in {RiskLevel.HIGH, RiskLevel.CRITICAL}
                 ) and raw["approval_required"] is not True:
                     raise ResumeContractError("RESUME_APPROVAL_REQUIREMENT_CHANGED")
+                if raw["approval_required"] is True:
+                    raise ResumeContractError("RESUME_APPROVAL_GATE_REQUIRED")
             elif kind != "respond":
                 raise ResumeContractError("RESUME_STEP_KIND_INVALID")
             raw_bindings = raw.get("bindings", [])
