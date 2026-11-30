@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import asyncio
 import ipaddress
 import json
 import re
-from typing import Any, ClassVar
+import socket
+from typing import Any, Callable, ClassVar
 from urllib.parse import quote, urlsplit
 
 import httpx
@@ -35,6 +37,7 @@ class N8nExecutionObserver:
         timeout_seconds: float = 10.0,
         transport: httpx.AsyncBaseTransport | None = None,
         max_response_bytes: int = 2_097_152,
+        resolver: Callable[..., Any] = socket.getaddrinfo,
     ) -> None:
         if not isinstance(base_url, str):
             raise ValueError("n8n API base URL must be a string")
@@ -89,13 +92,34 @@ class N8nExecutionObserver:
         )
         self._transport = transport
         self._max_response_bytes = max_response_bytes
+        self._resolver = resolver
+
+    async def _validate_public_dns(self, hostname: str) -> None:
+        records = await asyncio.to_thread(
+            self._resolver, hostname, 443, 0, socket.SOCK_STREAM
+        )
+        addresses = {record[4][0] for record in records}
+        if not addresses:
+            raise ValueError("n8n API hostname did not resolve")
+        for address in addresses:
+            if not ipaddress.ip_address(address).is_global:
+                raise ValueError("n8n API hostname resolved to a non-public IP address")
 
     async def get_execution_state(
         self, *, workflow_id: str, execution_id: str
     ) -> ExternalExecutionState:
-        if not workflow_id.strip() or not execution_id.strip():
-            raise ValueError("Workflow ID and execution ID are required")
+        if (
+            not isinstance(workflow_id, str)
+            or not isinstance(execution_id, str)
+            or not workflow_id.strip()
+            or not execution_id.strip()
+            or len(workflow_id) > 256
+            or len(execution_id) > 256
+            or any(ord(char) < 33 or ord(char) > 126 for char in workflow_id + execution_id)
+        ):
+            raise ValueError("Workflow ID and execution ID must be valid bounded strings")
 
+        await self._validate_public_dns(urlsplit(self._base_url).hostname or "")
         encoded_execution_id = quote(execution_id, safe="")
         url = f"{self._base_url}/api/v1/executions/{encoded_execution_id}"
         headers = {"X-N8N-API-KEY": self._api_key, "Accept": "application/json"}
