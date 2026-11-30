@@ -17,3 +17,6 @@ The read-only `N8nExecutionObserver` retrieves an execution by its n8n execution
 Inject the n8n API base URL and API key from server-side secret configuration. Never store the API key in workflow input, tenant data, Git, or logs.
 
 The observer is a read-only component. It does not make the Recovery Worker a deployed service; scheduler discovery and concrete evidence verification remain separate integration tasks.
+
+- Execution identity is type-strict: the returned `id` must be a string exactly equal to the requested execution ID; coercible non-string values are rejected.
+- Regression coverage includes a numeric execution ID that would otherwise stringify to the requested ID. Tests are source-added and not yet CI-verified.
