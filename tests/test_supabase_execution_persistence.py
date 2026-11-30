@@ -363,3 +363,89 @@ async def test_create_or_get_run_rejects_invalid_fingerprint_before_rpc():
             request_id=uuid4(),
             request_fingerprint="a" * 64,
         )
+
+
+@pytest.mark.asyncio
+async def test_complete_run_calls_fenced_terminal_rpc_and_checks_boolean():
+    import json
+
+    organization_id, run_id, lease_token = uuid4(), uuid4(), uuid4()
+
+    def handler(request):
+        assert request.url.path.endswith("/rpc/complete_agent_run")
+        payload = json.loads(request.read())
+        assert payload == {
+            "p_organization_id": str(organization_id),
+            "p_run_id": str(run_id),
+            "p_worker_id": "worker-1",
+            "p_lease_token": str(lease_token),
+            "p_status": "succeeded",
+            "p_error_code": None,
+            "p_result_summary": "Completed safely",
+        }
+        return httpx.Response(200, json=True)
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    completed = await SupabaseExecutionPersistence(client).complete_run(
+        organization_id=organization_id,
+        run_id=run_id,
+        worker_id=" worker-1 ",
+        lease_token=lease_token,
+        status="succeeded",
+        result_summary="Completed safely",
+    )
+    assert completed is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"status": "running"}, "succeeded or failed"),
+        ({"status": "succeeded", "error_code": "BAD"}, "cannot include an error code"),
+        ({"worker_id": " "}, "Worker ID"),
+        ({"lease_token": "not-a-uuid"}, "UUID fencing token"),
+        ({"result_summary": "x" * 4001}, "4000 characters"),
+    ],
+)
+async def test_complete_run_rejects_invalid_completion_before_rpc(overrides, message):
+    arguments = {
+        "organization_id": uuid4(),
+        "run_id": uuid4(),
+        "worker_id": "worker-1",
+        "lease_token": uuid4(),
+        "status": "failed",
+        "error_code": "TOOL_FAILED",
+        "result_summary": None,
+    }
+    arguments.update(overrides)
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+    )
+    with pytest.raises(ValueError, match=message):
+        await SupabaseExecutionPersistence(client).complete_run(**arguments)
+
+
+@pytest.mark.asyncio
+async def test_complete_run_rejects_non_boolean_rpc_response():
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={"completed": True})
+        ),
+    )
+    with pytest.raises(TypeError, match="non-boolean"):
+        await SupabaseExecutionPersistence(client).complete_run(
+            organization_id=uuid4(),
+            run_id=uuid4(),
+            worker_id="worker-1",
+            lease_token=uuid4(),
+            status="failed",
+            error_code="TOOL_FAILED",
+        )
