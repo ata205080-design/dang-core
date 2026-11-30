@@ -249,6 +249,18 @@ begin
         raise exception 'current operation lease could not be renewed: %', v_renewed;
     end if;
 
+    begin
+        perform public.complete_agent_operation(
+            v_org, v_operation_id, v_lease_token, v_lease_generation,
+            'succeeded', '{"nested":{"api-token":"must-not-persist"}}'::jsonb, null, 30
+        );
+        raise exception 'sensitive operation result unexpectedly persisted';
+    exception when others then
+        if sqlerrm <> 'Invalid operation completion state' then
+            raise exception 'unexpected sensitive-result completion rejection: %', sqlerrm;
+        end if;
+    end;
+
     if not public.complete_agent_operation(
         v_org, v_operation_id, v_lease_token, v_lease_generation,
         'succeeded', '{"updated":3}'::jsonb, null, 30
@@ -288,6 +300,19 @@ begin
         raise exception 'non-manager unexpectedly resolved an unknown outcome';
     exception when insufficient_privilege then
         null;
+    end;
+
+    begin
+        perform public.resolve_unknown_agent_operation(
+            v_org, v_other_operation_id, v_manager, 'succeeded',
+            '{"session":{"authorization":"must-not-persist"}}'::jsonb,
+            'Sensitive result rejection test'
+        );
+        raise exception 'sensitive manager resolution unexpectedly persisted';
+    exception when others then
+        if sqlerrm <> 'Invalid unknown-outcome resolution' then
+            raise exception 'unexpected sensitive-result resolution rejection: %', sqlerrm;
+        end if;
     end;
 
     if not public.resolve_unknown_agent_operation(
