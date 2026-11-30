@@ -99,5 +99,5 @@ The resume migration is `20261130150000_dang_durable_run_atomic_resume.sql`. It 
 ### Validation gate
 
 - Source read-back confirms the SQL, Python, and test changes are present on the feature branch.
-- GitHub Actions continues to fail before executing job steps. The latest Durable Run PostgreSQL job and Python Quality job expose no step list/logs; therefore PostgreSQL, pytest, and Ruff remain unverified.
+- GitHub Actions continues to fail before executing job steps. Durable Run PostgreSQL run `46499241605` (retry attempt 2) and Python Quality run `46499774592` both report `runner_id: 0`, empty steps, and no logs; therefore PostgreSQL, pytest, and Ruff remain unverified.
 - No production database, deployment, merge, or AgentCore runtime wiring was changed.
