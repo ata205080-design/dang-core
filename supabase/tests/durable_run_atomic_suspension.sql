@@ -38,6 +38,26 @@ begin
         raise exception 'Could not acquire primary run lease';
     end if;
     v_token := (v_lease->>'lease_token')::uuid;
+
+    begin
+        perform public.suspend_agent_run(
+            v_org, v_run, v_user, v_request, 'worker-suspend', v_token,
+            'waiting_for_user', 1,
+            jsonb_build_object(
+                'run_id', v_run,
+                'organization_id', v_org,
+                'actor_id', v_user,
+                'request_id', v_request,
+                'state', 'waiting_for_user',
+                'version', '2147483648',
+                'checkpoint_version', 1
+            )
+        );
+        raise exception 'Out-of-range snapshot version was accepted';
+    exception
+        when sqlstate '22023' then null;
+    end;
+
     v_snapshot := jsonb_build_object(
         'run_id', v_run,
         'organization_id', v_org,
