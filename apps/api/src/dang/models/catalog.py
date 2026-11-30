@@ -106,6 +106,8 @@ class GoogleModelCatalogService:
         self.api_key = api_key.strip()
         self.project_id = project_id.strip()
         self.region = region.strip()
+        if not re.fullmatch(r"[a-z][a-z0-9-]{1,62}", self.region):
+            raise ValueError("A valid Agent Platform catalog location is required")
         self._client = client or httpx.AsyncClient(timeout=timeout_seconds, follow_redirects=False)
         self._owns_client = client is None
         self._token_source = token_source or GoogleADCAuthTokenSource()
