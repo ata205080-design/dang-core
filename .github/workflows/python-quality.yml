@@ -70,6 +70,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126240000_dang_atomic_run_leases.sql
       - name: Apply run-step update lease fencing migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128180000_dang_run_step_update_lease_fencing.sql
+      - name: Apply run-step lease takeover migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130110000_dang_run_step_lease_takeover.sql
       - name: Test run-step update lease fencing and stale-worker rejection
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/run_step_lease_fencing.sql
       - name: Apply knowledge document and vector persistence migration
