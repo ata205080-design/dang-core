@@ -1032,6 +1032,32 @@ async def test_suspend_rejects_checkpoint_without_new_checkpoint_version():
 
 
 @pytest.mark.asyncio
+async def test_suspend_rejects_unversioned_harness_snapshot():
+    from dang.core.harness import HarnessSnapshot, HarnessState
+
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
+    start = await coordinator.begin(
+        organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+        user_request="Wait for user input", language="en",
+    )
+    snapshot = HarnessSnapshot(
+        run_id=start.record.run_id,
+        organization_id=start.record.organization_id,
+        actor_id=start.record.actor_id,
+        request_id=start.record.request_id,
+        state=HarnessState.WAITING_FOR_USER,
+        checkpoint_version=1,
+    )
+
+    with pytest.raises(DurableRunStoreContractError, match="SNAPSHOT_VERSION_REQUIRED"):
+        await coordinator.suspend(start, snapshot=snapshot)
+
+    assert store.suspend_calls == []
+    assert start.record.run_id in store._leases
+
+
+@pytest.mark.asyncio
 async def test_suspend_rejects_checkpoint_for_another_tenant_or_run():
     store = FakeDurableRunStore()
     coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
