@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import re
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from math import isfinite
@@ -20,6 +22,20 @@ class TokenCodec(Protocol):
 
 class DocumentEmbeddingProvider(Protocol):
     async def embed_documents(self, texts: Sequence[str]) -> Sequence[Sequence[float]]: ...
+
+
+class LanguageMetadata(Protocol):
+    primary_language: str
+    language_tags: Sequence[str]
+    script_names: Sequence[str]
+    is_mixed: bool
+    confidence: float
+    status: str
+    sampled: bool
+
+
+class LanguageDetector(Protocol):
+    async def detect(self, text: str) -> LanguageMetadata: ...
 
 
 class KnowledgeIngestionRepository(Protocol):
@@ -45,6 +61,7 @@ class IngestionResult:
     document_id: UUID
     chunk_count: int
     embedding_dimensions: int
+    language_tags: tuple[str, ...] = ()
 
 
 class TokenAwareChunker:
@@ -59,11 +76,107 @@ class TokenAwareChunker:
         self._chunk_tokens = chunk_tokens
         self._overlap_tokens = overlap_tokens
 
+    @staticmethod
+    def _is_grapheme_extend(char: str) -> bool:
+        codepoint = ord(char)
+        return (
+            unicodedata.combining(char) != 0
+            or 0xFE00 <= codepoint <= 0xFE0F
+            or 0xE0100 <= codepoint <= 0xE01EF
+            or 0x1F3FB <= codepoint <= 0x1F3FF
+        )
+
+    @classmethod
+    def _safe_start(cls, text: str, offset: int) -> int:
+        while offset > 0 and offset < len(text):
+            current = text[offset]
+            previous = text[offset - 1]
+            if (
+                cls._is_grapheme_extend(current)
+                or current == "\u200d"
+                or previous == "\u200d"
+            ):
+                offset -= 1
+                continue
+            if (
+                0x1F1E6 <= ord(previous) <= 0x1F1FF
+                and 0x1F1E6 <= ord(current) <= 0x1F1FF
+            ):
+                offset -= 1
+            break
+        return offset
+
+    @classmethod
+    def _safe_end(cls, text: str, offset: int) -> int:
+        if offset < 0 or offset > len(text):
+            raise ValueError("Tokenizer returned an invalid character offset")
+        while offset < len(text) and (
+            text[offset] == "\u200d"
+            or (offset > 0 and text[offset - 1] == "\u200d")
+        ):
+            if text[offset] == "\u200d":
+                offset += 1
+            if offset < len(text):
+                offset += 1
+            while offset < len(text) and cls._is_grapheme_extend(text[offset]):
+                offset += 1
+        while offset < len(text) and cls._is_grapheme_extend(text[offset]):
+            offset += 1
+        if (
+            0 < offset < len(text)
+            and 0x1F1E6 <= ord(text[offset - 1]) <= 0x1F1FF
+            and 0x1F1E6 <= ord(text[offset]) <= 0x1F1FF
+        ):
+            offset += 1
+        while offset < len(text) and cls._is_grapheme_extend(text[offset]):
+            offset += 1
+        return offset
+
     def split(self, text: str) -> list[ChunkDraft]:
+        offset_encoder = getattr(self._tokenizer, "encode_with_offsets", None)
+        if callable(offset_encoder):
+            tokens, offsets = offset_encoder(text)
+            tokens = list(tokens)
+            offsets = list(offsets)
+            if not tokens:
+                raise ValueError("Cannot chunk empty token sequence")
+            if len(offsets) != len(tokens):
+                raise ValueError("Tokenizer returned inconsistent token offsets")
+            chunks: list[ChunkDraft] = []
+            start = 0
+            natural_boundary = re.compile(r"[\\s。！？.!?؟؛،।]")
+            while start < len(tokens):
+                end = min(start + self._chunk_tokens, len(tokens))
+                if end < len(tokens):
+                    lower = start + max(1, int((end - start) * 0.65))
+                    for candidate in range(end, lower, -1):
+                        char_end = offsets[candidate - 1][1]
+                        if (
+                            0 < char_end <= len(text)
+                            and natural_boundary.search(text[char_end - 1:char_end])
+                        ):
+                            end = candidate
+                            break
+                char_start = self._safe_start(text, offsets[start][0])
+                char_end = self._safe_end(text, offsets[end - 1][1])
+                piece = text[char_start:char_end].strip()
+                if piece:
+                    chunks.append(ChunkDraft(len(chunks), piece, end - start))
+                if end == len(tokens):
+                    break
+                next_start = end - self._overlap_tokens
+                if next_start <= start:
+                    raise RuntimeError("Chunker failed to make forward progress")
+                start = next_start
+            if not chunks:
+                raise ValueError("Document produced no non-empty chunks")
+            return chunks
+
+        # Compatibility path for existing test codecs and tokenizers without offsets.
         tokens = list(self._tokenizer.encode(text))
         if not tokens:
             raise ValueError("Cannot chunk empty token sequence")
-        chunks: list[ChunkDraft] = []
+        chunks = []
         start = 0
         while start < len(tokens):
             end = min(start + self._chunk_tokens, len(tokens))
@@ -87,6 +200,7 @@ class KnowledgeIngestionPipeline:
         embeddings: DocumentEmbeddingProvider, repository: KnowledgeIngestionRepository,
         embedding_dimensions: int = 1024, malware_scanner: MalwareScanner | None = None,
         pdf_ocr: PDFOCRProcessor | None = None,
+        language_detector: LanguageDetector | None = None,
     ) -> None:
         if embedding_dimensions < 1:
             raise ValueError("Embedding dimensions must be positive")
@@ -97,6 +211,7 @@ class KnowledgeIngestionPipeline:
         self._embedding_dimensions = embedding_dimensions
         self._malware_scanner = malware_scanner
         self._pdf_ocr = pdf_ocr
+        self._language_detector = language_detector
 
     async def ingest(
         self, *, organization_id: UUID, document_id: UUID, filename: str, content: bytes,
@@ -120,6 +235,8 @@ class KnowledgeIngestionPipeline:
             filename=filename,
             content_type=content_type,
         )
+        # Detection is metadata-only: it must never translate or rewrite source content.
+        language = await self._language_detector.detect(text) if self._language_detector else None
         chunks = self._chunker.split(text)
         vectors = await self._embeddings.embed_documents([chunk.content for chunk in chunks])
         if len(vectors) != len(chunks):
@@ -137,6 +254,19 @@ class KnowledgeIngestionPipeline:
                 "content": chunk.content,
                 "token_count": chunk.token_count,
                 "embedding": [float(value) for value in vector],
+                "metadata": (
+                    {
+                        "language_primary": language.primary_language,
+                        "language_tags": list(language.language_tags),
+                        "script_names": list(language.script_names),
+                        "is_mixed_language": language.is_mixed,
+                        "language_confidence": language.confidence,
+                        "language_detection_status": language.status,
+                        "language_sampled": language.sampled,
+                        "source_text_preserved": True,
+                    }
+                    if language is not None else {}
+                ),
             }
             for chunk, vector in zip(chunks, vectors, strict=True)
         ]
@@ -150,4 +280,7 @@ class KnowledgeIngestionPipeline:
         else:
             repository_arguments["access_token"] = access_token
         await self._repository.replace_document_chunks(**repository_arguments)
-        return IngestionResult(organization_id, document_id, len(chunks), self._embedding_dimensions)
+        return IngestionResult(
+            organization_id, document_id, len(chunks), self._embedding_dimensions,
+            tuple(language.language_tags) if language is not None else (),
+        )

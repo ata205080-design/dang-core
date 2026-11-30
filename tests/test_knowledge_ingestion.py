@@ -1,6 +1,7 @@
 import io
 import json
 import zipfile
+from types import SimpleNamespace
 from uuid import uuid4
 
 import httpx
@@ -368,3 +369,58 @@ async def test_tei_adapter_batches_document_embeddings():
     vectors = await provider.embed_documents(["one", "two", "three"])
     assert len(vectors) == 3
     assert all(len(vector) == 4 for vector in vectors)
+
+
+class LanguageDetectorFake:
+    async def detect(self, text):
+        assert "متن فارسی" in text
+        return SimpleNamespace(
+            primary_language="fa",
+            language_tags=("fa", "en"),
+            script_names=("Arabic", "Latin"),
+            is_mixed=True,
+            confidence=0.93,
+            status="detected",
+            sampled=False,
+        )
+
+
+@pytest.mark.asyncio
+async def test_ingestion_persists_language_metadata_without_rewriting_source_text():
+    repository = RepositoryFake()
+    source_text = "متن فارسی و English برای آزمایش"
+    pipeline = KnowledgeIngestionPipeline(
+        extractor=DocumentTextExtractor(),
+        chunker=TokenAwareChunker(
+            tokenizer=CharacterCodec(),
+            chunk_tokens=100,
+            overlap_tokens=0,
+        ),
+        embeddings=EmbeddingsFake(),
+        repository=repository,
+        embedding_dimensions=4,
+        language_detector=LanguageDetectorFake(),
+    )
+
+    result = await pipeline.ingest(
+        organization_id=uuid4(),
+        document_id=uuid4(),
+        filename="multilingual.txt",
+        content=source_text.encode("utf-8"),
+        content_type="text/plain",
+    )
+
+    assert result.language_tags == ("fa", "en")
+    persisted = repository.calls[0]["chunks"]
+    assert len(persisted) == 1
+    assert persisted[0]["content"] == source_text
+    assert persisted[0]["metadata"] == {
+        "language_primary": "fa",
+        "language_tags": ["fa", "en"],
+        "script_names": ["Arabic", "Latin"],
+        "is_mixed_language": True,
+        "language_confidence": 0.93,
+        "language_detection_status": "detected",
+        "language_sampled": False,
+        "source_text_preserved": True,
+    }

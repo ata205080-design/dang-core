@@ -1,15 +1,18 @@
 # Knowledge runtime configuration
 
-Knowledge runtime wiring is opt-in. Set DANG_KNOWLEDGE_ENABLED=true only after the local tokenizer file and embedding service have been provisioned.
+Knowledge runtime wiring is opt-in. Set DANG_KNOWLEDGE_ENABLED=true only after the local tokenizer, Gemini API key (or TEI service), Supabase access, ClamAV, and OCR dependencies have been provisioned.
 
 Required settings:
 - DANG_TOKENIZER_JSON: absolute path to a locally provisioned tokenizer.json compatible with the selected embedding model
-- DANG_EMBEDDING_BASE_URL: HTTPS endpoint, loopback HTTP endpoint, or explicitly trusted private-network HTTP endpoint for a TEI-compatible embedding service
+- DANG_EMBEDDING_PROVIDER: gemini (default) or tei
+- GEMINI_API_KEY or DANG_LLM_GEMINI_API_KEY: server-side Google API key when using Gemini Embedding 2
 - DANG_EMBEDDING_DIMENSIONS: fixed at 1024 for the current Supabase vector/RPC schema
 - SUPABASE_URL and SUPABASE_SECRET_KEY: server-side Supabase REST configuration
 
 Optional settings:
-- DANG_EMBEDDING_API_KEY
+- DANG_GEMINI_EMBEDDING_MODEL (default gemini-embedding-2)
+- DANG_GEMINI_LANGUAGE_MODEL (default gemini-3.1-flash-lite)
+- DANG_EMBEDDING_BASE_URL and DANG_EMBEDDING_API_KEY (required only when DANG_EMBEDDING_PROVIDER=tei)
 - DANG_EMBEDDING_BATCH_SIZE (default 16)
 - DANG_CHUNK_TOKENS (default 700)
 - DANG_CHUNK_OVERLAP_TOKENS (default 120)
@@ -25,7 +28,7 @@ The current Supabase vector column and retrieval RPC contract require exactly 10
 
 JPEG/JPG and PNG OCR uses the local Tesseract executable in either PDF OCR mode. Image decoding is bounded by `DANG_OCR_MAX_IMAGE_PIXELS`; Tesseract image processing is capped at 60 seconds and 2 MiB of recognized text per image. These limits do not increase the 10 MiB default upload limit.
 
-The tokenizer is loaded from disk and never downloaded at application startup. The configured tokenizer and embedding model must be the same model family/version. The API will fail startup when knowledge is explicitly enabled but required settings are missing or invalid; it will not silently fall back to a different model.
+The tokenizer is loaded from disk and never downloaded at application startup. It controls local chunk boundaries and token-count metadata; those counts are estimates for Gemini Embedding 2 and are not Google's billable token counts. Use a suitable multilingual tokenizer and conservative chunk sizes. The API fails startup when knowledge is explicitly enabled but required settings are missing or invalid; it does not silently switch embedding providers. Gemini language detection is metadata-only: it records BCP-47 language tags and script hints without translating or rewriting source text.
 
 
 ## Private service transport and reranking
@@ -49,3 +52,11 @@ The FastAPI application can run the configured `KnowledgeIngestionWorker` throug
 - `DANG_KNOWLEDGE_WORKER_LEASE_SECONDS` and `DANG_KNOWLEDGE_WORKER_HEARTBEAT_SECONDS` control the fenced job lease
 
 When the scheduler is disabled, uploads can be queued but are not processed by this FastAPI process; operate a separate worker process or explicitly enable the in-process scheduler after validating Supabase storage, ClamAV, tokenizer, OCR binaries/language packs, and the embedding endpoint. The scheduler starts and stops with the FastAPI lifespan and does not replace database-backed claims, leases, heartbeats, or retries.
+
+## Gemini Embedding 2 and language metadata
+
+The default RAG embedding provider is Google Gemini Embedding 2 with 1024 output dimensions, matching the existing Supabase vector column and RPC contract. The local TEI-compatible embedding service remains an explicit alternative via `DANG_EMBEDDING_PROVIDER=tei`; its private-network HTTP controls remain unchanged.
+
+During ingestion, the configured Gemini language detector identifies the primary language, mixed-language tags, and script metadata. The original extracted text is preserved. Per-chunk language metadata is stored in the existing JSON metadata field; no schema migration is required for these additive metadata keys.
+
+The model catalog reports the embedding model as executable for the `embeddings` task only when the active knowledge runtime is configured with that exact Gemini embedding model. It reports `language_detection` only when the configured detector model matches a listed Gemini generation model.
