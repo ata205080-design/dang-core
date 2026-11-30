@@ -2,22 +2,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 
 from dang.core.config import get_settings
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.runtime_factory import build_knowledge_runtime
 
-
-def _integer_setting(name: str, default: int, minimum: int, maximum: int) -> int:
-    raw = os.getenv(name, str(default))
-    try:
-        value = int(raw)
-    except ValueError as exc:
-        raise RuntimeError(f"{name} must be an integer") from exc
-    if not minimum <= value <= maximum:
-        raise RuntimeError(f"{name} must be between {minimum} and {maximum}")
-    return value
 
 
 async def run_worker() -> None:
@@ -27,10 +16,10 @@ async def run_worker() -> None:
     if not project_url or not secret_key:
         raise RuntimeError("SUPABASE_URL and SUPABASE_SECRET_KEY must be configured")
     client = SupabaseRestClient(project_url=project_url, secret_key=secret_key)
-    runtime = build_knowledge_runtime(supabase_client=client)
+    runtime = build_knowledge_runtime(supabase_client=client, settings=settings)
     if runtime.worker is None:
         raise RuntimeError("Knowledge worker runtime is not configured")
-    batch_size = _integer_setting("DANG_KNOWLEDGE_WORKER_BATCH_SIZE", 4, 1, 10)
+    batch_size = settings.dang_knowledge_worker_standalone_batch_size
     poll_seconds = settings.dang_knowledge_worker_poll_seconds
     logging.basicConfig(level=settings.log_level)
     logger = logging.getLogger(__name__)
