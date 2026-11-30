@@ -166,3 +166,10 @@ The Google audio runtime now accepts the API startup Settings snapshot rather th
 ## Local embedding server and process logging
 
 The standalone local embedding server now receives its model directory, device, FP16 policy, maximum sequence length, inference batch size, bind address and port from validated Settings. Its service API key is read from the same `SecretStr` setting used by the Knowledge runtime. The standalone knowledge worker and embedding server also use the centrally validated `LOG_LEVEL` value. The standalone worker's batch-size override remains a distinct compatibility item because its historic default differs from the API scheduler's default. Tests were added for embedding server setting bounds and injected startup configuration; execution remains pending.
+
+
+## Standalone worker batch compatibility and remaining direct environment access
+
+The standalone knowledge worker now consumes the validated Settings snapshot for Supabase credentials, runtime construction, polling interval, process log level and batch size. A dedicated settings field with the same environment alias preserves its historic default batch of 4, while the API-managed scheduler retains its historic default of 10; an explicit `DANG_KNOWLEDGE_WORKER_BATCH_SIZE` value feeds both paths. The egress acknowledgement helper's no-argument compatibility path now also resolves through `get_settings()` rather than reading `os.getenv` directly. `.env.example` has been updated with newly centralized provider, OCR, embedding-server, audio-model and logging values.
+
+At this point, the audited runtime factories and startup modules no longer read environment variables directly, except `get_settings()` itself which deliberately captures only the managed `DANG_API_SECRET_*` and `DANG_MCP_SECRET_*` names, plus any other package modules not yet included in the source-wide audit. The source-wide audit is not yet complete and no tests or CI checks are claimed green.
