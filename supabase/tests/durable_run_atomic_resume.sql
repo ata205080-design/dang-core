@@ -95,6 +95,14 @@ begin
         raise exception 'Idempotent resume replay did not return the existing active fence';
     end if;
 
+    v_replay := public.resume_agent_run(
+        v_org, v_run, v_user, v_request, 'worker-resume', 90,
+        1, 7, 'resume-idempotency-001'
+    );
+    if v_replay->>'outcome' <> 'lost' then
+        raise exception 'Resume idempotency key accepted a changed lease duration';
+    end if;
+
     update public.organization_members
        set status = 'suspended'
      where organization_id = v_org and user_id = v_user;
