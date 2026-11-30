@@ -465,3 +465,23 @@ def test_restore_rejects_malformed_binding_objects_and_respond_tool_references()
             request_id=REQUEST_ID,
             actor_role="manager",
         )
+
+
+def test_restore_rejects_self_referential_dependency():
+    tool = make_tool()
+    payload = encode_resume_envelope(
+        plan=make_plan(tool),
+        organization_id=ORGANIZATION_ID,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
+    )
+    payload["plan"]["steps"][0]["depends_on"] = ["step_1"]
+    with pytest.raises(ResumeContractError, match="PLAN_DEPENDENCY_INVALID"):
+        restore_resume_envelope(
+            payload,
+            current_tools=[tool],
+            organization_id=ORGANIZATION_ID,
+            actor_id=ACTOR_ID,
+            request_id=REQUEST_ID,
+            actor_role="manager",
+        )
