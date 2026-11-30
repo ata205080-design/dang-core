@@ -1,0 +1,129 @@
+from __future__ import annotations
+
+import asyncio
+
+import httpx
+
+from dang.models.catalog import (
+    GoogleModelCatalogService,
+    _agent_platform_model,
+    _developer_model,
+)
+
+
+class TokenSourceFake:
+    async def get_access_token(self) -> str:
+        return "adc-test-token"
+
+
+def test_developer_catalog_normalizes_generation_and_embedding_methods():
+    model = _developer_model(
+        {
+            "name": "models/gemini-4-flash",
+            "displayName": "Gemini 4 Flash",
+            "description": "Current model",
+            "supportedGenerationMethods": ["generateContent", "countTokens", "embedContent"],
+            "inputTokenLimit": 100000,
+            "outputTokenLimit": 8000,
+        }
+    )
+
+    assert model is not None
+    assert model["id"] == "gemini-4-flash"
+    assert model["capabilities"] == ["generate_content", "count_tokens", "embeddings"]
+    assert model["lifecycle_status"] == "unspecified"
+    assert model["availability"] == "catalog_listed_not_execution_verified"
+    assert model["modalities"]["metadata_complete"] is False
+
+
+def test_catalog_does_not_misclassify_preview_or_non_gemini_models():
+    preview = _developer_model(
+        {
+            "name": "models/gemini-flash-preview",
+            "supportedGenerationMethods": ["generateContent"],
+        }
+    )
+    gemma = _developer_model(
+        {
+            "name": "models/gemma-3-12b",
+            "supportedGenerationMethods": ["generateContent"],
+        }
+    )
+
+    assert preview is not None
+    assert preview["lifecycle_status"] == "preview"
+    assert gemma is None
+
+
+def test_agent_platform_catalog_keeps_surface_and_actions_separate():
+    model = _agent_platform_model(
+        {
+            "name": "publishers/google/models/gemini-4-flash",
+            "displayName": "Gemini 4 Flash",
+            "versionId": "stable",
+            "supportedActions": {"deploy": {"modelDisplayName": "Gemini 4 Flash"}},
+        }
+    )
+
+    assert model is not None
+    assert model["surface"] == "agent_platform_model_garden"
+    assert model["capabilities"] == ["model_garden_deployable"]
+    assert model["availability"] == "model_garden_listed_not_inference_verified"
+
+
+def test_catalog_discovers_both_google_surfaces_without_static_model_ids():
+    async def run():
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.host == "generativelanguage.googleapis.com":
+                return httpx.Response(
+                    200,
+                    json={
+                        "models": [
+                            {
+                                "name": "models/gemini-4-flash",
+                                "displayName": "Gemini 4 Flash",
+                                "supportedGenerationMethods": ["generateContent"],
+                            }
+                        ]
+                    },
+                )
+            assert request.headers["Authorization"] == "Bearer adc-test-token"
+            assert request.headers["x-goog-user-project"] == "catalog-test-project"
+            return httpx.Response(
+                200,
+                json={
+                    "publisherModels": [
+                        {
+                            "name": "publishers/google/models/gemini-4-flash",
+                            "displayName": "Gemini 4 Flash",
+                            "supportedActions": {"deploy": {}},
+                        }
+                    ]
+                },
+            )
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        service = GoogleModelCatalogService(
+            api_key="developer-api-test-key",
+            project_id="catalog-test-project",
+            region="us-central1",
+            client=client,
+            token_source=TokenSourceFake(),
+        )
+        try:
+            result = await service.list_catalog()
+        finally:
+            await client.aclose()
+
+        assert result["sources"] == {
+            "gemini_developer_api": "available",
+            "agent_platform_model_garden": "available",
+        }
+        assert len(result["models"]) == 2
+        assert {item["surface"] for item in result["models"]} == {
+            "gemini_developer_api",
+            "agent_platform_model_garden",
+        }
+        assert result["execution_verification"] == "not_performed"
+
+    asyncio.run(run())
