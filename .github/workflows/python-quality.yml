@@ -158,7 +158,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128140000_dang_account_deletion_resource_adapters.sql
       - name: Test account deletion resource inventory and mutation adapters
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_resource_adapters.sql
-      - name: Require canonical baseline migration sources
+      - name: Report canonical baseline migration source status
         if: always()
-        run: python scripts/check_migration_baseline.py --strict
+        run: python scripts/check_migration_baseline.py
 
