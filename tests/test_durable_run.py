@@ -75,8 +75,8 @@ def test_request_fingerprint_is_explicitly_versioned_and_stable():
     )
 
     assert first == second
-    assert first.startswith("sha256:v1:")
-    digest = first.removeprefix("sha256:v1:")
+    assert first.startswith("sha256:v2:")
+    digest = first.removeprefix("sha256:v2:")
     assert len(digest) == 64
     assert all(character in "0123456789abcdef" for character in digest)
     assert "Check inventory" not in first
