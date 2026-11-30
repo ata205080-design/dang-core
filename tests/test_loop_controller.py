@@ -175,3 +175,23 @@ def test_continue_decision_rejects_stale_harness_version():
     evaluation = evaluate_loop(snapshot)
     with pytest.raises(ValueError, match="HARNESS_VERSION_CONFLICT"):
         apply_loop_decision(snapshot, evaluation, expected_version=snapshot.version + 1)
+
+
+def test_required_usage_metadata_pauses_when_provider_does_not_report_tokens():
+    snapshot = make_snapshot(
+        policy=HarnessPolicy(require_usage_metadata=True),
+        counters=HarnessCounters(unmetered_model_calls=1),
+    )
+    result = evaluate_loop(snapshot)
+    assert result.decision == LoopDecision.PAUSE_FOR_BUDGET
+    assert result.reason_code == "LOOP_USAGE_METADATA_UNAVAILABLE"
+
+
+def test_required_cost_metadata_pauses_when_provider_price_is_not_configured():
+    snapshot = make_snapshot(
+        policy=HarnessPolicy(require_cost_metadata=True),
+        counters=HarnessCounters(unpriced_model_calls=1),
+    )
+    result = evaluate_loop(snapshot)
+    assert result.decision == LoopDecision.PAUSE_FOR_BUDGET
+    assert result.reason_code == "LOOP_COST_METADATA_UNAVAILABLE"
