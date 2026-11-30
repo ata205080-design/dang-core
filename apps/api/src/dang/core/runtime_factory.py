@@ -24,6 +24,7 @@ from dang.tools.adapters.local import LocalFunctionExecutor, LocalTool
 from dang.tools.adapters.mcp import McpFunctionExecutor, McpTarget
 from dang.tools.adapters.n8n import N8nAdapter
 from dang.tools.adapters.routing import ProviderRoutingExecutor
+from dang.tools.egress_policy import require_egress_policy_acknowledgement
 from dang.tools.approvals import ApprovalStore
 from dang.tools.dispatcher import ToolDispatcher, ToolExecutor
 from dang.tools.idempotency import InMemoryIdempotencyStore
@@ -481,6 +482,8 @@ def build_agent_core_runtime(
         if api_targets:
             provider_adapters["api"] = ApiFunctionExecutor(api_targets)
         mcp_targets = build_mcp_targets_from_environment()
+        if webhook_url or api_targets or mcp_targets:
+            require_egress_policy_acknowledgement()
         if mcp_targets:
             provider_adapters["mcp"] = McpFunctionExecutor(mcp_targets)
         executor = ProviderRoutingExecutor(provider_adapters)
