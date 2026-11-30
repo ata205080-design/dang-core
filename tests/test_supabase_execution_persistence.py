@@ -287,3 +287,79 @@ async def test_claim_run_accepts_complete_timezone_aware_lease():
     assert result.lease_token == expected_token
     assert result.worker_id == "worker-1"
     assert result.expires_at == expected_expiry
+
+
+
+@pytest.mark.asyncio
+async def test_create_or_get_run_calls_actor_bound_atomic_rpc():
+    import json
+
+    organization_id, actor_id, request_id = uuid4(), uuid4(), uuid4()
+    fingerprint = "sha256:v1:" + "a" * 64
+    expected_run_id = uuid4()
+
+    def handler(request):
+        assert request.url.path.endswith("/rpc/create_or_get_agent_run")
+        body = json.loads(request.read())
+        assert body == {
+            "p_organization_id": str(organization_id),
+            "p_actor_id": str(actor_id),
+            "p_request_id": str(request_id),
+            "p_request_fingerprint": fingerprint,
+        }
+        return httpx.Response(200, json={
+            "outcome": "created",
+            "run_id": str(expected_run_id),
+            "organization_id": str(organization_id),
+            "actor_id": str(actor_id),
+            "request_id": str(request_id),
+            "request_fingerprint": fingerprint,
+            "status": "queued",
+        })
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    result = await SupabaseExecutionPersistence(client).create_or_get_run(
+        organization_id=organization_id,
+        actor_id=actor_id,
+        request_id=request_id,
+        request_fingerprint=fingerprint,
+    )
+    assert result["outcome"] == "created"
+    assert result["run_id"] == str(expected_run_id)
+
+
+@pytest.mark.asyncio
+async def test_create_or_get_run_rejects_malformed_rpc_identity():
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(200, json={"outcome": "created"})
+        ),
+    )
+    with pytest.raises(ValueError, match="omitted required identity"):
+        await SupabaseExecutionPersistence(client).create_or_get_run(
+            organization_id=uuid4(),
+            actor_id=uuid4(),
+            request_id=uuid4(),
+            request_fingerprint="sha256:v1:" + "b" * 64,
+        )
+
+
+@pytest.mark.asyncio
+async def test_create_or_get_run_rejects_invalid_fingerprint_before_rpc():
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+    )
+    with pytest.raises(ValueError, match="versioned SHA-256"):
+        await SupabaseExecutionPersistence(client).create_or_get_run(
+            organization_id=uuid4(),
+            actor_id=uuid4(),
+            request_id=uuid4(),
+            request_fingerprint="a" * 64,
+        )
