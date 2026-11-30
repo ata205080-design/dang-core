@@ -1,0 +1,64 @@
+# Phase 154 — Environment and Startup Dependency Inventory
+
+Date: 2026-11-30
+Status: **Inventory in progress — centralized settings expansion NOT authorized by this record**
+
+## Scope and safety
+
+This phase inventories environment-variable consumers and startup dependencies before expanding `core/config.py`. It is intentionally read-only with respect to runtime configuration: no environment names, defaults, feature flags, secret values, or service activation behavior are changed.
+
+- Backend repository only.
+- Preserve current feature-flag defaults and parsing semantics.
+- Never print or commit secret values.
+- Do not move all `os.getenv` calls in one bulk rewrite.
+- Keep optional workers, audio, remote egress, and integrations disabled unless their existing explicit opt-in is satisfied.
+- No production database writes, migration application, deployment, external integration activation, or live provider calls.
+
+## Verified baseline
+
+- Repository: `ata205080-design/dang-core`
+- Branch: `feature/backend-architecture-alignment`
+- Audited head: `c8742be7c52774d604176802a55dc3d97d5f950d`
+- PR #7 remains Draft and unmerged.
+- `.env.example` contains settings across Supabase, AgentCore/n8n, egress, Harness budgets, LLM providers, embeddings, knowledge ingestion, OCR, ClamAV, operation/knowledge workers, API binding, and Google audio.
+- `core/config.py` explicitly documents that its current Settings model covers only settings read by the FastAPI application factory. It is not yet the repository-wide configuration source of truth.
+
+## Initial consumer inventory
+
+The following modules were read at the audited head. This table records confirmed consumers, not an exhaustive list of every environment access in the repository.
+
+| Consumer | Confirmed settings / behavior |
+|---|---|
+| `core/config.py` | Supabase URL/server secret; recovery enablement and webhook credentials; N8N API base/key; recovery batch/concurrency/worker ID; knowledge/audio/AgentCore/conversation-memory/operation-scheduler/knowledge-worker flags; operation-worker key; egress enforcement/proxy URL |
+| `core/runtime_factory.py` | Harness wall-time, step, tool-call, model-call, token and estimated-cost budgets; usage/cost metadata requirements; dynamic API/MCP target JSON; dynamically named API/MCP secret variables; supported languages; LLM output tokens; Gemini/OpenAI-compatible/Ollama provider settings; local/cloud model policy |
+| `knowledge/runtime_factory.py` | Embedding provider, API key, base URL, dimensions, batch size; tokenizer path; chunk size/overlap; upload/expanded-byte limits; ClamAV host/port/timeout; OCR engine/languages/timeouts/page/output/image limits and executable paths; reranker URL/key/TLS policy/batch; knowledge worker ID/lease/heartbeat/concurrency |
+| `knowledge/embedding_server.py` | Local model directory/device/FP16; embedding service API key, max length, batch size, bind address, port and log level |
+| `audio/runtime.py` | Google Cloud project/region; STT model and Chirp region; TTS model/region; Gemini API key/audio-understanding model; audio upload limit |
+| `tools/egress_policy.py` | Egress enforcement flag and explicit HTTP(S) proxy URL with port validation |
+| `tools/operation_scheduler.py` | Scheduler enablement, worker enablement dependency, interval and batch size |
+
+## Confirmed configuration drift / gaps
+
+1. `.env.example` documents `DANG_OPERATION_WORKER_ENABLED`, `DANG_OPERATION_WORKER_ID`, and operation scheduler interval/batch settings. The current `Settings` model includes the scheduler flag and worker webhook key but does not yet model all worker settings.
+2. `.env.example` documents `DANG_N8N_WEBHOOK_URL` and `DANG_N8N_SHARED_SECRET`; current `Settings` also has recovery-specific `N8N_API_BASE_URL`, `N8N_API_KEY`, and `DANG_RECOVERY_WEBHOOK_KEY`. These represent distinct integration contracts and must not be silently aliased.
+3. `.env.example` documents Harness budgets and model-provider configuration, while those values are currently consumed by runtime factories outside `core/config.py`.
+4. `.env.example` sets `DANG_KNOWLEDGE_ENABLED=true`, but the Settings model default is false. Effective runtime behavior depends on the actual environment; this is not permission to change either default.
+5. Some runtime values are optional or dynamically named (for example `DANG_API_SECRET_<NAME>` and `DANG_MCP_SECRET_<NAME>`). Their validation and secret-redaction behavior need explicit tests before centralization.
+6. The current egress enforcement default remains false. Do not turn it on as part of configuration refactoring.
+
+## Next audit work (must finish before settings migration)
+
+- Scan every Python module and worker entrypoint for `os.getenv`, `os.environ`, `environ[]`, subprocess environment use, and third-party settings loaders.
+- Reconcile every consumed name against `.env.example`, including defaults, type/range checks, secret classification, and feature dependencies.
+- Inspect startup/lifespan construction order and identify which settings are evaluated at import time, app construction, lifespan startup, worker startup, or per request.
+- Identify duplicate names, stale example entries, missing example entries, and settings whose defaults differ across consumers.
+- Add table-driven tests for parsing compatibility, invalid values, secret redaction, conditional requirements, and disabled-by-default behavior.
+- Only then expand `core/config.py` in small bounded groups, migrating one consumer at a time.
+
+## Exit criteria
+
+Phase 154 is complete only when the repository-wide scan and reconciliation are documented, every runtime setting has an identified owner and lifecycle, and the inventory is reviewed against tests. This document alone does not complete the phase and does not authorize a bulk settings migration.
+
+## Current gate
+
+**OPEN — audit incomplete.** No code behavior was changed in this phase record. PR #7 must remain Draft until the source audit, targeted tests, full Ruff/pytest, and runner-backed CI are verified.
