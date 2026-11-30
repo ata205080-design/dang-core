@@ -14,6 +14,7 @@ from dang.tools.contracts import (
     TrustedExecutionContext,
 )
 from dang.tools.dispatcher import ToolDispatcher
+from dang.tools.adapters.mcp import McpFunctionExecutor
 from dang.tools.idempotency import InMemoryIdempotencyStore
 from dang.tools.registry import InMemoryToolRegistry
 from pydantic import ValidationError
@@ -134,7 +135,7 @@ async def test_dispatch_supports_custom_tool_without_legacy_workflow_id():
     result = await dispatcher.dispatch(request, context)
 
     assert result.status == ExecutionStatus.SUCCEEDED
-    assert executor.payloads[0]["contract_version"] == "1.1"
+    assert executor.payloads[0]["contract_version"] == "1.2"
     assert executor.payloads[0]["tool"]["execution_provider"] == "local"
     assert executor.payloads[0]["tool"]["workflow_id"] is None
     assert executor.payloads[0]["tool"]["execution_target_ref"] == "local.inventory"
@@ -185,7 +186,7 @@ async def test_dispatcher_routes_tool_to_declared_provider():
     assert result.status == ExecutionStatus.SUCCEEDED
     assert api_executor.calls == 1
     assert local_executor.calls == 0
-    assert api_executor.payloads[0]["contract_version"] == "1.1"
+    assert api_executor.payloads[0]["contract_version"] == "1.2"
     assert api_executor.payloads[0]["tool"]["execution_provider"] == "api"
     assert api_executor.payloads[0]["tool"]["execution_target_ref"] == "inventory-api-v1"
 
@@ -388,3 +389,51 @@ async def test_in_memory_replay_is_checked_against_output_schema(setup):
     assert result.error_code == "IDEMPOTENCY_REPLAY_INVALID"
     assert result.result is None
     assert executor.calls == 0
+
+
+
+@pytest.mark.asyncio
+async def test_dispatcher_emits_mcp_v12_contract_accepted_by_adapter():
+    organization_id, user_id = uuid4(), uuid4()
+    context = TrustedExecutionContext(
+        request_id=uuid4(),
+        trace_id=uuid4(),
+        organization_id=organization_id,
+        user_id=user_id,
+        role="operator",
+        permissions={"tool:inventory.read:execute"},
+    )
+    tool = ToolDefinition(
+        tool_id="inventory.read",
+        version="1.0.0",
+        description="Read inventory through MCP",
+        organization_id=organization_id,
+        allowed_roles={"operator"},
+        risk_level=RiskLevel.LOW,
+        execution_provider="mcp",
+        execution_target_ref="inventory.server",
+        input_schema={"type": "object", "additionalProperties": False},
+    )
+    executor = FakeExecutor()
+    dispatcher = ToolDispatcher(
+        registry=InMemoryToolRegistry([tool]),
+        idempotency=InMemoryIdempotencyStore(),
+        approvals=ApprovalRepo(),
+        executor=executor,
+    )
+    request = ToolExecutionRequest(
+        tool_id="inventory.read",
+        tool_version="1.0.0",
+        arguments={},
+        idempotency_key="mcp-contract-version-0001",
+    )
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.SUCCEEDED
+    payload = executor.payloads[0]
+    assert payload["contract_version"] == "1.2"
+    parsed = McpFunctionExecutor._parse_payload(payload)
+    assert parsed[0] == organization_id
+    assert parsed[1] == "inventory.server"
+    assert parsed[2] == "inventory.read"
