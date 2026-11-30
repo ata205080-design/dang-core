@@ -10,6 +10,7 @@ import pytest
 from dang.core.durable_run import (
     DurableRunCoordinator,
     DurableRunIdentityConflict,
+    DurableRunLeaseUnavailable,
     DurableRunRecord,
     request_fingerprint,
 )
@@ -100,6 +101,49 @@ async def test_duplicate_same_request_reuses_run_identity():
     assert first.record.run_id == second.record.run_id
     assert first.outcome == second.outcome == "busy"
     assert len(store.records) == 1
+
+
+@pytest.mark.asyncio
+async def test_concurrent_duplicate_requests_share_one_durable_run_identity():
+    org, actor, request_id = uuid4(), uuid4(), uuid4()
+    store = FakeDurableRunStore(lease_outcome=RunLeaseOutcome.BUSY)
+    coordinator = DurableRunCoordinator(store=store, worker_id="api-1")
+
+    results = await asyncio.gather(*[
+        coordinator.begin(
+            organization_id=org,
+            actor_id=actor,
+            request_id=request_id,
+            user_request="Check inventory",
+            language="en",
+        )
+        for _ in range(8)
+    ])
+
+    assert len(store.records) == 1
+    assert len({result.record.run_id for result in results}) == 1
+    assert all(result.outcome == "busy" for result in results)
+
+
+@pytest.mark.asyncio
+async def test_acquired_lease_without_fencing_token_fails_closed():
+    class MissingFenceStore(FakeDurableRunStore):
+        async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+            return RunLease(outcome=RunLeaseOutcome.ACQUIRED, run_id=run_id)
+
+    org, actor, request_id = uuid4(), uuid4(), uuid4()
+    coordinator = DurableRunCoordinator(
+        store=MissingFenceStore(), worker_id="api-1"
+    )
+
+    with pytest.raises(DurableRunLeaseUnavailable):
+        await coordinator.begin(
+            organization_id=org,
+            actor_id=actor,
+            request_id=request_id,
+            user_request="Check inventory",
+            language="en",
+        )
 
 
 @pytest.mark.asyncio
