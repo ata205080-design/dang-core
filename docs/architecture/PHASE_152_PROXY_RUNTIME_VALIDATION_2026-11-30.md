@@ -116,3 +116,13 @@ secures one. No Docker installation on the developer workstation is required.
 
 Phase 152 remains **NOT VERIFIED** until the Squid runtime job executes all
 steps and the separate manual network-isolation gates are evidenced.
+
+
+## Supplementary static checks
+
+While GitHub-hosted runners were unavailable, the validation script was copied into
+an isolated shell environment and checked with `bash -n` (passed). The exact-FQDN
+regular expression was also exercised independently against 3 accepted and 10
+rejected examples (all expected outcomes passed). These checks validate shell
+syntax and the hostname pattern only; they do not execute pytest, parse the Squid
+configuration, start a proxy, or prove network isolation.
