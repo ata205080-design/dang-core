@@ -161,3 +161,8 @@ The Knowledge runtime factory now accepts the validated Settings snapshot and no
 ## Google audio runtime configuration centralization
 
 The Google audio runtime now accepts the API startup Settings snapshot rather than reading process environment directly. Centralized values include Google Cloud project/region, Chirp region, Cloud TTS region, STT/TTS/understanding model IDs, and the 1 KiB–14 MiB audio upload bound. Gemini keys are reused from the same `SecretStr` settings already used by the model router. FastAPI passes the same Settings object into audio runtime construction. Focused tests cover missing project/region and configuration bounds; execution remains pending.
+
+
+## Local embedding server and process logging
+
+The standalone local embedding server now receives its model directory, device, FP16 policy, maximum sequence length, inference batch size, bind address and port from validated Settings. Its service API key is read from the same `SecretStr` setting used by the Knowledge runtime. The standalone knowledge worker and embedding server also use the centrally validated `LOG_LEVEL` value. The standalone worker's batch-size override remains a distinct compatibility item because its historic default differs from the API scheduler's default. Tests were added for embedding server setting bounds and injected startup configuration; execution remains pending.
