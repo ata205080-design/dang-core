@@ -7,7 +7,7 @@ import pytest
 from dang.core.harness import HarnessSnapshot, HarnessState
 from dang.core.harness_persistence import HarnessPersistenceError
 from dang.tools.recovery import RecoveryAction, RecoveryPlan
-from dang.tools.recovery_worker import RecoveryWorker
+from dang.tools.recovery_worker import LeaseRenewalUnconfirmed, RecoveryWorker
 from dang.tools.supabase_execution_persistence import RunLease, RunLeaseOutcome
 
 
@@ -423,7 +423,7 @@ async def test_worker_rejects_acquired_lease_owned_by_another_worker():
         worker_id="expected-worker",
     )
 
-    with pytest.raises(Exception, match="mismatched"):
+    with pytest.raises(LeaseRenewalUnconfirmed, match="mismatched"):
         await worker.run_once(organization_id=organization_id, run_id=run_id)
 
     assert coordinator.calls == 0
