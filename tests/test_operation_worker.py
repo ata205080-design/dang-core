@@ -339,3 +339,48 @@ async def test_worker_quarantines_secret_bearing_result_without_persisting_it():
     assert handler.calls == 1
     assert len(ledger.completed_outbox) == 1
     assert ledger.failed_outbox == []
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("field", "value", "expected_error"),
+    [
+        ("lease_worker_id", "worker-other", "OPERATION_LEASE_IDENTITY_INVALID"),
+        ("organization_id", uuid4(), "OPERATION_LEASE_IDENTITY_INVALID"),
+        ("operation_id", uuid4(), "OPERATION_LEASE_IDENTITY_INVALID"),
+        ("lease_generation", 0, "OPERATION_LEASE_FENCE_INVALID"),
+        ("lease_token", "not-a-uuid", "OPERATION_LEASE_FENCE_INVALID"),
+        (
+            "lease_expires_at",
+            datetime.now(UTC) - timedelta(seconds=1),
+            "OPERATION_LEASE_EXPIRED_OR_TOO_CLOSE_TO_EXPIRY",
+        ),
+        (
+            "lease_expires_at",
+            datetime.now().replace(tzinfo=None) + timedelta(seconds=60),
+            "OPERATION_LEASE_EXPIRY_NOT_TIMEZONE_AWARE",
+        ),
+    ],
+)
+async def test_worker_refuses_to_dispatch_with_invalid_claimed_lease(
+    field, value, expected_error
+):
+    ledger = FakeLedger()
+    original_claim = ledger.claim_operation
+
+    async def claim_with_invalid_lease(**kwargs):
+        operation = await original_claim(**kwargs)
+        return replace(operation, **{field: value})
+
+    ledger.claim_operation = claim_with_invalid_lease
+    handler = FakeHandler()
+
+    report = await OperationOutboxWorker(
+        ledger=ledger, handler=handler, worker_id="worker-1"
+    ).run_once()
+
+    assert report.retry_scheduled == 1
+    assert handler.calls == 0
+    assert ledger.completed_operations == []
+    assert ledger.failed_outbox[0]["error_code"] == expected_error
