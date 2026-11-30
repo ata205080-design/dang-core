@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import os
 from urllib.parse import urlsplit
+
+from dang.core.config import get_settings
 
 
 def require_egress_policy_acknowledgement(
@@ -12,11 +13,8 @@ def require_egress_policy_acknowledgement(
     This startup gate routes remote tool traffic through the proxy, but does not
     prove that the proxy itself enforces the required destination/IP policy.
     """
-    is_enforced = (
-        os.getenv("DANG_EGRESS_POLICY_ENFORCED", "false").strip().lower() == "true"
-        if enforced is None
-        else enforced
-    )
+    settings = get_settings() if enforced is None or proxy_url is None else None
+    is_enforced = settings.dang_egress_policy_enforced if enforced is None else enforced
     if not is_enforced:
         raise RuntimeError(
             "Remote tool integrations require DANG_EGRESS_POLICY_ENFORCED=true "
@@ -24,9 +22,7 @@ def require_egress_policy_acknowledgement(
         )
 
     configured_proxy_url = (
-        os.getenv("DANG_EGRESS_PROXY_URL", "").strip()
-        if proxy_url is None
-        else proxy_url.strip()
+        settings.dang_egress_proxy_url.strip() if proxy_url is None else proxy_url.strip()
     )
     if not configured_proxy_url:
         raise RuntimeError(
