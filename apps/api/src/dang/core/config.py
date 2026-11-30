@@ -55,6 +55,29 @@ class Settings(BaseSettings):
     dang_n8n_shared_secret: SecretStr = SecretStr("")
     dang_api_targets_json: str = ""
     dang_mcp_targets_json: str = ""
+
+    dang_llm_languages: str = ""
+    dang_llm_max_output_tokens: int = 8192
+    dang_llm_gemini_api_key: SecretStr = SecretStr("")
+    gemini_api_key: SecretStr = SecretStr("")
+    dang_llm_gemini_model: str = ""
+    dang_llm_gemini_models: str = ""
+    dang_llm_gemini_preview_models_enabled: bool = False
+    dang_llm_gemini_input_cost_microusd_per_1k: str = ""
+    dang_llm_gemini_output_cost_microusd_per_1k: str = ""
+    dang_llm_openai_base_url: str = ""
+    dang_llm_openai_model: str = ""
+    dang_llm_openai_api_key: SecretStr = SecretStr("")
+    dang_llm_openai_input_cost_microusd_per_1k: str = ""
+    dang_llm_openai_output_cost_microusd_per_1k: str = ""
+    dang_llm_ollama_base_url: str = ""
+    dang_llm_ollama_model: str = ""
+    dang_llm_ollama_input_cost_microusd_per_1k: str = ""
+    dang_llm_ollama_output_cost_microusd_per_1k: str = ""
+    dang_llm_require_local: bool = False
+    dang_llm_allow_cloud: bool = True
+    dang_llm_preferred_providers: str = "gemini,ollama,openai"
+    dang_llm_allowed_providers: str = ""
     dynamic_secrets: dict[str, SecretStr] = Field(default_factory=dict, exclude=True, repr=False)
 
     dang_harness_max_wall_time_seconds: int = 300
@@ -90,6 +113,7 @@ class Settings(BaseSettings):
         "dang_harness_max_model_calls",
         "dang_harness_max_total_tokens",
         "dang_harness_max_cost_microusd",
+        "dang_llm_max_output_tokens",
     )
     @classmethod
     def validate_bounded_runtime_limits(cls, value: int, info) -> int:
@@ -104,6 +128,7 @@ class Settings(BaseSettings):
             "dang_harness_max_model_calls": (1, 300),
             "dang_harness_max_total_tokens": (1, 2_000_000),
             "dang_harness_max_cost_microusd": (1, 100_000_000),
+            "dang_llm_max_output_tokens": (1, 65_536),
         }
         minimum, maximum = bounds[info.field_name]
         if not minimum <= value <= maximum:
@@ -129,6 +154,9 @@ class Settings(BaseSettings):
         "dang_egress_policy_enforced",
         "dang_harness_require_usage_metadata",
         "dang_harness_require_cost_metadata",
+        "dang_llm_gemini_preview_models_enabled",
+        "dang_llm_require_local",
+        "dang_llm_allow_cloud",
         mode="before",
     )
     @classmethod
