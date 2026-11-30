@@ -74,7 +74,10 @@ class N8nExecutionObserver:
             raise TypeError("n8n execution response must be an object")
 
         returned_execution_id = payload.get("id")
-        if str(returned_execution_id) != execution_id:
+        if (
+            not isinstance(returned_execution_id, str)
+            or returned_execution_id != execution_id
+        ):
             raise ValueError("n8n returned a different execution")
 
         returned_workflow_id = payload.get("workflowId")
