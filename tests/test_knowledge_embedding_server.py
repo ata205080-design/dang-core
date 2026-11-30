@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import pytest
+from pydantic import SecretStr
+
+from dang.core.config import Settings
 from fastapi.testclient import TestClient
 
 from dang.knowledge.embedding_server import create_app
@@ -66,3 +69,21 @@ def test_local_embedding_service_rejects_blank_inputs() -> None:
         )
 
     assert response.status_code == 422
+
+
+def test_local_embedding_service_uses_injected_settings_snapshot() -> None:
+    settings = Settings(
+        dang_embedding_api_key=SecretStr(TEST_API_KEY),
+        dang_embedding_max_length=512,
+        dang_embedding_server_batch_size=4,
+    )
+    app = create_app(model=FakeEmbeddingModel(), settings=settings)
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/embed",
+            json={"inputs": ["snapshot config"]},
+            headers={"Authorization": f"Bearer {TEST_API_KEY}"},
+        )
+
+    assert response.status_code == 200
