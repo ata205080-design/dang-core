@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import os
 from contextlib import asynccontextmanager
 from hmac import compare_digest
 from math import isfinite
@@ -9,6 +8,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import FastAPI, Header, HTTPException, status
+from dang.core.config import Settings, get_settings
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 logger = logging.getLogger(__name__)
@@ -30,7 +30,7 @@ class EmbeddingRequest(BaseModel):
         return values
 
 
-def _load_model(model_dir: str, device: str) -> Any:
+def _load_model(model_dir: str, device: str, *, use_fp16: bool) -> Any:
     path = Path(model_dir).expanduser()
     if not path.is_dir():
         raise RuntimeError(
@@ -44,9 +44,7 @@ def _load_model(model_dir: str, device: str) -> Any:
             'Install the optional dependency with: pip install -e ".[embedding]"'
         ) from exc
 
-    use_fp16 = device.startswith("cuda") and os.getenv(
-        "DANG_EMBEDDING_USE_FP16", "true"
-    ).lower() == "true"
+    use_fp16 = device.startswith("cuda") and use_fp16
     logger.info("Loading local BGE-M3 model", extra={"device": device})
     return BGEM3FlagModel(
         str(path.resolve()),
@@ -63,8 +61,14 @@ def create_app(
     device: str | None = None,
     max_length: int | None = None,
     batch_size: int | None = None,
+    settings: Settings | None = None,
 ) -> FastAPI:
-    configured_key = api_key if api_key is not None else os.getenv("DANG_EMBEDDING_API_KEY", "")
+    settings = settings or get_settings()
+    configured_key = (
+        api_key
+        if api_key is not None
+        else settings.dang_embedding_api_key.get_secret_value()
+    )
     if (
         not configured_key
         or configured_key != configured_key.strip()
@@ -74,11 +78,13 @@ def create_app(
             "DANG_EMBEDDING_API_KEY must be a non-whitespace secret of at least "
             f"{MIN_API_KEY_LENGTH} characters; refusing to start with a weak or unauthenticated key"
         )
-    configured_model_dir = model_dir or os.getenv("DANG_MODEL_DIR", "./models/bge-m3")
-    configured_device = device or os.getenv("DANG_EMBEDDING_DEVICE", "cpu")
-    configured_max_length = max_length or int(os.getenv("DANG_EMBEDDING_MAX_LENGTH", "1024"))
-    configured_batch_size = batch_size or int(
-        os.getenv("DANG_EMBEDDING_SERVER_BATCH_SIZE", "8")
+    configured_model_dir = model_dir if model_dir is not None else settings.dang_model_dir
+    configured_device = device if device is not None else settings.dang_embedding_device
+    configured_max_length = (
+        max_length if max_length is not None else settings.dang_embedding_max_length
+    )
+    configured_batch_size = (
+        batch_size if batch_size is not None else settings.dang_embedding_server_batch_size
     )
     if not 1 <= configured_max_length <= 8192:
         raise ValueError("DANG_EMBEDDING_MAX_LENGTH must be between 1 and 8192")
@@ -88,7 +94,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         application.state.model = model or _load_model(
-            configured_model_dir, configured_device
+            configured_model_dir, configured_device, use_fp16=settings.dang_embedding_use_fp16
         )
         yield
         application.state.model = None
@@ -165,11 +171,12 @@ def create_app(
 def main() -> None:
     import uvicorn
 
+    settings = get_settings()
     uvicorn.run(
-        create_app(),
-        host=os.getenv("DANG_EMBEDDING_BIND", "127.0.0.1"),
-        port=int(os.getenv("DANG_EMBEDDING_PORT", "8081")),
-        log_level=os.getenv("LOG_LEVEL", "info").lower(),
+        create_app(settings=settings),
+        host=settings.dang_embedding_bind,
+        port=settings.dang_embedding_port,
+        log_level="info",
     )
 
 
