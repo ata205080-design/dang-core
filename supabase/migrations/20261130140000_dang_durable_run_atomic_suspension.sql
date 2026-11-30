@@ -214,7 +214,7 @@ grant execute on function public.suspend_agent_run(
 ) to service_role;
 
 comment on table public.agent_run_checkpoints is
-    'Tenant- and actor-bound immutable-version checkpoint snapshots for suspended durable runs.';
+    'Tenant- and actor-bound versioned snapshots; suspension and resume transitions are fenced atomically.';
 comment on function public.suspend_agent_run(
     uuid, uuid, uuid, uuid, text, uuid, text, integer, jsonb
 ) is
