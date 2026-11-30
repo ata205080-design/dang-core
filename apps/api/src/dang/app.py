@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
+from dang.api.v1.router import router as api_v1_router
 from dang.audio.runtime import AudioRuntime, build_audio_runtime
 from dang.billing.service import BillingService
 from dang.conversations.runtime_factory import build_conversation_memory_service
@@ -23,9 +24,8 @@ from dang.conversations.store import (
 )
 from dang.core.agent import AgentCore
 from dang.core.config import Settings, get_settings
-from dang.core.tracing import RequestContextMiddleware
-from dang.api.v1.router import router as api_v1_router
 from dang.core.runtime_factory import build_agent_core_runtime
+from dang.core.tracing import RequestContextMiddleware
 from dang.integrations.supabase_identity import (
     AuthenticatedOrganizationUser,
     IdentityAuthenticationError,
@@ -34,17 +34,17 @@ from dang.integrations.supabase_identity import (
     SupabaseIdentityProvider,
 )
 from dang.integrations.supabase_rest import SupabaseRestClient
-from dang.lifespan import build_lifespan
 from dang.knowledge.runtime import KnowledgeRuntime
 from dang.knowledge.runtime_factory import build_knowledge_runtime
 from dang.knowledge.scheduler import build_knowledge_scheduler
+from dang.lifespan import build_lifespan
 from dang.tools.adapters.n8n_observer import N8nExecutionObserver
 from dang.tools.contracts import ToolExecutionRequest, TrustedExecutionContext
+from dang.tools.egress_policy import require_egress_policy_acknowledgement
+from dang.tools.operation_scheduler import build_operation_scheduler
 from dang.tools.recovery_batch import RecoveryBatchRunner
 from dang.tools.recovery_runtime import build_recovery_batch_runner
 from dang.tools.recovery_verifiers import ToolEffectVerifierRegistry
-from dang.tools.operation_scheduler import build_operation_scheduler
-from dang.tools.egress_policy import require_egress_policy_acknowledgement
 
 logger = logging.getLogger(__name__)
 agent_bearer = HTTPBearer(auto_error=False)
