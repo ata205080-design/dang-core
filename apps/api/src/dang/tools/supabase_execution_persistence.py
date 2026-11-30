@@ -205,6 +205,13 @@ class SupabaseExecutionPersistence:
             raise ValueError("Checkpoint version must be a positive integer")
         if not isinstance(snapshot, dict):
             raise ValueError("Run suspension snapshot must be a JSON object")
+        snapshot_version = snapshot.get("version")
+        if (
+            not isinstance(snapshot_version, int)
+            or isinstance(snapshot_version, bool)
+            or not 1 <= snapshot_version <= 2147483647
+        ):
+            raise ValueError("Run suspension snapshot version is outside the PostgreSQL integer range")
         identity = {
             "run_id": str(run_id),
             "organization_id": str(organization_id),
