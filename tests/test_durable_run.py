@@ -974,6 +974,33 @@ async def test_suspend_rejects_snapshot_version_outside_postgres_integer_range()
 
 
 @pytest.mark.asyncio
+async def test_suspend_rejects_checkpoint_version_outside_postgres_integer_range():
+    from dang.core.harness import HarnessSnapshot, HarnessState
+
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
+    start = await coordinator.begin(
+        organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+        user_request="Wait for user input", language="en",
+    )
+    snapshot = HarnessSnapshot(
+        run_id=start.record.run_id,
+        organization_id=start.record.organization_id,
+        actor_id=start.record.actor_id,
+        request_id=start.record.request_id,
+        state=HarnessState.WAITING_FOR_USER,
+        version=1,
+        checkpoint_version=2147483648,
+    )
+
+    with pytest.raises(DurableRunStoreContractError, match="CHECKPOINT_VERSION_OUT_OF_RANGE"):
+        await coordinator.suspend(start, snapshot=snapshot)
+
+    assert store.suspend_calls == []
+    assert start.record.run_id in store._leases
+
+
+@pytest.mark.asyncio
 async def test_suspended_run_cannot_be_reclaimed_by_begin_without_resume():
     store = FakeDurableRunStore()
     coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
@@ -1203,6 +1230,31 @@ async def test_resume_rejects_snapshot_version_outside_postgres_integer_range():
             expected_checkpoint_version=1,
             expected_snapshot_version=2147483647,
             idempotency_key="resume-overflow",
+        )
+
+    assert store.resume_calls == []
+
+
+@pytest.mark.asyncio
+async def test_resume_rejects_checkpoint_version_outside_postgres_integer_range():
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-resume")
+    record = DurableRunRecord(
+        run_id=uuid4(),
+        organization_id=uuid4(),
+        actor_id=uuid4(),
+        request_id=uuid4(),
+        request_fingerprint="sha256:v2:" + "c" * 64,
+        status="paused",
+    )
+
+    with pytest.raises(ValueError, match="PostgreSQL integer range"):
+        await coordinator.resume(
+            record,
+            actor_id=record.actor_id,
+            expected_checkpoint_version=2147483648,
+            expected_snapshot_version=1,
+            idempotency_key="resume-checkpoint-overflow",
         )
 
     assert store.resume_calls == []
