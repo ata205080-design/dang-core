@@ -505,3 +505,20 @@ def test_restore_rejects_malformed_binding_objects():
             request_id=REQUEST_ID,
             actor_role="manager",
         )
+
+
+def test_encoder_rejects_success_result_that_violates_output_schema():
+    tool = make_tool()
+    invalid_result = ToolExecutionResult(
+        request_id=REQUEST_ID,
+        status=ExecutionStatus.SUCCEEDED,
+        result={"unexpected": True},
+    )
+    with pytest.raises(ResumeContractError, match="COMPLETED_RESULT_SCHEMA_INVALID"):
+        encode_resume_envelope(
+            plan=make_plan(tool),
+            organization_id=ORGANIZATION_ID,
+            actor_id=ACTOR_ID,
+            request_id=REQUEST_ID,
+            completed_results=(("step_1", invalid_result),),
+        )
