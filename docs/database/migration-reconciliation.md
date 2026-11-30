@@ -295,3 +295,4 @@ Source contract and next gate are documented in `docs/architecture/PHASE_165_APP
 
 - Dedicated workflow run `46497319593` for head `ed649de950cc784227efc249744da47379955fcf` completed as failure with an empty job step list (`steps: []`). The GitHub job record shows no executed steps; the ordered migration chain and SQL contract suite did not start.
 - The existing Python Quality and Squid workflows on the same head also failed before steps. The dedicated workflow's source is registered by GitHub, but runner allocation/step startup remains unverified.
+- Manually retried dedicated workflow run `46497319593`; attempt 2 also completed as failure with `steps: []` and no runner assignment. This confirms retry alone does not resolve the allocation problem. No SQL migration or test step executed.
