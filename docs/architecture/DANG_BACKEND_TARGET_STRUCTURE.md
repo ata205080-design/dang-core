@@ -82,7 +82,7 @@ The inventory below is based on the actual repository tree at the baseline commi
 |---|---|---|
 | Application entrypoint and lifecycle | `apps/api/src/dang/app.py` | Combined app factory/lifecycle; split only after lifecycle tests and import compatibility are in place |
 | Core identity and tenant security | `core/security.py`, `core/tenant.py`, `core/permissions.py` delegate to `integrations/supabase_identity.py`; `tools/policy.py`, `tools/egress_policy.py` remain authoritative | Core facades and role checks added; full environment/configuration inventory and remaining integrations are still pending |
-| API v1 routing | `api/v1/router.py` aggregates the existing audio, billing, knowledge, model, privacy, approval and health routers; `app.py` retains inline agent/operation handlers | Aggregator added without changing existing route prefixes; extracting remaining inline handlers into bounded routers remains pending |
+| API v1 routing | `api/v1/router.py` aggregates static audio, billing, knowledge, model, privacy, approval and health routers; `agents.py`, `actions.py`, and `runs.py` expose injected router factories | Existing Agent, operation and internal worker routes are extracted with their paths and auth contracts preserved; handoff and durable run APIs remain gated by verified persistence contracts |
 | Harness | `core/harness.py`, `core/harness_persistence.py`, `core/durable_run.py`, `core/resume_contract.py` | Existing contracts and checkpoint components; foreground durable-run creation/lease integration remains gated |
 | Agent loop and planning | `core/agent.py`, `core/loop_controller.py`, `planner/planner.py`, `planner/bindings.py` | Existing implementation; do not duplicate under a new `agents/` package |
 | Guardrails | `guardrails/engine.py`, `tools/policy.py`, identity and execution checks | Existing enforcement points; specialized filters should be extracted only with regression coverage |
@@ -106,7 +106,7 @@ The inventory below is based on the actual repository tree at the baseline commi
 
 1. `core/config.py` now centralizes settings used by the app factory, but a repository-wide environment-variable inventory and migration of all remaining consumers are still pending.
 2. App construction and lifespan are currently combined in `dang/app.py`.
-3. `api/v1/router.py` now aggregates existing endpoint routers; agent, operation and internal worker handlers are still declared in `app.py` and need safe extraction.
+3. Existing Agent execution, operation actions, and recovery batch endpoints are now defined in `api/v1/agents.py`, `actions.py`, and `runs.py`; `app.py` only injects their existing runtime services. A dedicated authenticated Handoff API and durable Run read/resume API are not implemented yet.
 4. Durable Harness checkpoint contracts exist, but foreground AgentCore does not yet create a verified durable run and lease before execution.
 5. Handoff needs an end-to-end implementation and test audit; it must not be inferred from pause/resume types alone.
 6. No dedicated workflow engine or scheduler abstraction independent of the existing operation and knowledge workers.
@@ -194,3 +194,13 @@ The architecture branch now also includes:
 
 Validation status: source changes and test files are committed, but this branch has not yet produced a confirmed runner-backed test result. The GitHub commit-run lookup returned no PR-triggered workflow runs for the latest head. Ruff and pytest therefore remain unverified; no passing test claim is made. Keep the PR in Draft.
 
+
+### Phase 153 follow-up — API route extraction
+
+- Moved the existing `/v1/agent/run` handler into `api/v1/agents.py` and moved its unchanged request model into `schemas/agent.py`.
+- Moved `/v1/operations/accept`, operation status, unknown-outcome resolution, and the internal operation worker batch endpoint into `api/v1/actions.py`; request contracts now live in `schemas/tools.py`.
+- Moved the internal `/internal/recovery/run-batch` endpoint into `api/v1/runs.py`.
+- `app.py` now constructs these routers with the same injected AgentCore, identity provider, conversation services, operation ledger/worker, and recovery runner. Existing route paths, request schemas, authentication checks, response payloads, and internal route visibility are retained.
+- Extended route registration tests to cover the extracted endpoints. Existing Agent API and operation endpoint regression tests remain in place.
+
+These are structural extractions only. The internal recovery batch endpoint is not a public durable-run API; authenticated run retrieval/resume and human handoff remain unimplemented until the canonical run-creation/lease contract is safely available. Tests remain unverified pending a usable CI runner.
