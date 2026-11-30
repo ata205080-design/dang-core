@@ -112,3 +112,42 @@ def test_observer_requires_https_api_url():
             base_url="http://n8n.example.test",
             api_key="test-api-key",
         )
+
+
+@pytest.mark.asyncio
+async def test_observer_rejects_execution_id_mismatch():
+    def handle(request):
+        return httpx.Response(
+            200,
+            json={
+                "id": "different-execution",
+                "workflowId": "wf-1",
+                "status": "success",
+                "data": {"resultData": {"runData": {"HTTP Request": [{"data": {}}]}}},
+            },
+        )
+
+    with pytest.raises(ValueError, match="different execution"):
+        await observer(handle).get_execution_state(
+            workflow_id="wf-1",
+            execution_id="exec-42",
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [None, True, [], {}])
+async def test_observer_maps_malformed_status_to_unknown(status):
+    def handle(request):
+        return httpx.Response(
+            200,
+            json={"id": "exec-42", "workflowId": "wf-1", "status": status},
+        )
+
+    state = await observer(handle).get_execution_state(
+        workflow_id="wf-1",
+        execution_id="exec-42",
+    )
+
+    assert state.status == "unknown"
+    assert state.result_available is False
+    assert state.evidence_reference is None
