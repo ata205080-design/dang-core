@@ -35,7 +35,7 @@ The backend now includes these separately testable building blocks:
 - Atomic actor-bound create-or-replay with immutable request fingerprint.
 - Fenced run lease claim, renewal, and release RPCs.
 - Fenced run-step persistence and append-only Harness checkpoint snapshots.
-- A terminal completion RPC that locks the run, verifies the current worker/token/expiry, writes `succeeded` or `failed`, and expires the lease in the same transaction.
+- A terminal completion RPC that locks the run, verifies the current worker/token/expiry, writes one of the canonical terminal statuses (`succeeded`, `blocked`, `failed`, or `cancelled`), and expires the lease in the same transaction.
 - Python persistence and coordinator methods for lease renewal, atomic suspension, and terminal completion. Suspension validates tenant/run/actor/request identity and the active fencing token, writes a monotonic checkpoint version, transitions `agent_runs.status` to `waiting_for_approval`, `waiting_for_user`, or `paused`, and expires the lease in one database transaction. This prevents a suspended run from remaining claimable as `running`. The Harness snapshot version must also advance beyond the previously persisted snapshot; missing or stale version fields are rejected.
 - Terminal completion now aligns with the canonical `agent_runs.status` values: Harness `COMPLETED` → `succeeded`, `FAILED` → `failed`, `REJECTED` → `blocked`, `CANCELLED` → `cancelled`, and `UNKNOWN_OUTCOME` → `blocked`. Every non-success terminal status requires a non-empty error code; unknown external outcomes are never represented as success.
 
