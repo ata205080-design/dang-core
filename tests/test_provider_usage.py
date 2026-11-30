@@ -1,5 +1,3 @@
-import pytest
-
 from dang.providers.contracts import (
     GenerationRequest,
     GenerationResponse,
