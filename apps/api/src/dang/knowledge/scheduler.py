@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import os
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
@@ -14,23 +13,12 @@ class KnowledgeWorker(Protocol):
     async def run_batch(self, *, limit: int = 10): ...
 
 
-def _bounded_int_setting(name: str, *, default: int, minimum: int, maximum: int) -> int:
-    raw = os.getenv(name)
-    if raw is None or not raw.strip():
-        return default
-    try:
-        value = int(raw)
-    except ValueError as exc:
-        raise RuntimeError(f"{name} must be an integer") from exc
-    if not minimum <= value <= maximum:
-        raise RuntimeError(f"{name} must be between {minimum} and {maximum}")
-    return value
-
-
 def build_knowledge_scheduler(
     *,
     worker: KnowledgeWorker | None,
     enabled: bool,
+    interval_seconds: int = 5,
+    batch_size: int = 10,
 ) -> AsyncIOScheduler | None:
     """Build an opt-in queue poller; Supabase remains the durable job source."""
     if not enabled:
@@ -40,18 +28,10 @@ def build_knowledge_scheduler(
             "DANG_KNOWLEDGE_WORKER_ENABLED requires a configured knowledge worker"
         )
 
-    interval_seconds = _bounded_int_setting(
-        "DANG_KNOWLEDGE_WORKER_INTERVAL_SECONDS",
-        default=5,
-        minimum=1,
-        maximum=300,
-    )
-    batch_size = _bounded_int_setting(
-        "DANG_KNOWLEDGE_WORKER_BATCH_SIZE",
-        default=10,
-        minimum=1,
-        maximum=50,
-    )
+    if type(interval_seconds) is not int or not 1 <= interval_seconds <= 300:
+        raise ValueError("Knowledge scheduler interval must be between 1 and 300 seconds")
+    if type(batch_size) is not int or not 1 <= batch_size <= 50:
+        raise ValueError("Knowledge scheduler batch size must be between 1 and 50")
 
     async def poll_knowledge_queue() -> None:
         try:
