@@ -1,9 +1,7 @@
-from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 
-from dang.tools.approvals import ApprovalRecord
 from dang.tools.contracts import (
     ExecutionStatus,
     RiskLevel,
@@ -33,20 +31,15 @@ class OperationLedgerFake:
 
 
 class ApprovalPersistenceFake:
-    def __init__(self, approval=None, snapshot=None):
-        self.approval = approval
-        self.snapshot = snapshot
+    def __init__(self):
         self.created_approval_requests = []
 
     async def get_approval(self, *, organization_id, approval_id):
-        return self.approval
+        return None
 
     async def create_approval_request(self, **kwargs):
         self.created_approval_requests.append(kwargs)
         return uuid4()
-
-    async def get_approval_execution_snapshot(self, **kwargs):
-        return self.snapshot
 
 
 class ExecutorFake:
