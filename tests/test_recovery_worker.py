@@ -1,4 +1,5 @@
 import asyncio
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -24,6 +25,7 @@ class PersistenceFake:
             run_id=kwargs["run_id"],
             lease_token=uuid4(),
             worker_id=kwargs["worker_id"],
+            expires_at=datetime.now(UTC) + timedelta(seconds=60),
         )
 
     async def renew_run_lease(self, **kwargs):
@@ -34,6 +36,7 @@ class PersistenceFake:
             run_id=kwargs["run_id"],
             lease_token=kwargs["lease_token"],
             worker_id=kwargs["worker_id"],
+            expires_at=datetime.now(UTC) + timedelta(seconds=60),
         )
 
     async def release_run_lease(self, **kwargs):
@@ -391,4 +394,38 @@ async def test_worker_does_not_release_lease_when_renewal_is_unconfirmed():
 
     assert result.outcome == "lease_unconfirmed"
     assert "left to expire" in result.detail
+    assert persistence.released == []
+
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_acquired_lease_owned_by_another_worker():
+    class WrongWorkerPersistence(PersistenceFake):
+        async def claim_run(self, **kwargs):
+            return RunLease(
+                outcome=RunLeaseOutcome.ACQUIRED,
+                run_id=kwargs["run_id"],
+                lease_token=uuid4(),
+                worker_id="different-worker",
+                expires_at=datetime.now(UTC) + timedelta(seconds=60),
+            )
+
+    organization_id, run_id = uuid4(), uuid4()
+    persistence = WrongWorkerPersistence()
+    coordinator = CoordinatorFake(
+        RecoveryPlan(run_id=run_id, action=RecoveryAction.START_PENDING_STEP)
+    )
+    handler = HandlerFake()
+    worker = RecoveryWorker(
+        persistence=persistence,
+        coordinator=coordinator,
+        handler=handler,
+        worker_id="expected-worker",
+    )
+
+    with pytest.raises(Exception, match="mismatched"):
+        await worker.run_once(organization_id=organization_id, run_id=run_id)
+
+    assert coordinator.calls == 0
+    assert handler.calls == []
     assert persistence.released == []
