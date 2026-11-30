@@ -150,17 +150,43 @@ def test_authenticated_actor_can_continue_paused_run_with_current_version():
     assert resumed.version == 5
 
 
-def test_authorized_manager_can_replan_waiting_run():
+def test_manager_cannot_replan_another_actors_waiting_run():
     snapshot = make_snapshot(state=HarnessState.WAITING_FOR_USER, version=2)
-    replanned = resume_run(
+    with pytest.raises(HarnessTransitionError, match="ACTOR_NOT_AUTHORIZED"):
+        resume_run(
+            snapshot,
+            decision=HarnessUserDecision.REPLAN,
+            expected_version=2,
+            organization_id=snapshot.organization_id,
+            actor_id=uuid4(),
+            actor_role="manager",
+        )
+
+
+def test_manager_cannot_continue_another_actors_paused_run():
+    snapshot = make_snapshot(state=HarnessState.PAUSED, version=2)
+    with pytest.raises(HarnessTransitionError, match="ACTOR_NOT_AUTHORIZED"):
+        resume_run(
+            snapshot,
+            decision=HarnessUserDecision.CONTINUE,
+            expected_version=2,
+            organization_id=snapshot.organization_id,
+            actor_id=uuid4(),
+            actor_role="admin",
+        )
+
+
+def test_manager_can_stop_another_actors_waiting_run():
+    snapshot = make_snapshot(state=HarnessState.WAITING_FOR_USER, version=2)
+    stopped = resume_run(
         snapshot,
-        decision=HarnessUserDecision.REPLAN,
+        decision=HarnessUserDecision.STOP,
         expected_version=2,
         organization_id=snapshot.organization_id,
         actor_id=uuid4(),
         actor_role="manager",
     )
-    assert replanned.state == HarnessState.PLANNING
+    assert stopped.state == HarnessState.CANCELLED
 
 
 def test_authenticated_actor_can_stop_waiting_run():
