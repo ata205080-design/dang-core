@@ -10,7 +10,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIG="$ROOT/deploy/egress-proxy/squid.conf"
 ALLOWLIST="$ROOT/deploy/egress-proxy/allowed_domains.example.txt"
 
-for command in docker curl getent grep; do
+for command in docker curl python3 grep; do
   command -v "$command" >/dev/null 2>&1 || {
     echo "Missing required command: $command" >&2
     exit 2
@@ -23,15 +23,28 @@ docker run --rm --entrypoint squid \
   -v "$ALLOWLIST:/etc/squid/allowed_domains.txt:ro" \
   "$SQUID_IMAGE" -k parse -f /etc/squid/squid.conf
 
-echo "[2/7] Confirm both test FQDNs resolve before testing policy"
-getent ahosts "$ALLOWED_TEST_FQDN" >/dev/null || {
-  echo "Approved test FQDN does not resolve from the test host" >&2
-  exit 1
+echo "[2/7] Confirm both test FQDNs resolve only to globally routable addresses"
+assert_public_fqdn() {
+  python3 - "$1" <<'PY'
+import ipaddress
+import socket
+import sys
+
+hostname = sys.argv[1]
+try:
+    addresses = {
+        ipaddress.ip_address(item[4][0])
+        for item in socket.getaddrinfo(hostname, None, type=socket.SOCK_STREAM)
+    }
+except OSError as exc:
+    raise SystemExit(f"{hostname} does not resolve: {exc}")
+
+if not addresses or any(not address.is_global for address in addresses):
+    raise SystemExit(f"{hostname} must resolve exclusively to global addresses: {sorted(map(str, addresses))}")
+PY
 }
-getent ahosts "$BLOCKED_TEST_FQDN" >/dev/null || {
-  echo "Blocked test FQDN must resolve; otherwise denial could be a DNS false positive" >&2
-  exit 1
-}
+assert_public_fqdn "$ALLOWED_TEST_FQDN"
+assert_public_fqdn "$BLOCKED_TEST_FQDN"
 
 probe_allowed_https() {
   local status
@@ -45,18 +58,63 @@ probe_allowed_https() {
 }
 
 expect_proxy_403() {
-  local label="$1"
-  shift
+  local mode="$1"
+  local label="$2"
+  shift 2
   local output
-  if output="$("$@" 2>&1)"; then
+  if output="$("$@" --write-out 
+
+echo "[3/7] Verify approved HTTPS FQDN"
+probe_allowed_https
+echo "PASS: approved HTTPS FQDN reached an HTTP endpoint"
+
+echo "[4/7] Verify unapproved FQDN is denied"
+expect_proxy_403 connect "unapproved FQDN" curl --silent --show-error --fail \
+  --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" \
+  "https://$BLOCKED_TEST_FQDN/"
+
+echo "[5/7] Verify IP-literal metadata destination is denied"
+expect_proxy_403 connect "metadata IP literal" curl --silent --show-error --fail \
+  --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" \
+  "https://169.254.169.254/"
+
+echo "[6/7] Verify non-HTTPS URL is denied"
+expect_proxy_403 http "plain HTTP URL" curl --silent --show-error --fail \
+  --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" \
+  "http://$ALLOWED_TEST_FQDN/"
+
+echo "[7/7] Verify CONNECT to a non-443 port is denied"
+expect_proxy_403 connect "non-443 CONNECT" curl --silent --show-error --fail \
+  --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" \
+  "https://$ALLOWED_TEST_FQDN:444/"
+
+echo "PASS: automated Squid configuration and basic live-proxy checks completed."
+echo "NOTE: DNS rebinding, IPv6 edge cases, redirects, direct-egress isolation,"
+echo "      worker/container namespaces, and restart/cache-expiry tests remain manual gates."
+\\nCONNECT=%{http_connect} HTTP=%{http_code}\\n' 2>&1)"; then
     echo "FAIL: proxy unexpectedly allowed $label" >&2
     return 1
   fi
-  if ! grep -Eq '(^|[^0-9])403([^0-9]|$)' <<<"$output"; then
-    echo "FAIL: $label did not produce an explicit proxy HTTP 403 denial" >&2
-    echo "$output" >&2
-    return 1
-  fi
+  case "$mode" in
+    connect)
+      if ! grep -Fq 'CONNECT=403' <<<"$output"; then
+        echo "FAIL: $label did not receive HTTP 403 on the proxy CONNECT handshake" >&2
+        echo "$output" >&2
+        return 1
+      fi
+      ;;
+    http)
+      if ! grep -Fq 'CONNECT=000 HTTP=403' <<<"$output"; then
+        echo "FAIL: $label did not receive HTTP 403 from the plain-HTTP proxy request" >&2
+        echo "$output" >&2
+        return 1
+      fi
+      ;;
+    *)
+      echo "Invalid denial mode: $mode" >&2
+      return 2
+      ;;
+  esac
   echo "PASS: proxy explicitly denied $label with HTTP 403"
 }
 
