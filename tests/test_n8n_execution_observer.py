@@ -178,7 +178,11 @@ async def test_observer_bounds_execution_response_size():
     def handle(request):
         return httpx.Response(
             200,
-            content=b'{"id":"exec-42","workflowId":"wf-1","status":"success","data":"' + b"x" * 100 + b'"}',
+            content=(
+                b'{"id":"exec-42","workflowId":"wf-1","status":"success","data":"'
+                + b"x" * 100
+                + b'"}'
+            ),
         )
 
     limited = N8nExecutionObserver(
@@ -235,5 +239,5 @@ def test_observer_rejects_api_key_with_newlines():
     with pytest.raises(ValueError, match="API key is invalid"):
         N8nExecutionObserver(
             base_url="https://n8n.example.test",
-            api_key="test-api-key-not-a-real-secret\\rInjected: yes",
+            api_key="test-api-key-not-a-real-secret\rInjected: yes",
         )
