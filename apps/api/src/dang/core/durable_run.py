@@ -7,6 +7,8 @@ from datetime import UTC, datetime
 from typing import Literal, Protocol
 from uuid import UUID
 
+from dang.core.harness import HarnessSnapshot, HarnessState
+
 from dang.tools.supabase_execution_persistence import (
     RunLease,
     RunLeaseOutcome,
@@ -49,6 +51,12 @@ class DurableRunStart:
     outcome: Literal["acquired", "busy", "terminal", "not_claimable"]
     record: DurableRunRecord
     lease: RunLease | None = None
+
+
+class DurableRunCheckpointStore(Protocol):
+    async def save(
+        self, snapshot: HarnessSnapshot, *, lease_token: UUID
+    ) -> HarnessSnapshot: ...
 
 
 class DurableRunStore(Protocol):
@@ -274,6 +282,40 @@ class DurableRunCoordinator:
         ):
             raise DurableRunLeaseUnavailable("DURABLE_RUN_RENEWAL_FENCE_INVALID")
         return renewed
+
+    async def suspend(
+        self,
+        start: DurableRunStart,
+        *,
+        snapshot: HarnessSnapshot,
+        checkpoint_store: DurableRunCheckpointStore,
+    ) -> None:
+        """Commit a waiting checkpoint before relinquishing the active run lease."""
+        lease = start.lease
+        if (
+            start.outcome != "acquired"
+            or lease is None
+            or not isinstance(lease.lease_token, UUID)
+            or lease.worker_id != self._worker_id
+        ):
+            raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_REQUIRED")
+        if (
+            snapshot.run_id != start.record.run_id
+            or snapshot.organization_id != start.record.organization_id
+            or snapshot.actor_id != start.record.actor_id
+            or snapshot.request_id != start.record.request_id
+        ):
+            raise DurableRunStoreContractError("DURABLE_RUN_CHECKPOINT_SCOPE_MISMATCH")
+        if snapshot.state not in {
+            HarnessState.WAITING_FOR_APPROVAL,
+            HarnessState.WAITING_FOR_USER,
+            HarnessState.PAUSED,
+        }:
+            raise DurableRunStoreContractError("DURABLE_RUN_CHECKPOINT_NOT_SUSPENDED")
+        saved = await checkpoint_store.save(snapshot, lease_token=lease.lease_token)
+        if saved != snapshot:
+            raise DurableRunStoreContractError("DURABLE_RUN_CHECKPOINT_SAVE_UNCONFIRMED")
+        await self.release(start)
 
     async def release(self, start: DurableRunStart) -> None:
         """Relinquish the exact lease after a durable suspension checkpoint is saved.
