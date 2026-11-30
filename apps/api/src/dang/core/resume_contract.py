@@ -4,6 +4,7 @@ import json
 from typing import Any
 from uuid import UUID
 
+from jsonschema import Draft202012Validator, ValidationError
 from pydantic import BaseModel, ConfigDict, Field
 
 from dang.planner.planner import (
@@ -170,12 +171,21 @@ def restore_resume_envelope(
             and actor_role in tool.allowed_roles
             and tool.organization_id in {None, organization_id}
         ):
+            existing = available.get(tool.tool_id)
+            if existing is not None and existing != tool:
+                raise ResumeContractError("RESUME_TOOL_CATALOG_AMBIGUOUS")
             available[tool.tool_id] = tool
 
     raw_plan = envelope.plan
     if not isinstance(raw_plan, dict) or not isinstance(raw_plan.get("steps"), list):
         raise ResumeContractError("RESUME_PLAN_INVALID")
     try:
+        if not 1 <= len(raw_plan["steps"]) <= 12:
+            raise ResumeContractError("RESUME_PLAN_STEP_LIMIT_INVALID")
+        if sum(item.get("kind") == "respond" for item in raw_plan["steps"] if isinstance(item, dict)) > 1:
+            raise ResumeContractError("RESUME_PLAN_RESPOND_STEP_INVALID")
+        if any(item.get("kind") == "respond" for item in raw_plan["steps"][:-1] if isinstance(item, dict)):
+            raise ResumeContractError("RESUME_PLAN_RESPOND_STEP_INVALID")
         plan_id = UUID(raw_plan["plan_id"])
         steps: list[PlannedStep] = []
         seen_ids: set[str] = set()
@@ -195,6 +205,7 @@ def restore_resume_envelope(
                     raise ResumeContractError("RESUME_TOOL_NOT_CURRENTLY_AUTHORIZED")
                 if tool.risk_level.value != raw["risk_level"]:
                     raise ResumeContractError("RESUME_TOOL_RISK_CHANGED")
+                Draft202012Validator(tool.input_schema).validate(raw["arguments"])
                 if (
                     tool.approval_required
                     or tool.risk_level in {RiskLevel.HIGH, RiskLevel.CRITICAL}
@@ -245,5 +256,13 @@ def restore_resume_envelope(
             raise ResumeContractError("RESUME_COMPLETED_RESULT_INVALID") from exc
         if result.status != ExecutionStatus.SUCCEEDED or result.result is None:
             raise ResumeContractError("RESUME_ONLY_SUCCESSFUL_STEP_RESULTS_ALLOWED")
+        step = next(item for item in plan.steps if item.step_id == record.step_id)
+        if step.tool is None:
+            raise ResumeContractError("RESUME_COMPLETED_STEP_INVALID")
+        if step.tool.output_schema:
+            try:
+                Draft202012Validator(step.tool.output_schema).validate(result.result)
+            except ValidationError as exc:
+                raise ResumeContractError("RESUME_COMPLETED_RESULT_SCHEMA_INVALID") from exc
         completed_results[record.step_id] = result
     return plan, completed_results
