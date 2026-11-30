@@ -170,11 +170,19 @@ class ToolDispatcher:
                 "approval_id": str(request.approval_id) if request.approval_id else None,
             },
         }
+        # Request and trace IDs are observability metadata, not operation
+        # semantics. Excluding them keeps retries stable when a client reuses
+        # the same idempotency key with a fresh request/trace ID.
+        fingerprint_payload = {
+            key: value
+            for key, value in payload.items()
+            if key not in {"request_id", "trace_id"}
+        }
         fingerprint = canonical_operation_fingerprint(
             organization_id=context.organization_id,
             actor_user_id=context.user_id,
             operation_type="tool.execute.v1",
-            payload=payload,
+            payload=fingerprint_payload,
         )
 
         if tool.approval_required or tool.risk_level in {RiskLevel.HIGH, RiskLevel.CRITICAL}:
