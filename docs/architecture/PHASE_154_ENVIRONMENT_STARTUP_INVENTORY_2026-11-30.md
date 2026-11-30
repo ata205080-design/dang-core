@@ -1,7 +1,7 @@
 # Phase 154 — Environment and Startup Dependency Inventory
 
 Date: 2026-11-30
-Status: **Inventory in progress — centralized settings expansion NOT authorized by this record**
+Status: **Inventory in progress — bounded scheduler-settings centralization implemented; full inventory and test gate remain open**
 
 ## Scope and safety
 
@@ -18,7 +18,7 @@ This phase inventories environment-variable consumers and startup dependencies b
 
 - Repository: `ata205080-design/dang-core`
 - Branch: `feature/backend-architecture-alignment`
-- Audited head: `c8742be7c52774d604176802a55dc3d97d5f950d`
+- Initial audited head: `c8742be7c52774d604176802a55dc3d97d5f950d`
 - PR #7 remains Draft and unmerged.
 - `.env.example` contains settings across Supabase, AgentCore/n8n, egress, Harness budgets, LLM providers, embeddings, knowledge ingestion, OCR, ClamAV, operation/knowledge workers, API binding, and Google audio.
 - `core/config.py` explicitly documents that its current Settings model covers only settings read by the FastAPI application factory. It is not yet the repository-wide configuration source of truth.
@@ -62,3 +62,31 @@ Phase 154 is complete only when the repository-wide scan and reconciliation are 
 ## Current gate
 
 **OPEN — audit incomplete.** No code behavior was changed in this phase record. PR #7 must remain Draft until the source audit, targeted tests, full Ruff/pytest, and runner-backed CI are verified.
+
+
+## Bounded implementation update
+
+After confirming the exact consumers, the operation scheduler's two runtime limits were moved into the existing validated `Settings` snapshot:
+
+- `DANG_OPERATION_SCHEDULER_INTERVAL_SECONDS`: default 5, allowed range 1–300.
+- `DANG_OPERATION_SCHEDULER_BATCH_SIZE`: default 25, allowed range 1–100.
+
+The FastAPI app now passes these validated values into `build_operation_scheduler`; that module no longer reads these two values directly from process environment. The scheduler remains opt-in, and its worker requirement is unchanged. The `.env.example` values and defaults remain aligned.
+
+Tests were added to `tests/test_core_config.py` for defaults, valid configured values, invalid integers, and both bounds. **These tests have been authored but have not yet been executed in this environment.** No test pass is claimed.
+
+## Remaining Phase 154 work
+
+1. Complete a repository-wide environment consumer scan, including worker entrypoints, API/MCP target configuration, model providers, knowledge/OCR/ClamAV, embedding server, and audio.
+2. Centralize additional settings in small batches only after each consumer and its parsing semantics are verified.
+3. Add startup dependency validation without enabling optional services or changing defaults.
+4. Run the focused config/scheduler/app tests, then the full Python quality suite.
+5. Reconcile `.env.example` against the actual Settings model and all remaining consumers.
+
+## Explicitly not changed
+
+- Recovery-specific `N8N_API_BASE_URL` / `N8N_API_KEY` remain distinct from AgentCore's `DANG_N8N_WEBHOOK_URL` / `DANG_N8N_SHARED_SECRET`.
+- Knowledge enablement defaults were not changed.
+- Egress acknowledgement remains opt-in and does not prove proxy enforcement.
+- Dynamic API/MCP secret lookup remains server-side and is not copied into logs or this inventory.
+- Durable Run creation/checkpoint integration remains a separate unresolved execution-lifecycle gate.
