@@ -1,0 +1,67 @@
+from __future__ import annotations
+
+import logging
+import os
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from dang.models.catalog import GoogleModelCatalogService
+from dang.integrations.supabase_identity import (
+    IdentityAuthenticationError,
+    IdentityAuthorizationError,
+    IdentityProviderUnavailableError,
+)
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/v1/models", tags=["models"])
+bearer = HTTPBearer(auto_error=True)
+
+
+@router.get("/catalog")
+async def list_model_catalog(
+    request: Request,
+    organization_id: UUID = Query(),  # noqa: B008
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
+) -> dict:
+    identity_provider = getattr(request.app.state, "identity_provider", None)
+    if identity_provider is None:
+        raise HTTPException(status_code=503, detail="Identity verification is not configured")
+    try:
+        identity = await identity_provider.authenticate(
+            access_token=credentials.credentials,
+            organization_id=organization_id,
+        )
+        if identity.role not in {"owner", "admin", "manager"}:
+            raise IdentityAuthorizationError("Model catalog access requires a manager role")
+    except IdentityAuthenticationError as exc:
+        raise HTTPException(status_code=401, detail="Invalid or expired access token") from exc
+    except IdentityAuthorizationError as exc:
+        raise HTTPException(status_code=403, detail="Manager-level organization access is required") from exc
+    except IdentityProviderUnavailableError as exc:
+        logger.warning("Model catalog identity verification unavailable")
+        raise HTTPException(status_code=502, detail="Identity verification service is unavailable") from exc
+
+    service = GoogleModelCatalogService(
+        api_key=os.getenv("GEMINI_API_KEY", ""),
+        project_id=os.getenv("GOOGLE_CLOUD_PROJECT", ""),
+        region=os.getenv("GOOGLE_CLOUD_REGION", "us-central1"),
+    )
+    try:
+        if not service.api_key and not service.project_id:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Google model catalog is not configured",
+            )
+        return await service.list_catalog()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("Google model catalog discovery failed", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Google model catalog is temporarily unavailable",
+        ) from exc
+    finally:
+        await service.close()
