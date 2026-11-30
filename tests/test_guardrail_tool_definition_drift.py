@@ -142,8 +142,6 @@ async def test_guardrails_reject_tool_definition_drift(change):
             context=make_context(),
         )
 
-
-
 class UnavailableRegistry:
     async def get(self, organization_id, tool_id):
         raise RuntimeError("registry unavailable")
@@ -202,3 +200,37 @@ async def test_guardrails_reject_arguments_that_no_longer_match_registered_schem
         match="Tool action failed current authorization or schema validation",
     ):
         await engine.evaluate_plan(plan=invalid_plan, context=make_context())
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "context_change",
+    [
+        {"role": "employee"},
+        {"permissions": set()},
+    ],
+)
+async def test_guardrails_reject_role_or_permission_escalation(context_change):
+    tool = make_tool()
+    context = make_context().model_copy(update=context_change)
+    engine = GuardrailEngine(tool_registry=RegistryFake(tool))
+
+    with pytest.raises(
+        GuardrailDenied,
+        match="Tool action failed current authorization or schema validation",
+    ):
+        await engine.evaluate_plan(plan=make_plan(tool), context=context)
+
+
+@pytest.mark.asyncio
+async def test_guardrails_reject_tool_owned_by_another_organization():
+    context = make_context()
+    tool = make_tool(organization_id=uuid4())
+    engine = GuardrailEngine(tool_registry=RegistryFake(tool))
+
+    with pytest.raises(
+        GuardrailDenied,
+        match="Tool is no longer available to the active organization",
+    ):
+        await engine.evaluate_plan(plan=make_plan(tool), context=context)
