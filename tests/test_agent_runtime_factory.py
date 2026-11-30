@@ -3,6 +3,7 @@ from uuid import UUID
 
 import pytest
 
+from dang.core.config import get_settings
 from dang.core.runtime_factory import (
     build_agent_core_runtime,
     build_api_targets_from_environment,
@@ -546,3 +547,23 @@ def test_api_and_mcp_target_builders_use_one_settings_secret_snapshot(monkeypatc
     mcp_target = next(iter(mcp_targets.values()))
     assert api_target.auth_secret == "api-inventory-secret-value"
     assert mcp_target.auth_secret == "mcp-inventory-secret-value"
+
+
+def test_model_router_uses_injected_settings_snapshot_after_environment_changes(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv("DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K", "1250")
+    monkeypatch.setenv("DANG_LLM_GEMINI_OUTPUT_COST_MICROUSD_PER_1K", "5000")
+    settings = get_settings()
+
+    monkeypatch.delenv("DANG_LLM_GEMINI_API_KEY")
+    monkeypatch.delenv("DANG_LLM_GEMINI_MODEL")
+    monkeypatch.delenv("DANG_LLM_LANGUAGES")
+    monkeypatch.delenv("DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K")
+    monkeypatch.delenv("DANG_LLM_GEMINI_OUTPUT_COST_MICROUSD_PER_1K")
+
+    router, policy = build_model_router_from_environment(settings)
+
+    assert set(router._providers) == {"gemini"}
+    assert router._providers["gemini"].capabilities.input_cost_microusd_per_1k_tokens == 1250
+    assert router._providers["gemini"].capabilities.output_cost_microusd_per_1k_tokens == 5000
+    assert policy.allow_cloud is True
