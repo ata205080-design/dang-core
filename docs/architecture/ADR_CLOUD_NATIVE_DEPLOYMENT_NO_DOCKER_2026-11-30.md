@@ -69,7 +69,7 @@ Uvicorn starts dang.main:create_app --factory
 Render health check: GET /health
           |
           v
-Automatic deployment on subsequent commits
+Automatic deployment on commits after linked GitHub CI checks pass
 ```
 
 ## Safety and operational boundaries
