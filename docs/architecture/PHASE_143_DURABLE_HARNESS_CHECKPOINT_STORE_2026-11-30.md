@@ -52,3 +52,12 @@ The run-step RPC requires an existing `agent_runs` row, and writes of succeeded/
 - A source inspection of `/v1/agent/run` confirms it authenticates the user and constructs a trusted request context, but does not create an `agent_runs` row or acquire a run lease. AgentCore currently sets `HarnessSnapshot.run_id = context.request_id`; the persistence RPCs require an existing `agent_runs.id` and active lease. Therefore this request ID cannot safely be treated as a durable run ID. AgentCore checkpoint writes remain intentionally unwired.
 - The tracked migrations inspected here alter/reference `public.agent_runs`, but do not establish its canonical creation schema or foreground run-creation contract. The missing baseline migration history remains a hard prerequisite. No migration or database action was performed.
 - GitHub Actions continues to report failure with no job steps or retrievable logs. New regression tests are authored but not verified passing.
+
+## Follow-up hardening — restored-plan validation parity — 2026-11-30
+
+- Restore now revalidates the persisted plan shape instead of assuming it was produced by the current Planner: exact plan/step/binding fields, non-empty bounded goal/instructions/purpose, canonical step_N IDs, 1–12 steps, unique prior-step dependencies, and a final-only respond step.
+- Tool steps require a current tenant/role-authorized tool ID and exact version, current risk level, schema-valid arguments, and an unchanged approval requirement. Respond steps must have no tool reference, arguments, bindings, or approval flag.
+- Bindings are bounded and structurally validated; sources must be explicit dependencies on earlier tool steps, pointers are parsed, and target pointers must exist in the argument object. Duplicate binding targets are rejected.
+- Added negative tests for malformed step IDs, duplicate and self-referential dependencies, blank/oversized plan text, malformed bindings, and invalid respond-step tool references.
+- Source and test files were read back from GitHub after each sequential branch write. Automated tests have not been run or verified; the latest commit has not yet produced a confirmed passing Actions result.
+- This remains a source-level contract hardening only. AgentCore does not yet persist this envelope into checkpoints, and the foreground run creation/lease lifecycle remains blocked on the missing canonical baseline SQL and verified agent_runs creation contract.
