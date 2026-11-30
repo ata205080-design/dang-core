@@ -6,6 +6,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
+from dang.tools.operation_ledger import (
+    OperationClaimOutcome,
+    OperationLease,
+    OutboxLease,
+    SupabaseOperationLedger,
+)
+
+
 _SENSITIVE_RESULT_KEY_PARTS = (
     "password",
     "secret",
@@ -31,12 +39,6 @@ def _contains_sensitive_result_key(value: Any) -> bool:
     return False
 
 
-from dang.tools.operation_ledger import (
-    OperationClaimOutcome,
-    OperationLease,
-    OutboxLease,
-    SupabaseOperationLedger,
-)
 
 
 @dataclass(frozen=True)
