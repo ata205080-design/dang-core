@@ -234,3 +234,6 @@ This repository is the DANG backend/core repository. The repository tree contain
 
 
 - Phase 143 follow-up (2026-11-30): Strict exact-integer validation now rejects boolean step indexes in both Supabase run-step persistence and Harness checkpoint state validation. Regression tests cover read and write boundaries. Source/test read-back only; automated execution remains unverified.
+
+
+- Operation worker follow-up (2026-11-30): Accepted external tool executions now retain the provider workflow execution ID in the operation result while remaining quarantined as unknown_outcome; no blind retry is introduced. Automated provider polling/reconciliation is still missing. Optional worker composition and an authenticated internal batch endpoint exist, but no production worker/scheduler was activated. Regression test added; CI execution unverified.
