@@ -200,6 +200,6 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Durable run creation and Harness snapshot persistence are not implemented. Existing `agent_run_steps` snapshots and run leases are not sufficient to persist the full Harness policy, counters, state, pending user decision, and continuation cursor without a verified run-level schema/RPC contract.
 - Canonical historical migrations defining the base `agent_runs` schema are missing from the source branch. Do not invent a replacement schema or apply migrations until the exact canonical sources are recovered.
 - No restart-safe multi-step continuation, authenticated resume API, or autonomous run worker is connected.
-- Wall-clock timing currently starts after tool discovery and RAG retrieval. A request-scope clock is still required to include the full request lifecycle.
+- Wall-clock timing now starts at AgentCore request entry, before tool discovery and RAG retrieval. Time spent in registry/RAG/planning is enforced at the next safe scheduling boundary; in-flight calls cannot be preempted.
 - Provider usage metadata is captured for successful responses; failed provider attempts and exact pricing for each deployed model/version still need operational configuration and validation.
 - Harness/Loop test suites have not been proven passing. CI job records currently return empty steps and missing log artifacts.
