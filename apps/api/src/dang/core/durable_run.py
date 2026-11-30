@@ -160,9 +160,9 @@ class DurableRunCoordinator:
             raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_ID_MISMATCH")
         if lease.outcome == RunLeaseOutcome.ACQUIRED:
             if (
-                lease.lease_token is None
+                not isinstance(lease.lease_token, UUID)
                 or lease.worker_id != self._worker_id
-                or lease.expires_at is None
+                or not isinstance(lease.expires_at, datetime)
             ):
                 raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_FENCE_MISSING")
             expires_at = lease.expires_at
