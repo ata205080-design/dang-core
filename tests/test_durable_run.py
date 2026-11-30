@@ -946,6 +946,33 @@ async def test_suspend_atomically_persists_waiting_state_before_lease_release():
 
 
 @pytest.mark.asyncio
+async def test_suspend_rejects_snapshot_version_outside_postgres_integer_range():
+    from dang.core.harness import HarnessSnapshot, HarnessState
+
+    store = FakeDurableRunStore()
+    coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
+    start = await coordinator.begin(
+        organization_id=uuid4(), actor_id=uuid4(), request_id=uuid4(),
+        user_request="Wait for user input", language="en",
+    )
+    snapshot = HarnessSnapshot(
+        run_id=start.record.run_id,
+        organization_id=start.record.organization_id,
+        actor_id=start.record.actor_id,
+        request_id=start.record.request_id,
+        state=HarnessState.WAITING_FOR_USER,
+        version=2147483648,
+        checkpoint_version=1,
+    )
+
+    with pytest.raises(DurableRunStoreContractError, match="SNAPSHOT_VERSION_OUT_OF_RANGE"):
+        await coordinator.suspend(start, snapshot=snapshot)
+
+    assert store.suspend_calls == []
+    assert start.record.run_id in store._leases
+
+
+@pytest.mark.asyncio
 async def test_suspended_run_cannot_be_reclaimed_by_begin_without_resume():
     store = FakeDurableRunStore()
     coordinator = DurableRunCoordinator(store=store, worker_id="worker-a")
