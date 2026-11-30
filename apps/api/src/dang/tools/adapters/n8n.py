@@ -29,6 +29,7 @@ class N8nAdapter:
         shared_secret: str,
         timeout_seconds: int = 30,
         transport: httpx.AsyncBaseTransport | None = None,
+        proxy_url: str | None = None,
         max_request_bytes: int = 1_048_576,
         max_response_bytes: int = 1_048_576,
     ) -> None:
@@ -89,6 +90,7 @@ class N8nAdapter:
             timeout_seconds, connect=min(timeout_seconds, 5)
         )
         self._transport = transport
+        self._proxy_url = proxy_url
         self._max_request_bytes = max_request_bytes
         self._max_response_bytes = max_response_bytes
 
@@ -117,6 +119,7 @@ class N8nAdapter:
                 follow_redirects=False,
                 trust_env=False,
                 transport=self._transport,
+                proxy=self._proxy_url,
             ) as client:
                 async with client.stream(
                     "POST",
