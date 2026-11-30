@@ -308,7 +308,8 @@ def restore_resume_envelope(
 
     completed_results: dict[str, ToolExecutionResult] = {}
     ordered_tool_steps = [step.step_id for step in plan.steps if step.kind == "tool"]
-    if [record.step_id for record in envelope.completed_steps] != ordered_tool_steps[:len(envelope.completed_steps)]:
+    restored_completed_ids = [record.step_id for record in envelope.completed_steps]
+    if restored_completed_ids != ordered_tool_steps[:len(envelope.completed_steps)]:
         raise ResumeContractError("RESUME_COMPLETED_STEP_ORDER_INVALID")
     plan_step_ids = {step.step_id for step in plan.steps}
     for record in envelope.completed_steps:
