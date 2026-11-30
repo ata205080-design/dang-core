@@ -180,8 +180,8 @@ class SupabaseExecutionPersistence:
         external_execution_id: str | None = None, lease_token: UUID | None = None,
         error_code: str | None = None,
     ) -> bool:
-        if step_index < 0:
-            raise ValueError("Step index cannot be negative")
+        if type(step_index) is not int or step_index < 0:
+            raise ValueError("Step index must be a non-negative integer")
         if status not in {
             "pending", "running", "awaiting_approval", "succeeded", "failed", "skipped",
         }:
@@ -226,10 +226,13 @@ class SupabaseExecutionPersistence:
         if not isinstance(result, dict) or not isinstance(result.get("steps"), list):
             raise TypeError("Run resume state RPC returned an invalid payload")
         steps = result["steps"]
-        expected = list(range(len(steps)))
-        actual = [step.get("step_index") for step in steps if isinstance(step, dict)]
-        if actual != expected:
-            raise ValueError("Run resume state contains non-contiguous or invalid steps")
+        for index, step in enumerate(steps):
+            if (
+                not isinstance(step, dict)
+                or type(step.get("step_index")) is not int
+                or step["step_index"] != index
+            ):
+                raise ValueError("Run resume state contains non-contiguous or invalid steps")
         return result
 
     async def create_approval_request(
