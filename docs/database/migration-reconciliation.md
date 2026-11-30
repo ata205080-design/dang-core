@@ -262,3 +262,7 @@ Suspension is now designed to leave the run non-claimable. Resume remains intent
 - Resume idempotency now binds the requested lease duration as well as tenant/run/actor/request, worker, checkpoint version, and snapshot version. Reusing a key with a different lease duration is rejected.
 - Snapshot JSON comparisons use null-safe `IS DISTINCT FROM`, so missing `state` or version fields cannot pass the resume checks.
 - The SQL regression fixture now tests lease-duration key reuse, stale snapshot versions, foreign actors, and replay after membership suspension.
+### Phase 164 follow-up — Idempotent retry after status reload
+
+- The coordinator now allows a `running` record to reach the resume RPC when an idempotency key is supplied. This supports a retry after the caller reloads the run row following a lost response; the database checks the existing idempotency record before considering a new waiting-state transition.
+- Added a regression test that resumes once, reloads the run as `running`, and confirms the same key returns the same still-active fencing token rather than being rejected by the Python status pre-check.
