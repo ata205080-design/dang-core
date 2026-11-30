@@ -8,6 +8,13 @@ from typing import Literal, Protocol
 from uuid import UUID
 
 from dang.core.responder import FinalResponseGenerator
+from dang.core.harness import (
+    HarnessPolicy, HarnessSnapshot, HarnessState, transition_run,
+)
+from dang.core.loop_controller import (
+    LoopDecision, LoopObservation, LoopUsageDelta, apply_loop_decision,
+    evaluate_loop, record_trusted_usage,
+)
 from dang.guardrails.engine import GuardrailDecision, GuardrailEngine
 from dang.knowledge.contracts import KnowledgeSearchResult
 from dang.planner.bindings import ArgumentBindingError, get_json_pointer, set_json_pointer
@@ -29,6 +36,8 @@ AgentRunStatus = Literal[
     "in_progress",
     "failed",
     "rejected",
+    "paused",
+    "waiting_for_user",
 ]
 
 
@@ -60,6 +69,7 @@ class AgentRunResult:
     response: str | None = None
     error_code: str | None = None
     knowledge_sources: tuple[KnowledgeSourceReference, ...] = ()
+    harness_snapshot: HarnessSnapshot | None = None
 
 
 class AgentCore:
@@ -78,6 +88,7 @@ class AgentCore:
         knowledge_search: KnowledgeSearchService | None = None,
         max_knowledge_hits: int = 8,
         max_knowledge_context_chars: int = 16000,
+        harness_policy: HarnessPolicy | None = None,
     ) -> None:
         if not 1 <= max_knowledge_hits <= 20:
             raise ValueError("Knowledge hit limit must be between 1 and 20")
@@ -93,6 +104,7 @@ class AgentCore:
         self._knowledge_search = knowledge_search
         self._max_knowledge_hits = max_knowledge_hits
         self._max_knowledge_context_chars = max_knowledge_context_chars
+        self._harness_policy = harness_policy or HarnessPolicy()
 
     async def handle(
         self,
@@ -151,6 +163,17 @@ class AgentCore:
             )
             knowledge_sources = tuple(source_references)
 
+        run_snapshot = HarnessSnapshot(
+            run_id=trusted_context.request_id,
+            organization_id=trusted_context.organization_id,
+            actor_id=trusted_context.user_id,
+            request_id=trusted_context.request_id,
+            policy=self._harness_policy,
+        )
+        run_snapshot = transition_run(
+            run_snapshot, HarnessState.PLANNING, expected_version=run_snapshot.version
+        )
+
         plan = await self._planner.plan(
             user_request=user_request,
             tools=tools,
@@ -164,8 +187,16 @@ class AgentCore:
             plan=plan,
             context=trusted_context,
         )
+        run_snapshot = transition_run(
+            run_snapshot, HarnessState.RUNNING, expected_version=run_snapshot.version
+        )
+        run_snapshot = record_trusted_usage(
+            run_snapshot, LoopUsageDelta(model_calls=1),
+            expected_version=run_snapshot.version,
+        )
 
         results: list[tuple[str, ToolExecutionResult]] = []
+        action_fingerprints: list[str] = []
         tool_steps = [step for step in plan.steps if step.kind != "respond"]
         use_durable_acceptance = (
             self._operation_ledger is not None
@@ -184,6 +215,7 @@ class AgentCore:
                     guardrails=guardrail_decision,
                     step_results=tuple(results),
                     knowledge_sources=knowledge_sources,
+            harness_snapshot=run_snapshot,
                     error_code="DEPENDENCY_NOT_MET",
                 )
             if step.tool is None:
@@ -235,6 +267,32 @@ class AgentCore:
                 ensure_ascii=False,
             )
             idempotency_key = hashlib.sha256(canonical_input.encode("utf-8")).hexdigest()
+            action_fingerprint = hashlib.sha256(
+                f"{step.tool.tool_id}:{canonical_input}".encode("utf-8")
+            ).hexdigest()
+            action_fingerprints.append(action_fingerprint)
+            loop_evaluation = evaluate_loop(
+                run_snapshot,
+                LoopObservation(recent_action_fingerprints=tuple(action_fingerprints[-12:])),
+            )
+            if loop_evaluation.decision != LoopDecision.CONTINUE:
+                run_snapshot = apply_loop_decision(
+                    run_snapshot, loop_evaluation, expected_version=run_snapshot.version
+                )
+                return AgentRunResult(
+                    status=(
+                        "paused"
+                        if run_snapshot.state == HarnessState.PAUSED
+                        else "waiting_for_user"
+                    ),
+                    plan=plan,
+                    guardrails=guardrail_decision,
+                    step_results=tuple(results),
+                    knowledge_sources=knowledge_sources,
+                    harness_snapshot=run_snapshot,
+                    error_code=loop_evaluation.reason_code,
+                )
+
             execution_request = ToolExecutionRequest(
                 tool_id=step.tool.tool_id,
                 tool_version=step.tool.version,
@@ -250,6 +308,11 @@ class AgentCore:
             else:
                 result = await self._dispatcher.dispatch(execution_request, trusted_context)
             results.append((step.step_id, result))
+            run_snapshot = record_trusted_usage(
+                run_snapshot,
+                LoopUsageDelta(completed_steps=1, tool_calls=1),
+                expected_version=run_snapshot.version,
+            )
 
             if result.status == ExecutionStatus.SUCCEEDED:
                 successful_steps.add(step.step_id)
@@ -302,6 +365,13 @@ class AgentCore:
                 }
                 for step_id, result in results
             ],
+        )
+        run_snapshot = record_trusted_usage(
+            run_snapshot, LoopUsageDelta(model_calls=1),
+            expected_version=run_snapshot.version,
+        )
+        run_snapshot = transition_run(
+            run_snapshot, HarnessState.COMPLETED, expected_version=run_snapshot.version
         )
         return AgentRunResult(
             status="completed",
