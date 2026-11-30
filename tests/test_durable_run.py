@@ -193,6 +193,38 @@ async def test_terminal_duplicate_is_returned_without_claiming():
 
 
 @pytest.mark.asyncio
+async def test_unknown_run_status_is_not_claimed():
+    org, actor, request_id = uuid4(), uuid4(), uuid4()
+    store = FakeDurableRunStore()
+    record = DurableRunRecord(
+        run_id=uuid4(),
+        organization_id=org,
+        actor_id=actor,
+        request_id=request_id,
+        request_fingerprint=request_fingerprint(
+            user_request="Check inventory",
+            language="en",
+            data_classification="internal",
+        ),
+        status="awaiting_approval",
+    )
+    store.records[(org, request_id)] = record
+    coordinator = DurableRunCoordinator(store=store, worker_id="api-1")
+
+    result = await coordinator.begin(
+        organization_id=org,
+        actor_id=actor,
+        request_id=request_id,
+        user_request="Check inventory",
+        language="en",
+    )
+
+    assert result.outcome == "not_claimable"
+    assert result.lease is None
+    assert store.claim_calls == []
+
+
+@pytest.mark.asyncio
 async def test_busy_or_unclaimable_lease_never_returns_execution_token():
     org, actor, request_id = uuid4(), uuid4(), uuid4()
     for lease_outcome, expected in [
