@@ -12,7 +12,7 @@ declare
     v_approval_request uuid := gen_random_uuid();
     v_stale_version_request uuid := gen_random_uuid();
     v_claim jsonb;
-    v_suspend jsonb;
+    v_suspend boolean;
     v_resume jsonb;
     v_replay jsonb;
     v_approval_resume jsonb;
