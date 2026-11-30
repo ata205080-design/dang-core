@@ -88,6 +88,20 @@ begin
         raise exception 'Idempotent resume replay did not return the existing active fence';
     end if;
 
+    update public.organization_members
+       set status = 'suspended'
+     where organization_id = v_org and user_id = v_user;
+    v_replay := public.resume_agent_run(
+        v_org, v_run, v_user, v_request, 'worker-resume', 60,
+        1, 7, 'resume-idempotency-001'
+    );
+    if v_replay->>'outcome' <> 'lost' then
+        raise exception 'Resume replay succeeded after actor membership was suspended';
+    end if;
+    update public.organization_members
+       set status = 'active'
+     where organization_id = v_org and user_id = v_user;
+
     v_resume := public.resume_agent_run(
         v_org, v_run, v_user, v_request, 'worker-resume', 60,
         1, 6, 'resume-idempotency-002'
