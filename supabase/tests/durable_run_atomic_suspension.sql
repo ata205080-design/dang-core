@@ -44,6 +44,7 @@ begin
         'actor_id', v_user,
         'request_id', v_request,
         'state', 'waiting_for_user',
+        'version', 1,
         'checkpoint_version', 1,
         'checkpoint', jsonb_build_object('question', 'Confirm inventory adjustment')
     );
@@ -87,6 +88,7 @@ begin
         'actor_id', v_user,
         'request_id', v_stale_request,
         'state', 'paused',
+        'version', 1,
         'checkpoint_version', 1
     );
     v_suspended := public.suspend_agent_run(
@@ -120,6 +122,7 @@ begin
         'actor_id', v_user,
         'request_id', v_gap_request,
         'state', 'paused',
+        'version', 1,
         'checkpoint_version', 2
     );
     v_suspended := public.suspend_agent_run(
