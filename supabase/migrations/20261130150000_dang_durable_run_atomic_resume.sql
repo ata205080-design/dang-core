@@ -5,6 +5,13 @@
 
 begin;
 
+-- A resumed snapshot is persisted as running; keep its relational state in sync.
+alter table public.agent_run_checkpoints
+    drop constraint if exists agent_run_checkpoints_state_check;
+alter table public.agent_run_checkpoints
+    add constraint agent_run_checkpoints_state_check
+    check (state in ('waiting_for_approval', 'waiting_for_user', 'paused', 'running'));
+
 create table public.agent_run_resume_requests (
     organization_id uuid not null,
     idempotency_key text not null check (length(btrim(idempotency_key)) between 1 and 200),
@@ -165,6 +172,7 @@ begin
 
         if not found
            or v_checkpoint.checkpoint_version <> v_prior.expected_checkpoint_version
+           or v_checkpoint.state <> 'running'
            or v_checkpoint.snapshot->>'state' is distinct from 'running'
            or v_checkpoint.snapshot->>'version' is distinct from (v_prior.expected_snapshot_version + 1)::text then
             return jsonb_build_object('outcome', 'lost');
@@ -242,7 +250,8 @@ begin
     );
 
     update public.agent_run_checkpoints
-       set snapshot = v_snapshot,
+       set state = 'running',
+           snapshot = v_snapshot,
            updated_at = now()
      where organization_id = p_organization_id
        and run_id = p_run_id
