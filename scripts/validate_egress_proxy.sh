@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-: "\${SQUID_IMAGE:?Set SQUID_IMAGE to the exact Squid image/version used by the deployment}"
-: "\${PROXY_URL:?Set PROXY_URL to the private proxy URL, e.g. http://10.20.0.5:3128}"
-: "\${ALLOWED_TEST_FQDN:?Set ALLOWED_TEST_FQDN to an exact FQDN present in the deployed allowlist}"
-: "\${BLOCKED_TEST_FQDN:?Set BLOCKED_TEST_FQDN to a resolvable FQDN absent from the allowlist}"
+: "${SQUID_IMAGE:?Set SQUID_IMAGE to the exact Squid image/version used by the deployment}"
+: "${PROXY_URL:?Set PROXY_URL to the private proxy URL, e.g. http://10.20.0.5:3128}"
+: "${ALLOWED_TEST_FQDN:?Set ALLOWED_TEST_FQDN to an exact FQDN present in the deployed allowlist}"
+: "${BLOCKED_TEST_FQDN:?Set BLOCKED_TEST_FQDN to a resolvable FQDN absent from the allowlist}"
 
-ROOT="$(cd "$(dirname "\${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIG="$ROOT/deploy/egress-proxy/squid.conf"
 ALLOWLIST="$ROOT/deploy/egress-proxy/allowed_domains.example.txt"
 
@@ -65,7 +65,7 @@ expect_proxy_403() {
   local label="$2"
   shift 2
   local output
-  if output="$("$@" --write-out $'\nCONNECT=%{http_connect} HTTP=%{http_code}\n' 2>&1)"; then
+  if output="$("$@" --write-out '\nCONNECT=%{http_connect} HTTP=%{http_code}\n' 2>&1)"; then
     echo "FAIL: proxy unexpectedly allowed $label" >&2
     return 1
   fi
