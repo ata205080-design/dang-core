@@ -346,8 +346,7 @@ def _discover_gemini_generate_models(
                     match = model_pattern.fullmatch(name)
                     if match is None:
                         continue
-                    methods = model.get("supportedGenerationMethods")
-                    if not isinstance(methods, list) or "generateContent" not in methods:
+                    if not model_supports_text_generation(model):
                         continue
                     lifecycle = str(
                         model.get("lifecycleStatus") or model.get("launchStage") or ""
