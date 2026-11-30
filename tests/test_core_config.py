@@ -37,6 +37,10 @@ def test_settings_can_be_constructed_without_loading_process_environment() -> No
     assert settings.dang_audio_stt_model == "gemini-3.5-transcribe"
     assert settings.dang_audio_tts_model == "gemini-3.8-flash-lite-tts"
     assert settings.dang_audio_max_upload_bytes == 14 * 1024 * 1024
+    assert settings.dang_embedding_device == "cpu"
+    assert settings.dang_embedding_max_length == 1024
+    assert settings.dang_embedding_server_batch_size == 8
+    assert settings.dang_embedding_port == 8081
 
 
 def test_recovery_requires_its_existing_credentials_when_enabled() -> None:
@@ -338,6 +342,34 @@ def test_audio_upload_limit_is_bounded_and_typed(
     value: str,
 ) -> None:
     monkeypatch.setenv("DANG_AUDIO_MAX_UPLOAD_BYTES", value)
+
+    with pytest.raises(ValueError):
+        get_settings()
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("DANG_EMBEDDING_MAX_LENGTH", "0"),
+        ("DANG_EMBEDDING_MAX_LENGTH", "8193"),
+        ("DANG_EMBEDDING_SERVER_BATCH_SIZE", "0"),
+        ("DANG_EMBEDDING_SERVER_BATCH_SIZE", "33"),
+        ("DANG_EMBEDDING_PORT", "65536"),
+    ],
+)
+def test_local_embedding_server_settings_are_bounded(
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    value: str,
+) -> None:
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValueError):
+        get_settings()
+
+
+def test_embedding_fp16_flag_is_strict(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DANG_EMBEDDING_USE_FP16", "yes")
 
     with pytest.raises(ValueError):
         get_settings()
