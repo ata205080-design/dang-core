@@ -73,6 +73,11 @@ class DurableRunStore(Protocol):
         lease_token: UUID, lease_seconds: int,
     ) -> RunLease: ...
 
+    async def release_run_lease(
+        self, *, organization_id: UUID, run_id: UUID, worker_id: str,
+        lease_token: UUID,
+    ) -> bool: ...
+
     async def complete_run(
         self, *, organization_id: UUID, run_id: UUID, worker_id: str,
         lease_token: UUID, status: str, error_code: str | None,
@@ -270,6 +275,30 @@ class DurableRunCoordinator:
             raise DurableRunLeaseUnavailable("DURABLE_RUN_RENEWAL_FENCE_INVALID")
         return renewed
 
+    async def release(self, start: DurableRunStart) -> None:
+        """Relinquish the exact lease after a durable suspension checkpoint is saved.
+
+        This does not persist a waiting/paused state. Callers must save the
+        tenant-scoped checkpoint and waiting metadata first, then release. A
+        failed or stale release is treated as a lost execution fence.
+        """
+        lease = start.lease
+        if (
+            start.outcome != "acquired"
+            or lease is None
+            or not isinstance(lease.lease_token, UUID)
+            or lease.worker_id != self._worker_id
+        ):
+            raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_REQUIRED")
+        released = await self._store.release_run_lease(
+            organization_id=start.record.organization_id,
+            run_id=start.record.run_id,
+            worker_id=self._worker_id,
+            lease_token=lease.lease_token,
+        )
+        if released is not True:
+            raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_RELEASE_REJECTED")
+
     async def complete(
         self,
         start: DurableRunStart,
@@ -367,6 +396,17 @@ class SupabaseDurableRunStore:
             status=status,
             error_code=error_code,
             result_summary=result_summary,
+        )
+
+    async def release_run_lease(
+        self, *, organization_id: UUID, run_id: UUID, worker_id: str,
+        lease_token: UUID,
+    ) -> bool:
+        return await self._persistence.release_run_lease(
+            organization_id=organization_id,
+            run_id=run_id,
+            worker_id=worker_id,
+            lease_token=lease_token,
         )
 
     async def claim_run(
