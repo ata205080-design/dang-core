@@ -5,7 +5,7 @@ import pytest
 from fastapi import FastAPI
 
 from dang.app import create_app
-from dang.core.harness import HarnessSnapshot, HarnessState, HarnessCounters
+from dang.core.harness import HarnessCounters, HarnessSnapshot, HarnessState
 from dang.integrations.supabase_identity import (
     AuthenticatedOrganizationUser,
     IdentityAuthenticationError,
