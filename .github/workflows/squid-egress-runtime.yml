@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   squid-runtime:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       SQUID_IMAGE: ubuntu/squid:latest
@@ -26,6 +26,13 @@ jobs:
       ALLOWED_TEST_FQDN: example.com
       BLOCKED_TEST_FQDN: example.net
     steps:
+      - name: Record runner and Docker environment
+        run: |
+          uname -a
+          id
+          docker version
+          docker info --format 'Docker server: {{.ServerVersion}}'
+
       - name: Check out source
         uses: actions/checkout@v4
 
