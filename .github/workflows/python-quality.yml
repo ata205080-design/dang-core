@@ -81,6 +81,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130120000_dang_durable_run_identity.sql
       - name: Test durable run creation, replay, actor binding, and payload conflicts
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/durable_run_identity.sql
+      - name: Apply fenced durable run terminal lifecycle migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130130000_dang_durable_run_terminal_lifecycle.sql
+      - name: Test fenced durable run terminal transitions and atomic lease release
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/durable_run_terminal_lifecycle.sql
       - name: Apply knowledge document and vector persistence migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126260000_dang_knowledge_persistence_and_retrieval.sql
       - name: Apply knowledge document and vector RPC contracts
