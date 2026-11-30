@@ -263,7 +263,7 @@ def restore_resume_envelope(
             ):
                 raise ResumeContractError("RESUME_PLAN_DEPENDENCY_INVALID")
             dependencies = tuple(raw_dependencies)
-            if any(dependency not in seen_ids for dependency in dependencies):
+            if any(dependency not in seen_ids - {step_id} for dependency in dependencies):
                 raise ResumeContractError("RESUME_PLAN_DEPENDENCY_INVALID")
             seen_ids.add(step_id)
             if not isinstance(raw["approval_required"], bool):
