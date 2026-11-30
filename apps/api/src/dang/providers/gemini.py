@@ -24,7 +24,10 @@ class GeminiProvider(_HTTPProvider):
     ) -> None:
         if not api_key.strip():
             raise ValueError("Gemini API key is required")
-        if capabilities.provider_id != "gemini" or capabilities.model_id != model:
+        if (
+            not capabilities.provider_id.startswith("gemini")
+            or capabilities.model_id != model
+        ):
             raise ValueError("Gemini capability identity does not match adapter configuration")
         super().__init__(capabilities=capabilities, timeout_seconds=timeout_seconds, client=client)
         self._url = (
