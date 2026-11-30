@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Literal, Protocol
 from uuid import UUID
 
@@ -158,8 +159,17 @@ class DurableRunCoordinator:
         if lease.run_id != record.run_id:
             raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_ID_MISMATCH")
         if lease.outcome == RunLeaseOutcome.ACQUIRED:
-            if lease.lease_token is None or lease.expires_at is None:
+            if (
+                lease.lease_token is None
+                or lease.worker_id != self._worker_id
+                or lease.expires_at is None
+            ):
                 raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_FENCE_MISSING")
+            expires_at = lease.expires_at
+            if expires_at.tzinfo is None or expires_at.utcoffset() is None:
+                raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_EXPIRY_NOT_TIMEZONE_AWARE")
+            if expires_at <= datetime.now(UTC):
+                raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_ALREADY_EXPIRED")
             return DurableRunStart(outcome="acquired", record=record, lease=lease)
         if lease.outcome == RunLeaseOutcome.BUSY:
             return DurableRunStart(outcome="busy", record=record)
