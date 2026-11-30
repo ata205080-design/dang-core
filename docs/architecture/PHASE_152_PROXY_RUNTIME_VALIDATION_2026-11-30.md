@@ -1,7 +1,7 @@
 # Phase 152 — Squid Runtime Validation and Network Isolation
 
 Date: 2026-11-30
-Status: **Validation harness added; runtime execution NOT VERIFIED**
+Status: **Validation harness hardened; runtime execution NOT VERIFIED**
 
 ## Scope
 
@@ -15,14 +15,14 @@ deploy Squid, change firewall/routing rules, or enable outbound integrations.
 - The exact Squid container image/version intended for deployment.
 - A running Squid instance reachable only on the private application network.
 - An operator-managed allowlist containing the exact approved test FQDN.
-- A second resolvable FQDN that is intentionally absent from that allowlist.
+- A second resolvable FQDN that is intentionally absent from that allowlist. The test host must resolve it independently before the proxy-denial assertion, avoiding DNS failure as a false-positive deny.
 - The DANG application worker must not have a direct outbound route that
   bypasses Squid. This is a network/firewall requirement, not established by
   this script.
 
 Do not expose TCP/3128 publicly. Replace the sample client CIDR in
 `deploy/egress-proxy/squid.conf` with the actual isolated application subnet.
-The allowlist template is intentionally empty.
+The allowlist template is intentionally empty. Squid `dstdomain` entries without a leading dot are exact-host matches; do not add a leading dot unless a reviewed requirement explicitly authorizes the entire domain and its subdomains.
 
 ## Run
 
@@ -47,10 +47,8 @@ The script:
    configuration and allowlist template.
 2. Confirms an approved HTTPS FQDN can reach an HTTP endpoint through the
    running proxy.
-3. Expects an unapproved FQDN to fail.
-4. Expects the metadata IP literal `169.254.169.254` to fail.
-5. Expects plain HTTP to fail.
-6. Expects CONNECT to TCP/444 to fail.
+3. Resolves both test FQDNs from the test host before probing, so an unresolvable blocked hostname cannot masquerade as a policy denial.
+4. Requires an explicit HTTP 403 from Squid for the unapproved FQDN, metadata IP literal `169.254.169.254`, plain HTTP, and CONNECT to TCP/444; generic timeouts or connection failures do not count as a pass.
 
 A successful run proves only these specific checks. It is not a full network
 isolation or DNS-rebinding security attestation.
