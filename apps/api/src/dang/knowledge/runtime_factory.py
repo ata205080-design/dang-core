@@ -36,6 +36,29 @@ def _integer_setting(name: str, default: int, *, minimum: int, maximum: int) -> 
     return value
 
 
+def _boolean_setting(name: str, default: bool = False) -> bool:
+    raw_value = os.getenv(name)
+    if raw_value is None:
+        return default
+    normalized = raw_value.strip().lower()
+    if normalized not in {"true", "false"}:
+        raise RuntimeError(f"{name} must be true or false")
+    return normalized == "true"
+
+
+def build_embedding_provider(
+    *, base_url: str, dimensions: int, batch_size: int
+) -> TextEmbeddingInferenceProvider:
+    """Build the embedding adapter using an explicit private-HTTP opt-in."""
+    return TextEmbeddingInferenceProvider(
+        base_url=base_url,
+        dimensions=dimensions,
+        api_key=os.getenv("DANG_EMBEDDING_API_KEY") or None,
+        allow_insecure_http=_boolean_setting("DANG_EMBEDDING_ALLOW_INSECURE_HTTP"),
+        batch_size=batch_size,
+    )
+
+
 def build_pdf_ocr_components(
     *,
     engine: str,
@@ -170,10 +193,9 @@ def build_knowledge_runtime(
         max_scan_bytes=max_upload_bytes,
     )
     tokenizer = LocalTokenizerCodec(Path(tokenizer_path))
-    embeddings = TextEmbeddingInferenceProvider(
+    embeddings = build_embedding_provider(
         base_url=embedding_url,
         dimensions=dimensions,
-        api_key=os.getenv("DANG_EMBEDDING_API_KEY") or None,
         batch_size=batch_size,
     )
     repository = SupabaseKnowledgeRepository(supabase_client)
