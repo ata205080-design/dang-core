@@ -274,6 +274,6 @@ begin
         raise exception 'Second suspension did not advance checkpoint and release lease';
     end if;
 end;
-$;
+$$;
 
 rollback;
