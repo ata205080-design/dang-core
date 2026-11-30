@@ -1202,8 +1202,10 @@ async def test_resume_replays_same_idempotency_key_without_new_fence():
         expected_snapshot_version=2,
         idempotency_key="resume-replay-1",
     )
+    # The caller may reload the durable row after the first response was lost;
+    # it will now read "running", but the same idempotency key must replay the fence.
     second = await coordinator.resume(
-        record,
+        replace(record, status="running"),
         actor_id=record.actor_id,
         expected_checkpoint_version=1,
         expected_snapshot_version=2,
