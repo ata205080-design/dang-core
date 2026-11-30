@@ -111,5 +111,5 @@ The resume migration is `20261130150000_dang_durable_run_atomic_resume.sql`. It 
 
 ### Validation gate
 
-- Static read-back confirms the new bounds and tests are present. PostgreSQL/Python execution remains blocked by GitHub jobs failing before runner allocation; no test pass is claimed.
+- Static read-back confirms the new bounds and tests are present. Python Quality run `46500170277` retry attempt 2 again ended with `runner_id: 0`, empty steps, and no logs. PostgreSQL/Python execution remains blocked before runner allocation; no test pass is claimed.
 - AgentCore remains intentionally disconnected until the PostgreSQL 17 and Python suites can run successfully against the ordered disposable schema.
