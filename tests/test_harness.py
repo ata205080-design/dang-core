@@ -8,11 +8,11 @@ from pydantic import ValidationError
 from dang.core.harness import (
     HarnessSnapshot,
     HarnessState,
-    HarnessUserDecision,
     HarnessTransitionError,
+    HarnessUserDecision,
+    resume_run,
     save_checkpoint,
     transition_run,
-    resume_run,
 )
 
 
