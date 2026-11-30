@@ -41,7 +41,7 @@ class CatalogServiceFake:
                 {
                     "id": "gemini-3.8-flash",
                     "surface": "gemini_developer_api",
-                    "capabilities": ["generate_content"],
+                    "capabilities": ["generate_content", "text_generation"],
                     "execution_eligible": False,
                 },
                 {
