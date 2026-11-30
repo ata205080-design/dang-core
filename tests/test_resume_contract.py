@@ -358,3 +358,110 @@ def test_restore_normalizes_actor_role_before_catalog_authorization():
         actor_role=" MANAGER ",
     )
     assert restored_plan.steps[0].tool == tool
+
+
+def test_restore_rejects_step_ids_outside_planner_contract():
+    tool = make_tool()
+    payload = encode_resume_envelope(
+        plan=make_plan(tool),
+        organization_id=ORGANIZATION_ID,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
+    )
+    payload["plan"]["steps"][0]["step_id"] = "arbitrary-step"
+    with pytest.raises(ResumeContractError, match="PLAN_STEP_ID_INVALID"):
+        restore_resume_envelope(
+            payload,
+            current_tools=[tool],
+            organization_id=ORGANIZATION_ID,
+            actor_id=ACTOR_ID,
+            request_id=REQUEST_ID,
+            actor_role="manager",
+        )
+
+
+def test_restore_rejects_duplicate_dependencies():
+    tool = make_tool()
+    payload = encode_resume_envelope(
+        plan=make_plan(tool),
+        organization_id=ORGANIZATION_ID,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
+    )
+    payload["plan"]["steps"][1]["depends_on"] = ["step_1", "step_1"]
+    with pytest.raises(ResumeContractError, match="PLAN_DEPENDENCY_INVALID"):
+        restore_resume_envelope(
+            payload,
+            current_tools=[tool],
+            organization_id=ORGANIZATION_ID,
+            actor_id=ACTOR_ID,
+            request_id=REQUEST_ID,
+            actor_role="manager",
+        )
+
+
+def test_restore_rejects_oversized_or_blank_plan_text():
+    tool = make_tool()
+    payload = encode_resume_envelope(
+        plan=make_plan(tool),
+        organization_id=ORGANIZATION_ID,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
+    )
+    payload["plan"]["steps"][0]["purpose"] = " " * 501
+    with pytest.raises(ResumeContractError, match="PLAN_STEP_TEXT_INVALID"):
+        restore_resume_envelope(
+            payload,
+            current_tools=[tool],
+            organization_id=ORGANIZATION_ID,
+            actor_id=ACTOR_ID,
+            request_id=REQUEST_ID,
+            actor_role="manager",
+        )
+
+    payload = encode_resume_envelope(
+        plan=make_plan(tool),
+        organization_id=ORGANIZATION_ID,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
+    )
+    payload["plan"]["goal"] = ""
+    with pytest.raises(ResumeContractError, match="PLAN_TEXT_INVALID"):
+        restore_resume_envelope(
+            payload,
+            current_tools=[tool],
+            organization_id=ORGANIZATION_ID,
+            actor_id=ACTOR_ID,
+            request_id=REQUEST_ID,
+            actor_role="manager",
+        )
+
+
+def test_restore_rejects_malformed_binding_objects_and_respond_tool_references():
+    tool = make_tool()
+    plan = make_plan(tool)
+    bound_tool_step = plan.steps[0].model_copy(
+        update={"arguments": {"employee_id": "E-100"}}
+    )
+    plan = ExecutionPlan(
+        plan_id=plan.plan_id,
+        goal=plan.goal,
+        steps=(bound_tool_step, plan.steps[1]),
+        final_response_instructions=plan.final_response_instructions,
+    )
+    payload = encode_resume_envelope(
+        plan=plan,
+        organization_id=ORGANIZATION_ID,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
+    )
+    payload["plan"]["steps"][1]["tool_version"] = "1.0.0"
+    with pytest.raises(ResumeContractError, match="RESPOND_STEP_INVALID"):
+        restore_resume_envelope(
+            payload,
+            current_tools=[tool],
+            organization_id=ORGANIZATION_ID,
+            actor_id=ACTOR_ID,
+            request_id=REQUEST_ID,
+            actor_role="manager",
+        )
