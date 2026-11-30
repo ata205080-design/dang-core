@@ -225,6 +225,54 @@ class SupabaseExecutionPersistence:
             raise TypeError("Durable run suspension RPC returned a non-boolean result")
         return result
 
+    async def resume_run(
+        self,
+        *,
+        organization_id: UUID,
+        run_id: UUID,
+        actor_id: UUID,
+        request_id: UUID,
+        worker_id: str,
+        lease_seconds: int,
+        expected_checkpoint_version: int,
+        expected_snapshot_version: int,
+        idempotency_key: str,
+    ) -> RunLease:
+        """Resume only through the actor-, checkpoint-, and idempotency-fenced RPC."""
+        if not all(
+            isinstance(value, UUID)
+            for value in (organization_id, run_id, actor_id, request_id)
+        ):
+            raise ValueError("Run resume identity values must be UUIDs")
+        if not isinstance(worker_id, str) or not 1 <= len(worker_id.strip()) <= 128:
+            raise ValueError("Worker ID must contain between 1 and 128 characters")
+        if not 15 <= lease_seconds <= 300:
+            raise ValueError("Run lease duration must be between 15 and 300 seconds")
+        if (
+            not isinstance(expected_checkpoint_version, int)
+            or expected_checkpoint_version < 1
+            or not isinstance(expected_snapshot_version, int)
+            or expected_snapshot_version < 0
+        ):
+            raise ValueError("Run resume versions are invalid")
+        if not isinstance(idempotency_key, str) or not 1 <= len(idempotency_key.strip()) <= 200:
+            raise ValueError("Resume idempotency key must contain 1 to 200 characters")
+        payload = await self._client.rpc(
+            "resume_agent_run",
+            {
+                "p_organization_id": str(organization_id),
+                "p_run_id": str(run_id),
+                "p_actor_id": str(actor_id),
+                "p_request_id": str(request_id),
+                "p_worker_id": worker_id.strip(),
+                "p_lease_seconds": lease_seconds,
+                "p_expected_checkpoint_version": expected_checkpoint_version,
+                "p_expected_snapshot_version": expected_snapshot_version,
+                "p_idempotency_key": idempotency_key.strip(),
+            },
+        )
+        return self._parse_run_lease(payload, run_id)
+
     async def complete_run(
         self, *, organization_id: UUID, run_id: UUID, worker_id: str,
         lease_token: UUID, status: str, error_code: str | None = None,
