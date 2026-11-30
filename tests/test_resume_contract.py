@@ -338,3 +338,23 @@ def test_restore_never_bypasses_approval_required_tool_steps():
             request_id=REQUEST_ID,
             actor_role="manager",
         )
+
+
+def test_restore_normalizes_actor_role_before_catalog_authorization():
+    organization_id = ORGANIZATION_ID
+    tool = make_tool(organization_id=organization_id)
+    payload = encode_resume_envelope(
+        plan=make_plan(tool),
+        organization_id=ORGANIZATION_ID,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
+    )
+    restored_plan, _ = restore_resume_envelope(
+        payload,
+        current_tools=[tool],
+        organization_id=organization_id,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
+        actor_role=" MANAGER ",
+    )
+    assert restored_plan.steps[0].tool == tool
