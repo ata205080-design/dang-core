@@ -96,3 +96,20 @@ This file and the migration are repository artifacts only; they do not prove tha
 - Added a Worker unit regression case where `complete_operation` raises after the handler returns success. The exception propagates; the Worker does not acknowledge or reschedule the outbox event, preventing a blind handler replay. The existing operation lease is left to expire and be reconciled as ambiguous.
 - Existing SQL coverage also verifies that an expired operation is quarantined and a stale worker cannot complete after reconciliation. No operation lease takeover is allowed for an ambiguous external side effect.
 - These tests are authored but not executed successfully yet; CI has not provided a runner step log. The SQL test runs only in the disposable CI PostgreSQL database and must not be pointed at canonical Supabase.
+
+
+## Native FastAPI polling schedule
+
+The operation outbox can now be polled by an opt-in APScheduler job hosted inside the FastAPI application. The scheduler only triggers `OperationOutboxWorker.run_once`; the durable queue, operation state, retry timing, and lease fencing remain in Supabase/PostgreSQL. APScheduler's in-memory interval job is not the business queue and does not replace the database outbox.
+
+Configuration:
+- `DANG_OPERATION_WORKER_ENABLED=true` constructs the worker (still disabled by default).
+- `DANG_OPERATION_SCHEDULER_ENABLED=true` starts the in-process scheduler during FastAPI lifespan.
+- `DANG_OPERATION_SCHEDULER_INTERVAL_SECONDS` defaults to 5 and is bounded to 1–300.
+- `DANG_OPERATION_SCHEDULER_BATCH_SIZE` defaults to 25 and is bounded to 1–100.
+- The scheduler job uses `max_instances=1`, coalescing, and bounded misfire handling. It is stopped during FastAPI shutdown.
+- The existing authenticated manual `POST /internal/operations/run-batch` endpoint remains available for controlled maintenance.
+
+The scheduler is opt-in and does not activate itself in any deployment. Multiple scheduler instances may poll, but the database's `FOR UPDATE SKIP LOCKED` claims and operation lease fencing remain the execution authority; deploy only the intended worker capacity and monitor queue age, retries, dead letters, and `unknown_outcome` operations. Do not enable the worker against canonical Supabase until the missing historical baseline migration sources and the operation-ledger migration deployment gates are resolved.
+
+n8n remains an optional provider adapter. It is not required for API, MCP, or explicitly registered local tools, and it is not the scheduler or source of truth.
