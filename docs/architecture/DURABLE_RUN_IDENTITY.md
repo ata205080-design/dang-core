@@ -36,7 +36,7 @@ The backend now includes these separately testable building blocks:
 - Fenced run lease claim, renewal, and release RPCs.
 - Fenced run-step persistence and append-only Harness checkpoint snapshots.
 - A terminal completion RPC that locks the run, verifies the current worker/token/expiry, writes `succeeded` or `failed`, and expires the lease in the same transaction.
-- Python persistence and coordinator methods for lease renewal, explicit lease relinquishment for suspension, checkpoint-before-release suspension orchestration, and terminal completion. The coordinator validates the checkpoint tenant/run/actor/request identity and waiting state, saves it under the active fencing token, then releases the lease. A failed checkpoint write prevents release.
+- Python persistence and coordinator methods for lease renewal, atomic suspension, and terminal completion. Suspension validates tenant/run/actor/request identity and the active fencing token, writes a monotonic checkpoint version, transitions `agent_runs.status` to `waiting_for_approval`, `waiting_for_user`, or `paused`, and expires the lease in one database transaction. This prevents a suspended run from remaining claimable as `running`.
 - Terminal completion now aligns with the canonical `agent_runs.status` values: Harness `COMPLETED` → `succeeded`, `FAILED` → `failed`, `REJECTED` → `blocked`, `CANCELLED` → `cancelled`, and `UNKNOWN_OUTCOME` → `blocked`. Every non-success terminal status requires a non-empty error code; unknown external outcomes are never represented as success.
 
 The terminal completion SQL contract has a disposable-database test for successful completion, failed completion, stale-token rejection, duplicate terminal completion, null/unsupported status rejection, and atomic lease expiry. Python contract tests cover RPC payloads, validation, lease renewal, and completion coordination. These tests are committed but have not yet been observed running because the current GitHub Actions jobs fail before their first step.
@@ -50,7 +50,11 @@ Creating a durable identity is not equivalent to executing a durable run. Before
 3. Use the database run UUID, never the HTTP request UUID, as the Harness run ID.
 4. Persist checkpoints and step transitions under the active fencing token.
 5. Persist the terminal state or complete waiting checkpoint/metadata under the same lease contract. Map Harness terminal states only through the reviewed canonical status mapping; non-success outcomes require an error code.
-6. For nonterminal suspension, use the coordinator suspension path: validate tenant/run/actor/request identity and waiting state, commit the checkpoint under the active fencing token, then release the exact lease; a checkpoint or release failure must fail closed.
+6. For nonterminal suspension, use the atomic `suspend_agent_run` RPC: persist the checkpoint, transition the run to a non-claimable waiting status, and expire the exact lease in one transaction.
 7. Restore only tenant-scoped, version-valid checkpoints and avoid replaying completed external side effects.
 
 Until those lifecycle operations are wired and tested end-to-end, the durable run identity feature remains infrastructure-only and is not advertised as production execution recovery.
+
+
+- The atomic suspension contract is implemented by `20261130140000_dang_durable_run_atomic_suspension.sql`. It adds a tenant-scoped `agent_run_checkpoints` table with service-role-only access, expands the run status check with three non-claimable waiting states, and exposes `suspend_agent_run(...)`.
+- `claim_agent_run` continues to claim only `queued` and `running`. A waiting run cannot be claimed until a separate authenticated, version-fenced resume transition is implemented and explicitly invoked.
