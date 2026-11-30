@@ -167,3 +167,10 @@ A further read-only inspection was performed against the canonical DANG Supabase
 The domain coordinator now validates that an acquired lease contains a fencing token, names the exact configured worker, has a timezone-aware expiry, and has not already expired.
 
 Four focused tests were added for wrong-worker leases, expired leases, naive expiry timestamps, and cross-actor request reuse. These tests are present in source but remain unexecuted until a runner or local test environment is available.
+## Lease response boundary hardening — 2026-11-30
+
+The coordinator now validates runtime types at the persistence boundary, not only the static Python annotations. An acquired lease is rejected unless its fencing token is a UUID, its worker ID exactly matches the configured worker, and its expiry is a datetime with timezone information and a future instant.
+
+Three additional focused tests cover a lease for the wrong run ID, a non-UUID fencing token, and a non-datetime expiry. The source and test files were read back from the working branch after both writes.
+
+The latest commit is `f34fc49e3fe7de7b58244bf5b642d50132b71f60`. No workflow run was returned for this commit by the connected PR-run query. The earlier workflow job for commit `8cb668644ce8ece549c4f19a423c100b41b1a238` failed with no reported steps; this is not evidence that the tests ran. All new tests remain unverified.
