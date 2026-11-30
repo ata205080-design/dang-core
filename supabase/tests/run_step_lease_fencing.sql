@@ -24,7 +24,7 @@ begin
     v_old_token := (v_first->>'lease_token')::uuid;
 
     v_saved := public.record_agent_run_step(
-        v_org, v_run, 0, 'tool', 'inventory.read', 'pending',
+        v_org, v_run, 0, 'tool', 'inventory.read', null, 'pending',
         '{"input":"safe"}'::jsonb, '{}'::jsonb, 'step-lease-key-0001',
         null, null, null
     );
@@ -34,7 +34,7 @@ begin
 
     begin
         perform public.record_agent_run_step(
-            v_org, v_run, 0, 'tool', 'inventory.read', 'pending',
+            v_org, v_run, 0, 'tool', 'inventory.read', null, 'pending',
             '{"input":"tampered"}'::jsonb, '{}'::jsonb, null,
             null, null, null
         );
@@ -44,7 +44,7 @@ begin
     end;
 
     v_saved := public.record_agent_run_step(
-        v_org, v_run, 0, 'tool', 'inventory.read', 'pending',
+        v_org, v_run, 0, 'tool', 'inventory.read', null, 'pending',
         '{"input":"safe"}'::jsonb, '{}'::jsonb, null,
         null, v_old_token, null
     );
@@ -67,7 +67,7 @@ begin
 
     begin
         perform public.record_agent_run_step(
-            v_org, v_run, 0, 'tool', 'inventory.read', 'pending',
+            v_org, v_run, 0, 'tool', 'inventory.read', null, 'pending',
             '{"input":"stale-downgrade"}'::jsonb, '{}'::jsonb, null,
             null, v_old_token, null
         );
@@ -77,7 +77,7 @@ begin
     end;
 
     v_saved := public.record_agent_run_step(
-        v_org, v_run, 0, 'tool', 'inventory.read', 'running',
+        v_org, v_run, 0, 'tool', 'inventory.read', null, 'running',
         '{"input":"safe"}'::jsonb, '{}'::jsonb, null,
         null, v_new_token, null
     );
