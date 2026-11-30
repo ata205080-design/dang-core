@@ -219,7 +219,12 @@ def resume_run(
     if organization_id != snapshot.organization_id:
         raise HarnessTransitionError("HARNESS_TENANT_SCOPE_MISMATCH")
     privileged = actor_role.strip().lower() in {"owner", "admin", "manager"}
-    if actor_id != snapshot.actor_id and not privileged:
+    if actor_id != snapshot.actor_id and (
+        not privileged or decision != HarnessUserDecision.STOP
+    ):
+        # A manager may cancel another member's run, but may not continue or
+        # replan it under a different actor identity. Delegated execution needs
+        # its own explicit, audited authorization contract.
         raise HarnessTransitionError("HARNESS_ACTOR_NOT_AUTHORIZED")
     if snapshot.version != expected_version:
         raise HarnessTransitionError("HARNESS_VERSION_CONFLICT")
