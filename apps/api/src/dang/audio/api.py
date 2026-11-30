@@ -169,7 +169,11 @@ async def transcribe_audio(
         )
         result = await runtime.transcribe(audio)
     except ValueError as exc:
-        detail = "Unsupported audio MIME type" if "MIME type" in str(exc) else "Invalid audio request"
+        detail = (
+            "Unsupported audio MIME type"
+            if "MIME type" in str(exc)
+            else "Invalid audio request"
+        )
         raise HTTPException(status_code=422, detail=detail) from exc
     except (ProviderUnavailableError, ProviderRejectedError, ProviderResponseInvalidError) as exc:
         raise _provider_http_error(exc) from exc
