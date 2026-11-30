@@ -50,7 +50,7 @@ All HTTP audio endpoints require a Supabase Bearer access token and an active me
 
 The API streams the incoming request into a bounded in-memory buffer, does not persist raw audio or transcripts, and returns `Cache-Control: no-store` for generated speech. No Google API key or service-account credential is sent to the client.
 
-The Live session adapters are available to server-side code but are not exposed as a public WebSocket route yet. Do not expose the HTTP endpoints publicly until rate limiting, per-tenant usage metering, role-specific policy, consent/retention policy, and operational monitoring are configured. The feature remains off unless `DANG_AUDIO_ENABLED=true`.
+A tenant-authenticated WebSocket route is available at `GET /v1/audio/live?organization_id=...` (WebSocket upgrade). It requires a Bearer access token in the `Authorization` header and an active organization membership. It accepts bounded base64 PCM audio chunks at 8, 16, 24, or 48 kHz and returns transcript, text, audio, interruption and turn events. Audio is transient and not persisted. Do not expose the HTTP endpoints publicly until rate limiting, per-tenant usage metering, role-specific policy, consent/retention policy, and operational monitoring are configured. The feature remains off unless `DANG_AUDIO_ENABLED=true`.
 
 ## Authentication and setup
 
