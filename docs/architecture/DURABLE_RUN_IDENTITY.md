@@ -71,3 +71,18 @@ Until those lifecycle operations are wired and tested end-to-end, the durable ru
 - Disposable SQL coverage verifies fresh fencing, monotonic snapshot version, replay behavior, audit uniqueness, stale version rejection, and that approval waits remain non-resumable through the generic path.
 
 The resume migration is `20261130150000_dang_durable_run_atomic_resume.sql`. It is source-only until full ordered disposable replay and CI validation pass; it has not been applied to the canonical Supabase project.
+
+
+## Phase 168 — Suspension/resume consistency review
+
+- Repaired the atomic suspension migration's snapshot-version guard so it requires a complete non-negative integer string and raises the intended validation error. Removed a duplicated, unreachable SQL fragment that had been appended after the transaction's first `COMMIT`.
+- Kept the checkpoint row's relational `state` synchronized with its JSON snapshot during resume. The resume migration now permits the internal `running` checkpoint state, updates it atomically with the snapshot and run status, and requires that state on idempotent replay.
+- Extended the disposable resume contract test to assert the relational checkpoint state is `running` after a successful resume.
+- Static source review confirms the fixture defines the audit-event columns used by the resume RPC, and the ordered PostgreSQL workflow applies the prerequisite composite run key and lease migrations before suspension/resume.
+
+### Validation gate
+
+- These changes remain source-only. No canonical Supabase migration or production data was changed.
+- PostgreSQL 17 execution is still unverified: the latest workflow jobs terminate before reporting executable steps (`steps: null`, no logs). This is a runner/provisioning-level observation, not a SQL pass or a source-level failure diagnosis.
+- The historical seven-file baseline remains unrecovered; the disposable bootstrap fixture is not promoted as a substitute for those canonical migrations.
+- AgentCore remains intentionally disconnected until ordered PostgreSQL replay, Python tests, and the authenticated end-to-end lifecycle are verified.
