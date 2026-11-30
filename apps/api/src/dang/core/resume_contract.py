@@ -112,6 +112,7 @@ def encode_resume_envelope(
 ) -> dict[str, Any]:
     """Serialize a plan and only successful step outputs; never persist tool definitions."""
     completed = []
+    plan_tool_steps = [step.step_id for step in plan.steps if step.kind == "tool"]
     seen: set[str] = set()
     for step_id, result in completed_results:
         if step_id in seen:
@@ -122,6 +123,10 @@ def encode_resume_envelope(
             raise ResumeContractError("RESUME_RESULT_REQUEST_SCOPE_MISMATCH")
         if result.request_id != request_id:
             raise ResumeContractError("RESUME_RESULT_REQUEST_SCOPE_MISMATCH")
+        if step_id not in plan_tool_steps or len(seen) >= len(plan_tool_steps):
+            raise ResumeContractError("RESUME_COMPLETED_STEP_INVALID")
+        if plan_tool_steps[len(seen)] != step_id:
+            raise ResumeContractError("RESUME_COMPLETED_STEP_ORDER_INVALID")
         seen.add(step_id)
         completed.append(
             {
@@ -310,6 +315,8 @@ def restore_resume_envelope(
             raise ResumeContractError("RESUME_COMPLETED_RESULT_INVALID") from exc
         if result.status != ExecutionStatus.SUCCEEDED or result.result is None:
             raise ResumeContractError("RESUME_ONLY_SUCCESSFUL_STEP_RESULTS_ALLOWED")
+        if result.request_id != request_id:
+            raise ResumeContractError("RESUME_RESULT_REQUEST_SCOPE_MISMATCH")
         step = next(item for item in plan.steps if item.step_id == record.step_id)
         if step.tool is None:
             raise ResumeContractError("RESUME_COMPLETED_STEP_INVALID")
