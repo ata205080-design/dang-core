@@ -611,6 +611,7 @@ async def test_suspend_run_uses_atomic_tenant_actor_fenced_rpc():
         "actor_id": str(actor_id),
         "request_id": str(request_id),
         "state": "waiting_for_user",
+        "version": 1,
         "checkpoint_version": 1,
     }
 
@@ -648,6 +649,40 @@ async def test_suspend_run_uses_atomic_tenant_actor_fenced_rpc():
     )
 
     assert suspended is True
+
+
+@pytest.mark.asyncio
+async def test_suspend_run_rejects_out_of_range_snapshot_version_before_rpc():
+    organization_id, run_id, actor_id, request_id, lease_token = (
+        uuid4(), uuid4(), uuid4(), uuid4(), uuid4()
+    )
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(
+            lambda request: pytest.fail("RPC must not run for invalid snapshot version")
+        ),
+    )
+    with pytest.raises(ValueError, match="PostgreSQL integer range"):
+        await SupabaseExecutionPersistence(client).suspend_run(
+            organization_id=organization_id,
+            run_id=run_id,
+            actor_id=actor_id,
+            request_id=request_id,
+            worker_id="worker-1",
+            lease_token=lease_token,
+            state="waiting_for_user",
+            checkpoint_version=1,
+            snapshot={
+                "run_id": str(run_id),
+                "organization_id": str(organization_id),
+                "actor_id": str(actor_id),
+                "request_id": str(request_id),
+                "state": "waiting_for_user",
+                "version": 2147483648,
+                "checkpoint_version": 1,
+            },
+        )
 
 
 @pytest.mark.asyncio
