@@ -147,7 +147,17 @@ def create_app(
     if identity_provider is None:
         identity_provider = SupabaseIdentityProvider(supabase_client)
 
-    scheduler_enabled_raw = os.getenv("DANG_OPERATION_SCHEDULER_ENABLED", "false").strip().lower()
+    operation_worker = getattr(agent_core, "_operation_worker", None)
+    operation_ledger = getattr(agent_core, "_operation_ledger", None)
+    operation_worker_key = (
+        os.getenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "")
+        if operation_worker is not None
+        else ""
+    )
+
+    scheduler_enabled_raw = os.getenv(
+        "DANG_OPERATION_SCHEDULER_ENABLED", "false"
+    ).strip().lower()
     if scheduler_enabled_raw not in {"true", "false"}:
         raise RuntimeError("DANG_OPERATION_SCHEDULER_ENABLED must be true or false")
     operation_scheduler = build_operation_scheduler(
@@ -180,13 +190,6 @@ def create_app(
     application.state.recovery_batch_runner = recovery_batch_runner
     application.state.knowledge_runtime = knowledge_runtime
     application.state.agent_core = agent_core
-    operation_worker = getattr(agent_core, "_operation_worker", None)
-    operation_ledger = getattr(agent_core, "_operation_ledger", None)
-    operation_worker_key = (
-        os.getenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "")
-        if operation_worker is not None
-        else ""
-    )
     application.state.operation_worker = operation_worker
     application.state.operation_ledger = operation_ledger
     application.state.operation_scheduler = operation_scheduler
