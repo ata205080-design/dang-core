@@ -10,6 +10,7 @@ ModelTask = Literal[
     "speech_to_text",
     "text_to_speech",
     "audio_understanding",
+    "language_detection",
     "live_audio",
     "image_understanding",
     "video_understanding",
