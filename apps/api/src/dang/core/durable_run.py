@@ -22,6 +22,10 @@ class DurableRunLeaseUnavailable(DurableRunLifecycleError):
     """A run lease could not be acquired; callers must not execute tools."""
 
 
+class DurableRunStoreContractError(DurableRunLifecycleError):
+    """The persistence adapter returned data outside the declared contract."""
+
+
 @dataclass(frozen=True)
 class DurableRunRecord:
     run_id: UUID
@@ -113,7 +117,7 @@ class DurableRunCoordinator:
         worker_id: str,
         lease_seconds: int = 60,
     ) -> None:
-        if not 1 <= len(worker_id.strip()) <= 128:
+        if not isinstance(worker_id, str) or not 1 <= len(worker_id.strip()) <= 128:
             raise ValueError("Worker ID must contain between 1 and 128 characters")
         if not 15 <= lease_seconds <= 300:
             raise ValueError("Run lease duration must be between 15 and 300 seconds")
@@ -131,6 +135,8 @@ class DurableRunCoordinator:
         language: str,
         data_classification: str = "internal",
     ) -> DurableRunStart:
+        if not all(isinstance(value, UUID) for value in (organization_id, actor_id, request_id)):
+            raise ValueError("Durable run identity values must be UUIDs")
         fingerprint = request_fingerprint(
             user_request=user_request,
             language=language,
@@ -142,6 +148,17 @@ class DurableRunCoordinator:
             request_id=request_id,
             request_fingerprint=fingerprint,
         )
+        if not isinstance(record, DurableRunRecord):
+            raise DurableRunStoreContractError("DURABLE_RUN_RECORD_INVALID")
+        if (
+            not isinstance(record.run_id, UUID)
+            or not isinstance(record.organization_id, UUID)
+            or not isinstance(record.actor_id, UUID)
+            or not isinstance(record.request_id, UUID)
+            or not isinstance(record.request_fingerprint, str)
+            or not isinstance(record.status, str)
+        ):
+            raise DurableRunStoreContractError("DURABLE_RUN_RECORD_FIELDS_INVALID")
         if (
             record.organization_id != organization_id
             or record.actor_id != actor_id
@@ -159,8 +176,14 @@ class DurableRunCoordinator:
             worker_id=self._worker_id,
             lease_seconds=self._lease_seconds,
         )
+        if not isinstance(lease, RunLease):
+            raise DurableRunStoreContractError("DURABLE_RUN_LEASE_INVALID")
+        if not isinstance(lease.run_id, UUID):
+            raise DurableRunStoreContractError("DURABLE_RUN_LEASE_RUN_ID_INVALID")
         if lease.run_id != record.run_id:
             raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_ID_MISMATCH")
+        if not isinstance(lease.outcome, RunLeaseOutcome):
+            raise DurableRunStoreContractError("DURABLE_RUN_LEASE_OUTCOME_INVALID")
         if lease.outcome == RunLeaseOutcome.ACQUIRED:
             if (
                 not isinstance(lease.lease_token, UUID)
