@@ -219,3 +219,6 @@ This repository is the DANG backend/core repository. The repository tree contain
 
 - Phase 143 follow-up: RecoveryWorker now blocks on any checkpoint-store exception and propagates cancellation while releasing the lease. Regression tests cover timeout and cancellation behavior but are not CI-verified.
 - Confirmed foreground API currently creates no `agent_runs` row and claims no run lease; AgentCore's in-memory run ID is the request ID, while checkpoint RPCs require a real existing run row plus active lease. Do not wire writes until the canonical run-creation schema/RPC and missing baseline migrations are recovered.
+
+
+- Phase 143 follow-up (2026-11-30): strict parity checks were added to the persisted Agent plan restore path. Restore now rejects malformed plan fields, invalid step IDs, duplicate/self/forward dependencies, invalid step text, malformed bindings, and invalid respond-step tool references; it rechecks the current authorized tool version/risk/schema/approval contract. Negative regression tests were added. Source read-back was verified; automated execution remains unverified. This does not resolve the missing canonical run creation schema or wire foreground AgentCore checkpoint persistence.
