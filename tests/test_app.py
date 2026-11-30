@@ -74,7 +74,20 @@ def test_recovery_environment_wiring_is_opt_in_and_fails_closed(monkeypatch):
         create_app(supabase_client=EmptyRecoverySupabaseFake())
 
 
+
+def test_recovery_environment_wiring_requires_egress_policy_acknowledgement(monkeypatch):
+    monkeypatch.setenv("DANG_RECOVERY_ENABLED", "true")
+    monkeypatch.setenv("N8N_API_BASE_URL", "https://n8n.example.test")
+    monkeypatch.setenv("N8N_API_KEY", "test-api-key")
+    monkeypatch.setenv("DANG_RECOVERY_WEBHOOK_KEY", "test-webhook-key")
+    monkeypatch.setenv("DANG_EGRESS_POLICY_ENFORCED", "false")
+
+    with pytest.raises(RuntimeError, match="DANG_EGRESS_POLICY_ENFORCED=true"):
+        create_app(supabase_client=EmptyRecoverySupabaseFake())
+
+
 def test_recovery_environment_wiring_builds_manual_batch_without_scheduler(monkeypatch):
+    monkeypatch.setenv("DANG_EGRESS_POLICY_ENFORCED", "true")
     monkeypatch.setenv("DANG_RECOVERY_ENABLED", "true")
     monkeypatch.setenv("N8N_API_BASE_URL", "https://n8n.example.test")
     monkeypatch.setenv("N8N_API_KEY", "test-api-key")
