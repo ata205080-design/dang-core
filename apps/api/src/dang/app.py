@@ -743,8 +743,4 @@ def create_app(
             raise HTTPException(status_code=422, detail="Invalid operation batch limit") from exc
         return asdict(report)
 
-    @application.get("/health", tags=["system"])
-    async def health() -> dict[str, str]:
-        return {"status": "ok", "service": "dang-core-api"}
-
     return application
