@@ -36,6 +36,31 @@ class ToolExecutor(Protocol):
     async def execute(self, payload: dict[str, Any]) -> ExecutorResult: ...
 
 
+_SENSITIVE_RESULT_KEY_PARTS = (
+    "password",
+    "secret",
+    "token",
+    "authorization",
+    "cookie",
+    "credential",
+    "api_key",
+    "apikey",
+)
+
+
+def _contains_sensitive_result_key(value: Any) -> bool:
+    if isinstance(value, dict):
+        for key, child in value.items():
+            normalized = str(key).lower().replace("-", "_")
+            if any(part in normalized for part in _SENSITIVE_RESULT_KEY_PARTS):
+                return True
+            if _contains_sensitive_result_key(child):
+                return True
+    elif isinstance(value, list):
+        return any(_contains_sensitive_result_key(item) for item in value)
+    return False
+
+
 def _is_valid_output(result: dict, output_schema: dict) -> bool:
     try:
         validate(instance=result, schema=output_schema)
@@ -301,6 +326,13 @@ class ToolDispatcher:
             )
         if accepted.status == "succeeded":
             result = accepted.result
+            if _contains_sensitive_result_key(result):
+                return ToolExecutionResult(
+                    request_id=context.request_id,
+                    status=ExecutionStatus.FAILED,
+                    error_code="OPERATION_REPLAY_SENSITIVE_RESULT",
+                    operation_id=accepted.operation_id,
+                )
             if result is None or (tool.output_schema and not _is_valid_output(result, tool.output_schema)):
                 return ToolExecutionResult(
                     request_id=context.request_id,
