@@ -140,4 +140,7 @@ def test_agent_platform_catalog_uses_supported_endpoint_host_patterns():
     assert _agent_platform_catalog_host("global") == "https://aiplatform.googleapis.com"
     assert _agent_platform_catalog_host("us") == "https://aiplatform.us.rep.googleapis.com"
     assert _agent_platform_catalog_host("eu") == "https://aiplatform.eu.rep.googleapis.com"
-    assert _agent_platform_catalog_host("us-central1") == "https://us-central1-aiplatform.googleapis.com"
+    assert (
+        _agent_platform_catalog_host("us-central1")
+        == "https://us-central1-aiplatform.googleapis.com"
+    )
