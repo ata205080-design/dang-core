@@ -48,6 +48,8 @@ declare
     v_lease_generation bigint;
     v_renewed jsonb;
     v_other_outbox_id uuid;
+    v_outbox_renewed boolean;
+    v_outbox_expiry_before timestamptz;
 begin
     insert into auth.users(id) values
         (v_actor), (v_other_actor), (v_manager), (v_foreign_manager);
@@ -254,6 +256,32 @@ begin
     end if;
     if not public.complete_agent_outbox(v_outbox_second.id, v_outbox_second.lease_token) then
         raise exception 'current outbox worker could not acknowledge its event';
+    end if;
+
+    -- A long-running operation must keep its outbox delivery lease alive too.
+    select * into v_outbox_first
+      from public.claim_agent_outbox('outbox-renewal-worker', 10, 30)
+     where operation_id = v_other_operation_id;
+    if v_outbox_first.id is null then
+        raise exception 'outbox renewal test event was not claimable';
+    end if;
+    select lease_expires_at into v_outbox_expiry_before
+      from public.agent_outbox where id = v_outbox_first.id;
+    v_outbox_renewed := public.renew_agent_outbox_lease(
+        v_outbox_first.id, v_outbox_first.lease_token, 60
+    );
+    if not v_outbox_renewed then
+        raise exception 'current outbox lease could not be renewed';
+    end if;
+    if (select lease_expires_at from public.agent_outbox where id = v_outbox_first.id)
+       <= v_outbox_expiry_before then
+        raise exception 'outbox lease renewal did not extend expiry';
+    end if;
+    if public.renew_agent_outbox_lease(v_outbox_first.id, gen_random_uuid(), 60) then
+        raise exception 'stale outbox token renewed a lease';
+    end if;
+    if not public.complete_agent_outbox(v_outbox_first.id, v_outbox_first.lease_token) then
+        raise exception 'renewed outbox lease could not be acknowledged';
     end if;
 
     -- Operation execution uses a monotonically increasing generation and renews safely.
