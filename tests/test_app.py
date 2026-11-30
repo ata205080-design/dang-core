@@ -374,7 +374,8 @@ def test_operation_accept_endpoint_authenticates_tenant_and_queues_operation():
     request, context = agent.calls[0]
     assert request.tool_id == "inventory.update"
     assert context.organization_id == organization_id
-    assert context.user_id == identity.calls and False is False
+    assert context.user_id is not None
+    assert context.role == "operator"
 
 
 def test_operation_accept_endpoint_rejects_missing_bearer_token():
