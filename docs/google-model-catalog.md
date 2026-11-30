@@ -17,11 +17,11 @@ Requires a Supabase bearer token and active organization membership with role `o
 
 ## Configuration
 
-- `GEMINI_API_KEY`: enables Gemini Developer API model discovery.
+- `GEMINI_API_KEY` or `DANG_LLM_GEMINI_API_KEY`: enables Gemini Developer API model discovery and is shared with the Gemini RAG/audio adapters.
 - `GOOGLE_CLOUD_PROJECT`: enables Agent Platform Model Garden discovery.
 - `GOOGLE_CLOUD_MODEL_CATALOG_LOCATION`: Agent Platform Model Garden location; defaults to `us-central1`. ADC must have permission to list publisher models.
 - `DANG_LLM_GEMINI_API_KEY`: enables configured Gemini text generation providers.
-- `DANG_LLM_GEMINI_MODELS`: optional comma-separated list of model IDs to register as independent LLM router candidates. Each model is checked with the Developer API `models.get` endpoint on first use and must advertise `generateContent`; unavailable, inaccessible, or incompatible models fail closed. The legacy single-model setting `DANG_LLM_GEMINI_MODEL` remains supported.
+- `DANG_LLM_GEMINI_MODELS`: comma-separated model IDs, or `all` to discover every API-key-visible Gemini model advertising `generateContent` at startup. Preview/experimental models are excluded unless `DANG_LLM_GEMINI_PREVIEW_MODELS_ENABLED=true`; retired/deprecated models are excluded. Each selected model is checked with Developer API `models.get` on first use. Startup discovery fails closed if Google is unreachable or the pagination safety cap is exceeded. The legacy single-model setting `DANG_LLM_GEMINI_MODEL` remains supported.
 
 ## Safety and metadata limits
 
@@ -29,8 +29,8 @@ Requires a Supabase bearer token and active organization membership with role `o
 - Google model catalog responses do not reliably provide retirement status for every model. The registry does not label an unspecified model as GA, and does not claim that a catalog-listed deprecated model is executable.
 - Preview/experimental labels are inferred only when the provider's own name/description includes preview markers; otherwise lifecycle remains `unspecified`.
 - Input/output modalities are returned only when the provider supplies explicit modality metadata. The registry does not guess modality support from model names.
-- `execution_eligible` means a task-specific adapter is configured for that exact model ID and API surface; it is not proof of a successful live invocation. Text generation is eligible only for models configured in the active LLM router and is checked against `models.get` on first use; audio tasks are eligible only when the optional audio runtime is enabled and has the corresponding adapter.
-- The current LLM router uses Gemini Developer API `generateContent` models. Agent Platform text generation is not yet registered as an LLM adapter. Embedding models are not executable through this LLM router; the existing embedding provider remains a separate RAG component.
+- `execution_eligible` means a task-specific adapter is configured for that exact model ID and API surface; it is not proof of a successful live invocation. Text generation is eligible only for models registered in the active LLM router and is checked against `models.get` on first use. The RAG embedding model is eligible only when the knowledge runtime uses that exact model. Language detection is eligible only when that exact model is configured as the knowledge language detector. Audio tasks are eligible only when the optional audio runtime is enabled and has the corresponding adapter.
+- The current LLM router executes Gemini Developer API `generateContent` models. Agent Platform text inference is not yet registered as an LLM adapter. Embedding and language-detection tasks use separate RAG adapters, not the LLM router.
 
 This is discovery, not a universal compatibility promise. Retired, inaccessible, preview-only, and project-restricted models must not be treated as production-ready.
 
@@ -44,13 +44,13 @@ The Agent Platform publisher model list method is currently documented under `v1
 
 ## Multi-model LLM routing
 
-Set `DANG_LLM_GEMINI_API_KEY` and a comma-separated `DANG_LLM_GEMINI_MODELS` value, for example:
+Set `GEMINI_API_KEY` (or `DANG_LLM_GEMINI_API_KEY`) and `DANG_LLM_GEMINI_MODELS=all` to automatically register all API-key-visible Gemini models that advertise `generateContent`. Use an explicit comma-separated model list if you want a narrower server-side allowlist:
 
 ```dotenv
 DANG_LLM_GEMINI_API_KEY=your-server-side-key
-DANG_LLM_GEMINI_MODELS=gemini-3.8-flash,gemini-3.8-flash-lite
+DANG_LLM_GEMINI_MODELS=all
 DANG_LLM_PREFERRED_PROVIDERS=gemini
 DANG_LLM_ALLOWED_PROVIDERS=gemini
 ```
 
-Each configured model is a separate router candidate. The legacy single model setting remains compatible. The router keeps the configured model order when `gemini` is the preferred provider group. Model IDs must be supplied as bare `gemini-...` IDs, not resource paths. The model catalog is dynamic; the execution list remains an explicit server-side allowlist so a newly listed model is never silently enabled.
+Each configured model is a separate router candidate. The legacy single model setting remains compatible. The router keeps the configured model order when `gemini` is the preferred provider group. Model IDs must be supplied as bare `gemini-...` IDs, not resource paths. The model catalog and the `all` selector are dynamic. Only models that Google lists for this API key and that advertise `generateContent` are registered; preview models require explicit opt-in and retired models are filtered.
