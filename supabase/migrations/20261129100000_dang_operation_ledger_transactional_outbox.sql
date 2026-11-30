@@ -497,7 +497,7 @@ create or replace function public._agent_jsonb_has_sensitive_result_key(
 language plpgsql
 immutable
 set search_path = ''
-as $
+as $agent_jsonb_sensitive$
 declare
     v_key text;
     v_child jsonb;
@@ -537,7 +537,7 @@ begin
 
     return false;
 end;
-$;
+$agent_jsonb_sensitive$;
 
 revoke all on function public._agent_jsonb_has_sensitive_result_key(jsonb)
     from public, anon, authenticated, service_role;
