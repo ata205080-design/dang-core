@@ -781,3 +781,28 @@ async def test_agent_core_marks_failed_tool_run_terminal_in_harness():
     assert result.status == "failed"
     assert result.harness_snapshot.state == HarnessState.FAILED
     assert result.harness_snapshot.last_error_code == "TOOL_FAILED"
+
+
+@pytest.mark.asyncio
+async def test_agent_core_can_require_real_provider_usage_before_tool_dispatch():
+    definition = make_tool()
+    plan = make_plan(definition)
+    context = make_context()
+    dispatcher = DispatcherFake([])
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+        harness_policy=HarnessPolicy(require_usage_metadata=True),
+    )
+    result = await core.handle(
+        user_request="Run a metered action",
+        context=context,
+        language="en",
+    )
+    assert result.status == "paused"
+    assert result.error_code == "LOOP_USAGE_METADATA_UNAVAILABLE"
+    assert dispatcher.calls == []
+    assert result.harness_snapshot.counters.unmetered_model_calls == 1
