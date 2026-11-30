@@ -63,3 +63,11 @@ The run-step RPC requires an existing `agent_runs` row, and writes of succeeded/
 - This remains a source-level contract hardening only. AgentCore does not yet persist this envelope into checkpoints, and the foreground run creation/lease lifecycle remains blocked on the missing canonical baseline SQL and verified agent_runs creation contract.
 
 - CI evidence update: Actions run 46374253798 for the restored-plan hardening commit completed with failure. Its test job and immediate failed-job retry (attempt 2) both returned no step list and no retrievable log artifact (404). This does not establish whether the new tests or the runner failed; test status remains unverified.
+
+## Follow-up hardening — checkpoint encoder/restore parity — 2026-11-30
+
+- Checkpoint encoding now validates each successful tool result against the output schema of the exact planned tool step before serializing it. A checkpoint that would later fail restore validation is rejected at write time.
+- Added a regression test for encoder rejection of a successful result that violates the tool output schema.
+- Corrected an existing restore-scope test: it previously passed a mismatched request ID to the encoder, which already rejects it, so the test failed before reaching restore. It now encodes a valid result, mutates the persisted payload's request ID, and verifies that restore rejects it.
+- Read-back of the updated source and test files was verified. The latest Python Quality run and its failed-job retry both ended in failure with empty step lists and no retrievable logs; automated test execution therefore remains unverified.
+- No database or production lifecycle changes were made. Foreground run creation/lease acquisition remains blocked on the missing canonical baseline SQL.
