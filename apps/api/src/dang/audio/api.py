@@ -1,9 +1,22 @@
 from __future__ import annotations
 
+import asyncio
+import base64
+import binascii
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    WebSocket,
+    WebSocketDisconnect,
+    status,
+)
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -256,3 +269,114 @@ async def synthesize_speech(
             "X-DANG-Audio-Sample-Rate": str(result.sample_rate_hz or ""),
         },
     )
+
+
+@router.websocket("/live")
+async def live_audio_session(
+    websocket: WebSocket,
+    organization_id: UUID,
+) -> None:
+    """Tenant-authenticated bidirectional PCM audio session.
+
+    Client messages:
+      {"type":"audio_chunk","data":"<base64 PCM>","sample_rate_hz":16000}
+      {"type":"end_turn"}
+      {"type":"close"}
+
+    Server messages are typed transcript/text/audio events. Audio is not persisted.
+    """
+    runtime = getattr(websocket.app.state, "audio_runtime", None)
+    if not isinstance(runtime, AudioRuntime):
+        await websocket.close(code=1013, reason="Audio services are not enabled")
+        return
+
+    authorization = websocket.headers.get("authorization", "")
+    scheme, _, token = authorization.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        await websocket.close(code=4401, reason="Bearer access token is required")
+        return
+
+    identity_provider = getattr(websocket.app.state, "identity_provider", None)
+    if identity_provider is None:
+        await websocket.close(code=1013, reason="Identity verification is unavailable")
+        return
+    try:
+        identity = await identity_provider.authenticate(
+            access_token=token.strip(),
+            organization_id=organization_id,
+        )
+        if identity.role == "viewer":
+            raise IdentityAuthorizationError("Viewer role cannot use live audio")
+    except IdentityAuthenticationError:
+        await websocket.close(code=4401, reason="Invalid or expired access token")
+        return
+    except IdentityAuthorizationError:
+        await websocket.close(code=4403, reason="Active operator membership is required")
+        return
+    except IdentityProviderUnavailableError:
+        await websocket.close(code=1013, reason="Identity verification is unavailable")
+        return
+
+    await websocket.accept()
+    try:
+        async with runtime.live_audio.connect() as session:
+            async def forward_events() -> None:
+                async for event in session.receive_events():
+                    message: dict[str, object] = {"type": event.event_type}
+                    if event.text:
+                        message["text"] = event.text
+                    if event.audio:
+                        message["audio"] = base64.b64encode(event.audio).decode("ascii")
+                    if event.mime_type:
+                        message["mime_type"] = event.mime_type
+                    if event.language:
+                        message["language"] = event.language
+                    await websocket.send_json(message)
+
+            sender = asyncio.create_task(forward_events())
+            try:
+                while True:
+                    message = await websocket.receive_json()
+                    if not isinstance(message, dict):
+                        await websocket.close(code=4400, reason="Message must be a JSON object")
+                        break
+                    message_type = message.get("type")
+                    if message_type == "close":
+                        break
+                    if message_type == "end_turn":
+                        await session.end_audio_turn()
+                        continue
+                    if message_type != "audio_chunk":
+                        await websocket.close(code=4400, reason="Unsupported live audio message")
+                        break
+                    encoded = message.get("data")
+                    sample_rate = message.get("sample_rate_hz", 16000)
+                    if not isinstance(encoded, str) or len(encoded) > 350_000:
+                        await websocket.close(code=4400, reason="Invalid or oversized audio chunk")
+                        break
+                    if not isinstance(sample_rate, int) or isinstance(sample_rate, bool):
+                        await websocket.close(code=4400, reason="Invalid audio sample rate")
+                        break
+                    try:
+                        chunk = base64.b64decode(encoded, validate=True)
+                        await session.send_audio_chunk(
+                            chunk,
+                            sample_rate_hz=sample_rate,
+                        )
+                    except (binascii.Error, ValueError):
+                        await websocket.close(code=4400, reason="Invalid PCM audio chunk")
+                        break
+            except WebSocketDisconnect:
+                pass
+            finally:
+                sender.cancel()
+                try:
+                    await sender
+                except asyncio.CancelledError:
+                    pass
+    except Exception:
+        logger.warning("Gemini Live audio session ended unexpectedly", exc_info=True)
+        try:
+            await websocket.close(code=1011, reason="Live audio provider failed")
+        except RuntimeError:
+            pass
