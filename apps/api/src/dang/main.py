@@ -1,10 +1,28 @@
-"""ASGI application factory entrypoint.
+"""Production ASGI entrypoint for the DANG FastAPI application.
 
-Use `uvicorn dang.main:create_app --factory` for deployments that need the
-DANG application factory. Importing this module does not instantiate the app
-or require production credentials.
+Run with:
+
+    uvicorn dang.main:create_app --factory
+
+The factory form is intentional: configuration is validated and external
+clients are constructed when the server process starts, not when this module
+is imported by tests, migrations, CLI tools or application workers.
+
+For embedded deployments, import create_app and call it from the process
+bootstrap after its environment and secrets have been provisioned.
 """
 
-from dang.app import create_app
+from fastapi import FastAPI
 
-__all__ = ["create_app"]
+from dang.app import create_app as _create_app
+
+
+def create_app() -> FastAPI:
+    """Create one fully wired DANG FastAPI application instance."""
+    return _create_app()
+
+
+# Explicit alias for process managers that prefer a descriptive factory name.
+app_factory = create_app
+
+__all__ = ["app_factory", "create_app"]
