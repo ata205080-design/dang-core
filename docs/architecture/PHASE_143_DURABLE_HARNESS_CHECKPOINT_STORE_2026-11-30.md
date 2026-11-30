@@ -145,3 +145,11 @@ The resulting commit's Python Quality run still completed as failure in approxim
 - Added `20261130110000_dang_run_step_lease_takeover.sql` to remove that stale-token equality predicate. The incoming token is now validated by the database trigger against the currently active lease. A stale token still fails at the trigger; a current token can take over an unfinished step. Succeeded steps remain immutable through the existing upsert predicate.
 - Updated Python Quality CI to apply the additive migration after the run-step lease-fencing migration and before `run_step_lease_fencing.sql`.
 - Migration, workflow, and SQL test files were read back from the working branch after writes. No PostgreSQL test execution or passing CI result has yet been observed. No live database migration, worker activation, merge, or deployment was performed.
+
+
+## CI diagnostic follow-up — 2026-11-30
+
+- The baseline migration checker was configured with `--strict` under `if: always()`. Since the seven authoritative baseline SQL bodies remain absent, that step necessarily returned non-zero on every run, independently of feature-test outcomes. The workflow now runs the checker in its default reporting mode so it records the missing-source blocker without masking the test suite result. The strict command remains a required release/deployment gate; this is not permission to migrate the canonical database.
+- The disposable PostgreSQL bootstrap created the `extensions` schema and pgvector extension but did not install pgcrypto. The run-step RPCs call `extensions.digest(...)`; added `CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions` before granting extension-schema function privileges.
+- Both changes were read back from the working branch. The resulting Python Quality run (#2231) still failed in approximately three seconds with no reported job steps or downloadable logs. Consequently, it is not possible to attribute that run to SQL, Python, the runner, or another setup failure. No successful test run has been verified.
+- Phase 143 remains blocked on durable AgentCore run identity/creation, lease acquisition and checkpoint wiring, a production Harness-aware recovery handler, full resume-envelope integration, exact baseline source recovery, and a successful disposable PostgreSQL replay plus test run.
