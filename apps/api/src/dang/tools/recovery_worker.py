@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from dataclasses import dataclass, replace
 from typing import ClassVar, Protocol
 from uuid import UUID
@@ -92,6 +93,23 @@ class RecoveryWorker:
         self._lease_seconds = lease_seconds
         self._heartbeat_interval = heartbeat_interval
         self._checkpoint_store = checkpoint_store
+
+    @staticmethod
+    def _validate_owned_lease(
+        lease: RunLease, *, run_id: UUID, worker_id: str
+    ) -> None:
+        if (
+            lease.outcome != RunLeaseOutcome.ACQUIRED
+            or lease.run_id != run_id
+            or lease.worker_id != worker_id
+            or not isinstance(lease.lease_token, UUID)
+            or not isinstance(lease.expires_at, datetime)
+        ):
+            raise LeaseRenewalUnconfirmed("Acquired run lease response is incomplete or mismatched")
+        if lease.expires_at.tzinfo is None or lease.expires_at.utcoffset() is None:
+            raise LeaseRenewalUnconfirmed("Run lease expiry is not timezone-aware")
+        if lease.expires_at <= datetime.now(UTC):
+            raise LeaseRenewalUnconfirmed("Run lease is already expired")
 
     async def _inspect_and_handle(
         self, *, organization_id: UUID, run_id: UUID, lease: RunLease
@@ -196,6 +214,19 @@ class RecoveryWorker:
                 raise LeaseOwnershipLost(
                     "Database rejected renewal of the current run lease"
                 )
+            try:
+                self._validate_owned_lease(
+                    renewed,
+                    run_id=run_id,
+                    worker_id=self._worker_id,
+                )
+                if renewed.lease_token != lease.lease_token:
+                    raise LeaseRenewalUnconfirmed(
+                        "Renewed lease fencing token changed unexpectedly"
+                    )
+            except LeaseRenewalUnconfirmed:
+                operation.cancel()
+                raise
 
     async def _run_with_heartbeat(
         self, *, organization_id: UUID, run_id: UUID, lease: RunLease
@@ -252,8 +283,11 @@ class RecoveryWorker:
                 outcome=lease.outcome.value,
                 detail="Run was not claimed; no recovery action was attempted",
             )
-        if lease.lease_token is None:
-            raise ValueError("Acquired run lease did not include a fencing token")
+        self._validate_owned_lease(
+            lease,
+            run_id=run_id,
+            worker_id=self._worker_id,
+        )
 
         try:
             result = await self._run_with_heartbeat(
