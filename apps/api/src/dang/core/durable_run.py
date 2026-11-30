@@ -359,9 +359,9 @@ class DurableRunCoordinator:
         if (
             not isinstance(expected_checkpoint_version, int)
             or isinstance(expected_checkpoint_version, bool)
-            or expected_checkpoint_version < 1
+            or not 1 <= expected_checkpoint_version <= 2147483647
         ):
-            raise ValueError("Checkpoint version must be positive")
+            raise ValueError("Checkpoint version must be in the PostgreSQL integer range")
         if (
             not isinstance(expected_snapshot_version, int)
             or isinstance(expected_snapshot_version, bool)
@@ -460,8 +460,8 @@ class DurableRunCoordinator:
             HarnessState.PAUSED,
         }:
             raise DurableRunStoreContractError("DURABLE_RUN_CHECKPOINT_NOT_SUSPENDED")
-        if snapshot.checkpoint_version < 1:
-            raise DurableRunStoreContractError("DURABLE_RUN_CHECKPOINT_VERSION_REQUIRED")
+        if not 1 <= snapshot.checkpoint_version <= 2147483647:
+            raise DurableRunStoreContractError("DURABLE_RUN_CHECKPOINT_VERSION_OUT_OF_RANGE")
         if not 1 <= snapshot.version <= 2147483647:
             raise DurableRunStoreContractError("DURABLE_RUN_SNAPSHOT_VERSION_OUT_OF_RANGE")
         saved = await self._store.suspend_run(
