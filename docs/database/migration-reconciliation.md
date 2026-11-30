@@ -115,3 +115,37 @@ to the feature branch and included in the Python Quality workflow after the
 existing run-step lease tests. Neither has been executed successfully by CI at
 the time of this update. This inventory does not change the read-only status of
 the canonical Supabase project or authorize production DDL.
+
+## Phase 160 — Durable-run canonical schema re-audit (2026-11-30)
+
+A fresh read-only catalog inspection was performed against the exact canonical project reference recorded above. No DDL, RPC mutation, row write, or migration was executed.
+
+### Live migration ledger
+
+The canonical migration ledger still contains exactly the seven applied baseline versions recorded in docs/database/baseline-migrations.json. No feature migration beginning at 20261126180000 is recorded as applied.
+
+### Live run schema
+
+- public.agent_runs exists with id uuid, organization_id uuid, nullable agent_id/user_id, request_id text, status text, summaries/model/usage/error/metadata/timestamps.
+- Unique key: (organization_id, request_id); primary key: id.
+- Current status CHECK: queued, running, succeeded, blocked, failed, cancelled.
+- request_fingerprint is absent.
+- public.agent_run_steps and public.agent_run_leases are absent.
+- No public RPCs named create_or_get_agent_run, claim_agent_run, renew_agent_run_lease, release_agent_run_lease, complete_agent_run, record_agent_run_step, or get_agent_run_resume_state were found.
+- The live agent_runs status CHECK is already compatible with Phase 159 terminal values. Missing blockers are additive identity, lease, step and checkpoint contracts—not terminal status vocabulary.
+- The status-count query returned no agent_runs rows at audit time.
+
+### RLS and audit boundary
+
+- The live agent_runs SELECT policy allows the run owner or owner/admin/manager in the same organization.
+- The live audit_events SELECT policy is restricted to owner/admin/manager.
+- No client INSERT/UPDATE policy was observed for either table in pg_policies; do not infer write access from the SELECT policies.
+- The feature migration 20261126180000 adds the composite (organization_id,id) unique key required by subsequent step/lease composite foreign keys.
+
+### Integration decision
+
+AgentCore remains disconnected from DurableRunCoordinator. The ordered feature migration chain must first be replayed against the exact seven authoritative baseline sources on a disposable PostgreSQL database, and its tests must pass on a functioning runner. The feature migrations are source-only and must not be applied to the canonical project without explicit owner approval.
+
+The canonical baseline source files remain absent from this repository. Recover those exact seven files from the original workspace or a verified source archive; do not synthesize replacements from this catalog output. GitHub Actions still has no verified successful test/SQL run for the current head.
+
+This audit was read-only. The canonical project, production data, migration ledger, RLS policies and live functions were not changed.
