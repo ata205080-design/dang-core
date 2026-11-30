@@ -267,8 +267,12 @@ class AgentCore:
                 ensure_ascii=False,
             )
             idempotency_key = hashlib.sha256(canonical_input.encode("utf-8")).hexdigest()
+            fingerprint_input = json.dumps(
+                {"tool_id": step.tool.tool_id, "arguments": resolved_arguments},
+                sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            )
             action_fingerprint = hashlib.sha256(
-                f"{step.tool.tool_id}:{canonical_input}".encode("utf-8")
+                fingerprint_input.encode("utf-8")
             ).hexdigest()
             action_fingerprints.append(action_fingerprint)
             loop_evaluation = evaluate_loop(
