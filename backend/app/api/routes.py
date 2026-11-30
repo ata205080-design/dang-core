@@ -22,8 +22,11 @@ async def list_automations() -> dict[str, list[str]]:
 async def execute_automation(name: str, request: Request) -> dict:
     try:
         payload = await request.json()
-        if not isinstance(payload, dict):
-            raise HTTPException(status_code=422, detail="payload_must_be_object")
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=400, detail="invalid_json") from exc
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=422, detail="payload_must_be_object")
+    try:
         return await automations.execute(name, payload)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
