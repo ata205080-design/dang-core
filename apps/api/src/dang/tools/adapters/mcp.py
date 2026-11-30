@@ -130,6 +130,7 @@ class McpFunctionExecutor:
         targets: Mapping[tuple[UUID, str], McpTarget],
         *,
         transport: httpx.AsyncBaseTransport | None = None,
+        proxy_url: str | None = None,
         resolver: Callable[..., Any] = socket.getaddrinfo,
     ) -> None:
         if not targets:
@@ -147,6 +148,7 @@ class McpFunctionExecutor:
                 raise ValueError("MCP targets must use valid tenant-scoped references")
         self._targets = dict(targets)
         self._transport = transport
+        self._proxy_url = proxy_url
         self._resolver = resolver
 
     @staticmethod
@@ -448,6 +450,7 @@ class McpFunctionExecutor:
                 follow_redirects=False,
                 trust_env=False,
                 transport=self._transport,
+                proxy=self._proxy_url,
             ) as client:
                 try:
                     initialize_body = self._rpc_body(
