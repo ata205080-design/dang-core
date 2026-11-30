@@ -77,3 +77,7 @@ A fresh read-only catalog audit confirmed:
 The CI workflow uses `tests/sql/bootstrap_knowledge_schema.sql` to create a minimal disposable schema and then applies selected feature migrations. This is useful for feature-level SQL regression tests, but it is not a replay of the canonical seven-migration baseline and must not be represented as proof that the production database can be rebuilt from Git.
 
 The current release requirement is therefore 7 exact baseline SQL files recovered + 33 current feature SQL files reviewed/replayed in timestamp order (40 total source migrations for a clean reconstruction, subject to any newly added migrations). Until that source chain is complete and verified, canonical deployment remains blocked.
+
+## Baseline gate hardening — 2026-11-30
+
+The strict baseline source check now rejects zero-byte SQL placeholders as missing canonical sources. A filename-only or empty-file placeholder cannot satisfy the source-of-truth gate. A regression test covers this case. This does not recover the seven missing SQL bodies and does not change the deployment block; exact original migration sources are still required.
