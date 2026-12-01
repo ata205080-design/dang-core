@@ -156,7 +156,7 @@ class ToolDispatcher:
             )
 
         payload = {
-            "contract_version": "1.2" if tool.execution_provider != "n8n" else "1.1",
+            "contract_version": "1.2",
             "request_id": str(context.request_id),
             "trace_id": str(context.trace_id),
             "tool": {
@@ -166,7 +166,7 @@ class ToolDispatcher:
                 "workflow_id": tool.workflow_id,
                 **(
                     {"execution_target_ref": tool.execution_target_ref}
-                    if tool.execution_provider != "n8n"
+                    if tool.execution_target_ref is not None
                     else {}
                 ),
             },
@@ -218,7 +218,7 @@ class ToolDispatcher:
                             "workflow_id": tool.workflow_id,
                             **(
                                 {"execution_target_ref": tool.execution_target_ref}
-                                if tool.execution_provider != "n8n"
+                                if tool.execution_target_ref is not None
                                 else {}
                             ),
                             "organization_id": str(context.organization_id),
@@ -421,7 +421,7 @@ class ToolDispatcher:
                 "workflow_id": tool.workflow_id,
                 **(
                     {"execution_target_ref": tool.execution_target_ref}
-                    if tool.execution_provider != "n8n"
+                    if tool.execution_target_ref is not None
                     else {}
                 ),
                 "organization_id": str(context.organization_id),
@@ -568,7 +568,7 @@ class ToolDispatcher:
             )
 
         payload = {
-            "contract_version": "1.2" if tool.execution_provider != "n8n" else "1.0",
+            "contract_version": "1.2",
             "request_id": str(context.request_id),
             "trace_id": str(context.trace_id),
             "organization_id": str(context.organization_id),
@@ -580,7 +580,7 @@ class ToolDispatcher:
                 "workflow_id": tool.workflow_id,
                 **(
                     {"execution_target_ref": tool.execution_target_ref}
-                    if tool.execution_provider != "n8n"
+                    if tool.execution_target_ref is not None
                     else {}
                 ),
             },
