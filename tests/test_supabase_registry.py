@@ -55,7 +55,7 @@ async def test_registry_defaults_to_local_python_execution():
     assert tool.workflow_id is None
     assert tool.version == "1.2.0"
     assert tool.risk_level == RiskLevel.LOW
-    assert tool.allowed_roles == {"operator"}
+    assert tool.allowed_roles == {"operator", "manager"}
     assert len(requests) == 1
 
 
