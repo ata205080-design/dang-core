@@ -13,15 +13,52 @@ insert into public.organization_members (organization_id, user_id, role, status)
  ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', '55555555-5555-4555-8555-555555555555', 'owner', 'active');
 
 insert into public.agent_runs (organization_id, user_id, request_id, status)
-values ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', '44444444-4444-4444-8444-444444444444', 'active-run-1', 'running');
+values ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', '44444444-4444-4444-8444-444444444444', 'active-run-1', 'queued');
 
-insert into public.agent_run_steps (
-    organization_id, run_id, step_index, step_type, status
-)
-select organization_id, id, 0, 'tool', 'running'
-  from public.agent_runs
- where organization_id = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
-   and request_id = 'active-run-1';
+-- A running step must be created by the current fenced run-lease owner.
+do $active_run_fixture$
+declare
+    v_run_id uuid;
+    v_lease jsonb;
+    v_lease_token uuid;
+    v_saved boolean;
+begin
+    select id into v_run_id
+      from public.agent_runs
+     where organization_id = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+       and request_id = 'active-run-1';
+
+    v_lease := public.claim_agent_run(
+        'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+        v_run_id,
+        'account-deletion-preflight-fixture',
+        60
+    );
+    if v_lease->>'outcome' <> 'acquired' then
+        raise exception 'Could not acquire run lease for active-work fixture: %', v_lease;
+    end if;
+    v_lease_token := (v_lease->>'lease_token')::uuid;
+
+    v_saved := public.record_agent_run_step(
+        'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+        v_run_id,
+        0,
+        'tool',
+        'preflight.fixture',
+        null,
+        'running',
+        '{"fixture":"active-run"}'::jsonb,
+        '{}'::jsonb,
+        null,
+        null,
+        v_lease_token,
+        null
+    );
+    if not v_saved then
+        raise exception 'Could not create active run-step fixture';
+    end if;
+end;
+$active_run_fixture$;
 
 insert into public.agent_operations (
     organization_id, actor_user_id, operation_type, idempotency_key,
