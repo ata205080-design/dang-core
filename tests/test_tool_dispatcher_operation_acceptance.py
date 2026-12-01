@@ -308,10 +308,16 @@ async def test_accept_operation_revalidates_approved_snapshot_before_enqueueing(
     request = request.model_copy(update={"approval_id": approval_id})
     ledger = OperationLedgerFake()
 
-    result = await dispatcher.accept_operation(request, context, ledger=ledger)
+    retry_context = context.model_copy(update={"request_id": uuid4(), "trace_id": uuid4()})
+    result = await dispatcher.accept_operation(
+        request,
+        retry_context,
+        ledger=ledger,
+    )
 
     assert result.status == ExecutionStatus.ACCEPTED
     assert ledger.calls[0]["payload"]["execution"]["approval_id"] == str(approval_id)
+    assert ledger.calls[0]["request_id"] == str(retry_context.request_id)
     assert executor.calls == 0
 
 
