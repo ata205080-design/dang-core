@@ -13,6 +13,7 @@ USER_DELETION_RESOURCE_SOURCES = MappingProxyType({
     "agent_run_attribution": ("public.agent_runs",),
     "audit_actor_attribution": ("public.audit_events",),
     "tenant_creator_attribution": ("public.agents", "public.knowledge_documents"),
+    "approval_operation_identity": ("public.approval_requests", "public.agent_operations"),
 })
 
 USER_DELETION_REQUIRED_RESOURCES = frozenset(USER_DELETION_RESOURCE_SOURCES)

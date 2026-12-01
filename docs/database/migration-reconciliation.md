@@ -355,8 +355,8 @@ not applied to the canonical Supabase project.
 ## Phase 208 current-branch inventory update — 2026-12-01
 
 Added `20261201110000_dang_billing_trusted_usage_and_rtdn_status.sql`.
-The branch now contains **46 timestamped feature SQL migrations** plus the
-seven missing authoritative baseline SQL sources, for **53 source migrations**
+The branch now contains **47 timestamped feature SQL migrations** plus the
+seven missing authoritative baseline SQL sources, for **54 source migrations**
 required for a complete reconstruction. The new migration revokes the
 authenticated usage-metering RPC grant, restricts it to service_role, and
 normalizes the Google Play RTDN status to `canceled`. This remains source-only;
@@ -371,3 +371,11 @@ feature branch returned **46 timestamped SQL migration files**, including
 Phase 208 count of 47 was an arithmetic overcount and is corrected here and in
 the Phase 208 report. Seven authoritative baseline SQL sources remain missing,
 so the current full-source reconstruction count is **53 files**, not 54.
+
+
+## Phase 210 inventory reconciliation — 2026-12-01
+
+The account-deletion identity redaction migration
+`20261201120000_dang_account_deletion_identity_redaction.sql` is the 47th
+timestamped feature migration. Seven authoritative baseline SQL sources remain
+missing. Complete source reconstruction therefore requires 54 migration files.

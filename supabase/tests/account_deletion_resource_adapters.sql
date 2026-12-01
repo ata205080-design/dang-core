@@ -19,6 +19,39 @@ insert into public.knowledge_documents (id, organization_id, title, source_type,
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Tenant Knowledge', 'text', '11111111-1111-4111-8111-111111111111');
 insert into public.agent_runs (organization_id, user_id, request_id, status, request_summary, result_summary, metadata) values
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '11111111-1111-4111-8111-111111111111', 'request-1', 'succeeded', 'private request', 'private result', '{"email":"private@example.invalid"}'::jsonb);
+insert into public.agent_runs (organization_id, user_id, request_id, status, request_summary, result_summary, metadata) values
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '22222222-2222-4222-8222-222222222222', 'request-2', 'succeeded', 'other request', 'other result', '{}'::jsonb);
+
+insert into public.approval_requests (
+    organization_id, request_id, requester_id, tool_key, tool_version,
+    payload_fingerprint, status, expires_at
+) values (
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'request-1',
+    '11111111-1111-4111-8111-111111111111', 'tool.pending', '1',
+    repeat('a', 64), 'pending', now() + interval '30 minutes'
+), (
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'request-2',
+    '22222222-2222-4222-8222-222222222222', 'tool.approved', '1',
+    repeat('b', 64), 'approved', now() + interval '30 minutes'
+);
+
+update public.approval_requests
+   set approver_id = '11111111-1111-4111-8111-111111111111',
+       decided_at = now()
+ where organization_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+   and request_id = 'request-2';
+
+insert into public.agent_operations (
+    organization_id, actor_user_id, operation_type, idempotency_key,
+    request_fingerprint_version, request_fingerprint, request_id,
+    status, payload, completed_at
+) values (
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    '11111111-1111-4111-8111-111111111111',
+    'test.operation', 'deletion-idempotency-key-001',
+    1, repeat('c', 64), 'request-1',
+    'succeeded', '{"private":"operation payload"}'::jsonb, now()
+);
 insert into public.audit_events (organization_id, actor_user_id, event_type, target_type, target_id, details) values
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '11111111-1111-4111-8111-111111111111', 'user.updated', 'user', '11111111-1111-4111-8111-111111111111', '{"email":"private@example.invalid"}'::jsonb);
 insert into public.conversations (id, user_id, title, organization_id) values
@@ -48,7 +81,8 @@ begin
             ('storage_ownership', 'retain'),
             ('agent_run_attribution', 'anonymize'),
             ('audit_actor_attribution', 'anonymize'),
-            ('tenant_creator_attribution', 'anonymize')
+            ('tenant_creator_attribution', 'anonymize'),
+            ('approval_operation_identity', 'anonymize')
         ) as resources(resource_key, disposition)
     loop
         v_inventory := public.inventory_account_deletion_resource(
@@ -119,6 +153,42 @@ begin
     if exists (select 1 from public.agents where created_by = '11111111-1111-4111-8111-111111111111')
        or exists (select 1 from public.knowledge_documents where created_by = '11111111-1111-4111-8111-111111111111') then
         raise exception 'Tenant creator attribution was not anonymized';
+    end if;
+    if exists (
+        select 1 from public.approval_requests
+         where requester_id = '11111111-1111-4111-8111-111111111111'
+            or approver_id = '11111111-1111-4111-8111-111111111111'
+    ) then
+        raise exception 'Approval requester/approver identity was not redacted';
+    end if;
+    if not exists (
+        select 1 from public.approval_requests
+         where request_id = 'request-1'
+           and status = 'cancelled'
+           and requester_id is null
+           and requester_redacted
+    ) then
+        raise exception 'Pending approval was not cancelled and requester-redacted';
+    end if;
+    if not exists (
+        select 1 from public.approval_requests
+         where request_id = 'request-2'
+           and status = 'approved'
+           and approver_id is null
+           and approver_redacted
+    ) then
+        raise exception 'Approved history was not retained with approver redacted';
+    end if;
+    if exists (
+        select 1 from public.agent_operations
+         where actor_user_id = '11111111-1111-4111-8111-111111111111'
+    ) or not exists (
+        select 1 from public.agent_operations
+         where operation_type = 'test.operation'
+           and actor_user_id is null
+           and actor_redacted
+    ) then
+        raise exception 'Operation actor identity was not redacted';
     end if;
     if not exists (select 1 from public.organizations where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') then
         raise exception 'Tenant organization was deleted unexpectedly';
