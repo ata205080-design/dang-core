@@ -88,7 +88,7 @@ class GeminiProvider(_HTTPProvider):
             try:
                 metadata = response.json()
                 if not isinstance(metadata, dict):
-                    raise ValueError
+                    raise TypeError
                 lifecycle = str(
                     metadata.get("lifecycleStatus")
                     or metadata.get("launchStage")
