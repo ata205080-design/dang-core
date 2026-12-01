@@ -78,7 +78,7 @@ async def test_running_external_execution_is_observed_not_restarted():
 
 
 @pytest.mark.asyncio
-async def test_n8n_success_without_evidence_is_not_accepted():
+async def test_provider_success_without_evidence_is_not_accepted():
     observer = ObserverFake(ExternalExecutionState(status="success"))
     coordinator = RunRecoveryCoordinator(
         persistence=PersistenceFake([
@@ -91,12 +91,12 @@ async def test_n8n_success_without_evidence_is_not_accepted():
 
 
 @pytest.mark.asyncio
-async def test_n8n_success_with_evidence_requires_verification_before_commit():
+async def test_provider_success_with_evidence_requires_verification_before_commit():
     observer = ObserverFake(
         ExternalExecutionState(
             status="success",
             result_available=True,
-            evidence_reference="n8n://wf-123/executions/exec-123",
+            evidence_reference="provider://target-123/executions/exec-123",
         )
     )
     coordinator = RunRecoveryCoordinator(

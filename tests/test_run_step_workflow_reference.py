@@ -17,7 +17,7 @@ async def test_record_run_step_persists_workflow_and_execution_references():
         body = json.loads(request.read())
         assert request.url.path.endswith("/rpc/record_agent_run_step")
         assert body["p_workflow_id"] == "wf-inventory-read"
-        assert body["p_external_execution_id"] == "n8n-exec-42"
+        assert body["p_external_execution_id"] == "provider-execution-42"
         assert body["p_lease_token"] == str(lease_token)
         return httpx.Response(200, json=True)
 
@@ -35,7 +35,7 @@ async def test_record_run_step_persists_workflow_and_execution_references():
         input_snapshot={"tool_id": "inventory.read"},
         workflow_id="wf-inventory-read",
         idempotency_key="inventory-read-0000001",
-        external_execution_id="n8n-exec-42",
+        external_execution_id="provider-execution-42",
         lease_token=lease_token,
     )
     assert saved is True

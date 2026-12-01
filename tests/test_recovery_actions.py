@@ -23,7 +23,7 @@ class PersistenceFake:
 class ObserverFake:
     async def get_execution_state(self, **kwargs):
         return ExternalExecutionState(
-            status="success", result_available=True, evidence_reference="n8n://wf/executions/123"
+            status="success", result_available=True, evidence_reference="provider://target/executions/123"
         )
 
 
