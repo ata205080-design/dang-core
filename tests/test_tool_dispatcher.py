@@ -274,7 +274,8 @@ async def test_approval_must_match_request_and_be_from_another_user(setup):
     dispatcher._approvals = ApprovalRepo(approval)
     request = request.model_copy(update={"approval_id": approval.approval_id})
     result = await dispatcher.dispatch(request, context)
-    assert result.status == ExecutionStatus.AWAITING_APPROVAL
+    assert result.status == ExecutionStatus.REJECTED
+    assert result.error_code == "APPROVAL_BINDING_MISMATCH"
 
 
 def test_tool_input_schema_must_reject_unknown_properties():
