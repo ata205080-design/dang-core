@@ -172,6 +172,31 @@ def _approval_state_result(
     return None
 
 
+def _approval_snapshot_matches(
+    snapshot,
+    *,
+    approval,
+    organization_id,
+    requester_id,
+    tool_id,
+    tool_version,
+    arguments,
+    idempotency_key,
+) -> bool:
+    if not isinstance(snapshot, dict) or approval is None:
+        return False
+    expected = {
+        "tool_id": tool_id,
+        "tool_version": tool_version,
+        "arguments": arguments,
+        "idempotency_key": idempotency_key,
+        "original_request_id": str(approval.request_id),
+        "organization_id": str(organization_id),
+        "actor_user_id": str(requester_id),
+    }
+    return snapshot == expected
+
+
 class ToolDispatcher:
     def __init__(
         self,
@@ -288,6 +313,7 @@ class ToolDispatcher:
                         "organization_id": str(context.organization_id),
                         "actor_user_id": str(context.user_id),
                         "arguments": request.arguments,
+                        "idempotency_key": request.idempotency_key,
                     },
                     sort_keys=True,
                     separators=(",", ":"),
@@ -303,18 +329,39 @@ class ToolDispatcher:
                     approval,
                     approval_id=request.approval_id,
                     organization_id=context.organization_id,
-                    request_id=context.request_id,
+                    request_id=approval.request_id if approval is not None else context.request_id,
                     requester_id=context.user_id,
                     payload_fingerprint=approval_fingerprint,
                     tool_id=tool.tool_id,
                     tool_version=tool.version,
                 )
+                if state_result is not None and state_result.status != ExecutionStatus.AWAITING_APPROVAL:
+                    return state_result
+                request_snapshot = await self._execution_persistence.get_approval_request_snapshot(
+                    organization_id=context.organization_id,
+                    approval_id=request.approval_id,
+                )
+                if not _approval_snapshot_matches(
+                    request_snapshot,
+                    approval=approval,
+                    organization_id=context.organization_id,
+                    requester_id=context.user_id,
+                    tool_id=tool.tool_id,
+                    tool_version=tool.version,
+                    arguments=request.arguments,
+                    idempotency_key=request.idempotency_key,
+                ):
+                    return ToolExecutionResult(
+                        request_id=context.request_id,
+                        status=ExecutionStatus.REJECTED,
+                        error_code="APPROVAL_SNAPSHOT_MISMATCH",
+                    )
                 if state_result is not None:
                     return state_result
             if not validate_approval(
                 approval,
                 organization_id=context.organization_id,
-                request_id=context.request_id,
+                request_id=approval.request_id if approval is not None else context.request_id,
                 requester_id=context.user_id,
                 payload_fingerprint=approval_fingerprint,
                 tool_id=tool.tool_id,
@@ -339,6 +386,9 @@ class ToolDispatcher:
                         "tool_version": tool.version,
                         "arguments": request.arguments,
                         "idempotency_key": request.idempotency_key,
+                        "original_request_id": str(context.request_id),
+                        "organization_id": str(context.organization_id),
+                        "actor_user_id": str(context.user_id),
                     },
                 )
                 return ToolExecutionResult(
@@ -361,6 +411,9 @@ class ToolDispatcher:
                 "tool_version": tool.version,
                 "arguments": request.arguments,
                 "idempotency_key": request.idempotency_key,
+                "original_request_id": str(approval.request_id),
+                "organization_id": str(context.organization_id),
+                "actor_user_id": str(context.user_id),
             }
             if snapshot != expected_snapshot:
                 return ToolExecutionResult(
@@ -480,6 +533,7 @@ class ToolDispatcher:
                 "organization_id": str(context.organization_id),
                 "actor_user_id": str(context.user_id),
                 "arguments": request.arguments,
+                "idempotency_key": request.idempotency_key,
             },
             sort_keys=True,
             separators=(",", ":"),
@@ -515,25 +569,50 @@ class ToolDispatcher:
                         organization_id=context.organization_id,
                         approval_id=request.approval_id,
                     )
+                    state_result = _approval_state_result(
+                        approval,
+                        approval_id=request.approval_id,
+                        organization_id=context.organization_id,
+                        request_id=approval.request_id if approval is not None else context.request_id,
+                        requester_id=context.user_id,
+                        payload_fingerprint=fingerprint,
+                        tool_id=tool.tool_id,
+                        tool_version=tool.version,
+                    )
+                    if state_result is not None and state_result.status != ExecutionStatus.AWAITING_APPROVAL:
+                        return state_result
+                    request_snapshot = await self._execution_persistence.get_approval_request_snapshot(
+                        organization_id=context.organization_id,
+                        approval_id=request.approval_id,
+                    )
+                    if not _approval_snapshot_matches(
+                        request_snapshot,
+                        approval=approval,
+                        organization_id=context.organization_id,
+                        requester_id=context.user_id,
+                        tool_id=tool.tool_id,
+                        tool_version=tool.version,
+                        arguments=request.arguments,
+                        idempotency_key=request.idempotency_key,
+                    ):
+                        return ToolExecutionResult(
+                            request_id=context.request_id,
+                            status=ExecutionStatus.REJECTED,
+                            error_code="APPROVAL_SNAPSHOT_MISMATCH",
+                        )
+                    if state_result is not None:
+                        return state_result
                 else:
                     approval = await self._approvals.get_valid(request.approval_id)
-                state_result = _approval_state_result(
-                    approval,
-                    approval_id=request.approval_id,
-                    organization_id=context.organization_id,
-                    request_id=context.request_id,
-                    requester_id=context.user_id,
-                    payload_fingerprint=fingerprint,
-                    tool_id=tool.tool_id,
-                    tool_version=tool.version,
-                )
-                if state_result is not None:
-                    return state_result
 
             if not validate_approval(
                 approval,
                 organization_id=context.organization_id,
-                request_id=context.request_id,
+                request_id=(
+                    approval.request_id
+                    if approval is not None and self._execution_persistence is not None
+                    else context.request_id
+                ),
                 requester_id=context.user_id,
                 payload_fingerprint=fingerprint,
                 tool_id=tool.tool_id,
@@ -583,6 +662,9 @@ class ToolDispatcher:
                     "tool_version": tool.version,
                     "arguments": request.arguments,
                     "idempotency_key": request.idempotency_key,
+                    "original_request_id": str(approval.request_id),
+                    "organization_id": str(context.organization_id),
+                    "actor_user_id": str(context.user_id),
                 }
                 if snapshot != expected_snapshot:
                     return ToolExecutionResult(
