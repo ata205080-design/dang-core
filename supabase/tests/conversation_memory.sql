@@ -8,6 +8,16 @@ values
     ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
     ('dddddddd-dddd-4ddd-8ddd-dddddddddddd');
 
+insert into public.organization_members (
+    organization_id, user_id, role, status
+)
+values (
+    '11111111-1111-4111-8111-111111111111',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'manager',
+    'active'
+);
+
 insert into public.conversations (
     id, user_id, organization_id, title
 )
