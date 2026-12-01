@@ -179,9 +179,9 @@ def request_fingerprint(
     }:
         raise ValueError("Invalid data classification")
     if not isinstance(knowledge_context, str):
-        raise ValueError("Knowledge context must be a string")
+        raise TypeError("Knowledge context must be a string")
     if not isinstance(conversation_context, str):
-        raise ValueError("Conversation context must be a string")
+        raise TypeError("Conversation context must be a string")
     canonical = json.dumps(
         {
             "user_request": user_request,
