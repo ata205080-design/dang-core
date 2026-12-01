@@ -20,9 +20,9 @@ from dang.knowledge.runtime import KnowledgeRuntime
 from dang.knowledge.runtime_factory import build_knowledge_runtime
 from dang.knowledge.scheduler import build_knowledge_scheduler
 from dang.lifespan import build_lifespan
-from dang.tools.adapters.n8n_observer import N8nExecutionObserver
 from dang.tools.egress_policy import require_egress_policy_acknowledgement
 from dang.tools.operation_scheduler import build_operation_scheduler
+from dang.tools.recovery import ExecutionObserver
 from dang.tools.recovery_batch import RecoveryBatchRunner
 from dang.tools.recovery_runtime import build_recovery_batch_runner
 from dang.tools.recovery_verifiers import ToolEffectVerifierRegistry
@@ -31,28 +31,18 @@ from dang.tools.recovery_verifiers import ToolEffectVerifierRegistry
 def _configured_recovery_runner(
     supabase_client: SupabaseRestClient,
     settings: Settings,
+    observer: ExecutionObserver,
 ) -> tuple[RecoveryBatchRunner, str]:
-    n8n_base_url = settings.n8n_api_base_url.strip()
-    n8n_api_key = settings.n8n_api_key.get_secret_value()
     webhook_key = settings.dang_recovery_webhook_key.get_secret_value()
-    if not n8n_base_url or not n8n_api_key or not webhook_key:
-        raise RuntimeError(
-            "DANG_RECOVERY_ENABLED requires N8N_API_BASE_URL, N8N_API_KEY, "
-            "and DANG_RECOVERY_WEBHOOK_KEY"
-        )
-    egress_proxy_url = require_egress_policy_acknowledgement(
+    if not webhook_key:
+        raise RuntimeError("DANG_RECOVERY_ENABLED requires DANG_RECOVERY_WEBHOOK_KEY")
+    require_egress_policy_acknowledgement(
         enforced=settings.dang_egress_policy_enforced,
         proxy_url=settings.dang_egress_proxy_url,
     )
-
-    observer = N8nExecutionObserver(
-        base_url=n8n_base_url,
-        api_key=n8n_api_key,
-        proxy_url=egress_proxy_url,
-    )
     runner = build_recovery_batch_runner(
         supabase_client=supabase_client,
-        n8n_observer=observer,
+        observer=observer,
         effect_verifier=ToolEffectVerifierRegistry(),
         worker_id=settings.dang_recovery_worker_id or f"recovery-{uuid4()}",
         max_concurrency=settings.dang_recovery_max_concurrency,
@@ -60,12 +50,12 @@ def _configured_recovery_runner(
     )
     return runner, webhook_key
 
-
 def create_app(
     supabase_client: SupabaseRestClient | None = None,
     *,
     recovery_batch_runner: RecoveryBatchRunner | None = None,
     recovery_webhook_key: str | None = None,
+    recovery_observer: ExecutionObserver | None = None,
     knowledge_runtime: KnowledgeRuntime | None = None,
     audio_runtime: AudioRuntime | None = None,
     agent_core: AgentCore | None = None,
@@ -91,8 +81,12 @@ def create_app(
 
     recovery_enabled = settings.dang_recovery_enabled
     if recovery_batch_runner is None and recovery_enabled:
+        if recovery_observer is None:
+            raise RuntimeError(
+                "DANG_RECOVERY_ENABLED requires an injected provider-neutral recovery observer"
+            )
         recovery_batch_runner, configured_key = _configured_recovery_runner(
-            supabase_client, settings
+            supabase_client, settings, recovery_observer
         )
         recovery_webhook_key = recovery_webhook_key or configured_key
 
