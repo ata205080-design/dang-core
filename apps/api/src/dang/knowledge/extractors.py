@@ -1,16 +1,16 @@
 from __future__ import annotations
 
 import csv
+from html.parser import HTMLParser
 import io
 import stat
-import zipfile
-from html.parser import HTMLParser
 from typing import ClassVar, Protocol
+import zipfile
 
 from docx import Document
 from openpyxl import load_workbook
-from pypdf import PdfReader
 from pptx import Presentation
+from pypdf import PdfReader
 
 
 class ImageTextOCRProvider(Protocol):

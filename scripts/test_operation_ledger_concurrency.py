@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Exercise real concurrent operation-ledger RPC calls against disposable PostgreSQL.
 
 Requires an already bootstrapped database with the operation-ledger migration applied.

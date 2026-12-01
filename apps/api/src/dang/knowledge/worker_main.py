@@ -8,7 +8,6 @@ from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.runtime_factory import build_knowledge_runtime
 
 
-
 async def run_worker() -> None:
     settings = get_settings()
     project_url = settings.supabase_url.strip()

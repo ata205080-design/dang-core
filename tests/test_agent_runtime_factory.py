@@ -7,8 +7,8 @@ from dang.core.config import get_settings
 from dang.core.runtime_factory import (
     build_agent_core_runtime,
     build_api_targets_from_environment,
-    build_mcp_targets_from_environment,
     build_harness_policy_from_environment,
+    build_mcp_targets_from_environment,
     build_model_router_from_environment,
 )
 from dang.tools.adapters.api import ApiFunctionExecutor

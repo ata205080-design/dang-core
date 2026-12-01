@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 import json
 import re
-from collections.abc import Mapping
 from uuid import UUID
 
 import httpx
@@ -25,9 +25,9 @@ from dang.tools.adapters.api import ApiFunctionExecutor, ApiTarget
 from dang.tools.adapters.local import LocalFunctionExecutor, LocalTool
 from dang.tools.adapters.mcp import McpFunctionExecutor, McpTarget
 from dang.tools.adapters.routing import ProviderRoutingExecutor
-from dang.tools.egress_policy import require_egress_policy_acknowledgement
 from dang.tools.approvals import ApprovalStore
 from dang.tools.dispatcher import ToolDispatcher, ToolExecutor
+from dang.tools.egress_policy import require_egress_policy_acknowledgement
 from dang.tools.idempotency import InMemoryIdempotencyStore
 from dang.tools.operation_handler import SupabaseToolOperationHandler
 from dang.tools.operation_ledger import SupabaseOperationLedger
@@ -307,10 +307,10 @@ def _discover_gemini_generate_models(
                 response.raise_for_status()
                 payload = response.json()
                 if not isinstance(payload, dict):
-                    raise RuntimeError("Gemini model catalog returned an invalid response")
+                    raise TypeError("Gemini model catalog returned an invalid response")
                 models = payload.get("models", [])
                 if not isinstance(models, list):
-                    raise RuntimeError("Gemini model catalog returned an invalid model list")
+                    raise TypeError("Gemini model catalog returned an invalid model list")
                 for model in models:
                     if not isinstance(model, dict):
                         continue
