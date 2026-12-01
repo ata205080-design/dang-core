@@ -1,12 +1,18 @@
+from datetime import UTC, datetime, timedelta
 import hashlib
 import json
-from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 
 from dang.tools.approvals import ApprovalRecord
-from dang.tools.contracts import ExecutionStatus, RiskLevel, ToolDefinition, ToolExecutionRequest, TrustedExecutionContext
+from dang.tools.contracts import (
+    ExecutionStatus,
+    RiskLevel,
+    ToolDefinition,
+    ToolExecutionRequest,
+    TrustedExecutionContext,
+)
 from dang.tools.dispatcher import ToolDispatcher
 from dang.tools.idempotency import InMemoryIdempotencyStore
 from dang.tools.operation_ledger import (

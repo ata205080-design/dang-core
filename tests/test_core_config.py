@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from pydantic import SecretStr
 import pytest
+from pydantic import SecretStr
 
 from dang.core.config import Settings, get_settings
 

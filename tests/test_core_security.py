@@ -10,14 +10,14 @@ from dang.core.security import (
     SupabaseIdentityProvider,
 )
 from dang.core.tenant import AuthenticatedOrganizationUser, TenantContext
+from dang.integrations.supabase_identity import (
+    AuthenticatedOrganizationUser as ExistingTenant,
+    IdentityAuthenticationError as ExistingAuthenticationError,
+    SupabaseIdentityProvider as ExistingIdentityProvider,
+)
 
 
 def test_core_security_reuses_existing_supabase_identity_provider() -> None:
-    from dang.integrations.supabase_identity import (
-        IdentityAuthenticationError as ExistingAuthenticationError,
-        SupabaseIdentityProvider as ExistingIdentityProvider,
-    )
-
     assert SupabaseIdentityProvider is ExistingIdentityProvider
     assert IdentityAuthenticationError is ExistingAuthenticationError
     assert issubclass(IdentityAuthorizationError, RuntimeError)
@@ -25,10 +25,6 @@ def test_core_security_reuses_existing_supabase_identity_provider() -> None:
 
 
 def test_tenant_context_is_the_verified_membership_contract() -> None:
-    from dang.integrations.supabase_identity import (
-        AuthenticatedOrganizationUser as ExistingTenant,
-    )
-
     assert TenantContext is ExistingTenant
     assert AuthenticatedOrganizationUser is ExistingTenant
 

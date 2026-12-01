@@ -1,8 +1,7 @@
+import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
-
-import asyncio
 
 import pytest
 

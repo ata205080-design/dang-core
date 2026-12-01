@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import pytest
+from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from dang.core.config import Settings
-from fastapi.testclient import TestClient
 
 from dang.knowledge.embedding_server import create_app
 
