@@ -81,7 +81,7 @@ def make_operation(*, payload=None, idempotency_key="operation-idempotency-001")
         "tool": {
             "tool_id": "inventory.adjust",
             "version": "2.1.0",
-            "execution_provider": "n8n",
+            "execution_provider": "local",
             "workflow_id": "workflow-inventory-adjust",
         },
         "input": {"sku": "SKU-1"},
