@@ -314,7 +314,7 @@ def test_restore_never_bypasses_approval_required_tool_steps():
     tool = make_tool()
     approval_tool = tool.model_copy(update={"approval_required": True})
     plan = make_plan(approval_tool)
-    approval_step = plan.steps[0].model_copy(update={"approval_required": True})
+    approval_step = replace(plan.steps[0], approval_required=True)
     plan = ExecutionPlan(
         plan_id=plan.plan_id,
         goal=plan.goal,
@@ -438,9 +438,7 @@ def test_restore_rejects_oversized_or_blank_plan_text():
 def test_restore_rejects_respond_tool_references():
     tool = make_tool()
     plan = make_plan(tool)
-    bound_tool_step = plan.steps[0].model_copy(
-        update={"arguments": {"employee_id": "E-100"}}
-    )
+    bound_tool_step = replace(plan.steps[0], arguments={"employee_id": "E-100"})
     plan = ExecutionPlan(
         plan_id=plan.plan_id,
         goal=plan.goal,
