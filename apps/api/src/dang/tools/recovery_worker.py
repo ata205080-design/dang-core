@@ -128,7 +128,7 @@ class RecoveryWorker:
                 )
             except asyncio.CancelledError:
                 raise
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - fail closed for every store failure
                 # Any checkpoint-store failure is a hard stop: never fall back to
                 # legacy execution when durable state could not be verified.
                 error_code = (
