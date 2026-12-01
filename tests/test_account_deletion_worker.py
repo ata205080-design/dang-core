@@ -135,7 +135,7 @@ async def test_inventory_precedes_mutation_and_verification_precedes_finalizer()
     profile_outcome = next(item for item in outcomes if item.resource_key == "profile")
     assert profile_outcome.verified is True and profile_outcome.affected == 2
     assert len(finalizer.calls) == 1
-    assert queue.heartbeats == 46
+    assert queue.heartbeats == 50
 
 
 @pytest.mark.asyncio

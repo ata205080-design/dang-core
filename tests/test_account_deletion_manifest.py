@@ -17,6 +17,7 @@ def test_user_deletion_manifest_covers_every_live_user_data_domain():
         "agent_run_attribution",
         "audit_actor_attribution",
         "tenant_creator_attribution",
+        "approval_operation_identity",
     })
     assert set(USER_DELETION_RESOURCE_SOURCES) == USER_DELETION_REQUIRED_RESOURCES
     assert USER_DELETION_IDENTITY_FINALIZER == "supabase_auth_admin"
