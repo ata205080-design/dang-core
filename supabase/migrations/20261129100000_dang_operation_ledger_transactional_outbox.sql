@@ -113,7 +113,11 @@ begin
        or p_request_fingerprint_version is null
        or p_request_fingerprint_version not between 1 and 10
        or p_request_fingerprint is null
-       or p_request_fingerprint !~ '^[a-f0-9]{64}
+       or length(p_request_fingerprint) <> 64
+       or p_request_fingerprint ~ '[^a-f0-9]'
+       or p_payload is null
+       or jsonb_typeof(p_payload) <> 'object' then
+        raise exception 'Invalid operation acceptance request';
     end if;
     -- The API must pass the actor from its verified Supabase identity context.
     -- This RPC is service_role-only; no browser role can impersonate an actor here.
