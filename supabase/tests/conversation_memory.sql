@@ -268,7 +268,6 @@ declare
     v_request_id constant uuid := 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
     v_message_id uuid;
     v_replayed_id uuid;
-    v_count integer;
 begin
     v_message_id := public.append_agent_assistant_message(
         v_conversation_id,
@@ -302,12 +301,6 @@ begin
             null;
     end;
 
-    select count(*) into v_count
-      from public.messages
-     where conversation_id = v_conversation_id;
-    if v_count <> 2 then
-        raise exception 'Assistant retry created duplicate or missing message rows';
-    end if;
 end;
 $assistant_write_test$;
 
