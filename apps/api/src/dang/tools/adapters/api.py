@@ -34,7 +34,7 @@ class ApiTarget:
             or not isinstance(self.allowed_hostname, str)
             or not isinstance(self.auth_secret, str)
         ):
-            raise ValueError("API target URL, hostname, and secret must be strings")
+            raise TypeError("API target URL, hostname, and secret must be strings")
         parsed = urlsplit(self.url)
         hostname = (parsed.hostname or "").lower().rstrip(".")
         allowed = self.allowed_hostname.lower().rstrip(".")
