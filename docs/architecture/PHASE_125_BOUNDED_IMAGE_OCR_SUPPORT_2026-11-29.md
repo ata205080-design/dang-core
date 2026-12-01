@@ -46,6 +46,6 @@ Add raster-image text extraction to the existing knowledge ingestion pipeline wi
 
 - No Supabase migration or database mutation was performed.
 - No production storage, secrets, or data were changed.
-- No worker, scheduler, n8n workflow, or webhook was activated.
+- No worker, scheduler, production integration, or webhook was activated.
 - No merge, deployment, or release was performed.
 - The `main` branch was not intentionally modified.

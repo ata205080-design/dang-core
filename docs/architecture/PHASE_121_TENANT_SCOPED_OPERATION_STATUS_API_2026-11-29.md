@@ -40,7 +40,7 @@ The function uses an empty search path and fully qualified relation/function nam
 
 - Migration file is source-only and has not been applied to Supabase.
 - No production data, schema, RLS policy, or credentials were changed.
-- No n8n workflow or worker schedule was activated.
+- No production integration or worker schedule was activated.
 - Worker remains disabled by default and has no automatic scheduler.
 - No merge or deployment was performed.
 - Tests have not been executed; no test pass is claimed.

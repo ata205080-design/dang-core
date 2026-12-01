@@ -62,6 +62,5 @@ Read-only review of AgentCore, planner, guardrails, responder, model router, con
 
 - No source runtime code changed.
 - No Supabase migration or database operation executed.
-- No policy, billing, n8n, worker, or production setting changed.
 - No merge or deployment.
 - Tests not run; this is a source audit, not a launch certification.
