@@ -100,3 +100,18 @@ This does not prove equivalence with the canonical Supabase schema. The seven au
 - Application code, migration SQL, secrets, Render, Redis, and deployment: **unchanged**.
 
 Next order: correct receipt write privileges and relational binding; add regression tests; then audit billing/Google Play and account-deletion migration families. Keep PR #7 open, Draft, unmerged, and based on `feature/dang-core-google-audio-integration`. Keep AgentCore disconnected from Durable Run until the seven baseline files and approval-specific durable-resume gates are satisfied.
+
+
+## Phase 206 follow-up — assistant-role trust boundary
+
+A call-site audit after this report found that the API persisted both user and
+assistant messages through the same user-token RPC. The RPC allowed the caller
+to choose `role='assistant'`, so an authenticated user could forge assistant
+history directly. This was an additional integrity issue not identified in the
+initial Phase 204 SQL-only review.
+
+Phase 206 closes this path: the user-token RPC now accepts only user messages;
+assistant output is written through a separate service-role-only RPC, and the
+API passes the user ID from verified server-side identity. The complete
+migration/test and Python CI sequence passed. See
+`PHASE_206_TRUSTED_ASSISTANT_MESSAGE_WRITE_BOUNDARY_2026-12-01.md`.
