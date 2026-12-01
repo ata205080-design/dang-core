@@ -151,6 +151,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/billing_foundation.sql
       - name: Apply trusted billing usage metering RPC
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127093000_dang_billing_usage_metering.sql
+      - name: Apply trusted server billing usage and canonical RTDN status hardening
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201110000_dang_billing_trusted_usage_and_rtdn_status.sql
       - name: Test server-priced usage metering and idempotent ledgering
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/billing_usage_metering.sql
       - name: Apply Google Play subscription lifecycle migration
@@ -171,6 +173,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128170000_dang_google_play_rtdn_ordering.sql
       - name: Test Google Play RTDN service-role lifecycle processing
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_rtdn_processing.sql
+      - name: Test Google Play RTDN event ordering and canonical canceled status
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_rtdn_ordering.sql
       - name: Apply account deletion request migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127170000_dang_account_deletion_requests.sql
       - name: Apply account deletion direct-write guard migration
