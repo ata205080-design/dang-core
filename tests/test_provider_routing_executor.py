@@ -61,7 +61,7 @@ def test_provider_router_rejects_unknown_adapter_names():
 @pytest.mark.asyncio
 async def test_empty_provider_router_fails_closed_without_external_dependencies():
     router = ProviderRoutingExecutor({})
-    payload = {"tool": {"tool_id": "inventory.read", "execution_provider": "n8n"}}
+    payload = {"tool": {"tool_id": "inventory.read", "execution_provider": "unsupported"}}
 
     result = await router.execute(payload)
 
