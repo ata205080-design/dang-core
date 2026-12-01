@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 import pytest
 
 from dang.core.durable_run import (
+    DurableRunActorNotAuthorized,
     DurableRunCoordinator,
     DurableRunIdentityConflict,
     DurableRunLeaseUnavailable,
@@ -1104,7 +1105,7 @@ async def test_suspend_rejects_unversioned_harness_snapshot():
         actor_id=start.record.actor_id,
         request_id=start.record.request_id,
         state=HarnessState.WAITING_FOR_USER,
-        version=1,
+        version=0,
         checkpoint_version=1,
     )
 
