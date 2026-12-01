@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from dang.tools.approvals import ApprovalRecord
+from dang.tools.approvals import ApprovalRecord, ApprovalStatus
 from dang.tools.contracts import (
     ExecutionStatus,
     RiskLevel,
@@ -369,4 +369,186 @@ async def test_durable_replay_is_checked_against_output_schema(durable_setup):
     assert result.status == ExecutionStatus.FAILED
     assert result.error_code == "IDEMPOTENCY_REPLAY_INVALID"
     assert result.result is None
+    assert executor.calls == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("approval_status", "approved", "approver_id", "expected_status", "expected_error"),
+    [
+        (ApprovalStatus.PENDING, False, None, ExecutionStatus.AWAITING_APPROVAL, "APPROVAL_REQUIRED"),
+        (ApprovalStatus.REJECTED, False, uuid4(), ExecutionStatus.REJECTED, "APPROVAL_REJECTED"),
+        (ApprovalStatus.EXPIRED, False, uuid4(), ExecutionStatus.REJECTED, "APPROVAL_EXPIRED"),
+    ],
+)
+async def test_dispatch_preserves_pending_approval_id_and_fails_closed_for_terminal_states(
+    durable_setup,
+    approval_status,
+    approved,
+    approver_id,
+    expected_status,
+    expected_error,
+):
+    import hashlib
+    import json
+
+    context, registry, idempotency, approvals, request, executor = durable_setup
+    tool = ToolDefinition(
+        tool_id="inventory.read",
+        version="1.0.0",
+        description="Read inventory",
+        organization_id=context.organization_id,
+        allowed_roles={"operator"},
+        risk_level=RiskLevel.MEDIUM,
+        approval_required=True,
+        workflow_id="wf-inventory-read",
+        input_schema={
+            "type": "object",
+            "properties": {"warehouse_id": {"type": "string"}},
+            "required": ["warehouse_id"],
+            "additionalProperties": False,
+        },
+    )
+    registry = InMemoryToolRegistry([tool])
+    fingerprint = hashlib.sha256(
+        json.dumps(
+            {
+                "tool_id": tool.tool_id,
+                "version": tool.version,
+                "execution_provider": tool.execution_provider,
+                "workflow_id": tool.workflow_id,
+                **(
+                    {"execution_target_ref": tool.execution_target_ref}
+                    if tool.execution_target_ref is not None
+                    else {}
+                ),
+                "organization_id": str(context.organization_id),
+                "actor_user_id": str(context.user_id),
+                "arguments": request.arguments,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+    ).hexdigest()
+    approval_id = uuid4()
+    approval = ApprovalRecord(
+        approval_id=approval_id,
+        organization_id=context.organization_id,
+        request_id=context.request_id,
+        requester_id=context.user_id,
+        approver_id=approver_id,
+        payload_fingerprint=fingerprint,
+        tool_id=tool.tool_id,
+        tool_version=tool.version,
+        approved=approved,
+        expires_at=(
+            datetime.now(UTC) + timedelta(minutes=5)
+            if approval_status != ApprovalStatus.EXPIRED
+            else datetime.now(UTC) - timedelta(minutes=1)
+        ),
+        status=approval_status,
+    )
+    persistence = DurablePersistenceFake(approval=approval)
+    dispatcher = ToolDispatcher(
+        registry=registry,
+        idempotency=idempotency,
+        approvals=approvals,
+        executor=executor,
+        execution_persistence=persistence,
+    )
+
+    result = await dispatcher.dispatch(
+        request.model_copy(update={"approval_id": approval_id}),
+        context,
+    )
+
+    assert result.status == expected_status
+    assert result.error_code == expected_error
+    assert result.approval_id == (
+        approval_id if approval_status == ApprovalStatus.PENDING else None
+    )
+    assert executor.calls == 0
+    assert persistence.reservations == []
+    assert persistence.completions == []
+
+
+@pytest.mark.asyncio
+async def test_accept_operation_preserves_matching_pending_approval_id(durable_setup):
+    import hashlib
+    import json
+
+    context, registry, idempotency, approvals, request, executor = durable_setup
+    tool = ToolDefinition(
+        tool_id="inventory.read",
+        version="1.0.0",
+        description="Read inventory",
+        organization_id=context.organization_id,
+        allowed_roles={"operator"},
+        risk_level=RiskLevel.MEDIUM,
+        approval_required=True,
+        workflow_id="wf-inventory-read",
+        input_schema={
+            "type": "object",
+            "properties": {"warehouse_id": {"type": "string"}},
+            "required": ["warehouse_id"],
+            "additionalProperties": False,
+        },
+    )
+    registry = InMemoryToolRegistry([tool])
+    fingerprint = hashlib.sha256(
+        json.dumps(
+            {
+                "tool_id": tool.tool_id,
+                "version": tool.version,
+                "execution_provider": tool.execution_provider,
+                "workflow_id": tool.workflow_id,
+                **(
+                    {"execution_target_ref": tool.execution_target_ref}
+                    if tool.execution_target_ref is not None
+                    else {}
+                ),
+                "organization_id": str(context.organization_id),
+                "actor_user_id": str(context.user_id),
+                "arguments": request.arguments,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+    ).hexdigest()
+    approval_id = uuid4()
+    approval = ApprovalRecord(
+        approval_id=approval_id,
+        organization_id=context.organization_id,
+        request_id=context.request_id,
+        requester_id=context.user_id,
+        approver_id=None,
+        payload_fingerprint=fingerprint,
+        tool_id=tool.tool_id,
+        tool_version=tool.version,
+        approved=False,
+        expires_at=datetime.now(UTC) + timedelta(minutes=5),
+        status=ApprovalStatus.PENDING,
+    )
+    persistence = DurablePersistenceFake(approval=approval)
+    dispatcher = ToolDispatcher(
+        registry=registry,
+        idempotency=idempotency,
+        approvals=approvals,
+        executor=executor,
+        execution_persistence=persistence,
+    )
+
+    class NeverAcceptLedger:
+        async def accept(self, **kwargs):
+            raise AssertionError("Pending approval must not create an executable operation")
+
+    result = await dispatcher.accept_operation(
+        request.model_copy(update={"approval_id": approval_id}),
+        context,
+        ledger=NeverAcceptLedger(),
+    )
+
+    assert result.status == ExecutionStatus.AWAITING_APPROVAL
+    assert result.approval_id == approval_id
+    assert result.error_code == "APPROVAL_REQUIRED"
     assert executor.calls == 0
