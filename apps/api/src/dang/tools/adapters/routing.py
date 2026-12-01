@@ -28,7 +28,7 @@ class ProviderRoutingExecutor:
     async def execute(self, payload: dict[str, Any]) -> ExecutorResult:
         tool = payload.get("tool")
         if not isinstance(tool, dict):
-            raise ValueError("Executor payload must contain a tool object")
+            raise TypeError("Executor payload must contain a tool object")
         provider = tool.get("execution_provider")
         if not isinstance(provider, str) or provider not in self._SUPPORTED_PROVIDERS:
             raise ValueError("Executor payload has no valid execution provider")
