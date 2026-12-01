@@ -142,7 +142,7 @@ async def test_get_approval_returns_pending_state_without_filtering_it_out():
 
     def handler(request):
         observed.append(request)
-        return httpx.Response(200, json=row)
+        return httpx.Response(200, json=[row])
 
     persistence = SupabaseExecutionPersistence(
         SupabaseRestClient(
