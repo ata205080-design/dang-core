@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import Any
 
 from dang.integrations.supabase_rest import SupabaseRestClient
-from dang.tools.adapters.n8n_observer import N8nExecutionObserver
 from dang.tools.recovery import RunRecoveryCoordinator
 from dang.tools.recovery_actions import BusinessEffectVerifier, SupabaseRecoveryActionHandler
 from dang.tools.recovery_batch import RecoveryBatchRunner
@@ -57,7 +56,7 @@ class WorkerBoundLeasePersistence:
 def build_recovery_batch_runner(
     *,
     supabase_client: SupabaseRestClient,
-    n8n_observer: N8nExecutionObserver,
+    observer,
     effect_verifier: BusinessEffectVerifier,
     worker_id: str,
     max_concurrency: int = 4,
@@ -66,10 +65,10 @@ def build_recovery_batch_runner(
     """Compose one explicitly invoked recovery batch; does not start a scheduler."""
     persistence = SupabaseExecutionPersistence(supabase_client)
     coordinator = RunRecoveryCoordinator(
-        persistence=persistence, observer=n8n_observer
+        persistence=persistence, observer=observer
     )
     handler = SupabaseRecoveryActionHandler(
-        persistence=persistence, observer=n8n_observer, verifier=effect_verifier
+        persistence=persistence, observer=observer, verifier=effect_verifier
     )
     worker_persistence = WorkerBoundLeasePersistence(
         persistence, worker_id=worker_id
