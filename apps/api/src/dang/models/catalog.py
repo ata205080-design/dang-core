@@ -156,7 +156,7 @@ class GoogleModelCatalogService:
             response.raise_for_status()
             body = response.json()
             if not isinstance(body, dict):
-                raise ValueError("Gemini Developer API returned an invalid catalog response")
+                raise TypeError("Gemini Developer API returned an invalid catalog response")
             models = body.get("models", [])
             if isinstance(models, list):
                 output.extend(
@@ -199,7 +199,7 @@ class GoogleModelCatalogService:
             response.raise_for_status()
             body = response.json()
             if not isinstance(body, dict):
-                raise ValueError("Agent Platform returned an invalid model catalog response")
+                raise TypeError("Agent Platform returned an invalid model catalog response")
             models = body.get("publisherModels", [])
             if isinstance(models, list):
                 output.extend(
