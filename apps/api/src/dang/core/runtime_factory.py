@@ -263,6 +263,24 @@ def build_mcp_targets_from_environment(
     return targets
 
 
+def model_supports_text_generation(model: dict) -> bool:
+    """Return whether a catalog entry is a user-facing text-generation model."""
+    methods = model.get("supportedGenerationMethods")
+    if not isinstance(methods, list) or "generateContent" not in methods:
+        return False
+    name = model.get("name")
+    display_name = model.get("displayName")
+    description = model.get("description")
+    identity = " ".join(
+        value.lower()
+        for value in (name, display_name, description)
+        if isinstance(value, str)
+    )
+    # These endpoints are not general conversational text-generation models.
+    excluded_markers = ("-embedding", "embedding", "-tts", "text-to-speech", "-live")
+    return not any(marker in identity for marker in excluded_markers)
+
+
 def _discover_gemini_generate_models(
     *,
     api_key: str,
