@@ -56,7 +56,7 @@ import re
 import sys
 
 hostname = sys.argv[1]
-if not re.fullmatch(r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}", hostname):
+if not re.fullmatch(r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}", hostname):
     raise SystemExit("ALLOWED_TEST_FQDN must be a valid exact DNS hostname")
 try:
     ipaddress.ip_address(hostname)
@@ -65,7 +65,7 @@ except ValueError:
 else:
     raise SystemExit("ALLOWED_TEST_FQDN must be a hostname, not an IP literal")
 PY
-printf '%s\\n' "$ALLOWED_TEST_FQDN" > "$TEST_ALLOWLIST"
+printf '%s\n' "$ALLOWED_TEST_FQDN" > "$TEST_ALLOWLIST"
 TEST_CONFIG="$TMP_DIR/squid.conf"
 sed \\
   -e "s|http_port 0.0.0.0:3128|http_port 127.0.0.1:$TEST_PORT|" \\
