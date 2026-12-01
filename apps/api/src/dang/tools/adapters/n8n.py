@@ -34,7 +34,7 @@ class N8nAdapter:
         max_response_bytes: int = 1_048_576,
     ) -> None:
         if not isinstance(webhook_url, str):
-            raise ValueError("The n8n webhook URL must be a string")
+            raise TypeError("The n8n webhook URL must be a string")
         parsed = urlsplit(webhook_url)
         hostname = (parsed.hostname or "").lower().rstrip(".")
         try:
