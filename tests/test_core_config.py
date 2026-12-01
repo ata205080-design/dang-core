@@ -174,12 +174,12 @@ def test_knowledge_scheduler_settings_accept_configured_values(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("DANG_KNOWLEDGE_WORKER_INTERVAL_SECONDS", "20")
-    monkeypatch.setenv("DANG_KNOWLEDGE_WORKER_BATCH_SIZE", "12")
+    monkeypatch.setenv("DANG_KNOWLEDGE_WORKER_BATCH_SIZE", "10")
 
     settings = get_settings()
 
     assert settings.dang_knowledge_worker_interval_seconds == 20
-    assert settings.dang_knowledge_worker_batch_size == 12
+    assert settings.dang_knowledge_worker_batch_size == 10
 
 
 @pytest.mark.parametrize("value", ["0", "0.09", "60.1", "invalid"])
