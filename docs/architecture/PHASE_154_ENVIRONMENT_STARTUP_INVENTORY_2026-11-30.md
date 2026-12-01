@@ -20,7 +20,7 @@ This phase inventories environment-variable consumers and startup dependencies b
 - Branch: `feature/backend-architecture-alignment`
 - Initial audited head: `c8742be7c52774d604176802a55dc3d97d5f950d`
 - PR #7 remains Draft and unmerged.
-- `.env.example` contains settings across Supabase, AgentCore/n8n, egress, Harness budgets, LLM providers, embeddings, knowledge ingestion, OCR, ClamAV, operation/knowledge workers, API binding, and Google audio.
+- `.env.example` contains settings across Supabase, AgentCore and legacy external integrations, egress, Harness budgets, LLM providers, embeddings, knowledge ingestion, OCR, ClamAV, operation/knowledge workers, API binding, and Google audio.
 - `core/config.py` explicitly documents that its current Settings model covers only settings read by the FastAPI application factory. It is not yet the repository-wide configuration source of truth.
 
 ## Initial consumer inventory
@@ -29,7 +29,7 @@ The following modules were read at the audited head. This table records confirme
 
 | Consumer | Confirmed settings / behavior |
 |---|---|
-| `core/config.py` | Supabase URL/server secret; recovery enablement and webhook credentials; N8N API base/key; recovery batch/concurrency/worker ID; knowledge/audio/AgentCore/conversation-memory/operation-scheduler/knowledge-worker flags; operation-worker key; egress enforcement/proxy URL |
+| `core/config.py` | Supabase URL/server secret; recovery enablement and webhook credentials; legacy external observer endpoint/key; recovery batch/concurrency/worker ID; knowledge/audio/AgentCore/conversation-memory/operation-scheduler/knowledge-worker flags; operation-worker key; egress enforcement/proxy URL |
 | `core/runtime_factory.py` | Harness wall-time, step, tool-call, model-call, token and estimated-cost budgets; usage/cost metadata requirements; dynamic API/MCP target JSON; dynamically named API/MCP secret variables; supported languages; LLM output tokens; Gemini/OpenAI-compatible/Ollama provider settings; local/cloud model policy |
 | `knowledge/runtime_factory.py` | Embedding provider, API key, base URL, dimensions, batch size; tokenizer path; chunk size/overlap; upload/expanded-byte limits; ClamAV host/port/timeout; OCR engine/languages/timeouts/page/output/image limits and executable paths; reranker URL/key/TLS policy/batch; knowledge worker ID/lease/heartbeat/concurrency |
 | `knowledge/embedding_server.py` | Local model directory/device/FP16; embedding service API key, max length, batch size, bind address, port and log level |
@@ -40,7 +40,7 @@ The following modules were read at the audited head. This table records confirme
 ## Confirmed configuration drift / gaps
 
 1. `.env.example` documents `DANG_OPERATION_WORKER_ENABLED`, `DANG_OPERATION_WORKER_ID`, and operation scheduler interval/batch settings. The current `Settings` model includes the scheduler flag and worker webhook key but does not yet model all worker settings.
-2. `.env.example` documents `DANG_N8N_WEBHOOK_URL` and `DANG_N8N_SHARED_SECRET`; current `Settings` also has recovery-specific `N8N_API_BASE_URL`, `N8N_API_KEY`, and `DANG_RECOVERY_WEBHOOK_KEY`. These represent distinct integration contracts and must not be silently aliased.
+2. `.env.example` documents `legacy webhook URL setting` and `legacy webhook shared-secret setting`; current `Settings` also has recovery-specific `legacy observer base URL`, `legacy observer API key`, and `DANG_RECOVERY_WEBHOOK_KEY`. These represent distinct integration contracts and must not be silently aliased.
 3. `.env.example` documents Harness budgets and model-provider configuration, while those values are currently consumed by runtime factories outside `core/config.py`.
 4. `.env.example` sets `DANG_KNOWLEDGE_ENABLED=true`, but the Settings model default is false. Effective runtime behavior depends on the actual environment; this is not permission to change either default.
 5. Some runtime values are optional or dynamically named (for example `DANG_API_SECRET_<NAME>` and `DANG_MCP_SECRET_<NAME>`). Their validation and secret-redaction behavior need explicit tests before centralization.
@@ -85,7 +85,7 @@ Tests were added to `tests/test_core_config.py` for defaults, valid configured v
 
 ## Explicitly not changed
 
-- Recovery-specific `N8N_API_BASE_URL` / `N8N_API_KEY` remain distinct from AgentCore's `DANG_N8N_WEBHOOK_URL` / `DANG_N8N_SHARED_SECRET`.
+- Recovery-specific `legacy observer base URL` / `legacy observer API key` remain distinct from AgentCore's `legacy webhook URL setting` / `legacy webhook shared-secret setting`.
 - Knowledge enablement defaults were not changed.
 - Egress acknowledgement remains opt-in and does not prove proxy enforcement.
 - Dynamic API/MCP secret lookup remains server-side and is not copied into logs or this inventory.
@@ -141,9 +141,9 @@ The operation worker ID default was checked against the pre-centralization runti
 The existing Harness budget contract has now been moved into the same validated `Settings` snapshot: wall time, steps, tool calls, model calls, total tokens, estimated cost (micro-USD), and the usage/cost metadata requirements. The existing defaults and bounds were preserved. `build_harness_policy_from_environment` now accepts an optional Settings snapshot (and retains its no-argument compatibility path), and Agent Core passes its already-loaded snapshot into the policy builder. Strict `true`/`false` parsing is preserved for both metadata flags. Tests were added for defaults, configured values, all budget bounds, invalid numeric input, and strict metadata flags; execution remains pending.
 
 
-## n8n and tenant-scoped API/MCP configuration snapshot
+## legacy webhook and tenant-scoped API/MCP configuration snapshot
 
-The central Settings snapshot now includes the n8n execution webhook URL and shared secret, API/MCP target JSON definitions, and a server-only dynamic-secret map restricted to `DANG_API_SECRET_*` and `DANG_MCP_SECRET_*`. Dynamic values are wrapped in `SecretStr`, excluded from Settings representation, and can only be read through `get_dynamic_secret()` after namespace validation. API/MCP target builders accept an injected Settings snapshot and no longer read target JSON or target secrets directly from ambient process environment. Agent Core passes its shared Settings snapshot to both builders and reads the n8n webhook credentials from that same snapshot. Tests cover namespace filtering, secret redaction, and constructing targets after the process environment has been cleared. These tests have not yet been executed.
+The central Settings snapshot now includes the legacy execution webhook URL and shared secret, API/MCP target JSON definitions, and a server-only dynamic-secret map restricted to `DANG_API_SECRET_*` and `DANG_MCP_SECRET_*`. Dynamic values are wrapped in `SecretStr`, excluded from Settings representation, and can only be read through `get_dynamic_secret()` after namespace validation. API/MCP target builders accept an injected Settings snapshot and no longer read target JSON or target secrets directly from ambient process environment. Agent Core passes its shared Settings snapshot to both builders and reads the legacy webhook credentials from that same snapshot. Tests cover namespace filtering, secret redaction, and constructing targets after the process environment has been cleared. These tests have not yet been executed.
 
 Remaining direct environment consumers are still visible in the audit: model-provider routing in `core/runtime_factory.py`; knowledge embedding, OCR, ClamAV and reranker setup in `knowledge/runtime_factory.py`; audio provider setup in `audio/runtime.py`; and standalone embedding-server bind/model settings in `knowledge/embedding_server.py`. The current Phase 154 scope remains incomplete until those contracts and their tests are reconciled. Dynamic secrets are intentionally loaded only for the explicit managed API/MCP namespaces; arbitrary environment names are not captured.
 
@@ -182,7 +182,7 @@ The API now stores its validated Settings snapshot on `app.state.settings` for r
 
 ## Source-wide environment access audit — 2026-11-30
 
-A repository-tree/blob scan covered all 135 Python modules under `apps/api/src/dang/` plus the three non-test Python scripts outside the package. The runtime modules that previously read environment directly have been moved to the central Settings snapshot: Core/LLM routing, API/MCP target definitions and namespaced secrets, n8n gateway, Knowledge ingestion/OCR/embedding/reranker, audio, local embedding server, Google Play billing/RTDN, model catalog, operation/knowledge schedulers, standalone knowledge worker and egress policy. The only direct environment enumeration remaining in the application package is the deliberate allowlisted `os.environ` capture inside `get_settings()` for `DANG_API_SECRET_*` and `DANG_MCP_SECRET_*`. The separate concurrency test script reads `PGHOST`/`PGDATABASE` and forwards the environment to its disposable PostgreSQL subprocess; that is test harness configuration, not application runtime configuration. Deployment-level `DANG_API_BIND`/`DANG_API_PORT` remain external process-launch settings and are not consumed by the Python application factory.
+A repository-tree/blob scan covered all 135 Python modules under `apps/api/src/dang/` plus the three non-test Python scripts outside the package. The runtime modules that previously read environment directly have been moved to the central Settings snapshot: Core/LLM routing, API/MCP target definitions and namespaced secrets, legacy webhook gateway, Knowledge ingestion/OCR/embedding/reranker, audio, local embedding server, Google Play billing/RTDN, model catalog, operation/knowledge schedulers, standalone knowledge worker and egress policy. The only direct environment enumeration remaining in the application package is the deliberate allowlisted `os.environ` capture inside `get_settings()` for `DANG_API_SECRET_*` and `DANG_MCP_SECRET_*`. The separate concurrency test script reads `PGHOST`/`PGDATABASE` and forwards the environment to its disposable PostgreSQL subprocess; that is test harness configuration, not application runtime configuration. Deployment-level `DANG_API_BIND`/`DANG_API_PORT` remain external process-launch settings and are not consumed by the Python application factory.
 
 The Python source audit is complete for the package tree as checked at this commit. This does not mean Phase 154 has passed: automated execution is still blocked by GitHub Actions jobs that fail without a step list and whose log downloads return `BlobNotFound`. The source/test changes remain unverified until a reproducible pytest + Ruff run succeeds. No phase freeze is authorized.
 
