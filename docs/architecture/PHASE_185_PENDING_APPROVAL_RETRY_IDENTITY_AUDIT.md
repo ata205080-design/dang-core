@@ -25,7 +25,7 @@ Both dispatcher paths follow the same shape:
 
 For a legitimate, still-pending approval record (`approved=False`), `validate_approval` correctly returns false. But when the caller retries with the existing approval ID, the dispatcher returns `AWAITING_APPROVAL` with `approval_id=None`, discarding the identifier supplied by the caller.
 
-The same branch also conflates other false-validation cases (missing, expired, wrong tenant/requester, changed fingerprint, wrong tool/version) with an ordinary pending approval. These cases should not all be represented as the same resumable wait.
+The same branch also conflates other false-validation cases (missing, expired, wrong tenant/requester, changed fingerprint, wrong tool/version) with an ordinary pending approval. These cases should not all be represented as the same resumable wait. The current `ApprovalRecord` contract exposes only a boolean `approved`; it does not distinguish `pending` from `rejected`. Therefore a safe implementation cannot infer rejection from `approved=False` alone. The persistence contract needs an explicit approval state (for example `pending`, `approved`, `rejected`, `expired`) or an authoritative status RPC before that distinction can be implemented.
 
 ## Impact
 
@@ -45,11 +45,11 @@ The same branch also conflates other false-validation cases (missing, expired, w
 Implement an explicit approval-state decision rather than using a single boolean for all outcomes:
 1. If no approval ID is supplied, create or retrieve one idempotently and return its ID.
 2. If an approval ID resolves to a matching, unexpired pending record, return `AWAITING_APPROVAL` with that same ID.
-3. If the ID is missing, expired, rejected, or bound to another tenant/request/actor/fingerprint/tool/version, return a stable `REJECTED` result; do not silently create a replacement.
+3. If the ID is missing, expired, or bound to another tenant/request/actor/fingerprint/tool/version, return a stable `REJECTED` result; do not silently create a replacement. Distinguish rejected from pending only after the persistence model exposes an authoritative state beyond the current boolean.
 4. If approved, retain the existing exact execution-snapshot and original-idempotency-key checks.
 5. Apply identical semantics to `dispatch` and `accept_operation`.
 
-Add tests for both paths covering pending-ID preservation, missing ID, expired approval, wrong tenant/requester, fingerprint drift, rejected approval, and approved exact-snapshot acceptance. Assert that no operation is enqueued and no executor is called for every invalid or pending case.
+Add tests for both paths covering pending-ID preservation, missing ID, expired approval, wrong tenant/requester, fingerprint drift, explicit rejected state (after the persistence contract is extended), and approved exact-snapshot acceptance. Assert that no operation is enqueued and no executor is called for every invalid or pending case.
 
 ## Release boundaries
 
