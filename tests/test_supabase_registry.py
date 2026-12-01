@@ -31,8 +31,7 @@ def _registry_client(
                         "risk_level": tool_risk,
                         "required_roles": tool_roles or ["operator"],
                         "config": {
-                            "workflow_key": "inventory.read",
-                            "version": "1.2.0",
+                                            "version": "1.2.0",
                             "input_schema": {
                                 "type": "object",
                                 "properties": {"warehouse_id": {"type": "string"}},
@@ -47,7 +46,6 @@ def _registry_client(
             200,
             json=[
                 {
-                    "workflow_key": "inventory.read",
                     "n8n_workflow_id": "wf-123",
                     "is_enabled": True,
                     "risk_level": workflow_risk,
@@ -95,20 +93,7 @@ async def test_registry_loads_tool_and_organization_workflow():
                     }
                 ],
             )
-        assert request.url.path.endswith("/workflow_registry")
-        assert request.url.params["organization_id"] == f"eq.{organization_id}"
-        return httpx.Response(
-            200,
-            json=[
-                {
-                    "workflow_key": "inventory.read",
-                    "n8n_workflow_id": "wf-123",
-                    "is_enabled": True,
-                    "risk_level": "low",
-                    "required_roles": ["operator"],
-                }
-            ],
-        )
+        raise AssertionError("Registry must not query an external workflow registry")
 
     client = SupabaseRestClient(
         project_url="https://project.supabase.co",
@@ -119,16 +104,16 @@ async def test_registry_loads_tool_and_organization_workflow():
 
     assert tool is not None
     assert tool.tool_id == "inventory.read"
-    assert tool.workflow_id == "wf-123"
+    assert tool.workflow_id is None
     assert tool.version == "1.2.0"
     assert tool.risk_level == RiskLevel.LOW
     assert tool.allowed_roles == {"operator"}
-    assert len(requests) == 2
+    assert len(requests) == 1
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("provider", ["local", "api", "mcp"])
-async def test_registry_loads_non_n8n_provider_without_workflow_lookup(provider):
+@pytest.mark.parametrize("provider", ["api", "mcp"])
+async def test_registry_loads_code_based_provider_without_workflow_lookup(provider):
     organization_id = uuid4()
     requested_paths = []
 
@@ -177,7 +162,7 @@ async def test_registry_loads_non_n8n_provider_without_workflow_lookup(provider)
 
 
 @pytest.mark.asyncio
-async def test_registry_rejects_non_n8n_provider_without_target_reference():
+async def test_registry_rejects_remote_provider_without_target_reference():
     organization_id = uuid4()
 
     def handler(request):
