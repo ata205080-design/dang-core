@@ -28,7 +28,7 @@ The function accepts organization, actor, and role as parameters, but its caller
 
 ## Non-actions
 
-No Supabase migration or database mutation, n8n change, worker activation, merge, deployment, or release was performed.
+No Supabase migration or database mutation, external integration change, worker activation, merge, deployment, or release was performed.
 
 
 ## Security follow-up — delegated resume boundary (2026-11-30)
