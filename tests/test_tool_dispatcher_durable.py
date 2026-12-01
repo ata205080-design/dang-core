@@ -558,9 +558,10 @@ async def test_accept_operation_preserves_matching_pending_approval_id(durable_s
         async def accept(self, **kwargs):
             raise AssertionError("Pending approval must not create an executable operation")
 
+    retry_context = context.model_copy(update={"request_id": uuid4()})
     result = await dispatcher.accept_operation(
         request.model_copy(update={"approval_id": approval_id}),
-        context,
+        retry_context,
         ledger=NeverAcceptLedger(),
     )
 
