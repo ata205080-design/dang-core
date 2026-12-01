@@ -178,6 +178,8 @@ class SupabaseRestClient:
         ) as client:
             response = await client.post(url, json=payload, headers=headers)
             response.raise_for_status()
+        if not response.content:
+            return None
         return response.json()
 
     @staticmethod
