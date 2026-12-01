@@ -89,6 +89,39 @@ async def test_store_creates_conversation_and_appends_messages_with_user_token()
 
 
 @pytest.mark.asyncio
+async def test_store_appends_assistant_messages_with_service_role_and_verified_owner():
+    conversation_id, organization_id, user_id, request_id = (
+        uuid4(),
+        uuid4(),
+        uuid4(),
+        uuid4(),
+    )
+    message_id = uuid4()
+    client = RpcClientFake([str(message_id)])
+    store = SupabaseConversationStore(client)
+
+    appended = await store.append_assistant_message(
+        conversation_id=conversation_id,
+        organization_id=organization_id,
+        user_id=user_id,
+        request_id=request_id,
+        content="Trusted assistant response",
+    )
+
+    assert appended == message_id
+    assert client.calls[0][0] == "append_agent_assistant_message"
+    assert client.calls[0][1] == {
+        "p_conversation_id": str(conversation_id),
+        "p_organization_id": str(organization_id),
+        "p_user_id": str(user_id),
+        "p_request_id": str(request_id),
+        "p_content": "Trusted assistant response",
+    }
+    # None selects the server-held service-role bearer in SupabaseRestClient.
+    assert client.calls[0][2] is None
+
+
+@pytest.mark.asyncio
 async def test_store_maps_postgrest_idempotency_conflict_to_domain_error():
     request = httpx.Request("POST", "https://project.supabase.co/rest/v1/rpc/append_agent_message")
     response = httpx.Response(409, request=request)
