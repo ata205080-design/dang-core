@@ -258,10 +258,9 @@ class ApiFunctionExecutor:
                 trust_env=False,
                 transport=self._transport,
                 proxy=self._proxy_url,
-            ) as client:
-                async with client.stream(
-                    "POST", target.url, content=body, headers=headers
-                ) as response:
+            ) as client, client.stream(
+                "POST", target.url, content=body, headers=headers
+            ) as response:
                     if response.status_code < 200 or response.status_code >= 300:
                         return ExecutorResult(
                             status="accepted",
