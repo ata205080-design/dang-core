@@ -46,7 +46,7 @@ def test_fingerprint_changes_when_any_execution_context_changes(
 def test_fingerprint_rejects_non_string_context(
     field: str, invalid_value: object
 ) -> None:
-    with pytest.raises(ValueError, match="context must be a string"):
+    with pytest.raises(TypeError, match="context must be a string"):
         request_fingerprint(
             user_request="Check inventory",
             language="en",
