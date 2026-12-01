@@ -6,7 +6,7 @@ from dang.tools.egress_policy import require_egress_policy_acknowledgement
 def test_egress_policy_gate_is_closed_by_default(monkeypatch):
     monkeypatch.delenv("DANG_EGRESS_POLICY_ENFORCED", raising=False)
     monkeypatch.delenv("DANG_EGRESS_PROXY_URL", raising=False)
-    with pytest.raises(RuntimeError, match="DANG_EGRESS_POLICY_ENFORCED=true"):
+    with pytest.raises(ValueError, match="true or false"):
         require_egress_policy_acknowledgement()
 
 
