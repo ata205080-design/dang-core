@@ -233,6 +233,7 @@ $test$;
 
 -- The server-side service role is the only principal allowed to append assistant output.
 set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
 
 do $assistant_write_test$
 declare
@@ -287,6 +288,7 @@ end;
 $assistant_write_test$;
 
 set local role authenticated;
+select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config(
     'request.jwt.claim.sub',
     'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
