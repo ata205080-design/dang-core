@@ -573,8 +573,11 @@ def build_agent_core_runtime(
 
     model_router, routing_policy = build_model_router_from_environment(settings)
     if tool_registry is None:
-        webhook_url = settings.dang_n8n_webhook_url.strip()
-        shared_secret = settings.dang_n8n_shared_secret.get_secret_value()
+        from dang.integrations.n8n.config import N8nIntegrationSettings
+
+        n8n_settings = N8nIntegrationSettings()
+        webhook_url = n8n_settings.webhook_url.strip()
+        shared_secret = n8n_settings.shared_secret.get_secret_value()
         if bool(webhook_url) != bool(shared_secret):
             raise RuntimeError(
                 "DANG_N8N_WEBHOOK_URL and DANG_N8N_SHARED_SECRET must be configured together"
