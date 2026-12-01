@@ -5,6 +5,7 @@ import re
 
 import httpx
 
+from dang.models.execution import model_supports_text_generation
 from dang.providers.contracts import (
     GenerationRequest,
     GenerationResponse,
@@ -13,7 +14,6 @@ from dang.providers.contracts import (
     ProviderResponseInvalidError,
     ProviderUnavailableError,
 )
-from dang.models.execution import model_supports_text_generation
 from dang.providers.http_base import _HTTPProvider, validate_provider_base_url
 
 
