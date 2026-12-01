@@ -144,7 +144,7 @@ class RunRecoveryCoordinator:
                         action=RecoveryAction.WAIT_FOR_EXTERNAL_EXECUTION,
                         next_step_index=index,
                         external_execution_id=execution_id,
-                        reason="The original n8n execution is still active",
+                        reason="The original external execution is still active",
                     )
                 if normalized == "success":
                     if not external.result_available or not external.evidence_reference:
@@ -154,7 +154,7 @@ class RunRecoveryCoordinator:
                             next_step_index=index,
                             external_execution_id=execution_id,
                             reason=(
-                                "n8n reports success but no verifiable result evidence "
+                                "The external provider reports success but no verifiable result evidence "
                                 "is available"
                             ),
                         )
