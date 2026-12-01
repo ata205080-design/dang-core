@@ -68,10 +68,10 @@ class OutboxBatchReport:
 class OperationOutboxWorker:
     """Processes accepted operations without blind retries after ambiguous crashes."""
 
-    _TERMINAL = {"succeeded", "final_failure", "cancelled", "unknown_outcome"}
-    _ALLOWED_RESULTS = {
+    _TERMINAL = frozenset({"succeeded", "final_failure", "cancelled", "unknown_outcome"})
+    _ALLOWED_RESULTS = frozenset({
         "succeeded", "retryable_failure", "final_failure", "cancelled", "unknown_outcome"
-    }
+    })
 
     def __init__(
         self,
