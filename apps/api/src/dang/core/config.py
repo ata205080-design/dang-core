@@ -155,7 +155,6 @@ class Settings(BaseSettings):
         return normalized
 
     @field_validator(
-        "dang_celery_enabled",
         "dang_recovery_enabled",
         "dang_knowledge_enabled",
         "dang_agent_core_enabled",
