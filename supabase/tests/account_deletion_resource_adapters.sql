@@ -18,7 +18,7 @@ insert into public.agents (organization_id, name, slug, instructions, model_prov
 insert into public.knowledge_documents (id, organization_id, title, source_type, created_by) values
  ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'Tenant Knowledge', 'text', '11111111-1111-4111-8111-111111111111');
 insert into public.agent_runs (organization_id, user_id, request_id, status, request_summary, result_summary, metadata) values
- ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '11111111-1111-4111-8111-111111111111', 'request-1', 'completed', 'private request', 'private result', '{"email":"private@example.invalid"}'::jsonb);
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '11111111-1111-4111-8111-111111111111', 'request-1', 'succeeded', 'private request', 'private result', '{"email":"private@example.invalid"}'::jsonb);
 insert into public.audit_events (organization_id, actor_user_id, event_type, target_type, target_id, details) values
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '11111111-1111-4111-8111-111111111111', 'user.updated', 'user', '11111111-1111-4111-8111-111111111111', '{"email":"private@example.invalid"}'::jsonb);
 insert into public.conversations (id, user_id, title, organization_id) values
