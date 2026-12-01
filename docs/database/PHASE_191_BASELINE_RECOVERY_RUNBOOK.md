@@ -82,7 +82,11 @@ For each file, record where it came from (repository commit/blob, backup name an
 
 Do not edit line endings, formatting, comments, SQL, or timestamps during recovery. If multiple candidate versions exist, preserve all candidates and compare provenance; do not choose one by guessing.
 
-## 5. Handoff and repository gate
+## 5. Important limitation of the automated strict gate
+
+The current `scripts/check_migration_baseline.py --strict` check verifies migration filename inventory, manifest consistency, non-empty files, and rejects a small set of explicitly marked reconstructed-candidate headers. It does **not** prove byte-for-byte historical authenticity, Git provenance, or equivalence to the original applied SQL. A fabricated non-empty file without those marker strings could satisfy the current presence check. Therefore, a green strict gate is necessary but not sufficient evidence of successful recovery. Human provenance review and comparison against an authoritative original/backup are mandatory.
+
+## 6. Handoff and repository gate
 
 Once all seven original files are recovered and provenance is recorded:
 
@@ -95,10 +99,10 @@ Once all seven original files are recovered and provenance is recorded:
 
 The strict gate and disposable replay are not authorization to migrate the canonical Supabase project.
 
-## Stop conditions
+## 7. Stop conditions
 
 Stop and report blocked if any file is missing, provenance is unclear, multiple candidates conflict, hashes change unexpectedly, or the strict baseline gate fails. Never synthesize SQL from live schema, never create empty placeholders, and never run a production migration as part of recovery.
 
-## Current outcome
+## 8. Current outcome
 
 This document provides a reproducible recovery procedure. It does not claim that any baseline file has been found or restored. Phase 191 remains blocked until the seven exact original files are supplied and verified.
