@@ -36,7 +36,7 @@ def build_knowledge_scheduler(
     async def poll_knowledge_queue() -> None:
         try:
             report = await worker.run_batch(limit=batch_size)
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception("Scheduled DANG knowledge ingestion poll failed")
             return
         logger.info(
