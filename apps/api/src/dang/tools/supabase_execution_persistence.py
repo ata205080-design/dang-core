@@ -211,7 +211,7 @@ class SupabaseExecutionPersistence:
             raise TypeError("Run suspension snapshot must be a JSON object")
         snapshot_version = snapshot.get("version")
         if not isinstance(snapshot_version, int) or isinstance(snapshot_version, bool):
-            raise ValueError("Run suspension snapshot version must be an integer")
+            raise TypeError("Run suspension snapshot version must be an integer")
         if snapshot_version < 1:
             raise ValueError("Run suspension snapshot version must be positive")
         if snapshot_version > 2147483647:
