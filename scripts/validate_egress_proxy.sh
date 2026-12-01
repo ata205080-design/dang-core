@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-: "${PROXY_URL:?Set PROXY_URL to the local test proxy URL, e.g. http://127.0.0.1:3128}"
 : "${ALLOWED_TEST_FQDN:?Set ALLOWED_TEST_FQDN to an exact FQDN present in the deployed allowlist}"
 : "${BLOCKED_TEST_FQDN:?Set BLOCKED_TEST_FQDN to a resolvable FQDN absent from the allowlist}"
 
@@ -11,6 +10,18 @@ ALLOWLIST="$ROOT/deploy/egress-proxy/allowed_domains.example.txt"
 SQUID_BIN="${SQUID_BIN:-squid}"
 TMP_DIR="$(mktemp -d)"
 SQUID_PID=""
+
+# Use a dedicated ephemeral loopback port so package-managed Squid cannot
+# satisfy probes intended for this isolated test process.
+TEST_PORT="$(python3 - <<'PY'
+import socket
+with socket.socket() as sock:
+    sock.bind(("127.0.0.1", 0))
+    print(sock.getsockname()[1])
+PY
+)"
+PROXY_URL="http://127.0.0.1:$TEST_PORT"
+TEST_ALLOWLIST="$TMP_DIR/allowed_domains.txt"
 
 cleanup() {
   if [[ -n "$SQUID_PID" ]] && kill -0 "$SQUID_PID" 2>/dev/null; then
@@ -36,13 +47,30 @@ for command in "$SQUID_BIN" curl python3 grep; do
   }
 done
 
-# Run an isolated loopback-only test instance using the same policy file.
+# Run an isolated loopback-only test instance using the same policy rules.
+# The temporary allowlist contains only the selected approved test hostname.
 # No container engine or privileged network namespace is required.
+python3 - "$ALLOWED_TEST_FQDN" <<'PY'
+import ipaddress
+import re
+import sys
+
+hostname = sys.argv[1]
+if not re.fullmatch(r"(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}", hostname):
+    raise SystemExit("ALLOWED_TEST_FQDN must be a valid exact DNS hostname")
+try:
+    ipaddress.ip_address(hostname)
+except ValueError:
+    pass
+else:
+    raise SystemExit("ALLOWED_TEST_FQDN must be a hostname, not an IP literal")
+PY
+printf '%s\\n' "$ALLOWED_TEST_FQDN" > "$TEST_ALLOWLIST"
 TEST_CONFIG="$TMP_DIR/squid.conf"
-sed \
-  -e 's|http_port 0.0.0.0:3128|http_port 127.0.0.1:3128|' \
-  -e 's|acl dang_clients src 172.30.0.0/16|acl dang_clients src 127.0.0.1/32|' \
-  -e "s|/etc/squid/allowed_domains.txt|$ALLOWLIST|" \
+sed \\
+  -e "s|http_port 0.0.0.0:3128|http_port 127.0.0.1:$TEST_PORT|" \\
+  -e 's|acl dang_clients src 172.30.0.0/16|acl dang_clients src 127.0.0.1/32|' \\
+  -e "s|/etc/squid/allowed_domains.txt|$TEST_ALLOWLIST|" \\
   "$SOURCE_CONFIG" > "$TEST_CONFIG"
 cat >> "$TEST_CONFIG" <<EOF
 cache_log $TMP_DIR/cache.log
