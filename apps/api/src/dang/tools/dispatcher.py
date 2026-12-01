@@ -639,6 +639,9 @@ class ToolDispatcher:
                             "tool_version": tool.version,
                             "arguments": request.arguments,
                             "idempotency_key": request.idempotency_key,
+                            "original_request_id": str(context.request_id),
+                            "organization_id": str(context.organization_id),
+                            "actor_user_id": str(context.user_id),
                         },
                     )
                 return ToolExecutionResult(
