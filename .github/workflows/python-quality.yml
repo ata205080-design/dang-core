@@ -151,10 +151,6 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/billing_foundation.sql
       - name: Apply trusted billing usage metering RPC
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127093000_dang_billing_usage_metering.sql
-      - name: Apply trusted server billing usage and canonical RTDN status hardening
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201110000_dang_billing_trusted_usage_and_rtdn_status.sql
-      - name: Test server-priced usage metering and idempotent ledgering
-        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/billing_usage_metering.sql
       - name: Apply Google Play subscription lifecycle migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127120000_dang_google_play_subscription_lifecycle.sql
       - name: Apply Google Play purchase cancellation migration
@@ -171,6 +167,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127130000_dang_google_play_rtdn_processing.sql
       - name: Apply Google Play RTDN event ordering migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128170000_dang_google_play_rtdn_ordering.sql
+      - name: Apply trusted server billing usage and canonical RTDN status hardening
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201110000_dang_billing_trusted_usage_and_rtdn_status.sql
+      - name: Test server-priced usage metering and idempotent ledgering
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/billing_usage_metering.sql
       - name: Test Google Play RTDN service-role lifecycle processing
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_rtdn_processing.sql
       - name: Test Google Play RTDN event ordering and canonical canceled status
