@@ -130,7 +130,7 @@ class SupabaseOperationLedger:
     def _datetime(value: object, field: str) -> datetime:
         if not isinstance(value, str):
             raise TypeError(f"{field} must be an ISO timestamp")
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return datetime.fromisoformat(value)
 
     async def accept(
         self,
