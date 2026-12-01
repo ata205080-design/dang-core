@@ -120,12 +120,11 @@ class N8nAdapter:
                 trust_env=False,
                 transport=self._transport,
                 proxy=self._proxy_url,
-            ) as client:
-                async with client.stream(
-                    "POST",
-                    self._url,
-                    content=body,
-                    headers=self._headers(),
+            ) as client, client.stream(
+                "POST",
+                self._url,
+                content=body,
+                headers=self._headers(),
                 ) as response:
                     if response.status_code < 200 or response.status_code >= 300:
                         return N8nResult(
