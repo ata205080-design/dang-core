@@ -41,6 +41,9 @@ class ApprovalPersistenceFake:
     async def get_approval(self, *, organization_id, approval_id):
         return None
 
+    async def get_approval_request_snapshot(self, **kwargs):
+        return None
+
     async def create_approval_request(self, **kwargs):
         self.created_approval_requests.append(kwargs)
         return uuid4()
@@ -145,6 +148,9 @@ async def test_accept_operation_creates_approval_and_does_not_enqueue_before_app
         "tool_version": tool.version,
         "arguments": request.arguments,
         "idempotency_key": request.idempotency_key,
+        "original_request_id": str(context.request_id),
+        "organization_id": str(context.organization_id),
+        "actor_user_id": str(context.user_id),
     }
     assert ledger.calls == []
     assert executor.calls == 0
@@ -196,6 +202,7 @@ async def test_accept_operation_enqueues_only_after_matching_second_party_approv
                 "organization_id": str(context.organization_id),
                 "actor_user_id": str(context.user_id),
                 "arguments": request.arguments,
+                "idempotency_key": request.idempotency_key,
             },
             sort_keys=True,
             separators=(",", ":"),
@@ -218,13 +225,19 @@ async def test_accept_operation_enqueues_only_after_matching_second_party_approv
         async def get_approval(self, *, organization_id, approval_id):
             return approval
 
-        async def get_approval_execution_snapshot(self, **kwargs):
+        async def get_approval_request_snapshot(self, **kwargs):
             return {
                 "tool_id": tool.tool_id,
                 "tool_version": tool.version,
                 "arguments": request.arguments,
                 "idempotency_key": request.idempotency_key,
+                "original_request_id": str(context.request_id),
+                "organization_id": str(context.organization_id),
+                "actor_user_id": str(context.user_id),
             }
+
+        async def get_approval_execution_snapshot(self, **kwargs):
+            return await self.get_approval_request_snapshot(**kwargs)
 
     ledger = OperationLedgerFake()
     dispatcher = ToolDispatcher(
