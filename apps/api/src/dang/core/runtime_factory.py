@@ -24,7 +24,6 @@ from dang.providers.routing import ModelRouter, ModelRoutingPolicy
 from dang.tools.adapters.api import ApiFunctionExecutor, ApiTarget
 from dang.tools.adapters.local import LocalFunctionExecutor, LocalTool
 from dang.tools.adapters.mcp import McpFunctionExecutor, McpTarget
-from dang.tools.adapters.n8n import N8nAdapter
 from dang.tools.adapters.routing import ProviderRoutingExecutor
 from dang.tools.egress_policy import require_egress_policy_acknowledgement
 from dang.tools.approvals import ApprovalStore
@@ -597,7 +596,9 @@ def build_agent_core_runtime(
         if local_tools is not None:
             provider_adapters["local"] = LocalFunctionExecutor(local_tools)
         if webhook_url and shared_secret:
-            provider_adapters["n8n"] = N8nAdapter(
+            from dang.integrations.n8n import build_adapter as build_n8n_adapter
+
+            provider_adapters["n8n"] = build_n8n_adapter(
                 webhook_url=webhook_url,
                 shared_secret=shared_secret,
                 proxy_url=egress_proxy_url,
