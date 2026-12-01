@@ -67,4 +67,4 @@ The embedding server exposes `GET /health` and the private `POST /embed` contrac
 6. Run a Persian, Arabic, and English retrieval query and verify that no other tenant's document can be returned.
 7. Verify worker restart, lease expiry, retry, and terminal failure behavior before production use.
 
-Do not enable the n8n workflows or customer traffic until the authenticated Gateway-to-Core-to-n8n path and approval gates have passed end-to-end tests.
+Do not enable customer traffic until the authenticated FastAPI-to-Agent-Core-to-Python-tool path and approval gates have passed end-to-end tests.

@@ -2,7 +2,7 @@
 
 ## Scope
 
-Billing is an isolated bounded context. It does not replace Agent Core, RAG, Planner, Guardrails, Loop, Executor, n8n, identity, or existing RBAC contracts. This foundation is additive and is not enabled by default.
+Billing is an isolated bounded context. It does not replace Agent Core, RAG, Planner, Guardrails, Loop, Executor, identity, or existing RBAC contracts. This foundation is additive and is not enabled by default.
 
 ## Components
 

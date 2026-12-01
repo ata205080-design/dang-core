@@ -8,8 +8,8 @@ If the database rejects the current fencing token, the worker reports `lease_los
 
 ## External side-effect safety
 
-Cancelling the local task does not prove that an external n8n execution was cancelled. A timeout or lost lease after dispatch is an ambiguous external outcome. The next recovery attempt must inspect the persisted external execution ID and obtain evidence before considering a retry. The worker must not blindly replay a side-effecting operation.
+Cancelling the local task does not prove that an external provider execution was cancelled. A timeout or lost lease after dispatch is an ambiguous external outcome. The next recovery attempt must inspect the persisted external execution ID and obtain evidence before considering a retry. The worker must not blindly replay a side-effecting operation.
 
 ## Limits
 
-The heartbeat improves lease ownership for long-running recovery operations but is not a distributed transaction with n8n. The database fencing token protects database step transitions; external tools still require stable idempotency keys and result observation.
+The heartbeat improves lease ownership for long-running recovery operations but is not a distributed transaction with an external provider. The database fencing token protects database step transitions; external tools still require stable idempotency keys and result observation.

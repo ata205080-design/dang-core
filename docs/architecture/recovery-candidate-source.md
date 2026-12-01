@@ -15,7 +15,7 @@ The SQL function:
 
 Candidate discovery is not a claim. Multiple schedulers may discover the same run. The worker must still call `claim_agent_run`, which is the authoritative atomic lease operation. Only the winner proceeds.
 
-This source must be constructed with a server-side Supabase service-role client. Never expose that client or its key to a browser, n8n input, or tenant-controlled workflow.
+This source must be constructed with a server-side Supabase service-role client. Never expose that client or its key to a browser, model input, or tenant-controlled workflow.
 
 ## Deployment gate
 
