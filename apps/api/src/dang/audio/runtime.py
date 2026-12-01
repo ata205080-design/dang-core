@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from dang.core.config import Settings, get_settings
 from dang.audio.contracts import (
     AudioAnalysis,
     AudioInput,
@@ -24,6 +23,7 @@ from dang.audio.google import (
     GoogleGeminiEnterpriseTTS,
     GoogleGeminiTextToSpeech,
 )
+from dang.core.config import Settings, get_settings
 from dang.models.execution import ModelExecutionRegistry, ModelExecutionRoute
 
 
