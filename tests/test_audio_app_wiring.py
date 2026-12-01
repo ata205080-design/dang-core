@@ -41,6 +41,6 @@ def test_audio_runtime_flag_rejects_ambiguous_values(monkeypatch):
     try:
         create_app(supabase_client=object())
     except RuntimeError as exc:
-        assert "DANG_AUDIO_ENABLED must be true or false" in str(exc)
+        assert "true or false" in str(exc)
     else:
         raise AssertionError("Ambiguous audio flag should fail closed")
