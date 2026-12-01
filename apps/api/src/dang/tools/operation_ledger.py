@@ -10,7 +10,6 @@ from uuid import UUID
 
 from dang.integrations.supabase_rest import SupabaseRestClient
 
-
 _SENSITIVE_RESULT_KEY_PARTS = (
     "password",
     "secret",

@@ -10,7 +10,6 @@ from dang.audio.contracts import GoogleAccessTokenSource
 from dang.audio.google import GoogleADCAuthTokenSource
 from dang.models.execution import model_supports_text_generation
 
-
 _GEMINI_NAME = re.compile(r"(?:^|/)gemini[-/]", re.IGNORECASE)
 _PREVIEW_MARKERS = ("preview", "experimental", "-exp", "_exp")
 

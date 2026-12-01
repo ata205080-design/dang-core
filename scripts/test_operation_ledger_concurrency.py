@@ -11,7 +11,6 @@ import os
 import subprocess
 import uuid
 
-
 PSQL = ["psql", "-X", "-qAt", "-v", "ON_ERROR_STOP=1"]
 ORG_ID = str(uuid.uuid4())
 ACTOR_ID = str(uuid.uuid4())

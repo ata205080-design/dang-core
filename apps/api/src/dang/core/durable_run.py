@@ -16,7 +16,6 @@ from dang.tools.supabase_execution_persistence import (
     SupabaseExecutionPersistence,
 )
 
-
 _DURABLE_TERMINAL_STATUS_BY_HARNESS_STATE: dict[
     HarnessState, Literal["succeeded", "failed", "blocked", "cancelled"]
 ] = {

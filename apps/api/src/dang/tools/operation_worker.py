@@ -15,7 +15,6 @@ from dang.tools.operation_ledger import (
     SupabaseOperationLedger,
 )
 
-
 logger = logging.getLogger(__name__)
 
 

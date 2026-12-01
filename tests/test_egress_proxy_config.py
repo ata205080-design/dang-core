@@ -3,7 +3,6 @@ from pathlib import Path
 
 import pytest
 
-
 ROOT = Path(__file__).resolve().parents[1]
 PROXY_CONFIG = ROOT / "deploy" / "egress-proxy" / "squid.conf"
 ALLOWLIST_TEMPLATE = ROOT / "deploy" / "egress-proxy" / "allowed_domains.example.txt"

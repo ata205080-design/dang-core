@@ -19,7 +19,6 @@ from jsonschema.validators import validator_for
 
 from dang.tools.contracts import ExecutorResult
 
-
 _MCP_PROTOCOL_VERSION = "2025-06-18"
 _TOOL_NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 
