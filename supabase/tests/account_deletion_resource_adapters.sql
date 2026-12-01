@@ -23,23 +23,18 @@ insert into public.agent_runs (organization_id, user_id, request_id, status, req
  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '22222222-2222-4222-8222-222222222222', 'request-2', 'succeeded', 'other request', 'other result', '{}'::jsonb);
 
 insert into public.approval_requests (
-    organization_id, request_id, requester_id, tool_key, tool_version,
-    payload_fingerprint, status, expires_at
+    organization_id, request_id, requester_id, approver_id, tool_key, tool_version,
+    payload_fingerprint, status, expires_at, decided_at
 ) values (
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'request-1',
-    '11111111-1111-4111-8111-111111111111', 'tool.pending', '1',
-    repeat('a', 64), 'pending', now() + interval '30 minutes'
+    '11111111-1111-4111-8111-111111111111', null, 'tool.pending', '1',
+    repeat('a', 64), 'pending', now() + interval '30 minutes', null
 ), (
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'request-2',
-    '22222222-2222-4222-8222-222222222222', 'tool.approved', '1',
-    repeat('b', 64), 'approved', now() + interval '30 minutes'
+    '22222222-2222-4222-8222-222222222222',
+    '11111111-1111-4111-8111-111111111111', 'tool.approved', '1',
+    repeat('b', 64), 'approved', now() + interval '30 minutes', now()
 );
-
-update public.approval_requests
-   set approver_id = '11111111-1111-4111-8111-111111111111',
-       decided_at = now()
- where organization_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
-   and request_id = 'request-2';
 
 insert into public.agent_operations (
     organization_id, actor_user_id, operation_type, idempotency_key,

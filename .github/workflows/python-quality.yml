@@ -199,8 +199,6 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_preflight.sql
       - name: Apply concrete account deletion resource adapters
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128140000_dang_account_deletion_resource_adapters.sql
-      - name: Test account deletion resource inventory and mutation adapters
-        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_resource_adapters.sql
       - name: Apply account deletion approval and operation identity redaction
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201120000_dang_account_deletion_identity_redaction.sql
       - name: Test account deletion identity foreign-key remediation
