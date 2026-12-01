@@ -36,7 +36,7 @@ def build_operation_scheduler(
     async def poll_operation_outbox() -> None:
         try:
             report = await worker.run_once(limit=batch_size)
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.exception("Scheduled DANG operation outbox poll failed")
             return
         logger.info(
