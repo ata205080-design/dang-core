@@ -3,7 +3,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
 from dataclasses import dataclass
-from typing import Iterator
+from collections.abc import Iterator
 
 from dang.providers.contracts import (
     GenerationRequest,
