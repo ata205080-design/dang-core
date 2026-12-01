@@ -5,7 +5,7 @@ from dang.app import create_app
 
 def test_v1_aggregator_preserves_existing_endpoint_paths() -> None:
     app = create_app(supabase_client=object())
-    paths = {route.path for route in app.routes}
+    paths = set(app.openapi()["paths"])
 
     assert "/v1/audio/transcriptions" in paths
     assert "/v1/knowledge/documents" in paths
