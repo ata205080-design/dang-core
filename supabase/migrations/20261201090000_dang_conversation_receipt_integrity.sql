@@ -59,8 +59,8 @@ begin
     end if;
 
     v_title := pg_catalog.left(
-        pg_catalog.coalesce(
-            pg_catalog.nullif(pg_catalog.btrim(p_title), ''),
+        coalesce(
+            nullif(pg_catalog.btrim(p_title), ''),
             'New conversation'
         ),
         160
