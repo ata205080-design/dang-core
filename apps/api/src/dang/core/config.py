@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     supabase_url: str = ""
     supabase_secret_key: SecretStr = SecretStr("")
 
+    dang_celery_enabled: bool = False
+    dang_celery_broker_url: SecretStr = SecretStr("")
     dang_recovery_enabled: bool = False
     dang_recovery_webhook_key: SecretStr = SecretStr("")
     dang_recovery_batch_limit: int = 25
@@ -153,6 +155,7 @@ class Settings(BaseSettings):
         return normalized
 
     @field_validator(
+        "dang_celery_enabled",
         "dang_recovery_enabled",
         "dang_knowledge_enabled",
         "dang_agent_core_enabled",
@@ -268,6 +271,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "dang_audio_enabled",
+        "dang_celery_enabled",
         "dang_operation_worker_enabled",
         "dang_operation_scheduler_enabled",
         "dang_knowledge_worker_enabled",
@@ -304,6 +308,8 @@ class Settings(BaseSettings):
             not self.supabase_url or not self.supabase_secret_key.get_secret_value()
         ):
             raise ValueError("SUPABASE_URL and SUPABASE_SECRET_KEY must be configured")
+        if self.dang_celery_enabled and not self.dang_celery_broker_url.get_secret_value():
+            raise ValueError("DANG_CELERY_ENABLED requires DANG_CELERY_BROKER_URL")
         if self.dang_recovery_enabled and not self.dang_recovery_webhook_key.get_secret_value():
             raise ValueError("DANG_RECOVERY_ENABLED requires DANG_RECOVERY_WEBHOOK_KEY")
         if self.dang_recovery_batch_limit < 1:
