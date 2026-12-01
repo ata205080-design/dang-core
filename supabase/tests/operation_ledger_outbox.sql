@@ -500,6 +500,7 @@ begin
      where operation_id = v_other_operation_id;
     update public.agent_outbox
        set status = 'processing',
+           delivered_at = null,
            attempt_count = max_attempts,
            lease_token = gen_random_uuid(),
            lease_worker_id = 'crashed-worker',
