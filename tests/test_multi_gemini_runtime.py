@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import pytest
 from typing import ClassVar
+
+import pytest
 
 from dang.core.runtime_factory import build_model_router_from_environment
 from dang.providers.contracts import ChatMessage, GenerationRequest
