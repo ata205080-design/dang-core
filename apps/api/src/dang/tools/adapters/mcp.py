@@ -6,8 +6,9 @@ import json
 import re
 import socket
 from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping
 from types import MappingProxyType
-from typing import Any, Callable, Mapping
+from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
 
