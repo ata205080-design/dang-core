@@ -1,4 +1,5 @@
 import asyncio
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -24,6 +25,7 @@ class PersistenceFake:
             run_id=kwargs["run_id"],
             lease_token=uuid4(),
             worker_id=kwargs["worker_id"],
+            expires_at=datetime.now(UTC) + timedelta(seconds=60),
         )
 
     async def renew_run_lease(self, **kwargs):
