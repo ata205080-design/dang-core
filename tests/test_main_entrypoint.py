@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-import dang.main as main
+from dang import main
 
 
 def test_main_exposes_explicit_fastapi_factory_alias() -> None:
