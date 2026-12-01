@@ -574,14 +574,41 @@ async def test_accept_operation_preserves_matching_pending_approval_id(durable_s
 async def test_durable_approval_allows_new_transport_request_id_with_original_snapshot_binding(
     durable_setup,
 ):
+    import hashlib
+    import json
+
     context, registry, idempotency, approvals, request, executor = durable_setup
+    tool = await registry.get(context.organization_id, request.tool_id)
+    tool = tool.model_copy(update={"approval_required": True})
+    registry = InMemoryToolRegistry([tool])
+    fingerprint = hashlib.sha256(
+        json.dumps(
+            {
+                "tool_id": tool.tool_id,
+                "version": tool.version,
+                "execution_provider": tool.execution_provider,
+                "workflow_id": tool.workflow_id,
+                **(
+                    {"execution_target_ref": tool.execution_target_ref}
+                    if tool.execution_target_ref is not None
+                    else {}
+                ),
+                "organization_id": str(context.organization_id),
+                "actor_user_id": str(context.user_id),
+                "arguments": request.arguments,
+                "idempotency_key": request.idempotency_key,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+    ).hexdigest()
     approval = ApprovalRecord(
         approval_id=uuid4(),
         organization_id=context.organization_id,
         request_id=context.request_id,
         requester_id=context.user_id,
         approver_id=uuid4(),
-        payload_fingerprint="unused-by-this-fixture",
+        payload_fingerprint=fingerprint,
         tool_id=request.tool_id,
         tool_version=request.tool_version,
         approved=True,
