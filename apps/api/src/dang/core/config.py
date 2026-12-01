@@ -55,8 +55,6 @@ class Settings(BaseSettings):
     dang_egress_policy_enforced: bool = False
     dang_egress_proxy_url: str = ""
 
-    dang_n8n_webhook_url: str = ""
-    dang_n8n_shared_secret: SecretStr = SecretStr("")
     dang_api_targets_json: str = ""
     dang_mcp_targets_json: str = ""
 
