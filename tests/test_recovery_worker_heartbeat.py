@@ -40,6 +40,10 @@ class PersistenceFake:
                 if self.renew_outcome == RunLeaseOutcome.ACQUIRED
                 else None
             ),
+            worker_id=kwargs["worker_id"],
+            expires_at=(datetime.now(UTC) + timedelta(seconds=60))
+            if self.renew_outcome == RunLeaseOutcome.ACQUIRED
+            else None,
         )
 
     async def release_run_lease(self, **kwargs):
