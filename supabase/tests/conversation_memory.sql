@@ -214,24 +214,79 @@ begin
         raise exception 'Conversation context did not return the expected memory and message';
     end if;
 
-    perform public.append_agent_message(
-        v_conversation_id,
-        v_organization_id,
-        'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
-        'assistant',
-        'The leave policy provides 20 days.'
-    );
-
-    select count(*) into v_row_count
-      from public.messages
-     where conversation_id = v_conversation_id;
-
-    if v_row_count <> 2 then
-        raise exception 'Assistant message was not persisted';
-    end if;
+    -- User-scoped callers must not be able to forge assistant messages.
+    begin
+        perform public.append_agent_message(
+            v_conversation_id,
+            v_organization_id,
+            'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+            'assistant',
+            'Forged assistant response'
+        );
+        raise exception 'Authenticated user unexpectedly appended an assistant message';
+    exception
+        when insufficient_privilege then
+            null;
+    end;
 end;
 $test$;
 
+-- The server-side service role is the only principal allowed to append assistant output.
+set local role service_role;
+
+do $assistant_write_test$
+declare
+    v_conversation_id uuid :=
+        current_setting('dang.test_conversation_id', true)::uuid;
+    v_organization_id constant uuid := '11111111-1111-4111-8111-111111111111';
+    v_user_id constant uuid := 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    v_request_id constant uuid := 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    v_message_id uuid;
+    v_replayed_id uuid;
+    v_count integer;
+begin
+    v_message_id := public.append_agent_assistant_message(
+        v_conversation_id,
+        v_organization_id,
+        v_user_id,
+        v_request_id,
+        'The leave policy provides 20 days.'
+    );
+    v_replayed_id := public.append_agent_assistant_message(
+        v_conversation_id,
+        v_organization_id,
+        v_user_id,
+        v_request_id,
+        'The leave policy provides 20 days.'
+    );
+    if v_message_id is null or v_replayed_id <> v_message_id then
+        raise exception 'Trusted assistant append was not idempotent';
+    end if;
+
+    begin
+        perform public.append_agent_assistant_message(
+            v_conversation_id,
+            v_organization_id,
+            v_user_id,
+            v_request_id,
+            'Different assistant response'
+        );
+        raise exception 'Assistant request ID reuse with changed content unexpectedly succeeded';
+    exception
+        when unique_violation then
+            null;
+    end;
+
+    select count(*) into v_count
+      from public.messages
+     where conversation_id = v_conversation_id;
+    if v_count <> 2 then
+        raise exception 'Assistant retry created duplicate or missing message rows';
+    end if;
+end;
+$assistant_write_test$;
+
+set local role authenticated;
 select set_config(
     'request.jwt.claim.sub',
     'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
