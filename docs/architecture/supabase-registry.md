@@ -1,36 +1,36 @@
 # Supabase Tool Registry Adapter
 
-## Existing Schema Mapping
+## Current registry boundary
 
-The adapter reads the existing `public.tool_registry` and `public.workflow_registry` tables. It does not create or alter database objects.
+The backend reads enabled tool definitions from the tenant-scoped `public.tool_registry` table. Every lookup is filtered by the authenticated organization ID. The registry does not resolve execution through a second workflow table.
 
-Tool mapping:
+## Tool mapping
 
 - `tool_key` -> `ToolDefinition.tool_id`
 - `description` -> `description`
 - `is_enabled` -> `enabled`
 - `risk_level` -> `risk_level`
 - `required_roles` -> `allowed_roles`
-- `config.workflow_key` -> workflow registry lookup
+- `config.execution_provider` -> execution provider; defaults to `local`
+- `config.execution_target_ref` -> server-resolved target reference for API/MCP providers
 - `config.input_schema` -> strict JSON input schema
+- `config.output_schema` -> optional strict JSON output schema
 - `config.version` -> tool version
 - `config.approval_required` -> human approval policy
 
-Workflow mapping:
+## Provider rules
 
-- `workflow_key` -> registered workflow key
-- `n8n_workflow_id` -> executor workflow identifier
-- `is_enabled` -> execution allowlist
-- `risk_level` -> workflow risk ceiling
+Only `local`, `api`, and `mcp` are accepted.
+
+- Local tools are resolved only from explicit server-code registrations and cannot carry a remote target reference.
+- API and MCP tools require a non-empty target reference. The reference is resolved from trusted server-side configuration and secrets.
+- Endpoint URLs, credentials, headers, and arbitrary Python import paths are never accepted from tenant-controlled tool arguments or model output.
+- No provider fallback is permitted.
 
 ## Security
 
-The server-side secret key bypasses RLS. It must never be exposed to the browser or model. The adapter therefore enforces an explicit organization filter on every read and requires the organization identifier to originate from the trusted authenticated execution context.
+The server-side Supabase key bypasses RLS. It must never be exposed to the browser or model. Every registry read must be tenant-scoped and the organization identifier must originate from trusted authenticated execution context.
 
-The production deployment must additionally use a restricted database role or an RLS-preserving user JWT where practical. This adapter is a backend-only privileged integration and must not be treated as a user-facing database client.
+This adapter is backend-only. Do not treat it as a user-facing database client. Any schema change requires exact historical migration sources and a separately reviewed migration plan.
 
-## Required Registry Data
-
-A tool row must contain a JSON object in `config` with `workflow_key` and `input_schema`. The linked workflow must be enabled and have a non-empty `n8n_workflow_id`. Missing or disabled workflow mappings fail closed.
-
-No live registry rows are inserted by this change. Existing tables were empty during the read-only schema audit.
+The current implementation reads existing tool rows only; it does not create, update, or delete production registry records.

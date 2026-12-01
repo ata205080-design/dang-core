@@ -1,29 +1,32 @@
 # Agent Core runtime configuration
 
-The Agent Core runtime is opt-in. Set \`DANG_AGENT_CORE_ENABLED=true\` only after the Supabase execution migrations, n8n webhook verification, model providers and knowledge services have been configured.
+Agent Core is an opt-in FastAPI runtime. Enable it only after the canonical Supabase configuration, model provider, knowledge runtime, and required database contracts have been verified.
 
-Required settings:
+## Required settings
 
-- \`DANG_AGENT_CORE_ENABLED=true\`
-- \`DANG_KNOWLEDGE_ENABLED=true\`
-- \`DANG_LLM_LANGUAGES\`: explicit comma-separated language codes, for example \`fa,en,ar\`
+- `DANG_AGENT_CORE_ENABLED=true`
+- `DANG_KNOWLEDGE_ENABLED=true`
+- `DANG_LLM_LANGUAGES`: explicit comma-separated language codes, for example `fa,en,ar`
 - At least one model provider:
-  - Gemini: \`DANG_LLM_GEMINI_API_KEY\` and \`DANG_LLM_GEMINI_MODEL\`
-  - OpenAI-compatible: \`DANG_LLM_OPENAI_BASE_URL\` and \`DANG_LLM_OPENAI_MODEL\`; API key is optional for trusted local endpoints
-  - Ollama: \`DANG_LLM_OLLAMA_BASE_URL\` and \`DANG_LLM_OLLAMA_MODEL\`
-- \`DANG_N8N_WEBHOOK_URL\`: HTTPS webhook endpoint
-- \`DANG_N8N_SHARED_SECRET\`: at least 32 characters
+  - Gemini: `DANG_LLM_GEMINI_API_KEY` and `DANG_LLM_GEMINI_MODEL`
+  - OpenAI-compatible: `DANG_LLM_OPENAI_BASE_URL` and `DANG_LLM_OPENAI_MODEL`; API key is optional only for trusted local endpoints
+  - Ollama: `DANG_LLM_OLLAMA_BASE_URL` and `DANG_LLM_OLLAMA_MODEL`
 
-Optional model policy:
+## Tool execution
 
-- \`DANG_LLM_PREFERRED_PROVIDERS\`: ordered comma-separated provider IDs
-- \`DANG_LLM_ALLOWED_PROVIDERS\`: provider allowlist
-- \`DANG_LLM_ALLOW_CLOUD\`: default \`true\`
-- \`DANG_LLM_REQUIRE_LOCAL\`: default \`false\`
-- \`DANG_LLM_MAX_OUTPUT_TOKENS\`: default \`8192\`
+- Local tools are explicit server-code callables registered at runtime. Tenant configuration and model output cannot select Python imports, modules, or arbitrary callables.
+- Remote API and MCP tools are optional and use tenant-scoped, server-resolved target references from `DANG_API_TARGETS_JSON` and `DANG_MCP_TARGETS_JSON`.
+- Remote targets require `DANG_EGRESS_POLICY_ENFORCED=true` and an explicit `DANG_EGRESS_PROXY_URL`. Keep the attestation false until the proxy's deployed ACL and connection-time destination controls have been independently verified.
+- The only supported execution providers are `local`, `api`, and `mcp`. Missing or unconfigured targets fail closed; there is no implicit fallback.
 
-Restricted data is local-only regardless of the general cloud setting. The language list is a routing configuration, not evidence of language quality; production language support still requires benchmark acceptance.
+## Model policy
 
-The n8n adapter signs the exact JSON request body with HMAC-SHA256 using \`X-DANG-Timestamp\` and \`X-DANG-Signature\`. The receiving n8n workflow or gateway must verify the signature, enforce a short timestamp window, and reject replayed requests before this runtime is enabled. This code does not activate, publish or modify any n8n workflow.
+- `DANG_LLM_PREFERRED_PROVIDERS`: ordered comma-separated provider IDs
+- `DANG_LLM_ALLOWED_PROVIDERS`: provider allowlist
+- `DANG_LLM_ALLOW_CLOUD`: default `true`
+- `DANG_LLM_REQUIRE_LOCAL`: default `false`
+- `DANG_LLM_MAX_OUTPUT_TOKENS`: default `8192`
 
-Supabase execution persistence is used for durable idempotency and approvals. The in-memory idempotency adapter is only a dispatcher fallback and is not the production source of truth while Supabase persistence is configured.
+Restricted data remains subject to the local-only policy regardless of general cloud settings. A configured language list is not evidence of language quality; each supported language still requires benchmark acceptance.
+
+Supabase execution persistence is the durable source of truth for approvals, idempotency, and operation state. In-memory stores are test-only fallbacks and must not be treated as production persistence.
