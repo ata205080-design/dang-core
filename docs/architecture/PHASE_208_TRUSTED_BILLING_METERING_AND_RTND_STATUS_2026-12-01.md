@@ -60,7 +60,7 @@ No manual workflow rerun was triggered.
 - Internal server-side metering RPC is restricted to service_role.
 - AgentCore telemetry-to-metering integration remains **not implemented** and must be completed before enabling billable usage.
 - Google Play status spelling is aligned in the SQL RTDN contract.
-- Seven authoritative historical baseline SQL sources remain missing. The 47 timestamped feature migrations plus those seven sources produce a 54-file complete-source requirement; disposable CI success does not prove canonical database equivalence.
+- Seven authoritative historical baseline SQL sources remain missing. The 46 timestamped feature migrations plus those seven sources produce a 53-file complete-source requirement; disposable CI success does not prove canonical database equivalence.
 - PR #7 remains open, Draft, unmerged, and based on `feature/dang-core-google-audio-integration`.
 
 ## 7. Outcome
