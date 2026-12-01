@@ -52,6 +52,7 @@ async def test_local_executor_runs_through_dispatcher_policy_and_idempotency():
         allowed_roles={"operator"},
         risk_level=RiskLevel.LOW,
         execution_provider="local",
+        execution_target_ref="local:inventory",
         input_schema={
             "type": "object",
             "properties": {"warehouse_id": {"type": "string"}},
@@ -107,6 +108,7 @@ async def test_local_executor_is_not_called_when_dispatcher_denies_role():
         allowed_roles={"operator"},
         risk_level=RiskLevel.LOW,
         execution_provider="local",
+        execution_target_ref="local:inventory",
         input_schema={"type": "object", "additionalProperties": False},
     )
     dispatcher = ToolDispatcher(
