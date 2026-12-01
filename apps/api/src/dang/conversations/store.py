@@ -28,7 +28,7 @@ class SupabaseConversationStore:
     def __init__(self, client: SupabaseRestClient) -> None:
         self._client = client
 
-    async def _rpc(self, function_name: str, payload: dict, access_token: str):
+    async def _rpc(self, function_name: str, payload: dict, access_token: str | None):
         try:
             return await self._client.rpc(
                 function_name,
@@ -71,7 +71,7 @@ class SupabaseConversationStore:
         conversation_id: UUID,
         organization_id: UUID,
         request_id: UUID,
-        role: Literal["user", "assistant"],
+        role: Literal["user"],
         content: str,
         access_token: str,
     ) -> UUID:
@@ -87,6 +87,28 @@ class SupabaseConversationStore:
             access_token,
         )
         return _uuid_result(result, "message")
+
+    async def append_assistant_message(
+        self,
+        *,
+        conversation_id: UUID,
+        organization_id: UUID,
+        user_id: UUID,
+        request_id: UUID,
+        content: str,
+    ) -> UUID:
+        result = await self._rpc(
+            "append_agent_assistant_message",
+            {
+                "p_conversation_id": str(conversation_id),
+                "p_organization_id": str(organization_id),
+                "p_user_id": str(user_id),
+                "p_request_id": str(request_id),
+                "p_content": content,
+            },
+            None,
+        )
+        return _uuid_result(result, "assistant message")
 
     async def load_context(
         self,
