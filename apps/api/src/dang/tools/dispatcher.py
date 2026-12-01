@@ -249,7 +249,7 @@ class ToolDispatcher:
                                     "workflow_id": tool.workflow_id,
                                     **(
                                         {"execution_target_ref": tool.execution_target_ref}
-                                        if tool.execution_provider != "n8n"
+                                        if tool.execution_target_ref is not None
                                         else {}
                                     ),
                                     "organization_id": str(context.organization_id),
@@ -284,7 +284,7 @@ class ToolDispatcher:
                         "workflow_id": tool.workflow_id,
                         **(
                             {"execution_target_ref": tool.execution_target_ref}
-                            if tool.execution_provider != "n8n"
+                            if tool.execution_target_ref is not None
                             else {}
                         ),
                         "organization_id": str(context.organization_id),
