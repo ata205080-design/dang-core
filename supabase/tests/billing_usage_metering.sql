@@ -42,7 +42,27 @@ insert into public.billing_usage_rates (
 
 reset role;
 set local role authenticated;
+select set_config('request.jwt.claim.role', 'authenticated', true);
 select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true);
+
+do $untrusted$
+begin
+    begin
+        perform * from public.record_billing_usage(
+            '33333333-3333-4333-8333-333333333333',
+            'client-forged-metering',
+            'compute', 999999, 'second', null, null, '{"source":"client"}'::jsonb
+        );
+        raise exception 'Authenticated user unexpectedly created a billing usage charge';
+    exception
+        when insufficient_privilege then null;
+    end;
+end;
+$untrusted$;
+
+reset role;
+set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
 
 do $metering$
 declare
