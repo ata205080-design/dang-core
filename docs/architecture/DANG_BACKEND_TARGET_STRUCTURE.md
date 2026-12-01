@@ -1,10 +1,12 @@
 # DANG Backend Target Structure and Safe Alignment
 
-Status: **Architecture baseline — incremental implementation required**
+Status: **Superseded by the user-approved detailed target tree; incremental implementation required**
 Date: 2026-11-30
 Baseline: `feature/dang-core-google-audio-integration` at `172aa05ad72d381fcc536e43bab54ed1a0e87350`
 
 ## 1. Purpose
+
+The canonical detailed target tree and live path-by-path mapping are maintained in [USER_TARGET_TREE_ALIGNMENT_2026-12-01.md](USER_TARGET_TREE_ALIGNMENT_2026-12-01.md). In case of a naming or ownership conflict, that document is the current user-approved target; the existing implementation inventory and migration safeguards in this document remain applicable.
 
 This document establishes the target backend architecture for DANG and the safe migration path from the existing codebase. It is intentionally additive: existing working modules, public contracts, database migrations, tenant boundaries, and tests must remain intact while the architecture is aligned incrementally.
 
