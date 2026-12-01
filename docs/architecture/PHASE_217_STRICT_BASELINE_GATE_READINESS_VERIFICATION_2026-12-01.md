@@ -92,3 +92,19 @@ The original seven files must be supplied from the trusted developer workstation
 ## Next phase
 
 **Phase 218 — Receive and provenance-verify the seven original baseline SQL files.** Once supplied, calculate hashes, inspect original source provenance, reconcile the migration chain, and only then run strict baseline and disposable PostgreSQL 17 tests.
+
+
+## Supplemental GitHub recovery sweep
+
+After the initial source review, the connected GitHub repository was searched again for recoverable copies:
+
+- Enumerated all 15 advertised branch heads; the pagination cursor returned no additional branches.
+- Inspected all seven open PRs' changed-file lists (including the current Draft PR #7); none contains any of the seven baseline filenames.
+- Queried the exact path history for each of the seven filenames on the default branch; all seven returned zero commits.
+- Ran GitHub code search for each exact filename; no matches.
+- Ran GitHub commit search for the initial private-schema migration description; no matches.
+- The repository has no advertised tag refs.
+
+These results establish that the connected GitHub repository exposes no recoverable copy through its current branch trees, open PR file changes, default-branch path history, exact-name code search, or the checked commit search. They do not prove that no deleted/unadvertised Git object, external fork, local reflog, local unreachable object, or private backup exists.
+
+**Decision:** there is no safe source to restore from in the GitHub data currently accessible to this connection. The seven SQL files must not be fabricated from schema snapshots or replaced with unrelated migrations. The only acceptable next source is a trusted local repository object/backup or another authoritative source whose provenance and bytes can be verified.
