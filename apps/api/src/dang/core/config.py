@@ -28,8 +28,6 @@ class Settings(BaseSettings):
 
     dang_recovery_enabled: bool = False
     dang_recovery_webhook_key: SecretStr = SecretStr("")
-    n8n_api_base_url: str = ""
-    n8n_api_key: SecretStr = SecretStr("")
     dang_recovery_batch_limit: int = 25
     dang_recovery_max_concurrency: int = 4
     dang_recovery_worker_id: str = ""
@@ -306,15 +304,8 @@ class Settings(BaseSettings):
             not self.supabase_url or not self.supabase_secret_key.get_secret_value()
         ):
             raise ValueError("SUPABASE_URL and SUPABASE_SECRET_KEY must be configured")
-        if self.dang_recovery_enabled:
-            required = {
-                "N8N_API_BASE_URL": self.n8n_api_base_url,
-                "N8N_API_KEY": self.n8n_api_key.get_secret_value(),
-                "DANG_RECOVERY_WEBHOOK_KEY": self.dang_recovery_webhook_key.get_secret_value(),
-            }
-            missing = [name for name, value in required.items() if not value]
-            if missing:
-                raise ValueError("DANG_RECOVERY_ENABLED requires: " + ", ".join(missing))
+        if self.dang_recovery_enabled and not self.dang_recovery_webhook_key.get_secret_value():
+            raise ValueError("DANG_RECOVERY_ENABLED requires DANG_RECOVERY_WEBHOOK_KEY")
         if self.dang_recovery_batch_limit < 1:
             raise ValueError("DANG_RECOVERY_BATCH_LIMIT must be positive")
         if self.dang_recovery_max_concurrency < 1:
