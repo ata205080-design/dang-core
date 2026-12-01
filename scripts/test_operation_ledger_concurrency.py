@@ -62,7 +62,7 @@ def acceptance_sql(request_id: str) -> str:
     return (
         "select public.accept_agent_operation("
         f"'{ORG_ID}'::uuid, '{ACTOR_ID}'::uuid, 'inventory.adjust', "
-        f"'{IDEMPOTENCY_KEY}', 1, repeat('a', 64), '{request_id}', "
+        f"'{IDEMPOTENCY_KEY}', 1::smallint, repeat('a', 64), '{request_id}', "
         """'{"warehouse_id":"CONCURRENCY-TEST","delta":1}'::jsonb, 5"""
         ")::text"
     )
