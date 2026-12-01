@@ -101,9 +101,18 @@ class N8nAdapter:
         }
 
     async def execute(self, payload: dict[str, Any]) -> N8nResult:
+        outbound_payload = payload
+        if payload.get("contract_version") == "1.2":
+            outbound_payload = dict(payload)
+            tool_payload = dict(payload.get("tool") or {})
+            tool_payload.pop("execution_target_ref", None)
+            outbound_payload["tool"] = tool_payload
+            outbound_payload["contract_version"] = (
+                "1.0" if "organization_id" in payload else "1.1"
+            )
         try:
             body = json.dumps(
-                payload,
+                outbound_payload,
                 separators=(",", ":"),
                 sort_keys=True,
                 allow_nan=False,
@@ -126,36 +135,36 @@ class N8nAdapter:
                 content=body,
                 headers=self._headers(),
                 ) as response:
-                    if response.status_code < 200 or response.status_code >= 300:
-                        return N8nResult(
-                            status="accepted",
-                            message=(
-                                "n8n response was not definitive; reconcile before retry"
-                            ),
-                        )
-                    content_length = response.headers.get("content-length")
-                    if content_length is not None:
-                        try:
-                            if int(content_length) > self._max_response_bytes:
-                                return N8nResult(
-                                    status="accepted",
-                                    message="n8n response exceeded the configured limit",
-                                )
-                        except ValueError:
-                            return N8nResult(
-                                status="accepted",
-                                message="n8n response length was invalid",
-                            )
-                    chunks: list[bytes] = []
-                    total = 0
-                    async for chunk in response.aiter_bytes():
-                        total += len(chunk)
-                        if total > self._max_response_bytes:
+                if response.status_code < 200 or response.status_code >= 300:
+                    return N8nResult(
+                        status="accepted",
+                        message=(
+                            "n8n response was not definitive; reconcile before retry"
+                        ),
+                    )
+                content_length = response.headers.get("content-length")
+                if content_length is not None:
+                    try:
+                        if int(content_length) > self._max_response_bytes:
                             return N8nResult(
                                 status="accepted",
                                 message="n8n response exceeded the configured limit",
                             )
-                        chunks.append(chunk)
+                    except ValueError:
+                        return N8nResult(
+                            status="accepted",
+                            message="n8n response length was invalid",
+                        )
+                chunks: list[bytes] = []
+                total = 0
+                async for chunk in response.aiter_bytes():
+                    total += len(chunk)
+                    if total > self._max_response_bytes:
+                        return N8nResult(
+                            status="accepted",
+                            message="n8n response exceeded the configured limit",
+                        )
+                    chunks.append(chunk)
             try:
                 decoded = json.loads(b"".join(chunks))
                 json.dumps(decoded, allow_nan=False)
