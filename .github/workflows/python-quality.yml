@@ -141,6 +141,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126290000_dang_conversation_create_idempotency.sql
       - name: Apply conversation receipt integrity migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201090000_dang_conversation_receipt_integrity.sql
+      - name: Apply trusted assistant message write boundary
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201100000_dang_conversation_assistant_trust_boundary.sql
       - name: Test conversation memory isolation, idempotency and versioning
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/conversation_memory.sql
       - name: Apply billing foundation migration
