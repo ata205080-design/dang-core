@@ -92,8 +92,6 @@ class CustomToolExecutor:
 
 def test_agent_runtime_factory_adds_api_targets(monkeypatch):
     configure_gemini(monkeypatch)
-    monkeypatch.setenv(
-    )
     monkeypatch.setenv("DANG_API_SECRET_INVENTORY", "inventory-secret-value-123")
     monkeypatch.setenv(
         "DANG_API_TARGETS_JSON",
@@ -130,8 +128,6 @@ def test_agent_runtime_factory_adds_api_targets(monkeypatch):
 
 def test_agent_runtime_factory_rejects_api_target_with_unknown_secret_reference(monkeypatch):
     configure_gemini(monkeypatch)
-    monkeypatch.setenv(
-    )
     monkeypatch.setenv(
         "DANG_API_TARGETS_JSON",
         json.dumps(
@@ -212,8 +208,6 @@ def test_agent_runtime_factory_requires_registry_and_executor_together(monkeypat
 
 def test_operation_worker_runtime_is_disabled_by_default(monkeypatch) -> None:
     configure_gemini(monkeypatch)
-    monkeypatch.setenv(
-    )
     monkeypatch.delenv("DANG_OPERATION_WORKER_ENABLED", raising=False)
     monkeypatch.delenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", raising=False)
 
@@ -227,8 +221,6 @@ def test_operation_worker_runtime_is_disabled_by_default(monkeypatch) -> None:
 
 def test_operation_worker_runtime_requires_a_strong_manual_trigger_key(monkeypatch) -> None:
     configure_gemini(monkeypatch)
-    monkeypatch.setenv(
-    )
     monkeypatch.setenv("DANG_OPERATION_WORKER_ENABLED", "true")
     monkeypatch.setenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "short")
 
@@ -240,8 +232,6 @@ def test_operation_worker_runtime_requires_a_strong_manual_trigger_key(monkeypat
 
 def test_operation_worker_runtime_is_constructed_only_when_explicitly_enabled(monkeypatch) -> None:
     configure_gemini(monkeypatch)
-    monkeypatch.setenv(
-    )
     monkeypatch.setenv("DANG_OPERATION_WORKER_ENABLED", "true")
     monkeypatch.setenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "k" * 40)
     monkeypatch.setenv("DANG_OPERATION_WORKER_ID", "test-operation-worker")
@@ -260,8 +250,6 @@ def test_operation_worker_runtime_is_constructed_only_when_explicitly_enabled(mo
 
 def test_agent_runtime_factory_adds_tenant_scoped_mcp_targets(monkeypatch):
     configure_gemini(monkeypatch)
-    monkeypatch.setenv(
-    )
     monkeypatch.setenv("DANG_MCP_SECRET_INVENTORY", "inventory-mcp-secret-value-123")
     monkeypatch.setenv(
         "DANG_MCP_TARGETS_JSON",
@@ -357,8 +345,6 @@ def test_agent_runtime_factory_runs_mcp(monkeypatch):
 
 def test_agent_runtime_factory_rejects_mcp_secret_outside_managed_namespace(monkeypatch):
     configure_gemini(monkeypatch)
-    monkeypatch.setenv(
-    )
     monkeypatch.setenv(
         "DANG_MCP_TARGETS_JSON",
         json.dumps(
