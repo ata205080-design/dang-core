@@ -92,12 +92,10 @@ def lifecycle_allows_execution(
         for marker in ("retired", "deprecated", "discontinued", "end_of_life")
     ):
         return False
-    if not allow_preview and any(
+    return allow_preview or not any(
         marker in normalized
         for marker in ("preview", "experimental", "alpha", "beta")
-    ):
-        return False
-    return True
+    )
 
 
 
@@ -108,12 +106,11 @@ def model_supports_text_generation(model: dict) -> bool:
         return False
 
     output_types = model.get("supportedOutputTypes")
-    if isinstance(output_types, list) and output_types:
-        if not any(
-            isinstance(value, str) and "text" in value.lower()
-            for value in output_types
-        ):
-            return False
+    if isinstance(output_types, list) and output_types and not any(
+        isinstance(value, str) and "text" in value.lower()
+        for value in output_types
+    ):
+        return False
 
     name = str(model.get("name", "")).rsplit("/", 1)[-1].lower()
     descriptive_text = " ".join(
@@ -141,6 +138,6 @@ def model_supports_text_generation(model: dict) -> bool:
     )
     if any(marker in name for marker in specialist_name_markers):
         return False
-    if any(marker in descriptive_text for marker in specialist_description_markers):
-        return False
-    return True
+    return not any(
+        marker in descriptive_text for marker in specialist_description_markers
+    )
