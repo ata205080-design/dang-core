@@ -350,3 +350,14 @@ required for a complete reconstruction. The Python Quality workflow applies
 the new migration after the conversation receipt-integrity migration and runs
 the updated conversation SQL contract test. This remains source-only and is
 not applied to the canonical Supabase project.
+
+
+## Phase 208 current-branch inventory update — 2026-12-01
+
+Added `20261201110000_dang_billing_trusted_usage_and_rtdn_status.sql`.
+The branch now contains **47 timestamped feature SQL migrations** plus the
+seven missing authoritative baseline SQL sources, for **54 source migrations**
+required for a complete reconstruction. The new migration revokes the
+authenticated usage-metering RPC grant, restricts it to service_role, and
+normalizes the Google Play RTDN status to `canceled`. This remains source-only;
+it has not been applied to the canonical Supabase project.
