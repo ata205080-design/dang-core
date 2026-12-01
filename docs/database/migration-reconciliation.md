@@ -326,3 +326,15 @@ complete reconstruction. The Python Quality workflow now includes this new
 migration in sequence after conversation creation idempotency and before the
 conversation SQL contract test. This remains source-only and is not applied to
 the canonical Supabase project.
+
+
+## Phase 206 current-branch inventory update — 2026-12-01
+
+The trusted assistant-message write boundary adds
+`20261201100000_dang_conversation_assistant_trust_boundary.sql`. The current
+branch now contains **45 timestamped feature SQL migrations** plus the seven
+missing authoritative baseline SQL sources, for **52 source migrations**
+required for a complete reconstruction. The Python Quality workflow applies
+the new migration after the conversation receipt-integrity migration and runs
+the updated conversation SQL contract test. This is source-only; the canonical
+Supabase project remains unchanged.
