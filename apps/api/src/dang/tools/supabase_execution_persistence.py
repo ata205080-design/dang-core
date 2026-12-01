@@ -6,7 +6,7 @@ from enum import StrEnum
 from uuid import UUID
 
 from dang.integrations.supabase_rest import SupabaseRestClient
-from dang.tools.approvals import ApprovalRecord
+from dang.tools.approvals import ApprovalRecord, ApprovalStatus
 
 
 class ReservationOutcome(StrEnum):
@@ -538,17 +538,29 @@ class SupabaseExecutionPersistence:
                 ),
                 "organization_id": f"eq.{organization_id}",
                 "id": f"eq.{approval_id}",
-                "status": "eq.approved",
                 "limit": "1",
             },
         )
-        if row is None or row.get("approver_id") is None:
+        if row is None:
             return None
-        return ApprovalRecord(
-            approval_id=UUID(row["id"]), organization_id=UUID(row["organization_id"]),
-            request_id=UUID(row["request_id"]), requester_id=UUID(row["requester_id"]),
-            approver_id=UUID(row["approver_id"]),
-            payload_fingerprint=row["payload_fingerprint"], tool_id=row["tool_key"],
-            tool_version=row["tool_version"], approved=row["status"] == "approved",
-            expires_at=datetime.fromisoformat(row["expires_at"]),
-        )
+        try:
+            approval_status = ApprovalStatus(row["status"])
+            approver_id = UUID(row["approver_id"]) if row.get("approver_id") else None
+            record = ApprovalRecord(
+                approval_id=UUID(row["id"]),
+                organization_id=UUID(row["organization_id"]),
+                request_id=UUID(row["request_id"]),
+                requester_id=UUID(row["requester_id"]),
+                approver_id=approver_id,
+                payload_fingerprint=row["payload_fingerprint"],
+                tool_id=row["tool_key"],
+                tool_version=row["tool_version"],
+                approved=approval_status == ApprovalStatus.APPROVED,
+                expires_at=datetime.fromisoformat(row["expires_at"]),
+                status=approval_status,
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("Approval record returned an invalid lifecycle state or identity") from exc
+        if record.organization_id != organization_id or record.approval_id != approval_id:
+            raise ValueError("Approval record identity does not match the requested scope")
+        return record
