@@ -367,7 +367,7 @@ async def test_in_memory_replay_is_checked_against_output_schema(setup):
             "version": tool.version,
             "execution_provider": tool.execution_provider,
             "workflow_id": tool.workflow_id,
-            **({"execution_target_ref": tool.execution_target_ref} if tool.execution_provider != "n8n" else {}),
+            **({"execution_target_ref": tool.execution_target_ref} if tool.execution_target_ref is not None else {}),
             "organization_id": str(context.organization_id),
             "actor_user_id": str(context.user_id),
             "arguments": request.arguments,
