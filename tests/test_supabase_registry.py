@@ -10,59 +10,8 @@ from dang.tools.contracts import RiskLevel
 from dang.tools.supabase_registry import SupabaseToolRegistry
 
 
-def _registry_client(
-    organization_id,
-    *,
-    tool_risk="low",
-    workflow_risk="low",
-    tool_roles=None,
-    workflow_roles=None,
-):
-    def handler(request):
-        if request.url.path.endswith("/tool_registry"):
-            return httpx.Response(
-                200,
-                json=[
-                    {
-                        "organization_id": str(organization_id),
-                        "tool_key": "inventory.read",
-                        "description": "Read inventory",
-                        "is_enabled": True,
-                        "risk_level": tool_risk,
-                        "required_roles": tool_roles or ["operator"],
-                        "config": {
-                                            "version": "1.2.0",
-                            "input_schema": {
-                                "type": "object",
-                                "properties": {"warehouse_id": {"type": "string"}},
-                                "required": ["warehouse_id"],
-                                "additionalProperties": False,
-                            },
-                        },
-                    }
-                ],
-            )
-        return httpx.Response(
-            200,
-            json=[
-                {
-                    "n8n_workflow_id": "wf-123",
-                    "is_enabled": True,
-                    "risk_level": workflow_risk,
-                    "required_roles": workflow_roles or ["operator"],
-                }
-            ],
-        )
-
-    return SupabaseRestClient(
-        project_url="https://project.supabase.co",
-        secret_key="test-secret",
-        transport=httpx.MockTransport(handler),
-    )
-
-
 @pytest.mark.asyncio
-async def test_registry_loads_tool_and_organization_workflow():
+async def test_registry_defaults_to_local_python_execution():
     organization_id = uuid4()
     requests = []
 
@@ -81,7 +30,6 @@ async def test_registry_loads_tool_and_organization_workflow():
                         "risk_level": "low",
                         "required_roles": ["operator", "manager"],
                         "config": {
-                            "workflow_key": "inventory.read",
                             "version": "1.2.0",
                             "input_schema": {
                                 "type": "object",
@@ -233,42 +181,6 @@ async def test_registry_rejects_unknown_execution_provider():
 
 
 @pytest.mark.asyncio
-async def test_registry_returns_none_when_workflow_is_disabled():
-    organization_id = uuid4()
-
-    def handler(request):
-        if request.url.path.endswith("/tool_registry"):
-            return httpx.Response(
-                200,
-                json=[
-                    {
-                        "organization_id": str(organization_id),
-                        "tool_key": "inventory.read",
-                        "description": "Read inventory",
-                        "is_enabled": True,
-                        "risk_level": "low",
-                        "required_roles": ["operator"],
-                        "config": {
-                            "workflow_key": "inventory.read",
-                            "input_schema": {
-                                "type": "object",
-                                "additionalProperties": False,
-                            },
-                        },
-                    }
-                ],
-            )
-        return httpx.Response(200, json=[])
-
-    client = SupabaseRestClient(
-        project_url="https://project.supabase.co",
-        secret_key="test-secret",
-        transport=httpx.MockTransport(handler),
-    )
-    assert await SupabaseToolRegistry(client).get(organization_id, "inventory.read") is None
-
-
-@pytest.mark.asyncio
 async def test_registry_does_not_return_tools_from_other_organizations():
     organization_id = uuid4()
     requested_orgs = []
@@ -284,37 +196,6 @@ async def test_registry_does_not_return_tools_from_other_organizations():
     )
     assert await SupabaseToolRegistry(client).get(organization_id, "inventory.read") is None
     assert requested_orgs == [f"eq.{organization_id}"]
-
-
-@pytest.mark.asyncio
-async def test_registry_rejects_workflow_with_lower_risk_than_tool():
-    organization_id = uuid4()
-    registry = SupabaseToolRegistry(
-        _registry_client(
-            organization_id,
-            tool_risk="high",
-            workflow_risk="medium",
-            tool_roles=["manager"],
-            workflow_roles=["manager"],
-        )
-    )
-
-    with pytest.raises(ValueError, match="risk level is lower"):
-        await registry.get(organization_id, "inventory.read")
-
-
-@pytest.mark.asyncio
-async def test_registry_denies_when_tool_and_workflow_roles_do_not_overlap():
-    organization_id = uuid4()
-    registry = SupabaseToolRegistry(
-        _registry_client(
-            organization_id,
-            tool_roles=["operator"],
-            workflow_roles=["manager"],
-        )
-    )
-
-    assert await registry.get(organization_id, "inventory.read") is None
 
 
 @pytest.mark.asyncio
