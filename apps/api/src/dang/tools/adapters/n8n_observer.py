@@ -41,7 +41,7 @@ class N8nExecutionObserver:
         resolver: Callable[..., Any] = socket.getaddrinfo,
     ) -> None:
         if not isinstance(base_url, str):
-            raise ValueError("n8n API base URL must be a string")
+            raise TypeError("n8n API base URL must be a string")
         normalized_url = base_url.rstrip("/")
         parsed = urlsplit(normalized_url)
         hostname = (parsed.hostname or "").lower().rstrip(".")
