@@ -38,6 +38,24 @@ class DurablePersistenceFake:
     async def get_approval(self, *, organization_id, approval_id):
         return self.approval
 
+    def _approval_snapshot(self):
+        if self.approval is None:
+            return None
+        return {
+            "tool_id": self.approval.tool_id,
+            "tool_version": self.approval.tool_version,
+            "arguments": {"warehouse_id": "WH-1"},
+            "idempotency_key": "idempotency-key-0001",
+            "original_request_id": str(self.approval.request_id),
+            "organization_id": str(self.approval.organization_id),
+            "actor_user_id": str(self.approval.requester_id),
+        }
+
+    async def get_approval_request_snapshot(
+        self, *, organization_id, approval_id
+    ):
+        return self._approval_snapshot()
+
     async def get_approval_execution_snapshot(
         self,
         *,
@@ -48,12 +66,7 @@ class DurablePersistenceFake:
         tool_version,
         payload_fingerprint,
     ):
-        return {
-            "tool_id": "inventory.read",
-            "tool_version": "1.0.0",
-            "arguments": {"warehouse_id": "WH-1"},
-            "idempotency_key": "idempotency-key-0001",
-        }
+        return self._approval_snapshot()
 
     async def reserve_idempotency(self, **kwargs):
         self.reservations.append(kwargs)
@@ -255,6 +268,7 @@ async def test_durable_approval_is_bound_to_same_request_and_different_approver(
             "organization_id": str(context.organization_id),
             "actor_user_id": str(context.user_id),
             "arguments": request.arguments,
+            "idempotency_key": request.idempotency_key,
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -425,6 +439,7 @@ async def test_dispatch_preserves_pending_approval_id_and_fails_closed_for_termi
                 "organization_id": str(context.organization_id),
                 "actor_user_id": str(context.user_id),
                 "arguments": request.arguments,
+                "idempotency_key": request.idempotency_key,
             },
             sort_keys=True,
             separators=(",", ":"),
@@ -510,6 +525,7 @@ async def test_accept_operation_preserves_matching_pending_approval_id(durable_s
                 "organization_id": str(context.organization_id),
                 "actor_user_id": str(context.user_id),
                 "arguments": request.arguments,
+                "idempotency_key": request.idempotency_key,
             },
             sort_keys=True,
             separators=(",", ":"),
@@ -552,3 +568,85 @@ async def test_accept_operation_preserves_matching_pending_approval_id(durable_s
     assert result.approval_id == approval_id
     assert result.error_code == "APPROVAL_REQUIRED"
     assert executor.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_durable_approval_allows_new_transport_request_id_with_original_snapshot_binding(
+    durable_setup,
+):
+    context, registry, idempotency, approvals, request, executor = durable_setup
+    approval = ApprovalRecord(
+        approval_id=uuid4(),
+        organization_id=context.organization_id,
+        request_id=context.request_id,
+        requester_id=context.user_id,
+        approver_id=uuid4(),
+        payload_fingerprint="unused-by-this-fixture",
+        tool_id=request.tool_id,
+        tool_version=request.tool_version,
+        approved=True,
+        expires_at=datetime.now(UTC) + timedelta(minutes=5),
+    )
+    persistence = DurablePersistenceFake(approval=approval)
+    dispatcher = ToolDispatcher(
+        registry=registry,
+        idempotency=idempotency,
+        approvals=approvals,
+        executor=executor,
+        execution_persistence=persistence,
+    )
+    retry_context = context.model_copy(update={"request_id": uuid4()})
+
+    result = await dispatcher.dispatch(
+        request.model_copy(update={"approval_id": approval.approval_id}),
+        retry_context,
+    )
+
+    assert result.status == ExecutionStatus.SUCCEEDED
+    assert executor.calls == 1
+    assert len(persistence.reservations) == 1
+
+
+@pytest.mark.asyncio
+async def test_durable_approval_rejects_snapshot_with_changed_idempotency_key(durable_setup):
+    context, registry, idempotency, approvals, request, executor = durable_setup
+    approval = ApprovalRecord(
+        approval_id=uuid4(),
+        organization_id=context.organization_id,
+        request_id=context.request_id,
+        requester_id=context.user_id,
+        approver_id=uuid4(),
+        payload_fingerprint="unused-by-this-fixture",
+        tool_id=request.tool_id,
+        tool_version=request.tool_version,
+        approved=True,
+        expires_at=datetime.now(UTC) + timedelta(minutes=5),
+    )
+
+    class TamperedSnapshotPersistence(DurablePersistenceFake):
+        async def get_approval_request_snapshot(self, *, organization_id, approval_id):
+            snapshot = await super().get_approval_request_snapshot(
+                organization_id=organization_id,
+                approval_id=approval_id,
+            )
+            snapshot["idempotency_key"] = "different-idempotency-key-0000"
+            return snapshot
+
+    persistence = TamperedSnapshotPersistence(approval=approval)
+    dispatcher = ToolDispatcher(
+        registry=registry,
+        idempotency=idempotency,
+        approvals=approvals,
+        executor=executor,
+        execution_persistence=persistence,
+    )
+
+    result = await dispatcher.dispatch(
+        request.model_copy(update={"approval_id": approval.approval_id}),
+        context,
+    )
+
+    assert result.status == ExecutionStatus.REJECTED
+    assert result.error_code == "APPROVAL_SNAPSHOT_MISMATCH"
+    assert executor.calls == 0
+    assert persistence.reservations == []
