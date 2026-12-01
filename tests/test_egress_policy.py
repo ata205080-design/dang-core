@@ -1,4 +1,5 @@
 import pytest
+from pydantic import ValidationError
 
 from dang.tools.egress_policy import require_egress_policy_acknowledgement
 
@@ -45,7 +46,7 @@ def test_egress_policy_gate_rejects_unsafe_proxy_urls(monkeypatch, proxy_url):
 def test_egress_policy_gate_rejects_ambiguous_attestation(monkeypatch, value):
     monkeypatch.setenv("DANG_EGRESS_POLICY_ENFORCED", value)
     monkeypatch.setenv("DANG_EGRESS_PROXY_URL", "http://127.0.0.1:3128")
-    with pytest.raises(Exception, match="Boolean settings must be exactly true or false"):
+    with pytest.raises(ValidationError, match="Boolean settings must be exactly true or false"):
         require_egress_policy_acknowledgement()
 
 
