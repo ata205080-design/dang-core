@@ -181,13 +181,12 @@ def build_agent_router(
 
         if conversation_store is not None and conversation_id is not None and result.response:
             try:
-                await conversation_store.append_message(
+                await conversation_store.append_assistant_message(
                     conversation_id=conversation_id,
                     organization_id=identity.organization_id,
+                    user_id=identity.user_id,
                     request_id=request_id,
-                    role="assistant",
                     content=result.response,
-                    access_token=access_token,
                 )
                 if conversation_memory_service is not None:
                     updated_context = await conversation_memory_service.load(
