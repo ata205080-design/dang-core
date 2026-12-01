@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -13,6 +14,9 @@ from dang.tools.operation_ledger import (
     OutboxLease,
     SupabaseOperationLedger,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 _SENSITIVE_RESULT_KEY_PARTS = (
@@ -205,7 +209,7 @@ class OperationOutboxWorker:
                     except asyncio.CancelledError:
                         pass
                     except Exception:  # noqa: BLE001
-                        pass
+                        logger.warning("Operation handler raised while stopping after lease loss")
                     saved = await self._ledger.complete_operation(
                         organization_id=event.organization_id,
                         operation_id=operation_id,
@@ -256,8 +260,10 @@ class OperationOutboxWorker:
                 handler_task.cancel()
             try:
                 await handler_task
-            except (asyncio.CancelledError, Exception):  # noqa: BLE001
+            except asyncio.CancelledError:
                 pass
+            except Exception:  # noqa: BLE001
+                logger.warning("Operation handler raised during worker cancellation")
             try:
                 saved = await self._ledger.complete_operation(
                     organization_id=event.organization_id,
@@ -271,7 +277,7 @@ class OperationOutboxWorker:
                     await self._ack_event(event, "quarantined")
             except Exception:  # noqa: BLE001
                 # Preserve cancellation; lease expiry/reconciliation remains the fallback.
-                pass
+                logger.warning("Could not persist cancellation quarantine; lease reconciliation remains fallback")
             raise
         finally:
             if not heartbeat.done():
@@ -281,7 +287,7 @@ class OperationOutboxWorker:
             except asyncio.CancelledError:
                 pass
             except Exception:  # noqa: BLE001
-                pass
+                logger.warning("Operation heartbeat raised during worker cleanup")
 
         if execution.status not in self._ALLOWED_RESULTS:
             execution = OperationExecutionResult(
