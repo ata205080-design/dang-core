@@ -46,6 +46,7 @@ class AgentCoreFake:
             guardrails = Guardrails()
             response = "Done"
             error_code = None
+            step_results = ()
             harness_snapshot = self.harness_snapshot
 
         return Result()
