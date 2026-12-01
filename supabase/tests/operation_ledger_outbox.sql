@@ -248,7 +248,7 @@ begin
 
     -- Outbox delivery can be reclaimed, but a stale lease cannot acknowledge it.
     select * into v_outbox_first
-      from public.claim_agent_outbox('outbox-worker-a', 10, 30)
+      from public.claim_agent_outbox('outbox-worker-a', 1, 30)
      where operation_id = v_operation_id;
     if v_outbox_first.id is null then
         raise exception 'outbox event was not claimable';
@@ -257,7 +257,7 @@ begin
        set lease_expires_at = now() - interval '1 second'
      where id = v_outbox_first.id;
     select * into v_outbox_second
-      from public.claim_agent_outbox('outbox-worker-b', 10, 30)
+      from public.claim_agent_outbox('outbox-worker-b', 1, 30)
      where operation_id = v_operation_id;
     if v_outbox_second.id is null
        or v_outbox_second.lease_token = v_outbox_first.lease_token then
@@ -272,7 +272,7 @@ begin
 
     -- A long-running operation must keep its outbox delivery lease alive too.
     select * into v_outbox_first
-      from public.claim_agent_outbox('outbox-renewal-worker', 10, 30)
+      from public.claim_agent_outbox('outbox-renewal-worker', 1, 30)
      where operation_id = v_other_operation_id;
     if v_outbox_first.id is null then
         raise exception 'outbox renewal test event was not claimable';
