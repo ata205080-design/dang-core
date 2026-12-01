@@ -202,7 +202,7 @@ class SupabaseExecutionPersistence:
         if state not in {"waiting_for_approval", "waiting_for_user", "paused"}:
             raise ValueError("Invalid durable run suspension state")
         if not isinstance(checkpoint_version, int) or isinstance(checkpoint_version, bool):
-            raise ValueError("Checkpoint version must be an integer")
+            raise TypeError("Checkpoint version must be an integer")
         if checkpoint_version < 1:
             raise ValueError("Checkpoint version must be a positive integer")
         if checkpoint_version > 2147483647:
