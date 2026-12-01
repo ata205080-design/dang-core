@@ -8,8 +8,9 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import FastAPI, Header, HTTPException, status
-from dang.core.config import Settings, get_settings
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from dang.core.config import Settings, get_settings
 
 logger = logging.getLogger(__name__)
 MIN_API_KEY_LENGTH = 32
