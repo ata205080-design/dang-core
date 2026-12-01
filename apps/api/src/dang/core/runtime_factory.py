@@ -573,23 +573,11 @@ def build_agent_core_runtime(
 
     model_router, routing_policy = build_model_router_from_environment(settings)
     if tool_registry is None:
-        from dang.integrations.n8n.config import N8nIntegrationSettings
-
-        n8n_settings = N8nIntegrationSettings()
-        webhook_url = n8n_settings.webhook_url.strip()
-        shared_secret = n8n_settings.shared_secret.get_secret_value()
-        if bool(webhook_url) != bool(shared_secret):
-            raise RuntimeError(
-                "DANG_N8N_WEBHOOK_URL and DANG_N8N_SHARED_SECRET must be configured together"
-            )
-        if shared_secret and len(shared_secret) < 32:
-            raise RuntimeError("DANG_N8N_SHARED_SECRET must contain at least 32 characters")
-
         registry = SupabaseToolRegistry(supabase_client)
         api_targets = build_api_targets_from_environment(settings)
         mcp_targets = build_mcp_targets_from_environment(settings)
         egress_proxy_url = None
-        if webhook_url or api_targets or mcp_targets:
+        if api_targets or mcp_targets:
             egress_proxy_url = require_egress_policy_acknowledgement(
                 enforced=settings.dang_egress_policy_enforced,
                 proxy_url=settings.dang_egress_proxy_url,
@@ -598,14 +586,6 @@ def build_agent_core_runtime(
         provider_adapters: dict[str, ToolExecutor] = {}
         if local_tools is not None:
             provider_adapters["local"] = LocalFunctionExecutor(local_tools)
-        if webhook_url and shared_secret:
-            from dang.integrations.n8n import build_adapter as build_n8n_adapter
-
-            provider_adapters["n8n"] = build_n8n_adapter(
-                webhook_url=webhook_url,
-                shared_secret=shared_secret,
-                proxy_url=egress_proxy_url,
-            )
         if api_targets:
             provider_adapters["api"] = ApiFunctionExecutor(
                 api_targets, proxy_url=egress_proxy_url
