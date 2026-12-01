@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from dang.integrations.supabase_rest import SupabaseRestClient
-from dang.tools.recovery import RunRecoveryCoordinator
+from dang.tools.recovery import ExecutionObserver, RunRecoveryCoordinator
 from dang.tools.recovery_actions import BusinessEffectVerifier, SupabaseRecoveryActionHandler
 from dang.tools.recovery_batch import RecoveryBatchRunner
 from dang.tools.recovery_candidates import SupabaseRecoveryCandidateSource
@@ -56,7 +56,7 @@ class WorkerBoundLeasePersistence:
 def build_recovery_batch_runner(
     *,
     supabase_client: SupabaseRestClient,
-    observer,
+    observer: ExecutionObserver,
     effect_verifier: BusinessEffectVerifier,
     worker_id: str,
     max_concurrency: int = 4,
