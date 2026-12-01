@@ -26,16 +26,22 @@ async def test_create_approval_persists_exact_execution_snapshot():
             transport=httpx.MockTransport(handler),
         )
     )
+    organization_id = uuid4()
+    request_id = uuid4()
+    requester_id = uuid4()
     snapshot = {
         "tool_id": "inventory.adjust",
         "tool_version": "1.2.0",
         "arguments": {"sku": "A-100", "quantity": 4},
         "idempotency_key": "idem-key-1234567890",
+        "original_request_id": str(request_id),
+        "organization_id": str(organization_id),
+        "actor_user_id": str(requester_id),
     }
     result = await persistence.create_approval_request(
-        organization_id=uuid4(),
-        request_id=uuid4(),
-        requester_id=uuid4(),
+        organization_id=organization_id,
+        request_id=request_id,
+        requester_id=requester_id,
         tool_id="inventory.adjust",
         tool_version="1.2.0",
         payload_fingerprint="a" * 64,
@@ -166,3 +172,47 @@ async def test_get_approval_returns_pending_state_without_filtering_it_out():
     assert observed[0].url.params.get("status") is None
     assert observed[0].url.params.get("organization_id") == f"eq.{organization_id}"
     assert observed[0].url.params.get("id") == f"eq.{approval_id}"
+
+
+@pytest.mark.asyncio
+async def test_get_approval_request_snapshot_reads_service_only_snapshot_by_tenant_and_approval():
+    observed = []
+    organization_id = uuid4()
+    approval_id = uuid4()
+    snapshot = {
+        "tool_id": "inventory.adjust",
+        "tool_version": "1.2.0",
+        "arguments": {"sku": "A-100"},
+        "idempotency_key": "idem-key-1234567890",
+        "original_request_id": str(uuid4()),
+        "organization_id": str(organization_id),
+        "actor_user_id": str(uuid4()),
+    }
+
+    def handler(request):
+        observed.append(request)
+        return httpx.Response(
+            200,
+            json=[{"execution_snapshot": snapshot}],
+        )
+
+    persistence = SupabaseExecutionPersistence(
+        SupabaseRestClient(
+            project_url="https://project.supabase.co",
+            secret_key="service-secret",
+            transport=httpx.MockTransport(handler),
+        )
+    )
+
+    result = await persistence.get_approval_request_snapshot(
+        organization_id=organization_id,
+        approval_id=approval_id,
+    )
+
+    assert result == snapshot
+    assert len(observed) == 1
+    assert observed[0].url.path.endswith("/rest/v1/approval_execution_payloads")
+    assert observed[0].url.params.get("organization_id") == f"eq.{organization_id}"
+    assert observed[0].url.params.get("approval_id") == f"eq.{approval_id}"
+    assert observed[0].url.params.get("select") == "execution_snapshot"
+    assert observed[0].headers["apikey"] == "service-secret"
