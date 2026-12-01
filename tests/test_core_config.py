@@ -435,3 +435,22 @@ def test_google_play_service_account_is_secret_string(
     assert settings.google_play_rtdn_audience == "https://api.example.test/rtdn"
     assert settings.google_play_rtdn_service_account_email == "pubsub@example.iam.gserviceaccount.com"
     assert '{"private_key":"test"}' not in repr(settings)
+
+
+
+def test_celery_worker_requires_an_authenticated_broker_setting() -> None:
+    settings = Settings(dang_celery_enabled=True)
+
+    with pytest.raises(ValueError, match="DANG_CELERY_BROKER_URL"):
+        settings.validate_runtime_requirements(require_supabase=False)
+
+
+def test_core_recovery_does_not_require_external_automation_provider_settings() -> None:
+    settings = Settings(
+        supabase_url="https://example.supabase.co",
+        supabase_secret_key=SecretStr("test-secret"),
+        dang_recovery_enabled=True,
+        dang_recovery_webhook_key=SecretStr("x" * 40),
+    )
+
+    settings.validate_runtime_requirements()
