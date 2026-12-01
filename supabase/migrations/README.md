@@ -10,6 +10,6 @@ Run `python scripts/check_migration_baseline.py` during development to print the
 
 The CI file `tests/sql/bootstrap_knowledge_schema.sql` is a deliberately minimal disposable-test fixture. It is not a production baseline, schema dump, or replacement for the original migrations.
 
-All 46 tracked feature migrations in this directory are source files only until separately verified in the canonical migration ledger. CI replay against a disposable PostgreSQL database does not mean those migrations were applied to production.
+All 47 tracked feature migrations in this directory are source files only until separately verified in the canonical migration ledger. CI replay against a disposable PostgreSQL database does not mean those migrations were applied to production.
 
 Never synthesize replacement baseline SQL from the current live schema. Recover the exact originals from authoritative version control or a verified backup, then replay the complete chain on disposable and staging databases before any canonical deployment.
