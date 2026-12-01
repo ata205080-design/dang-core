@@ -75,7 +75,7 @@ The inventory below is based on the actual repository tree at the baseline commi
 | Conversation memory | `conversations/*` | Existing conversation memory service/store; user and organization long-term memory boundaries need explicit design before expansion |
 | Tools and MCP | `tools/*`, `tools/adapters/mcp.py`, `tools/adapters/api.py`, `tools/adapters/local.py` | Existing registry, dispatch, approvals and provider adapters |
 | Integrations | `integrations/*`, `tools/adapters/*` | Existing provider adapters; tenant credential vault/OAuth lifecycle is design work, not implemented |
-| Workflows | Optional n8n adapter/observer and operation scheduling | No general-purpose workflow engine is established; n8n must remain optional |
+| Automation and integrations | FastAPI async endpoints, httpx async clients, provider-neutral Python dispatcher, operation ledger/outbox, and independently deployable workers | Python-native orchestration is the sole target; Celery/Redis worker runtime and integration hardening remain implementation work |
 | Billing | `billing/*` | Existing subscription, metering and Google Play lifecycle modules |
 | Audit | Operation ledger, approval and recovery audit records | No dedicated `audit/` package; audit extraction requires preserving append-only semantics and authorization |
 | Operations | `tools/operation_ledger.py`, `operation_worker.py`, `operation_scheduler.py`, recovery modules | Existing operation/outbox/recovery subsystem; keep contracts and idempotency behavior |
@@ -123,8 +123,8 @@ The inventory below is based on the actual repository tree at the baseline commi
 
 ### Phase E — Tools, workflows, operations and audit
 - Preserve the operation ledger/outbox as the durable operation source of truth.
-- Keep n8n optional; API, MCP and local providers must remain independently usable.
-- Add workflow orchestration only with explicit contracts, durable state, retry/unknown-outcome handling and approval gates.
+- Exclude all low-code automation platforms; implement orchestration, webhooks, retries, and external API connections directly in Python.
+- Use FastAPI async, httpx async clients, Celery/Redis workers, provider-neutral dispatch, durable state, retry/unknown-outcome handling, and approval gates.
 - Extract audit interfaces without weakening append-only or tenant-scoped controls.
 
 ### Phase F — Database, workers and deployment
