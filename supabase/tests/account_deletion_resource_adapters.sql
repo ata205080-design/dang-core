@@ -131,11 +131,23 @@ begin
     end if;
     if exists (
         select 1 from public.agent_runs
-         where user_id = '11111111-1111-4111-8111-111111111111'
-            or request_summary is not null or result_summary is not null
-            or metadata->>'redacted' <> 'true'
+         where request_id = 'request-1'
+           and (
+                user_id = '11111111-1111-4111-8111-111111111111'
+                or request_summary is not null
+                or result_summary is not null
+                or metadata->>'redacted' <> 'true'
+           )
     ) then
-        raise exception 'Agent run attribution/payload was not anonymized';
+        raise exception 'Target agent run attribution/payload was not anonymized';
+    end if;
+    if not exists (
+        select 1 from public.agent_runs
+         where request_id = 'request-2'
+           and user_id = '22222222-2222-4222-8222-222222222222'
+           and request_summary = 'other request'
+    ) then
+        raise exception 'Unrelated tenant run was changed by account deletion';
     end if;
     if exists (
         select 1 from public.audit_events
