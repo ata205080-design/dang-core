@@ -104,6 +104,7 @@ def _approval_state_result(
     approval_id,
     organization_id,
     request_id,
+    bound_request_id=None,
     requester_id,
     payload_fingerprint,
     tool_id,
@@ -132,7 +133,7 @@ def _approval_state_result(
         identity_matches = all((
             approval.approval_id == approval_id,
             approval.organization_id == organization_id,
-            approval.request_id == request_id,
+            approval.request_id == (bound_request_id or request_id),
             approval.requester_id == requester_id,
             approval.approver_id is None,
             approval.payload_fingerprint == payload_fingerprint,
@@ -329,13 +330,17 @@ class ToolDispatcher:
                     approval,
                     approval_id=request.approval_id,
                     organization_id=context.organization_id,
-                    request_id=approval.request_id if approval is not None else context.request_id,
+                    request_id=context.request_id,
+                    bound_request_id=approval.request_id if approval is not None else None,
                     requester_id=context.user_id,
                     payload_fingerprint=approval_fingerprint,
                     tool_id=tool.tool_id,
                     tool_version=tool.version,
                 )
-                if state_result is not None and state_result.status != ExecutionStatus.AWAITING_APPROVAL:
+                if (
+                    state_result is not None
+                    and state_result.status != ExecutionStatus.AWAITING_APPROVAL
+                ):
                     return state_result
                 request_snapshot = await self._execution_persistence.get_approval_request_snapshot(
                     organization_id=context.organization_id,
@@ -573,17 +578,23 @@ class ToolDispatcher:
                         approval,
                         approval_id=request.approval_id,
                         organization_id=context.organization_id,
-                        request_id=approval.request_id if approval is not None else context.request_id,
+                        request_id=context.request_id,
+                        bound_request_id=approval.request_id if approval is not None else None,
                         requester_id=context.user_id,
                         payload_fingerprint=fingerprint,
                         tool_id=tool.tool_id,
                         tool_version=tool.version,
                     )
-                    if state_result is not None and state_result.status != ExecutionStatus.AWAITING_APPROVAL:
+                    if (
+                        state_result is not None
+                        and state_result.status != ExecutionStatus.AWAITING_APPROVAL
+                    ):
                         return state_result
-                    request_snapshot = await self._execution_persistence.get_approval_request_snapshot(
+                    request_snapshot = (
+                        await self._execution_persistence.get_approval_request_snapshot(
                         organization_id=context.organization_id,
-                        approval_id=request.approval_id,
+                            approval_id=request.approval_id,
+                        )
                     )
                     if not _approval_snapshot_matches(
                         request_snapshot,
