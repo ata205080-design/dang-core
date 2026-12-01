@@ -263,8 +263,8 @@ async def test_accept_operation_revalidates_approved_snapshot_before_enqueueing(
         {
             "tool_id": request.tool_id,
             "version": request.tool_version,
-            "execution_provider": "n8n",
-            "workflow_id": "wf-inventory-read",
+            "execution_provider": "local",
+            "workflow_id": null,
             "organization_id": str(context.organization_id),
             "actor_user_id": str(context.user_id),
             "arguments": request.arguments,
@@ -313,8 +313,8 @@ async def test_accept_operation_rejects_approved_snapshot_mismatch():
         {
             "tool_id": request.tool_id,
             "version": request.tool_version,
-            "execution_provider": "n8n",
-            "workflow_id": "wf-inventory-read",
+            "execution_provider": "local",
+            "workflow_id": null,
             "organization_id": str(context.organization_id),
             "actor_user_id": str(context.user_id),
             "arguments": request.arguments,
