@@ -470,6 +470,26 @@ class SupabaseExecutionPersistence:
         except (TypeError, ValueError) as exc:
             raise ValueError("Approval creation RPC returned an invalid identifier") from exc
 
+    async def get_approval_request_snapshot(
+        self, *, organization_id: UUID, approval_id: UUID
+    ) -> dict | None:
+        """Read the immutable request binding for pending or decided approvals."""
+        row = await self._client.select_one(
+            "approval_execution_payloads",
+            {
+                "select": "execution_snapshot",
+                "organization_id": f"eq.{organization_id}",
+                "approval_id": f"eq.{approval_id}",
+                "limit": "1",
+            },
+        )
+        if row is None:
+            return None
+        snapshot = row.get("execution_snapshot")
+        if not isinstance(snapshot, dict):
+            raise TypeError("Stored approval request snapshot is invalid")
+        return snapshot
+
     async def get_approval_execution_snapshot(
         self, *, organization_id: UUID, approval_id: UUID, requester_id: UUID,
         tool_id: str, tool_version: str, payload_fingerprint: str,
