@@ -109,7 +109,7 @@ async def test_record_run_step_persists_recovery_snapshot_and_external_execution
         assert body["p_organization_id"] == str(organization_id)
         assert body["p_run_id"] == str(run_id)
         assert body["p_step_index"] == 0
-        assert body["p_external_execution_id"] == "n8n-exec-42"
+        assert body["p_external_execution_id"] == "provider-execution-42"
         assert body["p_lease_token"] == str(lease_token)
         return httpx.Response(200, json=True)
 
@@ -127,7 +127,7 @@ async def test_record_run_step_persists_recovery_snapshot_and_external_execution
         input_snapshot={"tool_id": "inventory.read", "arguments": {"warehouse_id": "WH-1"}},
         output_snapshot={"count": 3},
         idempotency_key="inventory-read-0000001",
-        external_execution_id="n8n-exec-42",
+        external_execution_id="provider-execution-42",
         lease_token=lease_token,
     )
     assert saved is True
