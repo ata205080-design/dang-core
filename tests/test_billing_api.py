@@ -7,7 +7,6 @@ import pytest
 from dang.app import create_app
 from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
 from dang.billing.google_play_service import GooglePlaySubscriptionService
-from dang.billing.service import BillingService
 from dang.integrations.supabase_identity import (
     AuthenticatedOrganizationUser,
     IdentityAuthorizationError,
@@ -82,7 +81,6 @@ def make_app(organization_id, *, role="manager", identity_error=None, rpc_result
     identity = IdentityFake(organization_id, role=role, error=identity_error)
     db = SupabaseRpcFake(result=rpc_result, error=rpc_error)
     app = create_app(supabase_client=db, identity_provider=identity)
-    app.state.billing_service = BillingService(db)
     app.state.google_play_subscription_service = GooglePlaySubscriptionService(
         client=db,
         verifier=PlayVerifierFake(organization_id),
@@ -91,7 +89,8 @@ def make_app(organization_id, *, role="manager", identity_error=None, rpc_result
 
 
 @pytest.mark.asyncio
-async def test_billing_usage_endpoint_uses_verified_tenant_and_server_price():
+@pytest.mark.parametrize("quantity", ["1", "999999999999", "0.00000001"])
+async def test_client_declared_billing_usage_is_retired_without_database_access(quantity):
     organization_id = uuid4()
     app, identity, db = make_app(organization_id)
     async with httpx.AsyncClient(
@@ -102,71 +101,18 @@ async def test_billing_usage_endpoint_uses_verified_tenant_and_server_price():
             headers={"Authorization": "Bearer user-token"},
             json={
                 "organization_id": str(organization_id),
-                "idempotency_key": "usage-001",
-                "category": "model_input",
-                "quantity": "2.5",
-                "unit": "1k_tokens",
-                "provider": "gemini",
-                "model": "gemini-flash",
-                "metadata": {"trace": "abc"},
-            },
-        )
-    assert response.status_code == 201
-    assert response.json()["amount_minor"] == 125
-    assert identity.calls == [("user-token", organization_id)]
-    name, payload, token = db.calls[0]
-    assert name == "record_billing_usage"
-    assert payload["p_organization_id"] == str(organization_id)
-    assert payload["p_quantity"] == "2.5"
-    assert "p_unit_price_minor" not in payload
-    assert token == "user-token"
-
-
-@pytest.mark.asyncio
-async def test_billing_usage_endpoint_rejects_non_member_before_rpc():
-    organization_id = uuid4()
-    app, _, db = make_app(
-        organization_id, identity_error=IdentityAuthorizationError("not a member")
-    )
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
-    ) as client:
-        response = await client.post(
-            "/v1/billing/usage",
-            headers={"Authorization": "Bearer user-token"},
-            json={
-                "organization_id": str(uuid4()),
-                "idempotency_key": "usage-002",
+                "idempotency_key": "client-forged-usage",
                 "category": "compute",
-                "quantity": "1",
+                "quantity": quantity,
                 "unit": "second",
+                "provider": "attacker",
+                "model": "forged-model",
+                "metadata": {"source": "client"},
             },
         )
-    assert response.status_code == 403
-    assert db.calls == []
-
-
-@pytest.mark.asyncio
-async def test_billing_usage_endpoint_rejects_client_supplied_price_fields():
-    organization_id = uuid4()
-    app, _, db = make_app(organization_id)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
-    ) as client:
-        response = await client.post(
-            "/v1/billing/usage",
-            headers={"Authorization": "Bearer user-token"},
-            json={
-                "organization_id": str(organization_id),
-                "idempotency_key": "usage-003",
-                "category": "compute",
-                "quantity": "1",
-                "unit": "second",
-                "unit_price_minor": 1,
-                "currency": "EUR",
-            },
-        )
-    assert response.status_code == 422
+    assert response.status_code == 410
+    assert "trusted server execution telemetry" in response.json()["detail"]
+    assert identity.calls == []
     assert db.calls == []
 
 
@@ -277,43 +223,4 @@ async def test_subscription_read_rejects_non_member_without_database_read():
         )
     assert response.status_code == 403
     assert db.read_calls == []
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize(
-    ("amount_minor", "currency"),
-    [
-        (125, "eur"),
-        (125, "1UR"),
-        (125, "éUR"),
-        (9_223_372_036_854_775_808, "EUR"),
-    ],
-)
-async def test_billing_usage_endpoint_fails_closed_on_invalid_server_billing_values(
-    amount_minor, currency
-):
-    organization_id = uuid4()
-    rpc_result = [{
-        "usage_record_id": str(uuid4()),
-        "ledger_entry_id": str(uuid4()),
-        "amount_minor": amount_minor,
-        "currency": currency,
-        "was_replayed": False,
-    }]
-    app, _, db = make_app(organization_id, rpc_result=rpc_result)
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app), base_url="http://test"
-    ) as client:
-        response = await client.post(
-            "/v1/billing/usage",
-            headers={"Authorization": "Bearer user-token"},
-            json={
-                "organization_id": str(organization_id),
-                "idempotency_key": "usage-invalid-server-result",
-                "category": "compute",
-                "quantity": "1",
-                "unit": "second",
-            },
-        )
-    assert response.status_code == 502
-    assert db.calls[0][0] == "record_billing_usage"
 
