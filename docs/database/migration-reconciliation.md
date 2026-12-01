@@ -314,3 +314,15 @@ files (7 authoritative baseline + 43 tracked feature SQL migrations).
 This is a repository-tree count only. It does not imply that all 43 feature
 migrations are applied to the canonical project, nor does it replace the seven
 missing historical SQL bodies. The canonical deployment block remains in force.
+
+
+## Phase 205 current-branch inventory update — 2026-12-01
+
+The conversation receipt-integrity follow-up adds
+`20261201090000_dang_conversation_receipt_integrity.sql`. The current branch
+now contains **44 timestamped feature SQL migrations** plus the seven missing
+authoritative baseline SQL sources, for **51 source migrations** required for a
+complete reconstruction. The Python Quality workflow now includes this new
+migration in sequence after conversation creation idempotency and before the
+conversation SQL contract test. This remains source-only and is not applied to
+the canonical Supabase project.
