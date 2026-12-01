@@ -428,7 +428,8 @@ async def test_complete_run_rejects_invalid_completion_before_rpc(overrides, mes
         project_url="https://project.supabase.co",
         secret_key="test-secret",
     )
-    with pytest.raises(ValueError, match=message):
+    expected_error = TypeError if "UUID fencing token" in message else ValueError
+    with pytest.raises(expected_error, match=message):
         await SupabaseExecutionPersistence(client).complete_run(**arguments)
 
 
