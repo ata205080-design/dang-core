@@ -46,10 +46,10 @@ class Registry:
 
 class Planner:
     def __init__(self, plan):
-        self.plan = plan
+        self._plan = plan
 
     async def plan(self, **kwargs):
-        return self.plan
+        return self._plan
 
 
 class Guardrails:
