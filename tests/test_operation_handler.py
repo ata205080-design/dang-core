@@ -486,7 +486,7 @@ async def test_handler_preserves_provider_execution_id_for_accepted_external_wor
     dispatcher = DispatcherFake(ToolExecutionResult(
         request_id=request_id,
         status=ExecutionStatus.ACCEPTED,
-        workflow_execution_id="n8n-execution-42",
+        workflow_execution_id="provider-execution-42",
     ))
     handler = SupabaseToolOperationHandler(
         identity_provider=IdentityFake(identity=identity),
@@ -498,4 +498,4 @@ async def test_handler_preserves_provider_execution_id_for_accepted_external_wor
 
     assert result.status == "unknown_outcome"
     assert result.error_code == "TOOL_EXECUTION_ACCEPTED_PENDING_RECONCILIATION"
-    assert result.result == {"workflow_execution_id": "n8n-execution-42"}
+    assert result.result == {"workflow_execution_id": "provider-execution-42"}
