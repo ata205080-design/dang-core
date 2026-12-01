@@ -67,11 +67,7 @@ else:
 PY
 printf '%s\n' "$ALLOWED_TEST_FQDN" > "$TEST_ALLOWLIST"
 TEST_CONFIG="$TMP_DIR/squid.conf"
-sed \\
-  -e "s|http_port 0.0.0.0:3128|http_port 127.0.0.1:$TEST_PORT|" \\
-  -e 's|acl dang_clients src 172.30.0.0/16|acl dang_clients src 127.0.0.1/32|' \\
-  -e "s|/etc/squid/allowed_domains.txt|$TEST_ALLOWLIST|" \\
-  "$SOURCE_CONFIG" > "$TEST_CONFIG"
+sed -e "s|http_port 0.0.0.0:3128|http_port 127.0.0.1:$TEST_PORT|" -e 's|acl dang_clients src 172.30.0.0/16|acl dang_clients src 127.0.0.1/32|' -e "s|/etc/squid/allowed_domains.txt|$TEST_ALLOWLIST|" "$SOURCE_CONFIG" > "$TEST_CONFIG"
 cat >> "$TEST_CONFIG" <<EOF
 cache_log $TMP_DIR/cache.log
 access_log stdio:$TMP_DIR/access.log
