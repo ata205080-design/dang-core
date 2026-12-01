@@ -6,7 +6,8 @@ import httpx
 import pytest
 
 from dang.integrations.supabase_rest import SupabaseRestClient
-from dang.tools.approvals import ApprovalStatus\nfrom dang.tools.supabase_execution_persistence import SupabaseExecutionPersistence
+from dang.tools.approvals import ApprovalStatus
+from dang.tools.supabase_execution_persistence import SupabaseExecutionPersistence
 
 
 @pytest.mark.asyncio
