@@ -39,7 +39,7 @@ dang-core/
 ├── infra/
 │   ├── cloud/
 │   │   └── render/                   # Cloud deployment notes/configuration
-│   ├── redis/                        # Only if separately approved and required
+│   ├── redis/                        # Celery broker infrastructure (TLS/authenticated)
 │   ├── deployment/
 │   └── monitoring/
 ├── deploy/
