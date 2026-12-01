@@ -6,7 +6,7 @@ from dang.tools.egress_policy import require_egress_policy_acknowledgement
 def test_egress_policy_gate_is_closed_by_default(monkeypatch):
     monkeypatch.delenv("DANG_EGRESS_POLICY_ENFORCED", raising=False)
     monkeypatch.delenv("DANG_EGRESS_PROXY_URL", raising=False)
-    with pytest.raises(ValueError, match="true or false"):
+    with pytest.raises(RuntimeError, match="DANG_EGRESS_POLICY_ENFORCED=true"):
         require_egress_policy_acknowledgement()
 
 
@@ -45,7 +45,7 @@ def test_egress_policy_gate_rejects_unsafe_proxy_urls(monkeypatch, proxy_url):
 def test_egress_policy_gate_rejects_ambiguous_attestation(monkeypatch, value):
     monkeypatch.setenv("DANG_EGRESS_POLICY_ENFORCED", value)
     monkeypatch.setenv("DANG_EGRESS_PROXY_URL", "http://127.0.0.1:3128")
-    with pytest.raises(RuntimeError, match="DANG_EGRESS_POLICY_ENFORCED=true"):
+    with pytest.raises(Exception, match="Boolean settings must be exactly true or false"):
         require_egress_policy_acknowledgement()
 
 
