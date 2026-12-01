@@ -18,9 +18,9 @@ class SupabaseClientFake:
         raise AssertionError(f"Unexpected recovery RPC: {function_name}")
 
 
-class N8nObserverFake:
+class ProviderObserverFake:
     async def get_execution_state(self, *, workflow_id, execution_id):
-        raise AssertionError("This recovery state must not query n8n")
+        raise AssertionError("This recovery state must not query an external provider")
 
 
 class EffectVerifierFake:
@@ -33,7 +33,7 @@ async def test_factory_composes_real_recovery_runner_without_starting_external_w
     client = SupabaseClientFake()
     runner = build_recovery_batch_runner(
         supabase_client=client,
-        n8n_observer=N8nObserverFake(),
+        observer=ProviderObserverFake(),
         effect_verifier=EffectVerifierFake(),
         worker_id=f"recovery-test-{uuid4()}",
         max_concurrency=2,
@@ -83,7 +83,7 @@ async def test_factory_processes_non_empty_batch_with_tenant_scoped_lease_and_re
     worker_id = f"recovery-test-{uuid4()}"
     runner = build_recovery_batch_runner(
         supabase_client=client,
-        n8n_observer=N8nObserverFake(),
+        observer=ProviderObserverFake(),
         effect_verifier=EffectVerifierFake(),
         worker_id=worker_id,
         max_concurrency=1,
@@ -121,7 +121,7 @@ async def test_factory_processes_non_empty_batch_with_tenant_scoped_lease_and_re
     assert release_payload["p_lease_token"] == str(lease_token)
 
 
-class SuccessfulN8nObserverFake:
+class SuccessfulProviderObserverFake:
     def __init__(self):
         self.calls = []
 
@@ -130,7 +130,7 @@ class SuccessfulN8nObserverFake:
         return ExternalExecutionState(
             status="success",
             result_available=True,
-            evidence_reference=f"n8n://{workflow_id}/executions/{execution_id}",
+            evidence_reference=f"provider:///{workflow_id}/executions/{execution_id}",
         )
 
 
@@ -204,11 +204,11 @@ async def test_running_step_is_not_marked_succeeded_without_independent_effect_p
     client = RunningStepSupabaseClientFake(
         organization_id, run_id, lease_token, step
     )
-    observer = SuccessfulN8nObserverFake()
+    observer = SuccessfulProviderObserverFake()
     verifier = RejectingBusinessEffectVerifierFake()
     runner = build_recovery_batch_runner(
         supabase_client=client,
-        n8n_observer=observer,
+        observer=observer,
         effect_verifier=verifier,
         worker_id=f"recovery-test-{uuid4()}",
         max_concurrency=1,
@@ -252,12 +252,12 @@ async def test_running_step_is_completed_only_after_independent_effect_proof():
     client = RunningStepSupabaseClientFake(
         organization_id, run_id, lease_token, step
     )
-    observer = SuccessfulN8nObserverFake()
+    observer = SuccessfulProviderObserverFake()
     verifier = AcceptingBusinessEffectVerifierFake()
     worker_id = f"recovery-test-{uuid4()}"
     runner = build_recovery_batch_runner(
         supabase_client=client,
-        n8n_observer=observer,
+        observer=observer,
         effect_verifier=verifier,
         worker_id=worker_id,
         max_concurrency=1,
@@ -290,7 +290,7 @@ async def test_running_step_is_completed_only_after_independent_effect_proof():
     assert saved["p_input_snapshot"] == {"sku": "SKU-42"}
     assert saved["p_output_snapshot"]["recovery_verification"]["verified"] is True
     assert saved["p_output_snapshot"]["recovery_verification"]["evidence_reference"] == (
-        "n8n://workflow-42/executions/execution-42"
+        "provider:///workflow-42/executions/execution-42"
     )
 
     rpc_names = [name for name, _ in client.calls]
