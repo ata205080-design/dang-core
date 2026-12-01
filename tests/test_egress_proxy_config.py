@@ -54,8 +54,7 @@ def test_allowed_https_probe_requires_successful_proxy_connect():
     )
     assert "%{http_connect} %{http_code}" in script
     assert '[[ "$connect_status" == "200" ]]' in script
-    assert "%{http_connect} %{http_code}" in workflow
-    assert 'connect_status" == "200"' in workflow
+    assert "bash scripts/validate_egress_proxy.sh" in workflow
 
 
 def test_egress_proxy_blocks_private_reserved_and_metadata_address_ranges():
