@@ -306,7 +306,7 @@ class SupabaseExecutionPersistence:
         if not isinstance(worker_id, str) or not 1 <= len(worker_id.strip()) <= 128:
             raise ValueError("Worker ID must contain between 1 and 128 characters")
         if not isinstance(lease_token, UUID):
-            raise ValueError("Run completion requires a UUID fencing token")
+            raise TypeError("Run completion requires a UUID fencing token")
         if error_code is not None and (
             not isinstance(error_code, str) or len(error_code) > 128
         ):
