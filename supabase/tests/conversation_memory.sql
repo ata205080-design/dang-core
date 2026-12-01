@@ -228,6 +228,20 @@ begin
         when insufficient_privilege then
             null;
     end;
+
+    begin
+        perform public.append_agent_assistant_message(
+            v_conversation_id,
+            v_organization_id,
+            auth.uid(),
+            'cececece-cece-4ece-8ece-cececececece',
+            'Forged trusted assistant response'
+        );
+        raise exception 'Authenticated user unexpectedly executed the trusted assistant RPC';
+    exception
+        when insufficient_privilege then
+            null;
+    end;
 end;
 $test$;
 
