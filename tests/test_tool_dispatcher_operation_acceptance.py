@@ -32,6 +32,9 @@ class ApprovalPersistenceFake:
     async def get_approval(self, *, organization_id, approval_id):
         return self.approval
 
+    async def get_approval_request_snapshot(self, **kwargs):
+        return self.snapshot
+
     async def get_approval_execution_snapshot(self, **kwargs):
         return self.snapshot
 
@@ -274,6 +277,7 @@ async def test_accept_operation_revalidates_approved_snapshot_before_enqueueing(
             "organization_id": str(context.organization_id),
             "actor_user_id": str(context.user_id),
             "arguments": request.arguments,
+            "idempotency_key": request.idempotency_key,
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -295,6 +299,9 @@ async def test_accept_operation_revalidates_approved_snapshot_before_enqueueing(
         "tool_version": request.tool_version,
         "arguments": request.arguments,
         "idempotency_key": request.idempotency_key,
+        "original_request_id": str(context.request_id),
+        "organization_id": str(context.organization_id),
+        "actor_user_id": str(context.user_id),
     }
     persistence = ApprovalPersistenceFake(approval=approval, snapshot=expected_snapshot)
     dispatcher._execution_persistence = persistence
@@ -324,6 +331,7 @@ async def test_accept_operation_rejects_approved_snapshot_mismatch():
             "organization_id": str(context.organization_id),
             "actor_user_id": str(context.user_id),
             "arguments": request.arguments,
+            "idempotency_key": request.idempotency_key,
         },
         sort_keys=True,
         separators=(",", ":"),
