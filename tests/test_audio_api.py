@@ -3,6 +3,7 @@ import base64
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from dang.app import create_app
 from dang.audio.contracts import (
@@ -378,6 +379,6 @@ def test_live_websocket_rejects_viewer_role_before_accepting_session():
             headers={"Authorization": "Bearer verified-token"},
         ):
             raise AssertionError("Viewer must not be allowed into live audio")
-    except Exception as exc:
-        assert "4403" in str(exc) or "WebSocketDisconnect" in type(exc).__name__
+    except WebSocketDisconnect as exc:
+        assert exc.code == 4403
     assert identity.calls == [("verified-token", organization_id)]
