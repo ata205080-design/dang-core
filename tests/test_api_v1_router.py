@@ -17,7 +17,7 @@ def test_v1_aggregator_preserves_existing_endpoint_paths() -> None:
     assert "/v1/operations/accept" in paths
     assert "/v1/operations/{operation_id}" in paths
     assert "/v1/operations/{operation_id}/resolve" in paths
-undefined    assert "/health" in paths
+    assert "/health" in paths
 
 
 def test_health_route_reports_liveness_without_exposing_runtime_details() -> None:
