@@ -46,14 +46,14 @@ def test_settings_can_be_constructed_without_loading_process_environment() -> No
     assert settings.google_play_package_name == ""
 
 
-def test_recovery_requires_its_existing_credentials_when_enabled() -> None:
+def test_recovery_requires_its_signed_webhook_secret_when_enabled() -> None:
     settings = Settings(
         supabase_url="https://example.supabase.co",
         supabase_secret_key=SecretStr("test-secret"),
         dang_recovery_enabled=True,
     )
 
-    with pytest.raises(ValueError, match="N8N_API_BASE_URL"):
+    with pytest.raises(ValueError, match="DANG_RECOVERY_WEBHOOK_KEY"):
         settings.validate_runtime_requirements()
 
 
