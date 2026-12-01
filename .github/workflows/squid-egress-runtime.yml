@@ -1,0 +1,41 @@
+name: Squid Egress Proxy Runtime
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "feature/**"
+  pull_request:
+    branches:
+      - "feature/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: squid-egress-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  squid-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PROXY_URL: http://127.0.0.1:3128
+      ALLOWED_TEST_FQDN: example.com
+      BLOCKED_TEST_FQDN: example.net
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install native Squid runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y squid curl
+          squid -v
+
+      - name: Check runtime probe shell syntax
+        run: bash -n scripts/validate_egress_proxy.sh
+
+      - name: Run native Squid config and live proxy security probes
+        run: bash scripts/validate_egress_proxy.sh

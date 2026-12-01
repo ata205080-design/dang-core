@@ -1,0 +1,248 @@
+import httpx
+import pytest
+
+from dang.providers.contracts import (
+    ChatMessage,
+    GenerationRequest,
+    ProviderCapabilities,
+    ProviderRejectedError,
+    ProviderUnavailableError,
+)
+from dang.providers.gemini import GeminiProvider
+from dang.providers.ollama import OllamaProvider
+from dang.providers.openai_compatible import OpenAICompatibleProvider
+from dang.providers.routing import ModelRouter, ModelRoutingPolicy
+
+
+def request(**kwargs):
+    defaults = {
+        "messages": (
+            ChatMessage("system", "You are DANG."),
+            ChatMessage("user", "Summarize the policy."),
+        ),
+        "task": "summarization",
+        "language": "en",
+    }
+    defaults.update(kwargs)
+    return GenerationRequest(**defaults)
+
+
+def capabilities(provider_id, model_id, *, local=False, tasks=frozenset({"*"}), json_schema=True):
+    return ProviderCapabilities(
+        provider_id=provider_id,
+        model_id=model_id,
+        local=local,
+        supported_tasks=tasks,
+        supported_languages=frozenset({"en", "fa", "ar"}),
+        supports_json_schema=json_schema,
+        max_output_tokens=8192,
+    )
+
+
+@pytest.mark.asyncio
+async def test_openai_compatible_adapter_maps_messages_and_usage():
+    observed = {}
+
+    async def handler(request):
+        observed["payload"] = request
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{
+                    "message": {"content": "Summary"},
+                    "finish_reason": "stop",
+                }],
+                "usage": {"prompt_tokens": 11, "completion_tokens": 7},
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = OpenAICompatibleProvider(
+        base_url="https://api.example.com/v1",
+        model="test-model",
+        provider_id="openai",
+        api_key="secret",
+        capabilities=capabilities("openai", "test-model"),
+        client=client,
+    )
+    result = await provider.generate(request())
+    sent = observed["payload"]
+    assert sent.url.path == "/v1/chat/completions"
+    assert sent.headers["Authorization"] == "Bearer secret"
+    assert result.content == "Summary"
+    assert result.input_tokens == 11
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_gemini_adapter_maps_system_instruction_and_usage():
+    async def handler(request):
+        if request.method == "GET":
+            return httpx.Response(200, json={
+                "name": "models/gemini-test",
+                "supportedGenerationMethods": ["generateContent"],
+            })
+        payload = __import__("json").loads(request.content)
+        assert payload["systemInstruction"]["parts"][0]["text"] == "You are DANG."
+        assert payload["contents"][0]["role"] == "user"
+        assert request.headers["x-goog-api-key"] == "gemini-secret"
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [{
+                    "content": {"parts": [{"text": "پاسخ فارسی"}]},
+                    "finishReason": "STOP",
+                }],
+                "usageMetadata": {
+                    "promptTokenCount": 13,
+                    "candidatesTokenCount": 5,
+                },
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = GeminiProvider(
+        model="gemini-test",
+        api_key="gemini-secret",
+        capabilities=capabilities("gemini", "gemini-test"),
+        client=client,
+    )
+    result = await provider.generate(request(language="fa"))
+    assert result.content == "پاسخ فارسی"
+    assert result.output_tokens == 5
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_ollama_adapter_uses_local_chat_contract():
+    async def handler(request):
+        payload = __import__("json").loads(request.content)
+        assert payload["stream"] is False
+        assert payload["options"]["num_predict"] == 2048
+        return httpx.Response(
+            200,
+            json={
+                "message": {"content": "Local answer"},
+                "prompt_eval_count": 9,
+                "eval_count": 4,
+                "done": True,
+            },
+        )
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    provider = OllamaProvider(
+        base_url="http://localhost:11434",
+        model="qwen-test",
+        capabilities=capabilities("ollama", "qwen-test", local=True),
+        client=client,
+    )
+    result = await provider.generate(request(data_classification="restricted"))
+    assert result.content == "Local answer"
+    assert result.finish_reason == "stop"
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_router_enforces_restricted_data_local_only_and_preferences():
+    cloud = OpenAICompatibleProvider(
+        base_url="https://api.example.com/v1",
+        model="cloud",
+        provider_id="openai",
+        api_key=None,
+        capabilities=capabilities("openai", "cloud"),
+    )
+    local = OllamaProvider(
+        base_url="http://localhost:11434",
+        model="local",
+        capabilities=capabilities("ollama", "local", local=True),
+    )
+    router = ModelRouter({"openai": cloud, "ollama": local})
+    eligible = router.eligible_provider_ids(
+        request=request(data_classification="restricted"),
+        policy=ModelRoutingPolicy(preferred_provider_ids=("openai", "ollama")),
+    )
+    assert eligible == ("ollama",)
+
+
+@pytest.mark.asyncio
+async def test_router_falls_back_only_for_temporary_provider_failure():
+    class FailingProvider:
+        def __init__(self, provider_id, error):
+            self._capabilities = capabilities(provider_id, provider_id)
+            self.error = error
+            self.calls = 0
+
+        @property
+        def capabilities(self):
+            return self._capabilities
+
+        async def generate(self, generation_request):
+            self.calls += 1
+            if self.error:
+                raise self.error
+            from dang.providers.contracts import GenerationResponse
+            return GenerationResponse(
+                "ok", self._capabilities.provider_id, self._capabilities.model_id
+            )
+
+    first = FailingProvider("first", ProviderUnavailableError("down"))
+    second = FailingProvider("second", None)
+    router = ModelRouter({"first": first, "second": second})
+    result = await router.generate(
+        request=request(),
+        policy=ModelRoutingPolicy(preferred_provider_ids=("first", "second")),
+    )
+    assert result.provider_id == "second"
+    assert first.calls == second.calls == 1
+
+    rejected = FailingProvider("rejected", ProviderRejectedError("unauthorized"))
+    fallback = FailingProvider("fallback", None)
+    router = ModelRouter({"rejected": rejected, "fallback": fallback})
+    with pytest.raises(ProviderRejectedError):
+        await router.generate(
+            request=request(),
+            policy=ModelRoutingPolicy(preferred_provider_ids=("rejected", "fallback")),
+        )
+    assert fallback.calls == 0
+
+
+def test_router_filters_languages_and_json_schema_capabilities():
+    provider = OpenAICompatibleProvider(
+        base_url="https://api.example.com/v1",
+        model="limited",
+        provider_id="limited",
+        api_key=None,
+        capabilities=ProviderCapabilities(
+            provider_id="limited",
+            model_id="limited",
+            local=False,
+            supported_tasks=frozenset({"chat"}),
+            supported_languages=frozenset({"en"}),
+            supports_json_schema=False,
+        ),
+    )
+    router = ModelRouter({"limited": provider})
+    assert router.eligible_provider_ids(
+        request=request(task="summarization"),
+        policy=ModelRoutingPolicy(),
+    ) == ()
+    assert router.eligible_provider_ids(
+        request=request(
+            task="chat",
+            language="fa",
+            response_schema={"type": "object"},
+        ),
+        policy=ModelRoutingPolicy(),
+    ) == ()
+
+
+def test_provider_adapters_reject_unsafe_remote_http_and_url_userinfo():
+    for base_url in ("http://api.example.com/v1", "http://localhost.evil/v1", "https://user:pass@example.com"):
+        with pytest.raises(ValueError, match="URL"):
+            OpenAICompatibleProvider(
+                base_url=base_url,
+                model="model",
+                provider_id="openai",
+                api_key=None,
+                capabilities=capabilities("openai", "model"),
+            )

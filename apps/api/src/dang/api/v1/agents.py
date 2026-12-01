@@ -1,0 +1,252 @@
+"""Authenticated Agent execution endpoints."""
+
+from __future__ import annotations
+
+import logging
+from uuid import uuid4
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from dang.conversations.store import (
+    ConversationAccessError,
+    ConversationIdempotencyConflict,
+)
+from dang.core.agent import AgentCore
+from dang.integrations.supabase_identity import (
+    AuthenticatedOrganizationUser,
+    IdentityAuthenticationError,
+    IdentityAuthorizationError,
+    IdentityProviderUnavailableError,
+    SupabaseIdentityProvider,
+)
+from dang.schemas.agent import AgentRunBody
+from dang.tools.contracts import TrustedExecutionContext
+
+logger = logging.getLogger(__name__)
+agent_bearer = HTTPBearer(auto_error=False)
+
+
+def build_agent_router(
+    *,
+    agent_core: AgentCore | None,
+    identity_provider: SupabaseIdentityProvider,
+    conversation_store,
+    conversation_memory_service,
+) -> APIRouter:
+    """Build the existing Agent route around the application's injected services."""
+    router = APIRouter()
+
+    @router.post("/v1/agent/run", tags=["agent"])
+    async def run_agent(
+        body: AgentRunBody,
+        credentials: HTTPAuthorizationCredentials | None = Depends(agent_bearer),  # noqa: B008
+    ) -> dict:
+        if agent_core is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Agent Core is not configured",
+            )
+        if body.conversation_id is not None and conversation_store is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Conversation memory is not configured",
+            )
+        if credentials is None or not credentials.credentials:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Bearer access token is required",
+            )
+        try:
+            identity: AuthenticatedOrganizationUser = await identity_provider.authenticate(
+                access_token=credentials.credentials,
+                organization_id=body.organization_id,
+            )
+        except IdentityAuthenticationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired access token",
+            ) from exc
+        except IdentityAuthorizationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Active organization membership is required",
+            ) from exc
+        except IdentityProviderUnavailableError as exc:
+            logger.exception("Supabase identity verification failed")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Identity verification service is unavailable",
+            ) from exc
+
+        request_id = body.request_id or uuid4()
+        conversation_id = body.conversation_id
+        conversation_context = ""
+        access_token = credentials.credentials
+
+        if conversation_store is not None:
+            try:
+                if conversation_id is None:
+                    conversation_id = await conversation_store.create_conversation(
+                        organization_id=identity.organization_id,
+                        request_id=request_id,
+                        title=body.message[:160],
+                        access_token=access_token,
+                    )
+                else:
+                    await conversation_store.load_context(
+                        conversation_id=conversation_id,
+                        organization_id=identity.organization_id,
+                        access_token=access_token,
+                    )
+
+                await conversation_store.append_message(
+                    conversation_id=conversation_id,
+                    organization_id=identity.organization_id,
+                    request_id=request_id,
+                    role="user",
+                    content=body.message,
+                    access_token=access_token,
+                )
+                if conversation_memory_service is not None:
+                    loaded_context = await conversation_memory_service.load(
+                        conversation_id=conversation_id,
+                        organization_id=identity.organization_id,
+                        access_token=access_token,
+                    )
+                else:
+                    loaded_context = await conversation_store.load_context(
+                        conversation_id=conversation_id,
+                        organization_id=identity.organization_id,
+                        access_token=access_token,
+                    )
+                conversation_context = loaded_context.render()
+            except ConversationIdempotencyConflict as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Request ID was reused with different conversation data",
+                ) from exc
+            except ConversationAccessError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Conversation is unavailable",
+                ) from exc
+            except httpx.HTTPError as exc:
+                logger.exception("Conversation persistence failed")
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="Conversation service is unavailable",
+                ) from exc
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Conversation request is invalid",
+                ) from exc
+
+        context = TrustedExecutionContext(
+            request_id=request_id,
+            trace_id=uuid4(),
+            organization_id=identity.organization_id,
+            user_id=identity.user_id,
+            role=identity.role,
+            permissions=set(),
+        )
+        try:
+            result = await agent_core.handle(
+                user_request=body.message,
+                context=context,
+                language=body.language,
+                data_classification="internal",
+                conversation_context=conversation_context,
+                access_token=access_token,
+            )
+        except httpx.HTTPError as exc:
+            logger.exception("Agent Core dependency failed")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Agent dependency is unavailable",
+            ) from exc
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Agent request could not be processed",
+            ) from exc
+        except Exception as exc:
+            logger.exception("Agent Core request failed")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Agent request failed",
+            ) from exc
+
+        if conversation_store is not None and conversation_id is not None and result.response:
+            try:
+                await conversation_store.append_assistant_message(
+                    conversation_id=conversation_id,
+                    organization_id=identity.organization_id,
+                    user_id=identity.user_id,
+                    request_id=request_id,
+                    content=result.response,
+                )
+                if conversation_memory_service is not None:
+                    updated_context = await conversation_memory_service.load(
+                        conversation_id=conversation_id,
+                        organization_id=identity.organization_id,
+                        access_token=access_token,
+                    )
+                    try:
+                        await conversation_memory_service.refresh_summary(
+                            context=updated_context,
+                            language=body.language,
+                            data_classification="internal",
+                            access_token=access_token,
+                        )
+                    except Exception:
+                        logger.warning("Conversation summary refresh failed", exc_info=True)
+            except httpx.HTTPError:
+                logger.exception("Assistant response could not be persisted")
+
+        harness_snapshot = getattr(result, "harness_snapshot", None)
+        harness_payload = None
+        if harness_snapshot is not None:
+            harness_payload = {
+                "run_id": str(harness_snapshot.run_id),
+                "state": harness_snapshot.state.value,
+                "version": harness_snapshot.version,
+                "checkpoint_version": harness_snapshot.checkpoint_version,
+                "current_step_id": harness_snapshot.current_step_id,
+                "counters": harness_snapshot.counters.model_dump(),
+            }
+
+        return {
+            "status": result.status,
+            "harness": harness_payload,
+            "plan_id": str(result.plan.plan_id),
+            "conversation_id": str(conversation_id) if conversation_id else None,
+            "request_id": str(request_id),
+            "response": result.response,
+            "error_code": result.error_code,
+            "operations": [
+                {
+                    "step_id": step_id,
+                    "operation_id": (
+                        str(tool_result.operation_id)
+                        if tool_result.operation_id is not None
+                        else None
+                    ),
+                    "status": tool_result.status.value,
+                }
+                for step_id, tool_result in result.step_results
+            ],
+            "approval_required": result.guardrails.status == "approval_required",
+            "knowledge_sources": [
+                {
+                    "document_id": str(source.document_id),
+                    "chunk_id": str(source.chunk_id),
+                    "score": source.score,
+                }
+                for source in getattr(result, "knowledge_sources", ())
+            ],
+        }
+
+    return router

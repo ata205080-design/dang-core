@@ -1,0 +1,40 @@
+# Native Python runtime: no Dockerfile or docker-compose required.
+services:
+  - type: web
+    name: dang-core-api
+    runtime: python
+    plan: starter
+    buildCommand: python -m pip install --upgrade pip && python -m pip install .
+    startCommand: python -m uvicorn dang.main:create_app --factory --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    maxShutdownDelaySeconds: 60
+    envVars:
+      # Required server-side Supabase credentials. Enter values in Render.
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+
+      # Keep optional subsystems disabled until their dependencies and
+      # production acceptance gates have been completed.
+      - key: DANG_RECOVERY_ENABLED
+        value: "false"
+      - key: DANG_KNOWLEDGE_ENABLED
+        value: "false"
+      - key: DANG_AUDIO_ENABLED
+        value: "false"
+      - key: DANG_AGENT_CORE_ENABLED
+        value: "false"
+      - key: DANG_CONVERSATION_MEMORY_ENABLED
+        value: "false"
+      - key: DANG_OPERATION_WORKER_ENABLED
+        value: "false"
+      - key: DANG_OPERATION_SCHEDULER_ENABLED
+        value: "false"
+      - key: DANG_KNOWLEDGE_WORKER_ENABLED
+        value: "false"
+      - key: DANG_EGRESS_POLICY_ENFORCED
+        value: "false"
+      - key: LOG_LEVEL
+        value: INFO
