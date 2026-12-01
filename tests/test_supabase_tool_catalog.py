@@ -38,7 +38,7 @@ async def test_select_many_requires_tenant_filter_and_caps_rows():
 
 
 @pytest.mark.asyncio
-async def test_supabase_registry_lists_only_enabled_tools_with_enabled_workflows():
+async def test_supabase_registry_lists_enabled_tools_without_external_workflow_lookup():
     organization_id = uuid4()
 
     class ClientFake:
@@ -59,7 +59,7 @@ async def test_supabase_registry_lists_only_enabled_tools_with_enabled_workflows
                     "risk_level": "low",
                     "required_roles": ["owner", "manager"],
                     "config": {
-                        "workflow_key": f"{tool_id}.workflow",
+                        "execution_provider": "local",
                         "input_schema": {
                             "type": "object",
                             "properties": {},
@@ -67,20 +67,11 @@ async def test_supabase_registry_lists_only_enabled_tools_with_enabled_workflows
                         },
                     },
                 }
-            workflow_key = params["workflow_key"].removeprefix("eq.")
-            if workflow_key == "finance.report.workflow":
-                return None
-            return {
-                "workflow_key": workflow_key,
-                "n8n_workflow_id": "n8n-workflow-1",
-                "is_enabled": True,
-                "risk_level": "low",
-                "required_roles": ["owner", "manager"],
-            }
+            raise AssertionError("Registry must not query an external workflow registry")
 
     registry = SupabaseToolRegistry(ClientFake())
     definitions = await registry.list_available(organization_id)
-    assert len(definitions) == 1
+    assert len(definitions) == 2
     assert definitions[0].tool_id == "hr.lookup"
     assert definitions[0].risk_level == RiskLevel.LOW
     assert definitions[0].organization_id == organization_id
