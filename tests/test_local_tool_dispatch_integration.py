@@ -66,7 +66,7 @@ async def test_local_executor_runs_through_dispatcher_policy_and_idempotency():
             "additionalProperties": False,
         },
     )
-    local = LocalFunctionExecutor({"local.inventory.read": read_inventory})
+    local = LocalFunctionExecutor({"local:inventory": read_inventory})
     dispatcher = ToolDispatcher(
         registry=InMemoryToolRegistry([tool]),
         idempotency=InMemoryIdempotencyStore(),
@@ -116,7 +116,7 @@ async def test_local_executor_is_not_called_when_dispatcher_denies_role():
         idempotency=InMemoryIdempotencyStore(),
         approvals=NoApprovalStore(),
         executor=ProviderRoutingExecutor(
-            {"local": LocalFunctionExecutor({"local.inventory.read": read_inventory})}
+            {"local": LocalFunctionExecutor({"local:inventory": read_inventory})}
         ),
     )
     request = ToolExecutionRequest(
