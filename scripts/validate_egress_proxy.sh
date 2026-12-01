@@ -6,7 +6,6 @@ set -Eeuo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE_CONFIG="$ROOT/deploy/egress-proxy/squid.conf"
-ALLOWLIST="$ROOT/deploy/egress-proxy/allowed_domains.example.txt"
 SQUID_BIN="${SQUID_BIN:-squid}"
 TMP_DIR="$(mktemp -d)"
 SQUID_PID=""
