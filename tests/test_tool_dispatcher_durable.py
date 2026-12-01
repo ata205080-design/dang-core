@@ -638,6 +638,8 @@ async def test_durable_approval_allows_new_transport_request_id_with_original_sn
 @pytest.mark.asyncio
 async def test_durable_approval_rejects_snapshot_with_changed_idempotency_key(durable_setup):
     context, registry, idempotency, approvals, request, executor = durable_setup
+    tool = await registry.get(context.organization_id, request.tool_id)
+    registry = InMemoryToolRegistry([tool.model_copy(update={"approval_required": True})])
     approval = ApprovalRecord(
         approval_id=uuid4(),
         organization_id=context.organization_id,
