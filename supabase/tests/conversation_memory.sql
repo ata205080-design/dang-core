@@ -8,6 +8,27 @@ values
     ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
     ('dddddddd-dddd-4ddd-8ddd-dddddddddddd');
 
+insert into public.conversations (
+    id, user_id, organization_id, title
+)
+values (
+    'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    '11111111-1111-4111-8111-111111111111',
+    'Foreign user conversation'
+);
+
+insert into public.messages (
+    id, conversation_id, user_id, role, content
+)
+values (
+    'ffffffff-ffff-4fff-8fff-ffffffffffff',
+    'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    'user',
+    'Foreign user private message'
+);
+
 set local role authenticated;
 select set_config(
     'request.jwt.claim.sub',
@@ -107,6 +128,44 @@ begin
         raise exception 'Duplicate message was persisted: %', v_row_count;
     end if;
 
+    -- Authenticated callers cannot bypass the validated receipt RPCs.
+    begin
+        insert into public.agent_message_receipts (
+            conversation_id, organization_id, user_id, request_id,
+            role, message_id, content_hash
+        )
+        values (
+            v_conversation_id,
+            v_organization_id,
+            auth.uid(),
+            'abababab-abab-4bab-8bab-abababababab',
+            'user',
+            'ffffffff-ffff-4fff-8fff-ffffffffffff',
+            md5('Foreign user private message')
+        );
+        raise exception 'Direct message-receipt insertion unexpectedly succeeded';
+    exception
+        when insufficient_privilege then
+            null;
+    end;
+
+    begin
+        insert into public.agent_conversation_receipts (
+            organization_id, user_id, request_id, conversation_id, title_hash
+        )
+        values (
+            v_organization_id,
+            auth.uid(),
+            'acacacac-acac-4cac-8cac-acacacacacac',
+            v_conversation_id,
+            md5('Enterprise assistant')
+        );
+        raise exception 'Direct conversation-receipt insertion unexpectedly succeeded';
+    exception
+        when insufficient_privilege then
+            null;
+    end;
+
     v_memory_version := public.save_agent_conversation_memory(
         v_conversation_id,
         v_organization_id,
@@ -198,5 +257,34 @@ begin
     end;
 end;
 $cross_user_test$;
+
+set local role service_role;
+
+do $receipt_fk_test$
+declare
+    v_conversation_id uuid :=
+        current_setting('dang.test_conversation_id', true)::uuid;
+begin
+    begin
+        insert into public.agent_message_receipts (
+            conversation_id, organization_id, user_id, request_id,
+            role, message_id, content_hash
+        )
+        values (
+            v_conversation_id,
+            '11111111-1111-4111-8111-111111111111',
+            'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+            'adadadad-adad-4dad-8dad-adadadadadad',
+            'user',
+            'ffffffff-ffff-4fff-8fff-ffffffffffff',
+            md5('Foreign user private message')
+        );
+        raise exception 'Mismatched conversation/message receipt unexpectedly succeeded';
+    exception
+        when foreign_key_violation then
+            null;
+    end;
+end;
+$receipt_fk_test$;
 
 rollback;
