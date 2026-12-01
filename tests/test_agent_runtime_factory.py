@@ -16,8 +16,7 @@ from dang.tools.adapters.local import LocalFunctionExecutor
 from dang.tools.adapters.mcp import McpFunctionExecutor
 from dang.tools.adapters.routing import ProviderRoutingExecutor
 from dang.tools.registry import InMemoryToolRegistry
-from dang.tools.supabase_execution_persistence import SupabaseExecutionPersistence
-from dang.tools.supabase_registry import SupabaseToolRegistry
+
 
 class KnowledgeRuntimeFake:
     def __init__(self) -> None:

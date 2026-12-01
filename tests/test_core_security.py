@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from dang.core.permissions import role_is_allowed, require_role
+from dang.core.permissions import require_role, role_is_allowed
 from dang.core.security import (
     IdentityAuthenticationError,
     IdentityAuthorizationError,
@@ -12,7 +12,11 @@ from dang.core.security import (
 from dang.core.tenant import AuthenticatedOrganizationUser, TenantContext
 from dang.integrations.supabase_identity import (
     AuthenticatedOrganizationUser as ExistingTenant,
+)
+from dang.integrations.supabase_identity import (
     IdentityAuthenticationError as ExistingAuthenticationError,
+)
+from dang.integrations.supabase_identity import (
     SupabaseIdentityProvider as ExistingIdentityProvider,
 )
 

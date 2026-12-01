@@ -5,7 +5,6 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from dang.core.config import Settings
-
 from dang.knowledge.embedding_server import create_app
 
 TEST_API_KEY = "test-embedding-service-key-32-bytes-minimum"

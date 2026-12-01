@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import csv
-from html.parser import HTMLParser
 import io
 import stat
-from typing import ClassVar, Protocol
 import zipfile
+from html.parser import HTMLParser
+from typing import ClassVar, Protocol
 
 from docx import Document
 from openpyxl import load_workbook
