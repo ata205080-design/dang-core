@@ -135,6 +135,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126267000_dang_private_knowledge_storage.sql
       - name: Test tenant-scoped private knowledge Storage policies
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_storage_rls.sql
+      - name: Apply supported knowledge Storage MIME types
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202103000_dang_knowledge_storage_supported_mime_types.sql
+      - name: Test supported knowledge Storage MIME types
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_storage_supported_mime_types.sql
       - name: Apply conversation memory migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126280000_dang_conversation_memory.sql
       - name: Apply conversation creation idempotency migration
@@ -169,6 +173,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128170000_dang_google_play_rtdn_ordering.sql
       - name: Apply trusted server billing usage and canonical RTDN status hardening
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201110000_dang_billing_trusted_usage_and_rtdn_status.sql
+      - name: Restrict billing usage metering to service role
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202110000_dang_billing_usage_service_role_only.sql
       - name: Test server-priced usage metering and idempotent ledgering
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/billing_usage_metering.sql
       - name: Test Google Play RTDN service-role lifecycle processing
