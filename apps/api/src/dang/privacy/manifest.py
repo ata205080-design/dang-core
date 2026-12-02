@@ -13,6 +13,7 @@ USER_DELETION_RESOURCE_SOURCES = MappingProxyType({
     "agent_run_attribution": ("public.agent_runs",),
     "audit_actor_attribution": ("public.audit_events",),
     "tenant_creator_attribution": ("public.agents", "public.knowledge_documents"),
+    "approval_execution_payloads": ("public.approval_execution_payloads", "public.approval_requests"),
     "approval_operation_identity": ("public.approval_requests", "public.agent_operations"),
 })
 
@@ -25,6 +26,7 @@ USER_DELETION_RESOURCE_ORDER = (
     "storage_ownership",
     "personal_conversations",
     "tenant_creator_attribution",
+    "approval_execution_payloads",
     "approval_operation_identity",
     "agent_run_attribution",
     "audit_actor_attribution",
