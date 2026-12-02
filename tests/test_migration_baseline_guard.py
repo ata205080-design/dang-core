@@ -51,7 +51,7 @@ def test_canonical_legacy_history_is_archived_but_not_active():
     assert tuple(
         (entry["version"], entry["name"])
         for entry in manifest["legacy_applied_history"]
-    ) == LEGACY
+    ) == tuple(LEGACY)
     assert manifest["active_baseline"] == []
 
 
