@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -13,6 +14,8 @@ from dang.tools.operation_ledger import (
     OutboxLease,
     SupabaseOperationLedger,
 )
+
+logger = logging.getLogger(__name__)
 
 
 _SENSITIVE_RESULT_KEY_PARTS = (
@@ -68,10 +71,10 @@ class OutboxBatchReport:
 class OperationOutboxWorker:
     """Processes accepted operations without blind retries after ambiguous crashes."""
 
-    _TERMINAL = {"succeeded", "final_failure", "cancelled", "unknown_outcome"}
-    _ALLOWED_RESULTS = {
+    _TERMINAL = frozenset({"succeeded", "final_failure", "cancelled", "unknown_outcome"})
+    _ALLOWED_RESULTS = frozenset({
         "succeeded", "retryable_failure", "final_failure", "cancelled", "unknown_outcome"
-    }
+    })
 
     def __init__(
         self,
@@ -98,10 +101,22 @@ class OperationOutboxWorker:
         if not 1 <= limit <= 100:
             raise ValueError("Batch limit must be between 1 and 100")
         reconciled = await self._ledger.reconcile_expired_operations(limit=min(limit * 4, 1000))
-        events = await self._ledger.claim_outbox(worker_id=self._worker_id, limit=limit)
+        claimed = 0
         succeeded = retry_scheduled = dead_lettered = quarantined = ignored = 0
-        for event in events:
-            outcome = await self._process_event(event)
+        # Claim only immediately before processing. Claiming a whole batch and
+        # executing it serially lets later delivery leases expire while queued.
+        for _ in range(limit):
+            events = await self._ledger.claim_outbox(
+                worker_id=self._worker_id,
+                limit=1,
+                lease_seconds=self._lease_seconds,
+            )
+            if not events:
+                break
+            if len(events) != 1:
+                raise RuntimeError("Outbox claim RPC exceeded the requested single-event limit")
+            claimed += 1
+            outcome = await self._process_event(events[0])
             if outcome == "succeeded":
                 succeeded += 1
             elif outcome == "retry_scheduled":
@@ -113,7 +128,7 @@ class OperationOutboxWorker:
             else:
                 ignored += 1
         return OutboxBatchReport(
-            claimed=len(events),
+            claimed=claimed,
             succeeded=succeeded,
             retry_scheduled=retry_scheduled,
             dead_lettered=dead_lettered,
@@ -177,7 +192,7 @@ class OperationOutboxWorker:
             return await self._retry_event(event, lease_error)
 
         handler_task = asyncio.create_task(self._handler.execute(operation))
-        heartbeat = asyncio.create_task(self._renew_operation_lease(operation))
+        heartbeat = asyncio.create_task(self._renew_operation_lease(operation, event))
         try:
             done, _ = await asyncio.wait(
                 {handler_task, heartbeat},
@@ -193,7 +208,7 @@ class OperationOutboxWorker:
                     except asyncio.CancelledError:
                         pass
                     except Exception:  # noqa: BLE001
-                        pass
+                        logger.warning("Operation handler raised while stopping after lease loss")
                     saved = await self._ledger.complete_operation(
                         organization_id=event.organization_id,
                         operation_id=operation_id,
@@ -236,6 +251,33 @@ class OperationOutboxWorker:
                 if saved:
                     return await self._ack_event(event, "quarantined")
                 return await self._ack_event(event, "ignored")
+        except asyncio.CancelledError:
+            # asyncio.wait does not cancel child tasks when this worker is cancelled.
+            # Stop the handler task explicitly, then quarantine the operation because
+            # cancellation cannot prove that an external side effect did not happen.
+            if not handler_task.done():
+                handler_task.cancel()
+            try:
+                await handler_task
+            except asyncio.CancelledError:
+                pass
+            except Exception:  # noqa: BLE001
+                logger.warning("Operation handler raised during worker cancellation")
+            try:
+                saved = await self._ledger.complete_operation(
+                    organization_id=event.organization_id,
+                    operation_id=operation_id,
+                    lease_token=operation.lease_token,
+                    lease_generation=operation.lease_generation,
+                    status="unknown_outcome",
+                    error_code="WORKER_CANCELLED_DURING_EXECUTION",
+                )
+                if saved:
+                    await self._ack_event(event, "quarantined")
+            except Exception:  # noqa: BLE001
+                # Preserve cancellation; lease expiry/reconciliation remains the fallback.
+                logger.warning("Could not persist cancellation quarantine; lease reconciliation remains fallback")
+            raise
         finally:
             if not heartbeat.done():
                 heartbeat.cancel()
@@ -244,7 +286,7 @@ class OperationOutboxWorker:
             except asyncio.CancelledError:
                 pass
             except Exception:  # noqa: BLE001
-                pass
+                logger.warning("Operation heartbeat raised during worker cleanup")
 
         if execution.status not in self._ALLOWED_RESULTS:
             execution = OperationExecutionResult(
@@ -343,7 +385,9 @@ class OperationOutboxWorker:
             return "OPERATION_LEASE_EXPIRED_OR_TOO_CLOSE_TO_EXPIRY"
         return None
 
-    async def _renew_operation_lease(self, operation: OperationLease) -> None:
+    async def _renew_operation_lease(
+        self, operation: OperationLease, event: OutboxLease
+    ) -> None:
         if (
             operation.operation_id is None
             or operation.organization_id is None
@@ -364,6 +408,13 @@ class OperationOutboxWorker:
             )
             if renewed is None:
                 raise RuntimeError("Operation lease ownership was lost")
+            outbox_renewed = await self._ledger.renew_outbox_lease(
+                outbox_id=event.outbox_id,
+                lease_token=event.lease_token,
+                lease_seconds=self._lease_seconds,
+            )
+            if not outbox_renewed:
+                raise RuntimeError("Outbox lease ownership was lost")
 
     async def _ack_event(self, event: OutboxLease, result: str) -> str:
         completed = await self._ledger.complete_outbox(

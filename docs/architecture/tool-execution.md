@@ -1,33 +1,35 @@
-# Tool Execution Architecture
+# Python-native Tool Execution Architecture
 
 ## Ownership
 
-DANG Core owns identity context, tenant authorization, tool selection policy, approval enforcement, idempotency, execution dispatch, and result verification. n8n is an execution and integration runtime; it is not an authorization authority or agent planner.
+DANG Core owns authentication context, tenant authorization, tool selection policy, approval enforcement, idempotency, execution dispatch, result verification, audit evidence, and recovery. All orchestration and business workflow execution is implemented in repository-owned Python code.
 
-## Execution Boundary
+## Execution boundary
 
 1. Authenticate the user through the canonical identity provider.
 2. Resolve active organization membership and role on the server.
-3. Load the tool definition from a tenant-scoped registry.
-4. Validate tool version, enabled state, role, permission, and JSON input schema.
-5. Bind any approval to the organization, request, requester, approver, tool version, and exact argument fingerprint.
-6. Reserve an idempotency key in shared persistent storage.
-7. Dispatch a signed request to the configured adapter.
-8. Validate the adapter response and persist execution evidence.
-9. Return success only when the executor reports success with a result payload.
+3. Load the tool definition from the tenant-scoped registry.
+4. Validate tool version, enabled state, role, permission, and strict JSON input schema.
+5. Bind approvals to organization, request, requester, approver, tool version, and the exact argument fingerprint.
+6. Reserve the idempotency key in shared persistent storage.
+7. Dispatch to exactly one selected adapter: an explicitly registered local Python callable, an allowlisted HTTP API client, or an allowlisted MCP client.
+8. Validate the result and persist execution evidence.
+9. Report success only when the executor returns a validated successful result.
 
-## Trust Rules
+## Trust rules
 
-- Model output is an untrusted proposal.
-- Client-supplied organization IDs, roles, permissions, and approval claims are never authoritative.
+- Model output is an untrusted proposal, never an authorization decision.
+- Client-supplied organization IDs, roles, permissions, and approval claims are not authoritative.
 - Tool credentials are never exposed to the model.
-- Tool arguments are validated against a strict JSON Schema with additionalProperties disabled.
-- High-risk tools must require approval from a different authorized user.
-- A changed payload requires a new approval.
-- Cross-tenant tool lookup must fail closed.
+- Tool arguments are validated against closed JSON Schemas.
+- High-risk operations require approval from a different authorized user.
+- A changed execution snapshot requires a new approval.
+- Cross-tenant tool and target lookup fails closed.
+- A missing adapter or target never falls back to another provider.
+- Ambiguous outcomes after a possible side effect are quarantined for reconciliation, not blindly retried.
 
-## Production Requirements
+## Runtime and persistence
 
-The in-memory registry and idempotency store in this initial implementation are test adapters only. Production requires tenant-scoped Supabase repositories and an atomic shared idempotency reservation. Approval records must be persisted and revalidated at execution time.
+FastAPI handles asynchronous API and webhook ingress. HTTPX clients handle bounded outbound API/MCP requests. Celery workers and Redis broker background execution; PostgreSQL/Supabase remains the durable source of truth for operation state, leases, idempotency, audit records, and recovery.
 
-The n8n adapter currently defines a standalone HMAC request contract. It is not yet wired to the deployed DANG Gateway. The deployed gateway's authentication contract must be reconciled before any real workflow is called.
+In-memory registries and idempotency stores are test adapters only. Production requires tenant-scoped persistent records and atomic idempotency reservation.

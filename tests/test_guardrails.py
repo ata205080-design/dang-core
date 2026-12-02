@@ -125,7 +125,7 @@ async def test_guardrails_deny_disabled_tool_after_plan_was_created():
     planned_tool = tool(organization_id=organization_id)
     disabled_tool = tool(organization_id=organization_id, enabled=False)
     execution_context = context().model_copy(update={"organization_id": organization_id})
-    with pytest.raises(GuardrailDenied, match="authorization or schema"):
+    with pytest.raises(GuardrailDenied, match="Tool definition changed after the plan was created"):
         await GuardrailEngine(
             tool_registry=RegistryFake(disabled_tool)
         ).evaluate_plan(

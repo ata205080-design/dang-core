@@ -44,13 +44,15 @@ class BillingService:
         category: str,
         quantity: Decimal,
         unit: str,
-        access_token: str,
         provider: str | None = None,
         model: str | None = None,
         metadata: dict[str, str] | None = None,
     ) -> RecordedUsage:
-        if not access_token or any(char.isspace() for char in access_token):
-            raise ValueError("A verified user access token is required")
+        """Persist metering only from trusted server-side execution code.
+
+        This method deliberately uses the server-held service-role bearer.
+        Never expose it through a client-authenticated API endpoint.
+        """
         if not idempotency_key.strip() or len(idempotency_key) > 200:
             raise ValueError("A bounded idempotency key is required")
         if not quantity.is_finite() or quantity <= 0:
@@ -70,7 +72,6 @@ class BillingService:
                     "p_model": model,
                     "p_metadata": metadata or {},
                 },
-                access_token=access_token,
             )
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code in {401, 403}:

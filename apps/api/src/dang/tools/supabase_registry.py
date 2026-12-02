@@ -55,8 +55,8 @@ class SupabaseToolRegistry(ToolRegistry):
         config = row.get("config") or {}
         if not isinstance(config, dict):
             raise TypeError("Tool registry config must be a JSON object")
-        provider = config.get("execution_provider", "n8n")
-        if not isinstance(provider, str) or provider not in {"local", "api", "mcp", "n8n"}:
+        provider = config.get("execution_provider", "local")
+        if not isinstance(provider, str) or provider not in {"local", "api", "mcp"}:
             raise ValueError("Tool config has an unsupported execution_provider")
 
         tool_risk = RiskLevel(row["risk_level"])
@@ -68,44 +68,16 @@ class SupabaseToolRegistry(ToolRegistry):
         if not isinstance(tool_roles, list) or not tool_roles:
             raise ValueError("Tool registry required_roles must be a non-empty array")
 
-        workflow_id = None
         execution_target_ref = config.get("execution_target_ref")
-        if provider == "n8n":
-            if execution_target_ref is not None:
-                raise ValueError("n8n tool config cannot define execution_target_ref")
-        elif (
+        if provider in {"api", "mcp"} and (
             not isinstance(execution_target_ref, str)
             or not execution_target_ref
             or len(execution_target_ref) > 128
         ):
-            raise ValueError("Non-n8n tool config must define a valid execution_target_ref")
+            raise ValueError("API and MCP tools must define a valid execution_target_ref")
+        if provider == "local" and execution_target_ref is not None:
+            raise ValueError("Local tools cannot define an execution_target_ref")
         effective_roles = set(tool_roles)
-        if provider == "n8n":
-            # Backward-compatible legacy path: existing rows without an explicit
-            # provider continue to resolve their workflow exactly as before.
-            workflow_key = config.get("workflow_key")
-            if not isinstance(workflow_key, str) or not workflow_key:
-                raise ValueError("n8n tool config must define workflow_key")
-            workflow = await self._client.select_one(
-                "workflow_registry",
-                {
-                    "select": "workflow_key,n8n_workflow_id,is_enabled,risk_level,required_roles",
-                    "organization_id": f"eq.{organization_id}",
-                    "workflow_key": f"eq.{workflow_key}",
-                    "is_enabled": "eq.true",
-                    "limit": "1",
-                },
-            )
-            if workflow is None or not workflow.get("n8n_workflow_id"):
-                return None
-            workflow_risk = RiskLevel(workflow["risk_level"])
-            if _risk_rank(workflow_risk) < _risk_rank(tool_risk):
-                raise ValueError("Workflow risk level is lower than the registered tool risk")
-            workflow_roles = workflow.get("required_roles") or []
-            if not isinstance(workflow_roles, list) or not workflow_roles:
-                raise ValueError("Workflow registry required_roles must be a non-empty array")
-            effective_roles.intersection_update(workflow_roles)
-            workflow_id = workflow["n8n_workflow_id"]
 
         if not effective_roles:
             return None
@@ -126,7 +98,7 @@ class SupabaseToolRegistry(ToolRegistry):
             ),
             execution_provider=provider,
             execution_target_ref=execution_target_ref,
-            workflow_id=workflow_id,
+            workflow_id=None,
             input_schema=input_schema,
             output_schema=config.get("output_schema") or {},
             timeout_seconds=int(config.get("timeout_seconds", 30)),

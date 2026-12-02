@@ -1,8 +1,7 @@
+import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
-
-import asyncio
 
 import pytest
 
@@ -42,12 +41,20 @@ class FakeLedger:
         self.failed_outbox = []
         self.complete_result = True
         self.renew_result = "valid"
+        self.renewed_outbox = []
+        self.renew_outbox_result = True
+        self.claimed_outbox_lease_seconds = None
+        self.claimed_outbox_limits = []
 
     async def reconcile_expired_operations(self, *, limit):
         return 0
 
-    async def claim_outbox(self, *, worker_id, limit):
-        return self.events
+    async def claim_outbox(self, *, worker_id, limit, lease_seconds=60):
+        self.claimed_outbox_lease_seconds = lease_seconds
+        self.claimed_outbox_limits.append(limit)
+        claimed = self.events[:limit]
+        del self.events[:limit]
+        return claimed
 
     async def claim_operation(
         self, *, organization_id, operation_id, worker_id, lease_seconds=60
@@ -78,6 +85,10 @@ class FakeLedger:
             return None
         return datetime.now(UTC) + timedelta(seconds=60)
 
+    async def renew_outbox_lease(self, **kwargs):
+        self.renewed_outbox.append(kwargs)
+        return self.renew_outbox_result
+
     async def complete_operation(self, **kwargs):
         self.completed_operations.append(kwargs)
         return self.complete_result
@@ -102,6 +113,33 @@ class FakeHandler:
         if self.error:
             raise self.error
         return self.result
+
+
+@pytest.mark.asyncio
+async def test_worker_renews_outbox_lease_alongside_operation_lease(monkeypatch):
+    ledger = FakeLedger()
+    ledger.renew_outbox_result = False
+    worker = OperationOutboxWorker(
+        ledger=ledger, handler=FakeHandler(), worker_id="worker-1", lease_seconds=15
+    )
+    operation = await ledger.claim_operation(
+        organization_id=ledger.organization_id,
+        operation_id=ledger.operation_id,
+        worker_id="worker-1",
+    )
+
+    async def immediate_sleep(_seconds):
+        return None
+
+    monkeypatch.setattr("dang.tools.operation_worker.asyncio.sleep", immediate_sleep)
+    with pytest.raises(RuntimeError, match="Outbox lease ownership was lost"):
+        await worker._renew_operation_lease(operation, ledger.events[0])
+
+    assert ledger.renewed_outbox == [{
+        "outbox_id": ledger.outbox_id,
+        "lease_token": ledger.events[0].lease_token,
+        "lease_seconds": 15,
+    }]
 
 
 @pytest.mark.asyncio
@@ -229,6 +267,8 @@ async def test_worker_does_not_redeliver_after_handler_error_and_lost_lease():
     assert handler.calls == 1
     assert ledger.completed_operations[0]["status"] == "unknown_outcome"
     assert ledger.completed_outbox
+    assert ledger.claimed_outbox_lease_seconds == 60
+    assert ledger.claimed_outbox_limits == [1, 1]
     assert ledger.failed_outbox == []
 
 
@@ -355,7 +395,7 @@ async def test_worker_quarantines_secret_bearing_result_without_persisting_it():
     assert ledger.completed_operations[0]["error_code"] == (
         "HANDLER_RESULT_CONTAINS_SENSITIVE_FIELD"
     )
-    assert "result" not in ledger.completed_operations[0]
+    assert ledger.completed_operations[0].get("result") is None
     assert handler.calls == 1
     assert len(ledger.completed_outbox) == 1
     assert ledger.failed_outbox == []
@@ -404,3 +444,37 @@ async def test_worker_refuses_to_dispatch_with_invalid_claimed_lease(
     assert handler.calls == 0
     assert ledger.completed_operations == []
     assert ledger.failed_outbox[0]["error_code"] == expected_error
+
+@pytest.mark.asyncio
+async def test_worker_cancellation_cancels_handler_and_quarantines_operation():
+    ledger = FakeLedger()
+    handler_started = asyncio.Event()
+    handler_cancelled = asyncio.Event()
+
+    class BlockingHandler:
+        async def execute(self, operation):
+            handler_started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                handler_cancelled.set()
+                raise
+
+    worker = OperationOutboxWorker(
+        ledger=ledger, handler=BlockingHandler(), worker_id="worker-1"
+    )
+    task = asyncio.create_task(worker.run_once())
+    await asyncio.wait_for(handler_started.wait(), timeout=1)
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert handler_cancelled.is_set()
+    assert ledger.completed_operations[0]["status"] == "unknown_outcome"
+    assert ledger.completed_operations[0]["error_code"] == (
+        "WORKER_CANCELLED_DURING_EXECUTION"
+    )
+    assert len(ledger.completed_outbox) == 1
+    assert ledger.failed_outbox == []
+

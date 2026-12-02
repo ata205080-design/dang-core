@@ -136,7 +136,7 @@ async def test_local_executor_bounds_execution_time():
     result = await executor.execute(make_payload())
 
     assert result.status == "accepted"
-    assert "reconciliation is required" in result.message
+    assert "requires reconciliation" in result.message
 
 
 @pytest.mark.asyncio

@@ -73,7 +73,7 @@ def test_runtime_embedding_builder_requires_explicit_private_http_opt_in(monkeyp
 
 def test_runtime_embedding_builder_rejects_ambiguous_http_opt_in(monkeypatch):
     monkeypatch.setenv("DANG_EMBEDDING_ALLOW_INSECURE_HTTP", "yes")
-    with pytest.raises(RuntimeError, match="must be true or false"):
+    with pytest.raises(ValueError, match="true or false"):
         build_embedding_provider(
             base_url="http://embeddings:80",
             dimensions=1024,

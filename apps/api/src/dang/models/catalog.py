@@ -10,7 +10,6 @@ from dang.audio.contracts import GoogleAccessTokenSource
 from dang.audio.google import GoogleADCAuthTokenSource
 from dang.models.execution import model_supports_text_generation
 
-
 _GEMINI_NAME = re.compile(r"(?:^|/)gemini[-/]", re.IGNORECASE)
 _PREVIEW_MARKERS = ("preview", "experimental", "-exp", "_exp")
 
@@ -156,7 +155,7 @@ class GoogleModelCatalogService:
             response.raise_for_status()
             body = response.json()
             if not isinstance(body, dict):
-                raise ValueError("Gemini Developer API returned an invalid catalog response")
+                raise TypeError("Gemini Developer API returned an invalid catalog response")
             models = body.get("models", [])
             if isinstance(models, list):
                 output.extend(
@@ -199,7 +198,7 @@ class GoogleModelCatalogService:
             response.raise_for_status()
             body = response.json()
             if not isinstance(body, dict):
-                raise ValueError("Agent Platform returned an invalid model catalog response")
+                raise TypeError("Agent Platform returned an invalid model catalog response")
             models = body.get("publisherModels", [])
             if isinstance(models, list):
                 output.extend(

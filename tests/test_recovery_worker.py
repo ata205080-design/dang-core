@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -456,7 +457,7 @@ async def test_worker_reports_unconfirmed_release_without_claiming_recovery_fail
     )
 
     assert result.outcome == "lease_release_unconfirmed"
-    assert result.plan == plan
+    assert result.plan == replace(plan, organization_id=organization_id)
     assert "work completed" in result.detail
     assert len(handler.calls) == 1
     assert len(persistence.released) == 1

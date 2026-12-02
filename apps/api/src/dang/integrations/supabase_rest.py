@@ -50,8 +50,9 @@ class SupabaseRestClient:
     async def delete_auth_user(self, user_id: UUID) -> None:
         """Delete an Auth identity with the trusted service-role credential.
 
-        This is intentionally separate from user-scoped operations. A 404 is
-        treated as success so the finalization step is safe to replay.
+        This is intentionally separate from user-scoped operations. Only the
+        Auth API's explicit user-not-found response is treated as success;
+        unrelated 404s must not be mistaken for a completed deletion.
         """
         if not isinstance(user_id, UUID) or user_id.int == 0:
             raise ValueError("A valid Auth user ID is required")
@@ -66,7 +67,18 @@ class SupabaseRestClient:
         ) as client:
             response = await client.delete(url, headers=self._headers)
         if response.status_code == 404:
-            return
+            try:
+                error_body = response.json()
+            except ValueError:
+                error_body = None
+            if isinstance(error_body, dict) and (
+                error_body.get("code") == "user_not_found"
+                or (
+                    isinstance(error_body.get("message"), str)
+                    and error_body["message"].strip().casefold() == "user not found"
+                )
+            ):
+                return
         response.raise_for_status()
 
     async def get_auth_user(self, access_token: str) -> dict[str, Any]:
@@ -157,6 +169,43 @@ class SupabaseRestClient:
             raise ValueError("Supabase returned an invalid or oversized row set")
         return rows
 
+    async def select_active_billing_plans(
+        self,
+        *,
+        access_token: str,
+    ) -> list[dict[str, Any]]:
+        """Read the globally visible active plan catalog under the caller's RLS identity.
+
+        This deliberately has no caller-supplied table or filter parameters. It is
+        the only non-tenant-scoped table read exposed by this client.
+        """
+        headers = self._user_headers(self._headers, access_token=access_token)
+        url = urljoin(self._base_url, "rest/v1/billing_plans")
+        params = {
+            "select": (
+                "id,code,name,currency,interval,price_minor,"
+                "included_usage,features,google_play_product_id"
+            ),
+            "is_active": "eq.true",
+            "order": "price_minor.asc,code.asc",
+            "limit": "100",
+        }
+        async with httpx.AsyncClient(
+            timeout=self._timeout,
+            transport=self._transport,
+            follow_redirects=False,
+        ) as client:
+            response = await client.get(url, params=params, headers=headers)
+            response.raise_for_status()
+        rows = response.json()
+        if (
+            not isinstance(rows, list)
+            or len(rows) > 100
+            or any(not isinstance(row, dict) for row in rows)
+        ):
+            raise ValueError("Supabase returned an invalid or oversized billing plan catalog")
+        return rows
+
     async def rpc(
         self,
         function_name: str,
@@ -178,6 +227,8 @@ class SupabaseRestClient:
         ) as client:
             response = await client.post(url, json=payload, headers=headers)
             response.raise_for_status()
+        if not response.content:
+            return None
         return response.json()
 
     @staticmethod

@@ -3,7 +3,6 @@ from __future__ import annotations
 import inspect
 import json
 import logging
-import os
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -32,8 +31,13 @@ def get_rtdn_receiver(request: Request) -> GooglePlayRtdnReceiver:
     if isinstance(configured, GooglePlayRtdnReceiver):
         return configured
 
-    audience = os.getenv("GOOGLE_PLAY_RTDN_AUDIENCE", "").strip()
-    service_account = os.getenv("GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL", "").strip()
+    settings = getattr(request.app.state, "settings", None)
+    if settings is None:
+        from dang.core.config import get_settings
+
+        settings = get_settings()
+    audience = settings.google_play_rtdn_audience.strip()
+    service_account = settings.google_play_rtdn_service_account_email.strip()
     if not audience or not service_account:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -57,8 +61,13 @@ def get_rtdn_processor(request: Request) -> GooglePlayRtdnProcessor:
     configured = getattr(request.app.state, "google_play_rtdn_processor", None)
     if callable(configured):
         return configured
-    package_name = os.getenv("GOOGLE_PLAY_PACKAGE_NAME", "").strip()
-    service_account_json = os.getenv("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON", "")
+    settings = getattr(request.app.state, "settings", None)
+    if settings is None:
+        from dang.core.config import get_settings
+
+        settings = get_settings()
+    package_name = settings.google_play_package_name.strip()
+    service_account_json = settings.google_play_service_account_json.get_secret_value()
     client = getattr(request.app.state, "supabase_rest", None)
     if not package_name or not service_account_json or client is None:
         raise HTTPException(

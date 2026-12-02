@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -57,8 +57,22 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_knowledge_schema.sql
       - name: Apply tool execution persistence migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126180000_dang_tool_execution_persistence.sql
+      - name: Apply approval request creation migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126183000_dang_approval_request_creation.sql
+      - name: Apply approval decision migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126190000_dang_approval_decisions.sql
+      - name: Apply approval inbox migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126200000_dang_approval_inbox.sql
+      - name: Apply private approval execution payload migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126210000_dang_private_approval_execution_payloads.sql
+      - name: Apply execution idempotency lease fencing migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126220000_dang_idempotency_lease_fencing.sql
       - name: Apply transactional operation ledger and outbox migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129100000_dang_operation_ledger_transactional_outbox.sql
+      - name: Apply operation status read API migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129110000_dang_operation_status_read_api.sql
+      - name: Apply outbox lease renewal migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129120000_dang_outbox_lease_renewal.sql
       - name: Test operation acceptance atomicity, actor scope, outbox delivery, and lease fencing
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/operation_ledger_outbox.sql
       - name: Test concurrent operation acceptance, operation claims, and outbox delivery
@@ -71,12 +85,30 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126233000_dang_run_step_workflow_reference.sql
       - name: Apply atomic run lease migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126240000_dang_atomic_run_leases.sql
+      - name: Apply recoverable run candidate discovery migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126250000_dang_recovery_candidate_source.sql
       - name: Apply run-step update lease fencing migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128180000_dang_run_step_update_lease_fencing.sql
       - name: Apply run-step lease takeover migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130110000_dang_run_step_lease_takeover.sql
       - name: Test run-step update lease fencing and stale-worker rejection
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/run_step_lease_fencing.sql
+      - name: Apply actor-bound durable run identity migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130120000_dang_durable_run_identity.sql
+      - name: Test durable run creation, replay, actor binding, and payload conflicts
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/durable_run_identity.sql
+      - name: Apply fenced durable run terminal lifecycle migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130130000_dang_durable_run_terminal_lifecycle.sql
+      - name: Test fenced durable run terminal transitions and atomic lease release
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/durable_run_terminal_lifecycle.sql
+      - name: Apply atomic durable run suspension migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130140000_dang_durable_run_atomic_suspension.sql
+      - name: Test atomic durable run suspension and no-reclaim guarantee
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/durable_run_atomic_suspension.sql
+      - name: Apply atomic durable run resume migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130150000_dang_durable_run_atomic_resume.sql
+      - name: Test atomic durable run resume fencing, idempotency, and audit
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/durable_run_atomic_resume.sql
       - name: Apply knowledge document and vector persistence migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126260000_dang_knowledge_persistence_and_retrieval.sql
       - name: Apply knowledge document and vector RPC contracts
@@ -103,10 +135,18 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126267000_dang_private_knowledge_storage.sql
       - name: Test tenant-scoped private knowledge Storage policies
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_storage_rls.sql
+      - name: Apply supported knowledge Storage MIME types
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202103000_dang_knowledge_storage_supported_mime_types.sql
+      - name: Test supported knowledge Storage MIME types
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_storage_supported_mime_types.sql
       - name: Apply conversation memory migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126280000_dang_conversation_memory.sql
       - name: Apply conversation creation idempotency migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126290000_dang_conversation_create_idempotency.sql
+      - name: Apply conversation receipt integrity migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201090000_dang_conversation_receipt_integrity.sql
+      - name: Apply trusted assistant message write boundary
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201100000_dang_conversation_assistant_trust_boundary.sql
       - name: Test conversation memory isolation, idempotency and versioning
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/conversation_memory.sql
       - name: Apply billing foundation migration
@@ -115,8 +155,6 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/billing_foundation.sql
       - name: Apply trusted billing usage metering RPC
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127093000_dang_billing_usage_metering.sql
-      - name: Test server-priced usage metering and idempotent ledgering
-        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/billing_usage_metering.sql
       - name: Apply Google Play subscription lifecycle migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127120000_dang_google_play_subscription_lifecycle.sql
       - name: Apply Google Play purchase cancellation migration
@@ -133,8 +171,16 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127130000_dang_google_play_rtdn_processing.sql
       - name: Apply Google Play RTDN event ordering migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128170000_dang_google_play_rtdn_ordering.sql
+      - name: Apply trusted server billing usage and canonical RTDN status hardening
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201110000_dang_billing_trusted_usage_and_rtdn_status.sql
+      - name: Restrict billing usage metering to service role
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202110000_dang_billing_usage_service_role_only.sql
+      - name: Test server-priced usage metering and idempotent ledgering
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/billing_usage_metering.sql
       - name: Test Google Play RTDN service-role lifecycle processing
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_rtdn_processing.sql
+      - name: Test Google Play RTDN event ordering and canonical canceled status
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_rtdn_ordering.sql
       - name: Apply account deletion request migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127170000_dang_account_deletion_requests.sql
       - name: Apply account deletion direct-write guard migration
@@ -159,9 +205,21 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_preflight.sql
       - name: Apply concrete account deletion resource adapters
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128140000_dang_account_deletion_resource_adapters.sql
-      - name: Test account deletion resource inventory and mutation adapters
+      - name: Apply account deletion approval and operation identity redaction
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201120000_dang_account_deletion_identity_redaction.sql
+      - name: Apply pending-approval account deletion preflight
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202130000_dang_account_deletion_pending_approval_preflight.sql
+      - name: Apply account deletion execution snapshot purge
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202140000_dang_account_deletion_execution_snapshot_purge.sql
+      - name: Apply lease-fenced account deletion mutation RPC
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202150000_dang_account_deletion_fenced_mutation.sql
+      - name: Test account deletion identity foreign-key remediation
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_resource_adapters.sql
-      - name: Report canonical baseline migration source status
+      - name: Test concurrent account deletion lease fencing and post-commit takeover
+        run: python scripts/test_account_deletion_lease_concurrency.py
+      - name: Test account deletion active execution preflight
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_active_work_preflight.sql
+      - name: Report active migration inventory and new-baseline readiness
         if: always()
         run: python scripts/check_migration_baseline.py
 

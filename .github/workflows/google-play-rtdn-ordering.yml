@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -39,6 +39,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_knowledge_schema.sql
       - name: Apply billing foundation
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127090000_dang_billing_foundation.sql
+      - name: Apply billing usage metering schema and RPC
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127093000_dang_billing_usage_metering.sql
       - name: Apply Google Play subscription lifecycle
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127120000_dang_google_play_subscription_lifecycle.sql
       - name: Apply Google Play purchase cancellation
@@ -51,7 +53,18 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127130000_dang_google_play_rtdn_processing.sql
       - name: Apply ordered RTDN state migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128170000_dang_google_play_rtdn_ordering.sql
+      - name: Apply trusted usage and canonical RTDN status hardening
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201110000_dang_billing_trusted_usage_and_rtdn_status.sql
       - name: Test RTDN service-role lifecycle contract
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_rtdn_processing.sql
       - name: Test stale RTDN event ordering
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_rtdn_ordering.sql
+
+      - name: Apply service-only RTDN subscription binding lookup
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202160000_dang_google_play_rtdn_binding_lookup.sql
+
+      - name: Test RTDN binding lookup privilege and tenant resolution
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_rtdn_binding_lookup.sql
+
+      - name: Test authenticated active billing catalog RLS
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/billing_plan_catalog_rls.sql

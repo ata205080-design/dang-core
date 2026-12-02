@@ -9,8 +9,8 @@ from typing import ClassVar, Protocol
 
 from docx import Document
 from openpyxl import load_workbook
-from pypdf import PdfReader
 from pptx import Presentation
+from pypdf import PdfReader
 
 
 class ImageTextOCRProvider(Protocol):

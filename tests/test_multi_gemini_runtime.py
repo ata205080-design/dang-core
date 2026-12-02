@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import ClassVar
+
 import pytest
 
 from dang.core.runtime_factory import build_model_router_from_environment
@@ -81,7 +83,7 @@ class DiscoveryResponseFake:
 
 
 class DiscoveryClientFake:
-    payload = {}
+    payload: ClassVar[dict] = {}
 
     def __init__(self, **kwargs):
         self.params_seen = []

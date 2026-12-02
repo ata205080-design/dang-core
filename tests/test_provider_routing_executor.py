@@ -49,7 +49,7 @@ async def test_provider_router_rejects_missing_or_invalid_provider():
     with pytest.raises(ValueError, match="no valid execution provider"):
         await router.execute({"tool": {"tool_id": "inventory.read"}})
 
-    with pytest.raises(ValueError, match="tool object"):
+    with pytest.raises(TypeError, match="tool object"):
         await router.execute({"tool": "inventory.read"})
 
 
@@ -61,7 +61,7 @@ def test_provider_router_rejects_unknown_adapter_names():
 @pytest.mark.asyncio
 async def test_empty_provider_router_fails_closed_without_external_dependencies():
     router = ProviderRoutingExecutor({})
-    payload = {"tool": {"tool_id": "inventory.read", "execution_provider": "n8n"}}
+    payload = {"tool": {"tool_id": "inventory.read", "execution_provider": "local"}}
 
     result = await router.execute(payload)
 

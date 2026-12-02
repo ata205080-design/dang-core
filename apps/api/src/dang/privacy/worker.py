@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 from uuid import UUID
 
-from dang.privacy.manifest import USER_DELETION_REQUIRED_RESOURCES
+from dang.privacy.manifest import USER_DELETION_REQUIRED_RESOURCES, USER_DELETION_RESOURCE_ORDER
 from dang.privacy.queue import AccountDeletionJob
 
 Disposition = Literal["delete", "anonymize", "retain", "block"]
@@ -61,9 +61,9 @@ class DeletionResourceAdapter(Protocol):
 
     async def inventory(self, user_id: UUID) -> ResourceInventory: ...
 
-    async def delete(self, user_id: UUID, expected_count: int) -> int: ...
+    async def delete(self, job: AccountDeletionJob, expected_count: int) -> int: ...
 
-    async def anonymize(self, user_id: UUID, expected_count: int) -> int: ...
+    async def anonymize(self, job: AccountDeletionJob, expected_count: int) -> int: ...
 
     async def verify(self, user_id: UUID, inventory: ResourceInventory) -> bool: ...
 
@@ -127,7 +127,8 @@ class AccountDeletionExecutor:
         if any(not re.fullmatch(r"[a-z][a-z0-9_]{1,63}", key) for key in keys):
             raise ValueError("Deletion adapter keys must be stable lowercase identifiers")
         self._queue = queue
-        self._adapters = tuple(sorted(adapters, key=lambda adapter: adapter.resource_key))
+        adapter_by_key = {adapter.resource_key: adapter for adapter in adapters}
+        self._adapters = tuple(adapter_by_key[key] for key in USER_DELETION_RESOURCE_ORDER)
         self._finalizer = finalizer
         self._enabled = execution_enabled
         self._timeout = step_timeout_seconds
@@ -217,13 +218,13 @@ class AccountDeletionExecutor:
         outcomes: list[ResourceOutcome] = []
         for adapter, item in zip(self._adapters, inventory, strict=True):
             affected = 0
-            if item.disposition == "delete":
+            if item.record_count > 0 and item.disposition == "delete":
                 affected = await self._step(
-                    job, lambda adapter=adapter, item=item: adapter.delete(job.user_id, item.record_count)
+                    job, lambda adapter=adapter, item=item: adapter.delete(job, item.record_count)
                 )
-            elif item.disposition == "anonymize":
+            elif item.record_count > 0 and item.disposition == "anonymize":
                 affected = await self._step(
-                    job, lambda adapter=adapter, item=item: adapter.anonymize(job.user_id, item.record_count)
+                    job, lambda adapter=adapter, item=item: adapter.anonymize(job, item.record_count)
                 )
             if (
                 isinstance(affected, bool)

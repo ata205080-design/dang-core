@@ -34,7 +34,11 @@ async def test_delete_auth_user_uses_service_role_admin_endpoint():
 @pytest.mark.asyncio
 async def test_delete_auth_user_is_idempotent_when_identity_is_already_absent():
     def handler(request):
-        return httpx.Response(404, request=request)
+        return httpx.Response(
+            404,
+            json={"code": "user_not_found", "message": "User not found"},
+            request=request,
+        )
 
     client = SupabaseRestClient(
         project_url="https://example.supabase.co",
@@ -67,3 +71,36 @@ async def test_delete_auth_user_rejects_zero_uuid_before_network_call():
     )
     with pytest.raises(ValueError, match="valid Auth user ID"):
         await client.delete_auth_user(UUID(int=0))
+
+
+
+@pytest.mark.asyncio
+async def test_delete_auth_user_does_not_treat_unrelated_404_as_success():
+    def handler(request):
+        return httpx.Response(
+            404,
+            json={"message": "Not Found"},
+            request=request,
+        )
+
+    client = SupabaseRestClient(
+        project_url="https://example.supabase.co",
+        secret_key="server-only-service-role",
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(httpx.HTTPStatusError):
+        await client.delete_auth_user(USER_ID)
+
+
+@pytest.mark.asyncio
+async def test_delete_auth_user_does_not_treat_unstructured_404_as_success():
+    def handler(request):
+        return httpx.Response(404, text="route not found", request=request)
+
+    client = SupabaseRestClient(
+        project_url="https://example.supabase.co",
+        secret_key="server-only-service-role",
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(httpx.HTTPStatusError):
+        await client.delete_auth_user(USER_ID)

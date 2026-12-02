@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
+from dang.core.config import Settings, get_settings
 from dang.integrations.clamav import ClamAVScanner
 from dang.integrations.ocrmypdf import OCRmyPDFProcessor
 from dang.integrations.supabase_rest import SupabaseRestClient
@@ -26,36 +26,17 @@ from dang.knowledge.worker import KnowledgeIngestionWorker
 KNOWLEDGE_EMBEDDING_DIMENSIONS = 1024
 
 
-def _integer_setting(name: str, default: int, *, minimum: int, maximum: int) -> int:
-    raw_value = os.getenv(name, str(default))
-    try:
-        value = int(raw_value)
-    except ValueError as exc:
-        raise RuntimeError(f"{name} must be an integer") from exc
-    if not minimum <= value <= maximum:
-        raise RuntimeError(f"{name} must be between {minimum} and {maximum}")
-    return value
-
-
-def _boolean_setting(name: str, default: bool = False) -> bool:
-    raw_value = os.getenv(name)
-    if raw_value is None:
-        return default
-    normalized = raw_value.strip().lower()
-    if normalized not in {"true", "false"}:
-        raise RuntimeError(f"{name} must be true or false")
-    return normalized == "true"
-
 
 def build_embedding_provider(
-    *, base_url: str, dimensions: int, batch_size: int
+    *, base_url: str, dimensions: int, batch_size: int, settings: Settings | None = None
 ) -> TextEmbeddingInferenceProvider:
     """Build the embedding adapter using an explicit private-HTTP opt-in."""
+    settings = settings or get_settings()
     return TextEmbeddingInferenceProvider(
         base_url=base_url,
         dimensions=dimensions,
-        api_key=os.getenv("DANG_EMBEDDING_API_KEY") or None,
-        allow_insecure_http=_boolean_setting("DANG_EMBEDDING_ALLOW_INSECURE_HTTP"),
+        api_key=settings.dang_embedding_api_key.get_secret_value() or None,
+        allow_insecure_http=settings.dang_embedding_allow_insecure_http,
         batch_size=batch_size,
     )
 
@@ -123,16 +104,18 @@ def build_pdf_ocr_components(
 def build_knowledge_runtime(
     *,
     supabase_client: SupabaseRestClient,
+    settings: Settings | None = None,
 ) -> KnowledgeRuntime:
     """Build the knowledge runtime with malware scanning, PDF OCR, and image OCR."""
-    embedding_url = os.getenv("DANG_EMBEDDING_BASE_URL", "").strip()
-    embedding_provider = os.getenv("DANG_EMBEDDING_PROVIDER", "gemini").strip().lower()
+    settings = settings or get_settings()
+    embedding_url = settings.dang_embedding_base_url.strip()
+    embedding_provider = settings.dang_embedding_provider.strip().lower()
     gemini_api_key = (
-        os.getenv("GEMINI_API_KEY", "").strip()
-        or os.getenv("DANG_LLM_GEMINI_API_KEY", "").strip()
+        settings.gemini_api_key.get_secret_value().strip()
+        or settings.dang_llm_gemini_api_key.get_secret_value().strip()
     )
-    tokenizer_path = os.getenv("DANG_TOKENIZER_JSON", "").strip()
-    clamav_host = os.getenv("DANG_CLAMAV_HOST", "").strip()
+    tokenizer_path = settings.dang_tokenizer_json.strip()
+    clamav_host = settings.dang_clamav_host.strip()
     if embedding_provider not in {"gemini", "tei"}:
         raise RuntimeError("DANG_EMBEDDING_PROVIDER must be gemini or tei")
     if embedding_provider == "gemini" and not gemini_api_key:
@@ -148,53 +131,27 @@ def build_knowledge_runtime(
             "DANG_CLAMAV_HOST must be configured when knowledge ingestion is enabled"
         )
 
-    dimensions = _integer_setting(
-        "DANG_EMBEDDING_DIMENSIONS",
-        KNOWLEDGE_EMBEDDING_DIMENSIONS,
-        minimum=1,
-        maximum=4096,
-    )
+    dimensions = settings.dang_embedding_dimensions
     if dimensions != KNOWLEDGE_EMBEDDING_DIMENSIONS:
         raise RuntimeError(
             "The current Supabase knowledge schema requires exactly 1024 embedding dimensions"
         )
-    batch_size = _integer_setting("DANG_EMBEDDING_BATCH_SIZE", 16, minimum=1, maximum=128)
-    chunk_tokens = _integer_setting("DANG_CHUNK_TOKENS", 700, minimum=1, maximum=8192)
-    overlap_tokens = _integer_setting(
-        "DANG_CHUNK_OVERLAP_TOKENS", 120, minimum=0, maximum=8191
-    )
+    batch_size = settings.dang_embedding_batch_size
+    chunk_tokens = settings.dang_chunk_tokens
+    overlap_tokens = settings.dang_chunk_overlap_tokens
     if overlap_tokens >= chunk_tokens:
         raise RuntimeError("DANG_CHUNK_OVERLAP_TOKENS must be smaller than DANG_CHUNK_TOKENS")
-    max_upload_bytes = _integer_setting(
-        "DANG_KNOWLEDGE_MAX_UPLOAD_BYTES",
-        10 * 1024 * 1024,
-        minimum=1024,
-        maximum=100 * 1024 * 1024,
-    )
-    max_expanded_bytes = _integer_setting(
-        "DANG_KNOWLEDGE_MAX_EXPANDED_BYTES",
-        50 * 1024 * 1024,
-        minimum=1024,
-        maximum=500 * 1024 * 1024,
-    )
-    scanner_port = _integer_setting("DANG_CLAMAV_PORT", 3310, minimum=1, maximum=65535)
-    scanner_timeout = float(os.getenv("DANG_CLAMAV_TIMEOUT_SECONDS", "15"))
-    ocr_timeout = float(os.getenv("DANG_OCR_TIMEOUT_SECONDS", "180"))
-    ocr_output_bytes = _integer_setting(
-        "DANG_OCR_MAX_OUTPUT_BYTES",
-        100 * 1024 * 1024,
-        minimum=1024,
-        maximum=500 * 1024 * 1024,
-    )
-    ocr_max_pages = _integer_setting(
-        "DANG_OCR_MAX_PAGES", 50, minimum=1, maximum=500
-    )
-    ocr_dpi = _integer_setting("DANG_OCR_DPI", 200, minimum=100, maximum=300)
-    max_image_pixels = _integer_setting(
-        "DANG_OCR_MAX_IMAGE_PIXELS", 20_000_000, minimum=1_000_000, maximum=80_000_000
-    )
-    ocr_engine = os.getenv("DANG_OCR_ENGINE", "ocrmypdf").strip().lower()
-    ocr_languages = os.getenv("DANG_OCR_LANGUAGES", "eng+fas+ara").strip()
+    max_upload_bytes = settings.dang_knowledge_max_upload_bytes
+    max_expanded_bytes = settings.dang_knowledge_max_expanded_bytes
+    scanner_port = settings.dang_clamav_port
+    scanner_timeout = settings.dang_clamav_timeout_seconds
+    ocr_timeout = settings.dang_ocr_timeout_seconds
+    ocr_output_bytes = settings.dang_ocr_max_output_bytes
+    ocr_max_pages = settings.dang_ocr_max_pages
+    ocr_dpi = settings.dang_ocr_dpi
+    max_image_pixels = settings.dang_ocr_max_image_pixels
+    ocr_engine = settings.dang_ocr_engine.strip().lower()
+    ocr_languages = settings.dang_ocr_languages.strip()
     if not ocr_languages:
         raise RuntimeError("DANG_OCR_LANGUAGES must not be empty")
 
@@ -209,22 +166,20 @@ def build_knowledge_runtime(
     if embedding_provider == "gemini":
         embeddings = GoogleGeminiEmbeddingProvider(
             api_key=gemini_api_key,
-            model=os.getenv("DANG_GEMINI_EMBEDDING_MODEL", "gemini-embedding-2").strip(),
+            model=settings.dang_gemini_embedding_model.strip(),
             dimensions=dimensions,
             max_concurrency=batch_size,
         )
         language_detector = GoogleGeminiLanguageDetector(
             api_key=gemini_api_key,
-            model=os.getenv(
-                "DANG_GEMINI_LANGUAGE_MODEL",
-                "gemini-3.1-flash-lite",
-            ).strip(),
+            model=settings.dang_gemini_language_model.strip(),
         )
     else:
         embeddings = build_embedding_provider(
             base_url=embedding_url,
             dimensions=dimensions,
             batch_size=batch_size,
+            settings=settings,
         )
     repository = SupabaseKnowledgeRepository(supabase_client)
     extractor, pdf_ocr = build_pdf_ocr_components(
@@ -235,8 +190,8 @@ def build_knowledge_runtime(
         max_output_bytes=ocr_output_bytes,
         max_pages=ocr_max_pages,
         max_expanded_bytes=max_expanded_bytes,
-        ocrmypdf_binary=os.getenv("DANG_OCRMYPDF_BIN", "ocrmypdf").strip(),
-        tesseract_binary=os.getenv("DANG_TESSERACT_BIN", "tesseract").strip(),
+        ocrmypdf_binary=settings.dang_ocrmypdf_bin.strip(),
+        tesseract_binary=settings.dang_tesseract_bin.strip(),
         tesseract_dpi=ocr_dpi,
         max_image_pixels=max_image_pixels,
     )
@@ -255,14 +210,14 @@ def build_knowledge_runtime(
         pdf_ocr=pdf_ocr,
         language_detector=language_detector,
     )
-    reranker_url = os.getenv("DANG_RERANKER_BASE_URL", "").strip()
+    reranker_url = settings.dang_reranker_base_url.strip()
     reranker = None
     if reranker_url:
         reranker = TEIReranker(
             base_url=reranker_url,
-            api_key=os.getenv("DANG_RERANKER_API_KEY") or None,
-            allow_insecure_http=_boolean_setting("DANG_RERANKER_ALLOW_INSECURE_HTTP"),
-            batch_size=_integer_setting("DANG_RERANKER_BATCH_SIZE", 16, 1, 32),
+            api_key=settings.dang_reranker_api_key.get_secret_value() or None,
+            allow_insecure_http=settings.dang_reranker_allow_insecure_http,
+            batch_size=settings.dang_reranker_batch_size,
         )
     search = HybridKnowledgeSearch(
         repository=repository,
@@ -275,17 +230,11 @@ def build_knowledge_runtime(
         queue=queue,
         client=supabase_client,
         ingestion=ingestion,
-        worker_id=os.getenv("DANG_KNOWLEDGE_WORKER_ID", "dang-knowledge-worker").strip(),
+        worker_id=settings.dang_knowledge_worker_id.strip(),
         max_file_bytes=max_upload_bytes,
-        lease_seconds=_integer_setting(
-            "DANG_KNOWLEDGE_WORKER_LEASE_SECONDS", 600, minimum=30, maximum=1800
-        ),
-        heartbeat_interval_seconds=float(
-            os.getenv("DANG_KNOWLEDGE_WORKER_HEARTBEAT_SECONDS", "120")
-        ),
-        max_concurrency=_integer_setting(
-            "DANG_KNOWLEDGE_WORKER_CONCURRENCY", 4, minimum=1, maximum=10
-        ),
+        lease_seconds=settings.dang_knowledge_worker_lease_seconds,
+        heartbeat_interval_seconds=settings.dang_knowledge_worker_heartbeat_seconds,
+        max_concurrency=settings.dang_knowledge_worker_concurrency,
     )
     return KnowledgeRuntime(
         repository=repository,

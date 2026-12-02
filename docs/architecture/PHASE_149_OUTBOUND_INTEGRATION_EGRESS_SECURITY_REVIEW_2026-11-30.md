@@ -1,35 +1,31 @@
-# Phase 149 — Outbound Integration Egress Security Review
+# Outbound Integration Egress Security Review
 
-Date: 2026-11-30  
+Date: 2026-11-30
 Status: Partial hardening committed; production egress gate remains open
 
-## Implemented in this phase
+## Implemented controls
 
-- The n8n execution observer now performs a DNS preflight before each request and rejects empty DNS answers or any answer that is not a globally routable IP address.
-- Observer workflow and execution identifiers must be bounded printable strings before they are used in request construction.
-- Regression coverage was added for private-address rejection and malformed/unbounded identifiers.
-- Existing API and MCP adapters already resolve targets by `(organization_id, execution_target_ref)`, enforce exact configured hostnames, reject IP literals and non-global DNS answers, use HTTPS, disable redirects and ambient proxy environment configuration, and bound request/response sizes and timeouts.
-- Existing API/MCP target references are selected from trusted server-side catalogs, not from model-provided URLs or credentials.
+- API and MCP adapters resolve targets by `(organization_id, execution_target_ref)`.
+- Requests use exact configured hostnames, HTTPS, bounded timeouts and body sizes, disabled redirects, and `trust_env=False`.
+- IP literals and non-global DNS answers are rejected during preflight.
+- Target references and credentials come from trusted server-side catalogs, not model-provided URLs or credentials.
+- Regression coverage exists for private-address rejection and malformed/unbounded identifiers.
 
-## Important limitation — DNS rebinding
+## DNS rebinding limitation
 
-DNS preflight is defense in depth, not a complete DNS-rebinding defense. The current HTTPX request path performs its own connection resolution after the preflight check. A hostile or compromised DNS authority could return a public address during validation and a private address at connection time.
+DNS preflight is defense in depth, not a complete DNS-rebinding defense. The HTTPX request path performs its own connection resolution after preflight. A hostile or compromised DNS authority could return a public address during validation and a private address at connection time.
 
-Therefore, the current adapters are not approved for unrestricted production egress solely on the basis of this preflight. Before enabling arbitrary customer-managed destinations, the runtime/network must enforce outbound egress policy that blocks loopback, private, link-local, reserved, metadata-service, and other prohibited ranges at connection time. A transport that pins the validated DNS result to the actual connection is an additional preferred control.
+The current adapters are therefore not approved for unrestricted production egress solely on the basis of preflight. Before enabling customer-managed destinations, the runtime/network must enforce outbound policy at connection time and block loopback, private, link-local, reserved, metadata-service, and other prohibited ranges. A transport that pins validated DNS results to the actual connection is preferred.
 
 ## Remaining production gates
 
-1. Implement and verify connection-time DNS pinning or an equivalent enforced egress proxy/firewall. A code comment or DNS preflight is not evidence of enforcement.
-2. Apply the same egress policy to API, MCP, n8n webhook, n8n observer, and any future HTTPX integration.
+1. Implement and verify connection-time DNS pinning or an enforced egress proxy/firewall.
+2. Apply the same policy to API, MCP, and all future HTTPX integration clients.
 3. Recover the seven exact historical baseline migrations before any canonical database change.
-4. Implement tenant self-service connection metadata and encrypted credential lifecycle only after selecting a managed KMS/Vault key-management design.
-5. Add disposable PostgreSQL integration tests for the operation ledger, outbox, leases, and worker; unit tests alone do not prove transactional behavior.
-6. Run the full Python quality workflow and retain successful run evidence.
+4. Implement tenant self-service connection metadata and encrypted credential lifecycle only after selecting a managed KMS/Vault design.
+5. Add disposable PostgreSQL integration tests for the operation ledger, outbox, leases, and worker.
+6. Run the full Python quality workflow and retain successful evidence.
 
 ## Operational status
 
-- No canonical Supabase schema or data was changed.
-- No live customer credential was added or rotated.
-- No outbound integration was activated.
-- No deployment or PR merge was performed.
-- The egress policy and self-service credential lifecycle remain incomplete and must not be represented as production-ready.
+No canonical Supabase schema or data was changed. No live customer credential was added or rotated. No integration was activated. No deployment or PR merge was performed. Egress policy and self-service credential lifecycle remain incomplete and must not be represented as production-ready.

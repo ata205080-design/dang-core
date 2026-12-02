@@ -36,26 +36,8 @@ as $function$
     select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
 $function$;
 
-create or replace function private.is_org_member(p_org_id uuid)
-returns boolean
-language sql
-stable
-as $function$
-    select p_org_id is not null;
-$function$;
-
-create or replace function private.has_org_role(p_org_id uuid, p_roles text[])
-returns boolean
-language sql
-stable
-as $function$
-    select p_org_id is not null and cardinality(p_roles) > 0;
-$function$;
-
 grant usage on schema auth, private to authenticated, service_role;
 grant execute on function auth.uid() to authenticated;
-grant execute on function private.is_org_member(uuid) to authenticated;
-grant execute on function private.has_org_role(uuid, text[]) to authenticated;
 
 create table public.organizations (
     id uuid primary key,
@@ -121,6 +103,44 @@ create table public.organization_members (
     status text not null,
     primary key (organization_id, user_id)
 );
+
+-- Match production tenant authorization semantics in disposable tests:
+-- membership must belong to auth.uid(), be active, and carry an allowed role.
+create or replace function private.is_org_member(p_org_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = pg_catalog, public
+as $function$
+    select exists (
+        select 1
+        from public.organization_members m
+        where m.organization_id = p_org_id
+          and m.user_id = (select auth.uid())
+          and m.status = 'active'
+    );
+$function$;
+
+create or replace function private.has_org_role(p_org_id uuid, p_roles text[])
+returns boolean
+language sql
+stable
+security definer
+set search_path = pg_catalog, public
+as $function$
+    select exists (
+        select 1
+        from public.organization_members m
+        where m.organization_id = p_org_id
+          and m.user_id = (select auth.uid())
+          and m.status = 'active'
+          and m.role = any(coalesce(p_roles, array[]::text[]))
+    );
+$function$;
+
+grant execute on function private.is_org_member(uuid) to authenticated, service_role;
+grant execute on function private.has_org_role(uuid, text[]) to authenticated, service_role;
 
 create table public.conversations (
     id uuid primary key default gen_random_uuid(),

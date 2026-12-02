@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-
-import httpx
 from collections.abc import Mapping
 from uuid import UUID
 
+import httpx
+
 from dang.core.agent import AgentCore
+from dang.core.config import Settings, get_settings
 from dang.core.harness import HarnessPolicy
 from dang.core.responder import LLMFinalResponseGenerator
 from dang.guardrails.engine import GuardrailEngine
@@ -24,11 +24,10 @@ from dang.providers.routing import ModelRouter, ModelRoutingPolicy
 from dang.tools.adapters.api import ApiFunctionExecutor, ApiTarget
 from dang.tools.adapters.local import LocalFunctionExecutor, LocalTool
 from dang.tools.adapters.mcp import McpFunctionExecutor, McpTarget
-from dang.tools.adapters.n8n import N8nAdapter
 from dang.tools.adapters.routing import ProviderRoutingExecutor
-from dang.tools.egress_policy import require_egress_policy_acknowledgement
 from dang.tools.approvals import ApprovalStore
 from dang.tools.dispatcher import ToolDispatcher, ToolExecutor
+from dang.tools.egress_policy import require_egress_policy_acknowledgement
 from dang.tools.idempotency import InMemoryIdempotencyStore
 from dang.tools.operation_handler import SupabaseToolOperationHandler
 from dang.tools.operation_ledger import SupabaseOperationLedger
@@ -45,68 +44,29 @@ class _UnavailableApprovalStore(ApprovalStore):
         return None
 
 
-def _csv_setting(name: str) -> frozenset[str]:
-    raw = os.getenv(name, "")
-    values = frozenset(value.strip().lower() for value in raw.split(",") if value.strip())
-    if not values:
-        raise RuntimeError(f"{name} must list the enabled language codes")
-    return values
 
-
-def _bounded_int_setting(
-    name: str, *, default: int, minimum: int, maximum: int
-) -> int:
-    raw = os.getenv(name)
-    if raw is None or not raw.strip():
-        return default
+def build_harness_policy_from_environment(
+    settings: Settings | None = None,
+) -> HarnessPolicy:
+    """Build bounded Agent execution limits from one validated settings snapshot."""
     try:
-        value = int(raw)
+        settings = settings or get_settings()
     except ValueError as exc:
-        raise RuntimeError(f"{name} must be an integer") from exc
-    if not minimum <= value <= maximum:
-        raise RuntimeError(f"{name} must be between {minimum} and {maximum}")
-    return value
-
-
-def build_harness_policy_from_environment() -> HarnessPolicy:
-    """Load bounded Agent execution limits from trusted server configuration."""
+        raise RuntimeError(str(exc)) from exc
     return HarnessPolicy(
-        max_wall_time_seconds=_bounded_int_setting(
-            "DANG_HARNESS_MAX_WALL_TIME_SECONDS", default=300, minimum=1, maximum=3600
-        ),
-        max_steps=_bounded_int_setting(
-            "DANG_HARNESS_MAX_STEPS", default=12, minimum=1, maximum=100
-        ),
-        max_tool_calls=_bounded_int_setting(
-            "DANG_HARNESS_MAX_TOOL_CALLS", default=20, minimum=1, maximum=200
-        ),
-        max_model_calls=_bounded_int_setting(
-            "DANG_HARNESS_MAX_MODEL_CALLS", default=30, minimum=1, maximum=300
-        ),
-        max_total_tokens=_bounded_int_setting(
-            "DANG_HARNESS_MAX_TOTAL_TOKENS",
-            default=100_000,
-            minimum=1,
-            maximum=2_000_000
-        ),
-        max_estimated_cost_microusd=_bounded_int_setting(
-            "DANG_HARNESS_MAX_COST_MICROUSD",
-            default=5_000_000,
-            minimum=1,
-            maximum=100_000_000,
-        ),
-        require_usage_metadata=_bool_setting(
-            "DANG_HARNESS_REQUIRE_USAGE_METADATA", False
-        ),
-        require_cost_metadata=_bool_setting(
-            "DANG_HARNESS_REQUIRE_COST_METADATA", False
-        ),
+        max_wall_time_seconds=settings.dang_harness_max_wall_time_seconds,
+        max_steps=settings.dang_harness_max_steps,
+        max_tool_calls=settings.dang_harness_max_tool_calls,
+        max_model_calls=settings.dang_harness_max_model_calls,
+        max_total_tokens=settings.dang_harness_max_total_tokens,
+        max_estimated_cost_microusd=settings.dang_harness_max_cost_microusd,
+        require_usage_metadata=settings.dang_harness_require_usage_metadata,
+        require_cost_metadata=settings.dang_harness_require_cost_metadata,
     )
 
 
-def _optional_cost_setting(name: str) -> int | None:
-    raw = os.getenv(name)
-    if raw is None or not raw.strip():
+def _optional_cost_value(name: str, raw: str) -> int | None:
+    if not raw.strip():
         return None
     try:
         value = int(raw)
@@ -117,19 +77,12 @@ def _optional_cost_setting(name: str) -> int | None:
     return value
 
 
-def _bool_setting(name: str, default: bool) -> bool:
-    raw = os.getenv(name)
-    if raw is None:
-        return default
-    normalized = raw.strip().lower()
-    if normalized not in {"true", "false"}:
-        raise RuntimeError(f"{name} must be true or false")
-    return normalized == "true"
-
-
-def build_api_targets_from_environment() -> dict[tuple[UUID, str], ApiTarget]:
+def build_api_targets_from_environment(
+    settings: Settings | None = None,
+) -> dict[tuple[UUID, str], ApiTarget]:
     """Load fixed API destinations; secrets are referenced only by server env name."""
-    raw = os.getenv("DANG_API_TARGETS_JSON", "").strip()
+    settings = settings or get_settings()
+    raw = settings.dang_api_targets_json.strip()
     if not raw:
         return {}
     if len(raw) > 65536:
@@ -193,7 +146,7 @@ def build_api_targets_from_environment() -> dict[tuple[UUID, str], ApiTarget]:
         if target_key in targets:
             raise RuntimeError("API target reference is duplicated within an organization")
 
-        secret = os.getenv(secret_env, "")
+        secret = settings.get_dynamic_secret(secret_env)
         if len(secret) < 16:
             raise RuntimeError(
                 f"API target secret {secret_env} must contain at least 16 characters"
@@ -214,9 +167,12 @@ def build_api_targets_from_environment() -> dict[tuple[UUID, str], ApiTarget]:
     return targets
 
 
-def build_mcp_targets_from_environment() -> dict[tuple[UUID, str], McpTarget]:
+def build_mcp_targets_from_environment(
+    settings: Settings | None = None,
+) -> dict[tuple[UUID, str], McpTarget]:
     """Load fixed MCP endpoints and explicit DANG-tool-to-server-tool bindings."""
-    raw = os.getenv("DANG_MCP_TARGETS_JSON", "").strip()
+    settings = settings or get_settings()
+    raw = settings.dang_mcp_targets_json.strip()
     if not raw:
         return {}
     if len(raw) > 65536:
@@ -284,7 +240,7 @@ def build_mcp_targets_from_environment() -> dict[tuple[UUID, str], McpTarget]:
         if target_key in targets:
             raise RuntimeError("MCP target reference is duplicated within an organization")
 
-        secret = os.getenv(secret_env, "")
+        secret = settings.get_dynamic_secret(secret_env)
         if len(secret) < 16:
             raise RuntimeError(
                 f"MCP target secret {secret_env} must contain at least 16 characters"
@@ -304,6 +260,24 @@ def build_mcp_targets_from_environment() -> dict[tuple[UUID, str], McpTarget]:
         except (TypeError, ValueError) as exc:
             raise RuntimeError(f"MCP target {target_ref} is invalid") from exc
     return targets
+
+
+def model_supports_text_generation(model: dict) -> bool:
+    """Return whether a catalog entry is a user-facing text-generation model."""
+    methods = model.get("supportedGenerationMethods")
+    if not isinstance(methods, list) or "generateContent" not in methods:
+        return False
+    name = model.get("name")
+    display_name = model.get("displayName")
+    description = model.get("description")
+    identity = " ".join(
+        value.lower()
+        for value in (name, display_name, description)
+        if isinstance(value, str)
+    )
+    # These endpoints are not general conversational text-generation models.
+    excluded_markers = ("-embedding", "embedding", "-tts", "text-to-speech", "-live")
+    return not any(marker in identity for marker in excluded_markers)
 
 
 def _discover_gemini_generate_models(
@@ -333,10 +307,10 @@ def _discover_gemini_generate_models(
                 response.raise_for_status()
                 payload = response.json()
                 if not isinstance(payload, dict):
-                    raise RuntimeError("Gemini model catalog returned an invalid response")
+                    raise TypeError("Gemini model catalog returned an invalid response")
                 models = payload.get("models", [])
                 if not isinstance(models, list):
-                    raise RuntimeError("Gemini model catalog returned an invalid model list")
+                    raise TypeError("Gemini model catalog returned an invalid model list")
                 for model in models:
                     if not isinstance(model, dict):
                         continue
@@ -384,27 +358,36 @@ def _discover_gemini_generate_models(
     return unique_models
 
 
-def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPolicy]:
-    languages = _csv_setting("DANG_LLM_LANGUAGES")
+def build_model_router_from_environment(
+    settings: Settings | None = None,
+) -> tuple[ModelRouter, ModelRoutingPolicy]:
+    try:
+        settings = settings or get_settings()
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
+    languages = frozenset(
+        value.strip().lower()
+        for value in settings.dang_llm_languages.split(",")
+        if value.strip()
+    )
+    if not languages:
+        raise RuntimeError("DANG_LLM_LANGUAGES must list the enabled language codes")
     tasks = frozenset({"planning", "response", "summarization"})
-    max_output_tokens = int(os.getenv("DANG_LLM_MAX_OUTPUT_TOKENS", "8192"))
-    if not 1 <= max_output_tokens <= 65536:
-        raise RuntimeError("DANG_LLM_MAX_OUTPUT_TOKENS is outside the supported range")
+    max_output_tokens = settings.dang_llm_max_output_tokens
 
     providers = {}
-    gemini_key = os.getenv("DANG_LLM_GEMINI_API_KEY", "").strip()
-        or os.getenv("GEMINI_API_KEY", "").strip()
-    gemini_models_raw = os.getenv("DANG_LLM_GEMINI_MODELS", "").strip()
-    legacy_gemini_model = os.getenv("DANG_LLM_GEMINI_MODEL", "").strip()
+    gemini_key = (
+        settings.dang_llm_gemini_api_key.get_secret_value().strip()
+        or settings.gemini_api_key.get_secret_value().strip()
+    )
+    gemini_models_raw = settings.dang_llm_gemini_models.strip()
+    legacy_gemini_model = settings.dang_llm_gemini_model.strip()
     gemini_models = (
         [value.strip() for value in gemini_models_raw.split(",") if value.strip()]
         if gemini_models_raw
         else ([legacy_gemini_model] if legacy_gemini_model else [])
     )
-    allow_preview_models = _bool_setting(
-        "DANG_LLM_GEMINI_PREVIEW_MODELS_ENABLED",
-        False,
-    )
+    allow_preview_models = settings.dang_llm_gemini_preview_models_enabled
     if len(gemini_models) == 1 and gemini_models[0].lower() in {"all", "*"}:
         if not gemini_key:
             raise RuntimeError("DANG_LLM_GEMINI_API_KEY is required for dynamic Gemini discovery")
@@ -436,11 +419,13 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
                 max_output_tokens=max_output_tokens,
                 cost_rank=1,
                 latency_rank=2,
-                input_cost_microusd_per_1k_tokens=_optional_cost_setting(
-                    "DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K"
+                input_cost_microusd_per_1k_tokens=_optional_cost_value(
+                    "DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K",
+                    settings.dang_llm_gemini_input_cost_microusd_per_1k,
                 ),
-                output_cost_microusd_per_1k_tokens=_optional_cost_setting(
-                    "DANG_LLM_GEMINI_OUTPUT_COST_MICROUSD_PER_1K"
+                output_cost_microusd_per_1k_tokens=_optional_cost_value(
+                    "DANG_LLM_GEMINI_OUTPUT_COST_MICROUSD_PER_1K",
+                    settings.dang_llm_gemini_output_cost_microusd_per_1k,
                 ),
             )
             providers[provider_id] = GeminiProvider(
@@ -450,9 +435,9 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
                 allow_preview_models=allow_preview_models,
             )
 
-    openai_base = os.getenv("DANG_LLM_OPENAI_BASE_URL", "").strip()
-    openai_model = os.getenv("DANG_LLM_OPENAI_MODEL", "").strip()
-    openai_key = os.getenv("DANG_LLM_OPENAI_API_KEY", "").strip() or None
+    openai_base = settings.dang_llm_openai_base_url.strip()
+    openai_model = settings.dang_llm_openai_model.strip()
+    openai_key = settings.dang_llm_openai_api_key.get_secret_value().strip() or None
     if openai_base or openai_model or openai_key:
         if not openai_base or not openai_model:
             raise RuntimeError("DANG_LLM_OPENAI_BASE_URL and DANG_LLM_OPENAI_MODEL are required")
@@ -466,11 +451,13 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
             max_output_tokens=max_output_tokens,
             cost_rank=3,
             latency_rank=2,
-            input_cost_microusd_per_1k_tokens=_optional_cost_setting(
-                "DANG_LLM_OPENAI_INPUT_COST_MICROUSD_PER_1K"
+            input_cost_microusd_per_1k_tokens=_optional_cost_value(
+                "DANG_LLM_OPENAI_INPUT_COST_MICROUSD_PER_1K",
+                settings.dang_llm_openai_input_cost_microusd_per_1k,
             ),
-            output_cost_microusd_per_1k_tokens=_optional_cost_setting(
-                "DANG_LLM_OPENAI_OUTPUT_COST_MICROUSD_PER_1K"
+            output_cost_microusd_per_1k_tokens=_optional_cost_value(
+                "DANG_LLM_OPENAI_OUTPUT_COST_MICROUSD_PER_1K",
+                settings.dang_llm_openai_output_cost_microusd_per_1k,
             ),
         )
         providers["openai"] = OpenAICompatibleProvider(
@@ -481,8 +468,8 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
             capabilities=capabilities,
         )
 
-    ollama_base = os.getenv("DANG_LLM_OLLAMA_BASE_URL", "").strip()
-    ollama_model = os.getenv("DANG_LLM_OLLAMA_MODEL", "").strip()
+    ollama_base = settings.dang_llm_ollama_base_url.strip()
+    ollama_model = settings.dang_llm_ollama_model.strip()
     if ollama_base or ollama_model:
         if not ollama_base or not ollama_model:
             raise RuntimeError("DANG_LLM_OLLAMA_BASE_URL and DANG_LLM_OLLAMA_MODEL are required")
@@ -496,11 +483,13 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
             max_output_tokens=max_output_tokens,
             cost_rank=2,
             latency_rank=4,
-            input_cost_microusd_per_1k_tokens=_optional_cost_setting(
-                "DANG_LLM_OLLAMA_INPUT_COST_MICROUSD_PER_1K"
+            input_cost_microusd_per_1k_tokens=_optional_cost_value(
+                "DANG_LLM_OLLAMA_INPUT_COST_MICROUSD_PER_1K",
+                settings.dang_llm_ollama_input_cost_microusd_per_1k,
             ),
-            output_cost_microusd_per_1k_tokens=_optional_cost_setting(
-                "DANG_LLM_OLLAMA_OUTPUT_COST_MICROUSD_PER_1K"
+            output_cost_microusd_per_1k_tokens=_optional_cost_value(
+                "DANG_LLM_OLLAMA_OUTPUT_COST_MICROUSD_PER_1K",
+                settings.dang_llm_ollama_output_cost_microusd_per_1k,
             ),
         )
         providers["ollama"] = OllamaProvider(
@@ -512,8 +501,8 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
     if not providers:
         raise RuntimeError("At least one DANG LLM provider must be configured")
 
-    require_local = _bool_setting("DANG_LLM_REQUIRE_LOCAL", False)
-    allow_cloud = _bool_setting("DANG_LLM_ALLOW_CLOUD", True)
+    require_local = settings.dang_llm_require_local
+    allow_cloud = settings.dang_llm_allow_cloud
     if (require_local or not allow_cloud) and not any(
         provider.capabilities.local for provider in providers.values()
     ):
@@ -521,9 +510,7 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
 
     preferred_raw = [
         value.strip()
-        for value in os.getenv(
-            "DANG_LLM_PREFERRED_PROVIDERS", "gemini,ollama,openai"
-        ).split(",")
+        for value in settings.dang_llm_preferred_providers.split(",")
         if value.strip()
     ]
     gemini_provider_ids = [
@@ -532,7 +519,7 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
     preferred: list[str] = []
     for provider_id in preferred_raw:
         preferred.extend(gemini_provider_ids if provider_id == "gemini" else [provider_id])
-    allowed_raw = os.getenv("DANG_LLM_ALLOWED_PROVIDERS", "").strip()
+    allowed_raw = settings.dang_llm_allowed_providers.strip()
     if allowed_raw:
         allowed_values = [
             value.strip() for value in allowed_raw.split(",") if value.strip()
@@ -565,6 +552,7 @@ def build_agent_core_runtime(
     tool_registry: ToolRegistry | None = None,
     tool_executor: ToolExecutor | None = None,
     local_tools: Mapping[str, LocalTool] | None = None,
+    settings: Settings | None = None,
 ) -> AgentCore:
     """Build Agent Core with a Supabase registry and optional provider adapters.
 
@@ -572,6 +560,10 @@ def build_agent_core_runtime(
     policy-complete tool definitions. Local functions are explicit server-side
     allowlists and can be added only to the default Supabase registry runtime.
     """
+    try:
+        settings = settings or get_settings()
+    except ValueError as exc:
+        raise RuntimeError(str(exc)) from exc
     if (tool_registry is None) != (tool_executor is None):
         raise ValueError("Custom tool registry and executor must be injected together")
     if local_tools is not None and tool_registry is not None:
@@ -579,33 +571,21 @@ def build_agent_core_runtime(
             "Local tool functions can only be injected with the default Supabase registry"
         )
 
-    model_router, routing_policy = build_model_router_from_environment()
+    model_router, routing_policy = build_model_router_from_environment(settings)
     if tool_registry is None:
-        webhook_url = os.getenv("DANG_N8N_WEBHOOK_URL", "").strip()
-        shared_secret = os.getenv("DANG_N8N_SHARED_SECRET", "")
-        if bool(webhook_url) != bool(shared_secret):
-            raise RuntimeError(
-                "DANG_N8N_WEBHOOK_URL and DANG_N8N_SHARED_SECRET must be configured together"
-            )
-        if shared_secret and len(shared_secret) < 32:
-            raise RuntimeError("DANG_N8N_SHARED_SECRET must contain at least 32 characters")
-
         registry = SupabaseToolRegistry(supabase_client)
-        api_targets = build_api_targets_from_environment()
-        mcp_targets = build_mcp_targets_from_environment()
+        api_targets = build_api_targets_from_environment(settings)
+        mcp_targets = build_mcp_targets_from_environment(settings)
         egress_proxy_url = None
-        if webhook_url or api_targets or mcp_targets:
-            egress_proxy_url = require_egress_policy_acknowledgement()
+        if api_targets or mcp_targets:
+            egress_proxy_url = require_egress_policy_acknowledgement(
+                enforced=settings.dang_egress_policy_enforced,
+                proxy_url=settings.dang_egress_proxy_url,
+            )
 
         provider_adapters: dict[str, ToolExecutor] = {}
         if local_tools is not None:
             provider_adapters["local"] = LocalFunctionExecutor(local_tools)
-        if webhook_url and shared_secret:
-            provider_adapters["n8n"] = N8nAdapter(
-                webhook_url=webhook_url,
-                shared_secret=shared_secret,
-                proxy_url=egress_proxy_url,
-            )
         if api_targets:
             provider_adapters["api"] = ApiFunctionExecutor(
                 api_targets, proxy_url=egress_proxy_url
@@ -636,14 +616,14 @@ def build_agent_core_runtime(
     guardrails = GuardrailEngine(tool_registry=registry)
     operation_ledger = None
     operation_worker = None
-    if _bool_setting("DANG_OPERATION_WORKER_ENABLED", False):
-        webhook_key = os.getenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "")
+    if settings.dang_operation_worker_enabled:
+        webhook_key = settings.dang_operation_worker_webhook_key.get_secret_value()
         if len(webhook_key) < 32:
             raise RuntimeError(
                 "DANG_OPERATION_WORKER_ENABLED requires a 32-character "
                 "DANG_OPERATION_WORKER_WEBHOOK_KEY"
             )
-        worker_id = os.getenv("DANG_OPERATION_WORKER_ID", "dang-operation-worker").strip()
+        worker_id = settings.dang_operation_worker_id.strip()
         operation_ledger = SupabaseOperationLedger(supabase_client)
         operation_handler = SupabaseToolOperationHandler(
             identity_provider=SupabaseIdentityProvider(supabase_client),
@@ -668,5 +648,5 @@ def build_agent_core_runtime(
         operation_ledger=operation_ledger,
         operation_worker=operation_worker,
         knowledge_search=knowledge_runtime.search,
-        harness_policy=build_harness_policy_from_environment(),
+        harness_policy=build_harness_policy_from_environment(settings),
     )

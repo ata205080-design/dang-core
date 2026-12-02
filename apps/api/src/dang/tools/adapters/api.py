@@ -5,8 +5,9 @@ import ipaddress
 import json
 import re
 import socket
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from typing import Any, Callable, Mapping
+from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -34,7 +35,7 @@ class ApiTarget:
             or not isinstance(self.allowed_hostname, str)
             or not isinstance(self.auth_secret, str)
         ):
-            raise ValueError("API target URL, hostname, and secret must be strings")
+            raise TypeError("API target URL, hostname, and secret must be strings")
         parsed = urlsplit(self.url)
         hostname = (parsed.hostname or "").lower().rstrip(".")
         allowed = self.allowed_hostname.lower().rstrip(".")
@@ -258,47 +259,46 @@ class ApiFunctionExecutor:
                 trust_env=False,
                 transport=self._transport,
                 proxy=self._proxy_url,
-            ) as client:
-                async with client.stream(
-                    "POST", target.url, content=body, headers=headers
-                ) as response:
-                    if response.status_code < 200 or response.status_code >= 300:
-                        return ExecutorResult(
-                            status="accepted",
-                            message=(
-                                "API response was not a definitive successful result; "
-                                "reconciliation is required before retry"
-                            ),
-                        )
-                    content_length = response.headers.get("content-length")
-                    if content_length is not None:
-                        try:
-                            if int(content_length) > target.max_response_bytes:
-                                return ExecutorResult(
-                                    status="accepted",
-                                    message=(
-                                        "API response exceeded the configured limit; "
-                                        "reconcile before retry"
-                                    ),
-                                )
-                        except ValueError:
-                            return ExecutorResult(
-                                status="accepted",
-                                message="API response length was invalid; reconcile before retry",
-                            )
-                    chunks: list[bytes] = []
-                    total = 0
-                    async for chunk in response.aiter_bytes():
-                        total += len(chunk)
-                        if total > target.max_response_bytes:
+            ) as client, client.stream(
+                "POST", target.url, content=body, headers=headers
+            ) as response:
+                if response.status_code < 200 or response.status_code >= 300:
+                    return ExecutorResult(
+                        status="accepted",
+                        message=(
+                            "API response was not a definitive successful result; "
+                            "reconciliation is required before retry"
+                        ),
+                    )
+                content_length = response.headers.get("content-length")
+                if content_length is not None:
+                    try:
+                        if int(content_length) > target.max_response_bytes:
                             return ExecutorResult(
                                 status="accepted",
                                 message=(
-                                        "API response exceeded the configured limit; "
-                                        "reconcile before retry"
-                                    ),
+                                    "API response exceeded the configured limit; "
+                                    "reconcile before retry"
+                                ),
                             )
-                        chunks.append(chunk)
+                    except ValueError:
+                        return ExecutorResult(
+                            status="accepted",
+                            message="API response length was invalid; reconcile before retry",
+                        )
+                chunks: list[bytes] = []
+                total = 0
+                async for chunk in response.aiter_bytes():
+                    total += len(chunk)
+                    if total > target.max_response_bytes:
+                        return ExecutorResult(
+                            status="accepted",
+                            message=(
+                                    "API response exceeded the configured limit; "
+                                    "reconcile before retry"
+                                ),
+                        )
+                    chunks.append(chunk)
             try:
                 decoded = json.loads(b"".join(chunks))
                 json.dumps(decoded, allow_nan=False)

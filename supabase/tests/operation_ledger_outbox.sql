@@ -48,6 +48,8 @@ declare
     v_lease_generation bigint;
     v_renewed jsonb;
     v_other_outbox_id uuid;
+    v_outbox_renewed boolean;
+    v_outbox_expiry_before timestamptz;
 begin
     insert into auth.users(id) values
         (v_actor), (v_other_actor), (v_manager), (v_foreign_manager);
@@ -83,12 +85,24 @@ begin
         raise exception 'service_role must execute operation acceptance through its RPC';
     end if;
 
+    if has_function_privilege(
+        'authenticated',
+        'public.renew_agent_outbox_lease(uuid, uuid, integer)',
+        'execute'
+    ) or not has_function_privilege(
+        'service_role',
+        'public.renew_agent_outbox_lease(uuid, uuid, integer)',
+        'execute'
+    ) then
+        raise exception 'outbox lease renewal RPC grants are not service-role-only';
+    end if;
+
     -- A failure while inserting the outbox event must roll back the operation row.
     begin
         perform set_config('test.fail_outbox_insert', 'on', true);
         perform public.accept_agent_operation(
             v_org, v_actor, 'inventory.adjust', 'atomic-outbox-test-0001',
-            1, repeat('a', 64), 'request-atomic-1',
+             1::smallint, repeat('a', 64), 'request-atomic-1',
             '{"warehouse_id":"WH-1","delta":1}'::jsonb, 5
         );
         raise exception 'expected outbox insert to fail';
@@ -112,7 +126,7 @@ begin
     begin
         perform public.accept_agent_operation(
             v_org, v_actor, 'inventory.adjust', 'null-payload-test-0001',
-            1, repeat('d', 64), 'request-null-payload', null, 5
+             1::smallint, repeat('d', 64), 'request-null-payload', null, 5
         );
         raise exception 'null operation payload was unexpectedly accepted';
     exception when others then
@@ -124,7 +138,7 @@ begin
     -- First acceptance creates one operation and one outbox event.
     v_result := public.accept_agent_operation(
         v_org, v_actor, 'inventory.adjust', 'inventory-adjust-0000001',
-        1, repeat('b', 64), 'request-1',
+         1::smallint, repeat('b', 64), 'request-1',
         '{"warehouse_id":"WH-1","delta":3}'::jsonb, 5
     );
     if v_result->>'outcome' <> 'accepted' or v_result->>'created' <> 'true' then
@@ -135,7 +149,7 @@ begin
     -- Same actor/scope/fingerprint replays; changed fingerprint conflicts.
     v_result := public.accept_agent_operation(
         v_org, v_actor, ' inventory.adjust ', ' inventory-adjust-0000001 ',
-        1, repeat('b', 64), 'request-1-retry',
+         1::smallint, repeat('b', 64), 'request-1-retry',
         '{"warehouse_id":"WH-1","delta":3}'::jsonb, 5
     );
     if v_result->>'outcome' <> 'replayed'
@@ -145,7 +159,7 @@ begin
 
     v_result := public.accept_agent_operation(
         v_org, v_actor, 'inventory.adjust', 'inventory-adjust-0000001',
-        1, repeat('c', 64), 'request-1-conflict',
+         1::smallint, repeat('c', 64), 'request-1-conflict',
         '{"warehouse_id":"WH-1","delta":4}'::jsonb, 5
     );
     if v_result->>'outcome' <> 'conflict' then
@@ -155,7 +169,7 @@ begin
     -- A different actor has a distinct operation namespace.
     v_result := public.accept_agent_operation(
         v_org, v_other_actor, 'inventory.adjust', 'inventory-adjust-0000001',
-        1, repeat('b', 64), 'request-2',
+         1::smallint, repeat('b', 64), 'request-2',
         '{"warehouse_id":"WH-1","delta":3}'::jsonb, 5
     );
     if v_result->>'outcome' <> 'accepted' then
@@ -168,7 +182,7 @@ begin
 
     v_result := public.accept_agent_operation(
         v_org, v_actor, 'inventory.adjust', 'missing-lease-0000001',
-        1, repeat('e', 64), 'request-missing-lease',
+         1::smallint, repeat('e', 64), 'request-missing-lease',
         '{"warehouse_id":"WH-1","delta":1}'::jsonb, 5
     );
     if v_result->>'outcome' <> 'accepted' then
@@ -234,7 +248,7 @@ begin
 
     -- Outbox delivery can be reclaimed, but a stale lease cannot acknowledge it.
     select * into v_outbox_first
-      from public.claim_agent_outbox('outbox-worker-a', 10, 30)
+      from public.claim_agent_outbox('outbox-worker-a', 1, 30)
      where operation_id = v_operation_id;
     if v_outbox_first.id is null then
         raise exception 'outbox event was not claimable';
@@ -243,7 +257,7 @@ begin
        set lease_expires_at = now() - interval '1 second'
      where id = v_outbox_first.id;
     select * into v_outbox_second
-      from public.claim_agent_outbox('outbox-worker-b', 10, 30)
+      from public.claim_agent_outbox('outbox-worker-b', 1, 30)
      where operation_id = v_operation_id;
     if v_outbox_second.id is null
        or v_outbox_second.lease_token = v_outbox_first.lease_token then
@@ -254,6 +268,45 @@ begin
     end if;
     if not public.complete_agent_outbox(v_outbox_second.id, v_outbox_second.lease_token) then
         raise exception 'current outbox worker could not acknowledge its event';
+    end if;
+
+    -- A long-running operation must keep its outbox delivery lease alive too.
+    select * into v_outbox_first
+      from public.claim_agent_outbox('outbox-renewal-worker', 1, 30)
+     where operation_id = v_other_operation_id;
+    if v_outbox_first.id is null then
+        raise exception 'outbox renewal test event was not claimable';
+    end if;
+    update public.agent_outbox
+       set lease_expires_at = clock_timestamp() - interval '1 second'
+     where id = v_outbox_first.id;
+    if public.renew_agent_outbox_lease(v_outbox_first.id, v_outbox_first.lease_token, 60) then
+        raise exception 'expired outbox lease was resurrected';
+    end if;
+    select * into v_outbox_second
+      from public.claim_agent_outbox('outbox-renewal-reclaimed-worker', 1, 30)
+     where id = v_outbox_first.id;
+    if v_outbox_second.id is null
+       or v_outbox_second.lease_token = v_outbox_first.lease_token then
+        raise exception 'expired outbox lease did not receive a fresh fencing token';
+    end if;
+    select lease_expires_at into v_outbox_expiry_before
+      from public.agent_outbox where id = v_outbox_second.id;
+    v_outbox_renewed := public.renew_agent_outbox_lease(
+        v_outbox_second.id, v_outbox_second.lease_token, 60
+    );
+    if not v_outbox_renewed then
+        raise exception 'current outbox lease could not be renewed';
+    end if;
+    if (select lease_expires_at from public.agent_outbox where id = v_outbox_second.id)
+       <= v_outbox_expiry_before then
+        raise exception 'outbox lease renewal did not extend expiry';
+    end if;
+    if public.renew_agent_outbox_lease(v_outbox_second.id, v_outbox_first.lease_token, 60) then
+        raise exception 'stale outbox token renewed a reclaimed lease';
+    end if;
+    if not public.complete_agent_outbox(v_outbox_second.id, v_outbox_second.lease_token) then
+        raise exception 'renewed outbox lease could not be acknowledged';
     end if;
 
     -- Operation execution uses a monotonically increasing generation and renews safely.
@@ -389,7 +442,7 @@ begin
     -- running; after lease expiry it is quarantined, never retried.
     v_result := public.accept_agent_operation(
         v_org, v_actor, 'inventory.adjust', 'persistence-failure-test-0001',
-        1, repeat('f', 64), 'request-persistence-failure',
+         1::smallint, repeat('f', 64), 'request-persistence-failure',
         '{"warehouse_id":"WH-FAIL","delta":7}'::jsonb, 5
     );
     if v_result->>'outcome' <> 'accepted' then
@@ -447,6 +500,7 @@ begin
      where operation_id = v_other_operation_id;
     update public.agent_outbox
        set status = 'processing',
+           delivered_at = null,
            attempt_count = max_attempts,
            lease_token = gen_random_uuid(),
            lease_worker_id = 'crashed-worker',

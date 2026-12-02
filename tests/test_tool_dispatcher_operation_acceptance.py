@@ -6,7 +6,13 @@ from uuid import uuid4
 import pytest
 
 from dang.tools.approvals import ApprovalRecord
-from dang.tools.contracts import ExecutionStatus, RiskLevel, ToolDefinition, ToolExecutionRequest, TrustedExecutionContext
+from dang.tools.contracts import (
+    ExecutionStatus,
+    RiskLevel,
+    ToolDefinition,
+    ToolExecutionRequest,
+    TrustedExecutionContext,
+)
 from dang.tools.dispatcher import ToolDispatcher
 from dang.tools.idempotency import InMemoryIdempotencyStore
 from dang.tools.operation_ledger import (
@@ -25,6 +31,9 @@ class ApprovalPersistenceFake:
 
     async def get_approval(self, *, organization_id, approval_id):
         return self.approval
+
+    async def get_approval_request_snapshot(self, **kwargs):
+        return self.snapshot
 
     async def get_approval_execution_snapshot(self, **kwargs):
         return self.snapshot
@@ -80,7 +89,7 @@ def make_setup(*, approval_required=False, risk=RiskLevel.LOW, persistence=None)
         allowed_roles={"operator"},
         risk_level=risk,
         approval_required=approval_required,
-        workflow_id="wf-inventory-read",
+        workflow_id=None,
         input_schema={
             "type": "object",
             "properties": {"warehouse_id": {"type": "string"}},
@@ -128,12 +137,12 @@ async def test_accept_operation_persists_versioned_snapshot_without_calling_exec
     assert accepted["operation_type"] == "tool.execute.v1"
     assert accepted["idempotency_key"] == request.idempotency_key
     assert accepted["request_id"] == str(context.request_id)
-    assert accepted["payload"]["contract_version"] == "1.1"
+    assert accepted["payload"]["contract_version"] == "1.2"
     assert accepted["payload"]["tool"] == {
         "tool_id": request.tool_id,
         "version": request.tool_version,
-        "execution_provider": "n8n",
-        "workflow_id": "wf-inventory-read",
+        "execution_provider": "local",
+        "workflow_id": None,
     }
     assert accepted["payload"]["execution"]["idempotency_key"] == request.idempotency_key
 
@@ -263,11 +272,12 @@ async def test_accept_operation_revalidates_approved_snapshot_before_enqueueing(
         {
             "tool_id": request.tool_id,
             "version": request.tool_version,
-            "execution_provider": "n8n",
-            "workflow_id": "wf-inventory-read",
+            "execution_provider": "local",
+            "workflow_id": None,
             "organization_id": str(context.organization_id),
             "actor_user_id": str(context.user_id),
             "arguments": request.arguments,
+            "idempotency_key": request.idempotency_key,
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -289,16 +299,25 @@ async def test_accept_operation_revalidates_approved_snapshot_before_enqueueing(
         "tool_version": request.tool_version,
         "arguments": request.arguments,
         "idempotency_key": request.idempotency_key,
+        "original_request_id": str(context.request_id),
+        "organization_id": str(context.organization_id),
+        "actor_user_id": str(context.user_id),
     }
     persistence = ApprovalPersistenceFake(approval=approval, snapshot=expected_snapshot)
     dispatcher._execution_persistence = persistence
     request = request.model_copy(update={"approval_id": approval_id})
     ledger = OperationLedgerFake()
 
-    result = await dispatcher.accept_operation(request, context, ledger=ledger)
+    retry_context = context.model_copy(update={"request_id": uuid4(), "trace_id": uuid4()})
+    result = await dispatcher.accept_operation(
+        request,
+        retry_context,
+        ledger=ledger,
+    )
 
     assert result.status == ExecutionStatus.ACCEPTED
     assert ledger.calls[0]["payload"]["execution"]["approval_id"] == str(approval_id)
+    assert ledger.calls[0]["request_id"] == str(retry_context.request_id)
     assert executor.calls == 0
 
 
@@ -313,11 +332,12 @@ async def test_accept_operation_rejects_approved_snapshot_mismatch():
         {
             "tool_id": request.tool_id,
             "version": request.tool_version,
-            "execution_provider": "n8n",
-            "workflow_id": "wf-inventory-read",
+            "execution_provider": "local",
+            "workflow_id": None,
             "organization_id": str(context.organization_id),
             "actor_user_id": str(context.user_id),
             "arguments": request.arguments,
+            "idempotency_key": request.idempotency_key,
         },
         sort_keys=True,
         separators=(",", ":"),

@@ -54,7 +54,6 @@ Added tests for:
 - No operation status endpoint or durable multi-step continuation was added.
 - No approval snapshot contract was changed.
 - No database migration was applied or modified.
-- No Supabase, n8n, billing, Cloudflare, or production state was changed.
 - No merge or deployment was performed.
 
 ## Verification

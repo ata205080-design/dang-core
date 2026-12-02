@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from dang.privacy.manifest import USER_DELETION_REQUIRED_RESOURCES
+from dang.privacy.manifest import USER_DELETION_REQUIRED_RESOURCES, USER_DELETION_RESOURCE_ORDER
 from dang.privacy.queue import AccountDeletionJob
 from dang.privacy.worker import (
     AccountDeletionExecutor,
@@ -62,11 +62,11 @@ class AdapterFake:
         basis = "security_audit_retention" if self.disposition == "retain" else None
         return ResourceInventory(self.resource_key, self.count, self.disposition, basis, self.block_reason)
 
-    async def delete(self, user_id, expected_count):
+    async def delete(self, job, expected_count):
         self.calls.append(("delete", expected_count))
         return expected_count
 
-    async def anonymize(self, user_id, expected_count):
+    async def anonymize(self, job, expected_count):
         self.calls.append(("anonymize", expected_count))
         return expected_count
 
@@ -135,7 +135,8 @@ async def test_inventory_precedes_mutation_and_verification_precedes_finalizer()
     profile_outcome = next(item for item in outcomes if item.resource_key == "profile")
     assert profile_outcome.verified is True and profile_outcome.affected == 2
     assert len(finalizer.calls) == 1
-    assert queue.heartbeats == 46
+    assert tuple(item.resource_key for item in outcomes) == USER_DELETION_RESOURCE_ORDER
+    assert queue.heartbeats == 54
 
 
 @pytest.mark.asyncio
@@ -345,3 +346,47 @@ def test_executor_rejects_a_caller_supplied_partial_resource_manifest():
             required_resources=frozenset({"profile"}), finalizer=FinalizerFake(),
             execution_enabled=True,
         )
+
+@pytest.mark.asyncio
+async def test_retry_after_worker_crash_post_mutation_reinventories_and_verifies_without_duplicate_delete():
+    class StatefulAdapter(AdapterFake):
+        def __init__(self):
+            super().__init__("profile", count=2)
+            self.remaining = 2
+
+        async def inventory(self, user_id):
+            self.calls.append("inventory")
+            return ResourceInventory(self.resource_key, self.remaining, "delete")
+
+        async def delete(self, deletion_job, expected_count):
+            self.calls.append(("delete", expected_count))
+            self.remaining = 0
+            return expected_count
+
+        async def verify(self, user_id, inventory):
+            self.calls.append("verify")
+            return self.remaining == 0
+
+    adapter = StatefulAdapter()
+    first_queue = QueueFake(lost_at=50)
+    first_worker = executor(first_queue, [adapter])
+    with pytest.raises(DeletionLeaseLost, match="after a resource step"):
+        await first_worker.execute(job())
+
+    # The database mutation committed, but the worker lost its lease before
+    # recording the step outcome. A replacement worker must observe zero rows.
+    assert adapter.remaining == 0
+    assert adapter.calls == ["inventory", ("delete", 2)]
+
+    second_queue = QueueFake()
+    second_finalizer = FinalizerFake()
+    second_worker = executor(second_queue, [adapter], second_finalizer)
+    retry_outcomes = await second_worker.execute(job())
+
+    assert adapter.calls == ["inventory", ("delete", 2), "inventory", "verify"]
+    profile = next(item for item in retry_outcomes if item.resource_key == "profile")
+    assert profile.inventoried == 0
+    assert profile.affected == 0
+    assert profile.verified is True
+    assert len(second_finalizer.calls) == 1
+

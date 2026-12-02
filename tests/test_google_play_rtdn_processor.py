@@ -4,6 +4,7 @@ from uuid import uuid4
 import pytest
 
 from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
+from dang.billing.google_play import google_play_provider_subscription_id
 from dang.billing.google_play_rtdn import GooglePlayRtdnNotification
 from dang.billing.google_play_rtdn_processor import GooglePlayRtdnProcessor
 
@@ -22,16 +23,10 @@ class FakeDatabase:
     def __init__(self, organization_id=None):
         self.calls = []
         self.organization_id = organization_id
-        self.select_calls = []
-
-    async def select_many(self, table, params, *, max_rows=100, access_token=None):
-        self.select_calls.append((table, params, max_rows, access_token))
-        if self.organization_id is None:
-            return []
-        return [{"organization_id": str(self.organization_id)}]
-
     async def rpc(self, name, payload, *, access_token=None):
         self.calls.append((name, payload, access_token))
+        if name == "resolve_google_play_subscription_binding":
+            return str(self.organization_id) if self.organization_id is not None else None
         return [{"subscription_id": str(uuid4())}]
 
 
@@ -54,7 +49,9 @@ def make_event(expiry):
         organization_id=uuid4(),
         subscription_status=SubscriptionStatus.ACTIVE,
         current_period_end=expiry,
-        provider_subscription_id="play-subscription:token-digest",
+        provider_subscription_id=google_play_provider_subscription_id(
+            "com.example.dingdang", "dingdang.monthly", "sensitive-purchase-token",
+        ),
     )
 
 
@@ -76,7 +73,14 @@ async def test_rtdn_reverifies_state_and_applies_without_persisting_raw_token():
         "product_id": "dingdang.monthly",
         "purchase_token": token,
     }]
-    name, payload, access_token = database.calls[0]
+    lookup_name, lookup_payload, lookup_token = database.calls[0]
+    assert lookup_name == "resolve_google_play_subscription_binding"
+    assert lookup_payload == {
+        "p_product_id": "dingdang.monthly",
+        "p_provider_subscription_id": event.provider_subscription_id,
+    }
+    assert lookup_token is None
+    name, payload, access_token = database.calls[1]
     assert name == "apply_google_play_rtdn"
     assert payload["p_provider_subscription_id"] == event.provider_subscription_id
     assert payload["p_provider_event_id"] == event.event_id
@@ -100,11 +104,27 @@ async def test_rtdn_revoke_and_expire_force_terminal_entitlement_even_if_play_ex
         message_id=f"pubsub-terminal-{notification_type}",
         notification_type=notification_type,
     ))
-    _, payload, _ = database.calls[0]
+    _, payload, _ = database.calls[1]
     assert payload["p_subscription_status"] == "expired"
     assert payload["p_cancel_at_period_end"] is False
     assert payload["p_provider_event_id"] == f"rtdn-message:pubsub-terminal-{notification_type}"
 
+
+
+@pytest.mark.asyncio
+async def test_rtdn_rejects_unlinked_subscription_before_google_verification():
+    verifier = FakeVerifier(None)
+    database = FakeDatabase()
+    processor = GooglePlayRtdnProcessor(
+        package_name="com.example.dingdang", verifier=verifier, client=database,
+    )
+
+    with pytest.raises(ValueError, match="not linked"):
+        await processor(make_notification())
+
+    assert verifier.calls == []
+    assert len(database.calls) == 1
+    assert database.calls[0][0] == "resolve_google_play_subscription_binding"
 
 @pytest.mark.asyncio
 async def test_rtdn_processor_rejects_unexpected_package_before_google_or_database():

@@ -77,6 +77,11 @@ async def test_openai_compatible_adapter_maps_messages_and_usage():
 @pytest.mark.asyncio
 async def test_gemini_adapter_maps_system_instruction_and_usage():
     async def handler(request):
+        if request.method == "GET":
+            return httpx.Response(200, json={
+                "name": "models/gemini-test",
+                "supportedGenerationMethods": ["generateContent"],
+            })
         payload = __import__("json").loads(request.content)
         assert payload["systemInstruction"]["parts"][0]["text"] == "You are DANG."
         assert payload["contents"][0]["role"] == "user"

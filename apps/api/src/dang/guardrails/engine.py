@@ -6,7 +6,7 @@ from uuid import UUID
 
 from jsonschema import Draft202012Validator, SchemaError, ValidationError
 
-from dang.planner.bindings import ArgumentBindingError, get_json_pointer
+from dang.planner.bindings import ArgumentBindingError, get_json_pointer, parse_json_pointer
 from dang.planner.planner import ExecutionPlan
 from dang.tools.contracts import RiskLevel, TrustedExecutionContext
 from dang.tools.policy import PolicyDenied, authorize_tool
@@ -55,14 +55,19 @@ class GuardrailEngine:
         approval_required = False
         seen_step_ids: set[str] = set()
         prior_tool_steps: set[str] = set()
-        for step in plan.steps:
+        for index, step in enumerate(plan.steps):
             if step.step_id in seen_step_ids:
                 raise GuardrailDenied("Plan contains duplicate step IDs")
-            if any(dependency not in seen_step_ids for dependency in step.depends_on):
+            if (
+                len(set(step.depends_on)) != len(step.depends_on)
+                or any(dependency not in seen_step_ids for dependency in step.depends_on)
+            ):
                 raise GuardrailDenied("Plan dependency graph is invalid")
             seen_step_ids.add(step.step_id)
 
             if step.kind == "respond":
+                if index != len(plan.steps) - 1:
+                    raise GuardrailDenied("Response-only step must be the final plan step")
                 if step.tool is not None or step.arguments or step.bindings:
                     raise GuardrailDenied("Response-only step contains executable data")
                 guarded_steps.append(
@@ -79,9 +84,10 @@ class GuardrailEngine:
                 ):
                     raise GuardrailDenied("Argument binding source is not a prior tool dependency")
                 try:
+                    parse_json_pointer(binding.source_pointer)
                     get_json_pointer(step.arguments, binding.target_pointer)
                 except ArgumentBindingError as exc:
-                    raise GuardrailDenied("Argument binding target is invalid") from exc
+                    raise GuardrailDenied("Argument binding pointer is invalid") from exc
 
             try:
                 current_tool = await self._tool_registry.get(
@@ -92,11 +98,13 @@ class GuardrailEngine:
                 raise GuardrailDenied("Current tool policy could not be loaded") from exc
             if current_tool is None:
                 raise GuardrailDenied("Tool is no longer available to the active organization")
-            if (
-                current_tool.version != step.tool.version
-                or current_tool.input_schema != step.tool.input_schema
-                or current_tool.workflow_id != step.tool.workflow_id
-            ):
+            # The plan was produced from a specific registered tool definition.
+            # Re-check the complete definition, not only its version and input
+            # schema: provider routing, target references, risk, approval policy,
+            # output schema, role grants, and enablement are execution semantics.
+            # A same-version mutation must fail closed rather than silently
+            # redirecting an already planned action.
+            if current_tool != step.tool:
                 raise GuardrailDenied("Tool definition changed after the plan was created")
 
             try:

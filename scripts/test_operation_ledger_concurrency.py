@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Exercise real concurrent operation-ledger RPC calls against disposable PostgreSQL.
 
 Requires an already bootstrapped database with the operation-ledger migration applied.
@@ -11,7 +10,6 @@ import json
 import os
 import subprocess
 import uuid
-
 
 PSQL = ["psql", "-X", "-qAt", "-v", "ON_ERROR_STOP=1"]
 ORG_ID = str(uuid.uuid4())
@@ -64,7 +62,7 @@ def acceptance_sql(request_id: str) -> str:
     return (
         "select public.accept_agent_operation("
         f"'{ORG_ID}'::uuid, '{ACTOR_ID}'::uuid, 'inventory.adjust', "
-        f"'{IDEMPOTENCY_KEY}', 1, repeat('a', 64), '{request_id}', "
+        f"'{IDEMPOTENCY_KEY}', 1::smallint, repeat('a', 64), '{request_id}', "
         """'{"warehouse_id":"CONCURRENCY-TEST","delta":1}'::jsonb, 5"""
         ")::text"
     )

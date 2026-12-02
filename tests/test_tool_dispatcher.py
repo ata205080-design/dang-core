@@ -274,7 +274,8 @@ async def test_approval_must_match_request_and_be_from_another_user(setup):
     dispatcher._approvals = ApprovalRepo(approval)
     request = request.model_copy(update={"approval_id": approval.approval_id})
     result = await dispatcher.dispatch(request, context)
-    assert result.status == ExecutionStatus.AWAITING_APPROVAL
+    assert result.status == ExecutionStatus.REJECTED
+    assert result.error_code == "APPROVAL_BINDING_MISMATCH"
 
 
 def test_tool_input_schema_must_reject_unknown_properties():
@@ -365,9 +366,13 @@ async def test_in_memory_replay_is_checked_against_output_schema(setup):
         {
             "tool_id": tool.tool_id,
             "version": tool.version,
+            "execution_provider": tool.execution_provider,
+            "workflow_id": tool.workflow_id,
+            **({"execution_target_ref": tool.execution_target_ref} if tool.execution_target_ref is not None else {}),
             "organization_id": str(context.organization_id),
             "actor_user_id": str(context.user_id),
             "arguments": request.arguments,
+            "idempotency_key": request.idempotency_key,
         },
         sort_keys=True,
         separators=(",", ":"),
@@ -387,6 +392,70 @@ async def test_in_memory_replay_is_checked_against_output_schema(setup):
 
     assert result.status == ExecutionStatus.FAILED
     assert result.error_code == "IDEMPOTENCY_REPLAY_INVALID"
+    assert result.result is None
+    assert executor.calls == 0
+
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("replay_status", ["succeeded", "failed"])
+@pytest.mark.parametrize(
+    "sensitive_key",
+    ["access_token", "api-key", "nestedAuthorization", "password_hash"],
+)
+async def test_in_memory_replay_rejects_sensitive_result_keys(
+    setup, replay_status, sensitive_key
+):
+    import hashlib
+    import json
+
+    from dang.tools.idempotency import IdempotencyRecord
+
+    context, dispatcher, request, executor = setup
+    tool = await dispatcher._registry.get(context.organization_id, request.tool_id)
+    tool = tool.model_copy(
+        update={
+            "output_schema": {
+                "type": "object",
+                "properties": {
+                    "count": {"type": "integer"},
+                    "access_token": {"type": "string"},
+                },
+                "additionalProperties": False,
+            }
+        }
+    )
+    dispatcher._registry = InMemoryToolRegistry([tool])
+    canonical = json.dumps(
+        {
+            "tool_id": tool.tool_id,
+            "version": tool.version,
+            "execution_provider": tool.execution_provider,
+            "workflow_id": tool.workflow_id,
+            **({"execution_target_ref": tool.execution_target_ref} if tool.execution_target_ref is not None else {}),
+            "organization_id": str(context.organization_id),
+            "actor_user_id": str(context.user_id),
+            "arguments": request.arguments,
+            "idempotency_key": request.idempotency_key,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    fingerprint = hashlib.sha256(canonical.encode()).hexdigest()
+    dispatcher._idempotency._records[request.idempotency_key] = IdempotencyRecord(
+        fingerprint=fingerprint,
+        status="completed",
+        response={
+            "request_id": str(context.request_id),
+            "status": replay_status,
+            "result": {"count": 5, sensitive_key: {"nested": "must-not-be-returned"}},
+        },
+    )
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.FAILED
+    assert result.error_code == "IDEMPOTENCY_REPLAY_SENSITIVE_RESULT"
     assert result.result is None
     assert executor.calls == 0
 

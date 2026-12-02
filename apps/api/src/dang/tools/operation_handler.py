@@ -94,12 +94,12 @@ class SupabaseToolOperationHandler:
                 contract_version in {"1.1", "1.2"}
                 and (
                     not isinstance(execution_provider, str)
-                    or execution_provider not in {"local", "api", "mcp", "n8n"}
+                    or execution_provider not in {"local", "api", "mcp"}
                 )
             )
             or (
                 contract_version == "1.2"
-                and execution_provider != "n8n"
+                and execution_provider in {"api", "mcp"}
                 and (
                     not isinstance(execution_target_ref, str)
                     or not execution_target_ref
@@ -108,18 +108,13 @@ class SupabaseToolOperationHandler:
             )
             or (
                 contract_version == "1.2"
-                and execution_provider == "n8n"
+                and execution_provider == "local"
                 and execution_target_ref is not None
             )
             or (
                 contract_version in {"1.1", "1.2"}
                 and workflow_id is not None
                 and (not isinstance(workflow_id, str) or not workflow_id)
-            )
-            or (
-                contract_version in {"1.1", "1.2"}
-                and execution_provider == "n8n"
-                and not workflow_id
             )
             or not isinstance(idempotency_key, str)
             or not 16 <= len(idempotency_key) <= 200

@@ -1,44 +1,12 @@
-# Phase 126 — Provider-Neutral Tool Runtime Injection Seam
+# Phase 126 — Explicit Python Tool Runtime Injection
 
-Date: 2026-11-29
-Repository: ata205080-design/dang-core
-Working branch: feature/operation-ledger-outbox
+Status: Superseded by the Python-native execution decision dated 2026-12-01.
 
-## Scope
+This historical phase introduced explicit dependency injection for trusted tool registries and executors. The active architecture now uses repository-owned Python callables for local execution and tenant-scoped, server-resolved API/MCP targets for remote execution.
 
-Introduce a source-only extension seam so Agent Core can be constructed with a trusted non-n8n tool registry and executor without requiring n8n environment variables. Preserve the existing Supabase registry + n8n runtime as the default.
+The current contract is documented in:
+- `docs/architecture/ADR_PYTHON_NATIVE_EXECUTION_NO_LOW_CODE_2026-12-01.md`
+- `docs/architecture/tool-execution.md`
+- `docs/architecture/supabase-registry.md`
 
-## Source changes
-
-- Made the legacy `ToolDefinition.workflow_id` optional while retaining non-empty validation when supplied. Existing Supabase registry records still populate it.
-- Added paired optional `tool_registry` and `tool_executor` injection arguments to `build_agent_core_runtime`. Supplying only one is rejected.
-- When both custom dependencies are supplied, the runtime skips n8n URL/secret construction and uses the injected registry/executor.
-- When neither is supplied, the existing production path remains unchanged: `SupabaseToolRegistry` plus `N8nAdapter`, including HTTPS and strong-secret validation.
-- The same `ToolDispatcher`, Supabase execution persistence, approval checks, idempotency, output-schema validation, guardrails and optional durable operation worker remain in place.
-- Documented the trust boundary: an injected registry must enforce organization scoping and return trusted, policy-complete tool definitions.
-
-## Regression coverage added
-
-- Tool definitions without legacy workflow IDs.
-- Dispatcher execution with a custom tool definition and a null legacy workflow ID.
-- Runtime construction with an injected registry/executor and no n8n environment variables.
-- Rejection when only one of the custom registry/executor pair is supplied.
-- Existing n8n runtime tests continue to assert the default Supabase+n8n path.
-
-## Explicit limitation
-
-This is an injection seam, not the complete provider registry. The current `SupabaseToolRegistry` still loads `workflow_registry.n8n_workflow_id` and remains n8n-specific. Per-tool provider selection, versioned local/API/MCP target configuration, and database-backed routing must wait until the exact canonical historical SQL migrations are recovered and the registry schema can be changed safely. No replacement schema or migration was invented.
-
-## Verification status
-
-- Changed source and test files were fetched back from the feature branch and checked.
-- Tests and Ruff have not been run successfully.
-- The branch's recent GitHub Actions runs have returned failed jobs with empty step lists and unavailable logs; CI execution remains unverified. No test-pass claim is made.
-
-## Explicit non-actions
-
-- No canonical Supabase migration or database mutation was performed.
-- No n8n workflow, worker, scheduler, webhook, or external provider was activated.
-- No secrets, production data, storage, or billing state were changed.
-- No merge, deployment, or release was performed.
-- The `main` branch was not intentionally modified.
+Do not use this phase document as a runtime configuration or compatibility specification.

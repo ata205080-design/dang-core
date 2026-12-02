@@ -40,7 +40,7 @@ def _tool_definition(input_schema):
     )
 
 
-def test_tool_definition_can_use_a_non_n8n_executor_without_workflow_id():
+def test_tool_definition_uses_provider_neutral_local_execution_without_workflow_id():
     from dang.tools.contracts import RiskLevel, ToolDefinition
 
     definition = ToolDefinition(
@@ -50,23 +50,24 @@ def test_tool_definition_can_use_a_non_n8n_executor_without_workflow_id():
         allowed_roles={"operator"},
         risk_level=RiskLevel.LOW,
         execution_provider="local",
+        execution_target_ref="local:inventory",
         input_schema={"type": "object", "additionalProperties": False},
     )
 
     assert definition.workflow_id is None
 
 
-def test_tool_definition_requires_workflow_id_for_n8n_provider():
+def test_tool_definition_requires_target_reference_for_remote_python_adapters():
     from dang.tools.contracts import RiskLevel, ToolDefinition
 
-    with pytest.raises(ValidationError, match="n8n tools must define a workflow_id"):
+    with pytest.raises(ValidationError, match="execution_target_ref"):
         ToolDefinition(
             tool_id="inventory.read",
             version="1.0.0",
             description="Read inventory",
             allowed_roles={"operator"},
             risk_level=RiskLevel.LOW,
-            execution_provider="n8n",
+            execution_provider="api",
             input_schema={"type": "object", "additionalProperties": False},
         )
 

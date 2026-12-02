@@ -5,18 +5,19 @@ import ipaddress
 import json
 import re
 import socket
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Any, Callable, Mapping
+from typing import Any
 from urllib.parse import urlsplit
 from uuid import UUID
 
 import httpx
-from jsonschema.exceptions import SchemaError, ValidationError as JsonSchemaValidationError
+from jsonschema.exceptions import SchemaError
+from jsonschema.exceptions import ValidationError as JsonSchemaValidationError
 from jsonschema.validators import validator_for
 
 from dang.tools.contracts import ExecutorResult
-
 
 _MCP_PROTOCOL_VERSION = "2025-06-18"
 _TOOL_NAME_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
@@ -38,13 +39,13 @@ class McpTarget:
 
     def __post_init__(self) -> None:
         if not isinstance(self.organization_id, UUID):
-            raise ValueError("MCP target organization_id must be a UUID")
+            raise TypeError("MCP target organization_id must be a UUID")
         if (
             not isinstance(self.url, str)
             or not isinstance(self.allowed_hostname, str)
             or not isinstance(self.auth_secret, str)
         ):
-            raise ValueError("MCP target URL, hostname, and secret must be strings")
+            raise TypeError("MCP target URL, hostname, and secret must be strings")
         parsed = urlsplit(self.url)
         hostname = (parsed.hostname or "").lower().rstrip(".")
         allowed = self.allowed_hostname.lower().rstrip(".")
@@ -475,9 +476,9 @@ class McpFunctionExecutor:
                         not isinstance(capabilities, dict)
                         or not isinstance(capabilities.get("tools"), dict)
                     ):
-                        raise ValueError("MCP server does not advertise tool capability")
+                        raise TypeError("MCP server does not advertise tool capability")
                     if not isinstance(initialize_result.get("serverInfo"), dict):
-                        raise ValueError("MCP initialize response omitted server information")
+                        raise TypeError("MCP initialize response omitted server information")
                     initialized_body = json.dumps(
                         {"jsonrpc": "2.0", "method": "notifications/initialized"},
                         separators=(",", ":"),

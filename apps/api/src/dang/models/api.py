@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import os
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -53,13 +52,18 @@ async def list_model_catalog(
 
     service: GoogleModelCatalogService | None = None
     try:
+        settings = getattr(request.app.state, "settings", None)
+        if settings is None:
+            from dang.core.config import get_settings
+
+            settings = get_settings()
         service = GoogleModelCatalogService(
             api_key=(
-                os.getenv("GEMINI_API_KEY", "").strip()
-                or os.getenv("DANG_LLM_GEMINI_API_KEY", "").strip()
+                settings.gemini_api_key.get_secret_value().strip()
+                or settings.dang_llm_gemini_api_key.get_secret_value().strip()
             ),
-            project_id=os.getenv("GOOGLE_CLOUD_PROJECT", ""),
-            region=os.getenv("GOOGLE_CLOUD_MODEL_CATALOG_LOCATION", "us-central1"),
+            project_id=settings.google_cloud_project,
+            region=settings.google_cloud_model_catalog_location,
         )
         if not service.api_key and not service.project_id:
             raise HTTPException(
@@ -73,16 +77,7 @@ async def list_model_catalog(
             if isinstance(audio_runtime, AudioRuntime)
             else None
         )
-        preview_raw = os.getenv(
-            "DANG_LLM_GEMINI_PREVIEW_MODELS_ENABLED",
-            "false",
-        ).strip().lower()
-        if preview_raw not in {"true", "false"}:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Gemini preview model setting must be true or false",
-            )
-        allow_preview = preview_raw == "true"
+        allow_preview = settings.dang_llm_gemini_preview_models_enabled
         for model in catalog["models"]:
             tasks = set(
                 registry.capabilities_for(

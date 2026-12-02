@@ -26,6 +26,11 @@ class EmptyRecoverySupabaseFake:
         return []
 
 
+class RecoveryObserverFake:
+    async def get_execution_state(self, *, workflow_id, execution_id):
+        raise AssertionError("No external execution should be observed in an empty batch")
+
+
 def test_recovery_endpoint_is_unavailable_without_explicit_configuration():
     response = TestClient(create_app(supabase_client=object())).post(
         "/internal/recovery/run-batch"
@@ -66,8 +71,6 @@ def test_recovery_endpoint_runs_only_on_authenticated_explicit_request():
 
 def test_recovery_environment_wiring_is_opt_in_and_fails_closed(monkeypatch):
     monkeypatch.setenv("DANG_RECOVERY_ENABLED", "true")
-    monkeypatch.delenv("N8N_API_BASE_URL", raising=False)
-    monkeypatch.delenv("N8N_API_KEY", raising=False)
     monkeypatch.delenv("DANG_RECOVERY_WEBHOOK_KEY", raising=False)
 
     with pytest.raises(RuntimeError, match="DANG_RECOVERY_ENABLED requires"):
@@ -77,25 +80,24 @@ def test_recovery_environment_wiring_is_opt_in_and_fails_closed(monkeypatch):
 
 def test_recovery_environment_wiring_requires_egress_policy_acknowledgement(monkeypatch):
     monkeypatch.setenv("DANG_RECOVERY_ENABLED", "true")
-    monkeypatch.setenv("N8N_API_BASE_URL", "https://n8n.example.test")
-    monkeypatch.setenv("N8N_API_KEY", "test-api-key")
     monkeypatch.setenv("DANG_RECOVERY_WEBHOOK_KEY", "test-webhook-key")
     monkeypatch.setenv("DANG_EGRESS_POLICY_ENFORCED", "false")
 
     with pytest.raises(RuntimeError, match="DANG_EGRESS_POLICY_ENFORCED=true"):
-        create_app(supabase_client=EmptyRecoverySupabaseFake())
+        create_app(supabase_client=EmptyRecoverySupabaseFake(), recovery_observer=RecoveryObserverFake())
 
 
 def test_recovery_environment_wiring_builds_manual_batch_without_scheduler(monkeypatch):
     monkeypatch.setenv("DANG_EGRESS_POLICY_ENFORCED", "true")
     monkeypatch.setenv("DANG_EGRESS_PROXY_URL", "http://127.0.0.1:3128")
     monkeypatch.setenv("DANG_RECOVERY_ENABLED", "true")
-    monkeypatch.setenv("N8N_API_BASE_URL", "https://n8n.example.test")
-    monkeypatch.setenv("N8N_API_KEY", "test-api-key")
     monkeypatch.setenv("DANG_RECOVERY_WEBHOOK_KEY", "test-webhook-key")
     monkeypatch.setenv("DANG_RECOVERY_WORKER_ID", "api-recovery-test")
 
-    application = create_app(supabase_client=EmptyRecoverySupabaseFake())
+    application = create_app(
+        supabase_client=EmptyRecoverySupabaseFake(),
+        recovery_observer=RecoveryObserverFake(),
+    )
 
     assert isinstance(application.state.recovery_batch_runner, RecoveryBatchRunner)
     assert not hasattr(application.state, "recovery_scheduler")
@@ -533,3 +535,14 @@ def test_knowledge_worker_scheduler_poll_uses_configured_batch_size(monkeypatch)
     assert job is not None
     asyncio.run(job.func())
     assert worker.calls == [7]
+
+
+def test_app_exposes_the_single_validated_settings_snapshot(monkeypatch):
+    monkeypatch.setenv("DANG_LLM_LANGUAGES", "fa,en,ar")
+    monkeypatch.setenv("DANG_HARNESS_MAX_STEPS", "15")
+
+    application = create_app(supabase_client=object())
+
+    assert application.state.settings.dang_llm_languages == "fa,en,ar"
+    assert application.state.settings.dang_harness_max_steps == 15
+    assert application.state.settings.dang_egress_policy_enforced is False

@@ -3,6 +3,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from dang.integrations.supabase_rest import SupabaseRestClient
+from dang.privacy.queue import AccountDeletionJob
 from dang.privacy.worker import ResourceInventory
 
 
@@ -41,11 +42,13 @@ class SupabaseDeletionResourceAdapter:
             block_reason=block_reason,
         )
 
-    async def _mutate(self, user_id: UUID, expected_count: int, disposition: str) -> int:
+    async def _mutate(self, job: AccountDeletionJob, expected_count: int, disposition: str) -> int:
         result = await self._client.rpc(
-            "mutate_account_deletion_resource",
+            "mutate_account_deletion_resource_fenced",
             {
-                "p_user_id": str(user_id),
+                "p_request_id": str(job.request_id),
+                "p_lease_token": str(job.lease_token),
+                "p_user_id": str(job.user_id),
                 "p_resource_key": self.resource_key,
                 "p_expected_count": expected_count,
                 "p_disposition": disposition,
@@ -55,11 +58,11 @@ class SupabaseDeletionResourceAdapter:
             raise TypeError("Supabase returned an invalid deletion resource affected count")
         return result
 
-    async def delete(self, user_id: UUID, expected_count: int) -> int:
-        return await self._mutate(user_id, expected_count, "delete")
+    async def delete(self, job: AccountDeletionJob, expected_count: int) -> int:
+        return await self._mutate(job, expected_count, "delete")
 
-    async def anonymize(self, user_id: UUID, expected_count: int) -> int:
-        return await self._mutate(user_id, expected_count, "anonymize")
+    async def anonymize(self, job: AccountDeletionJob, expected_count: int) -> int:
+        return await self._mutate(job, expected_count, "anonymize")
 
     async def verify(self, user_id: UUID, inventory: ResourceInventory) -> bool:
         if inventory.resource_key != self.resource_key:
@@ -76,9 +79,9 @@ class SupabaseDeletionResourceAdapter:
 def build_supabase_deletion_adapters(
     client: SupabaseRestClient,
 ) -> tuple[SupabaseDeletionResourceAdapter, ...]:
-    from dang.privacy.manifest import USER_DELETION_REQUIRED_RESOURCES
+    from dang.privacy.manifest import USER_DELETION_RESOURCE_ORDER
 
     return tuple(
         SupabaseDeletionResourceAdapter(client=client, resource_key=key)
-        for key in sorted(USER_DELETION_REQUIRED_RESOURCES)
+        for key in USER_DELETION_RESOURCE_ORDER
     )

@@ -57,7 +57,7 @@ The adapter and worker are not wired into the production runtime or a scheduled 
 2. Run the full Python quality suite and SQL migration replay against a disposable PostgreSQL/Supabase instance.
 3. Add integration tests for concurrent acceptance, rollback atomicity, duplicate outbox delivery, lease expiry, stale-worker completion, retry scheduling, and ambiguous external outcomes.
 4. Recover the exact canonical baseline migration sources and replay the full migration chain on disposable and staging projects.
-5. Obtain explicit approval before applying this migration to canonical Supabase or activating any n8n workflow.
+5. Obtain explicit approval before applying this migration to canonical Supabase or activating any production integration.
 
 This file and the migration are repository artifacts only; they do not prove that the migration has been applied or that the new worker flow is live.
 
@@ -112,7 +112,6 @@ Configuration:
 
 The scheduler is opt-in and does not activate itself in any deployment. Multiple scheduler instances may poll, but the database's `FOR UPDATE SKIP LOCKED` claims and operation lease fencing remain the execution authority; deploy only the intended worker capacity and monitor queue age, retries, dead letters, and `unknown_outcome` operations. Do not enable the worker against canonical Supabase until the missing historical baseline migration sources and the operation-ledger migration deployment gates are resolved.
 
-n8n remains an optional provider adapter. It is not required for API, MCP, or explicitly registered local tools, and it is not the scheduler or source of truth.
 
 
 ## Manager-authenticated unknown-outcome resolution API (2026-11-30)

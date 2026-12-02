@@ -118,6 +118,37 @@ async def test_claim_outbox_parses_fenced_lease():
 
 
 @pytest.mark.asyncio
+async def test_renew_outbox_lease_sends_fencing_token_and_duration():
+    outbox_id, lease_token = uuid4(), uuid4()
+
+    def handler(request):
+        import json
+        assert request.url.path.endswith("/rpc/renew_agent_outbox_lease")
+        assert json.loads(request.read()) == {
+            "p_outbox_id": str(outbox_id),
+            "p_lease_token": str(lease_token),
+            "p_lease_seconds": 90,
+        }
+        return httpx.Response(200, json=True)
+
+    renewed = await SupabaseOperationLedger(make_client(handler)).renew_outbox_lease(
+        outbox_id=outbox_id, lease_token=lease_token, lease_seconds=90
+    )
+    assert renewed is True
+
+
+@pytest.mark.asyncio
+async def test_renew_outbox_lease_rejects_non_boolean_rpc_response():
+    client = make_client(
+        lambda request: httpx.Response(200, json={"renewed": True})
+    )
+    with pytest.raises(TypeError, match="non-boolean"):
+        await SupabaseOperationLedger(client).renew_outbox_lease(
+            outbox_id=uuid4(), lease_token=uuid4()
+        )
+
+
+@pytest.mark.asyncio
 async def test_claim_operation_requires_complete_lease_on_acquired():
     operation_id, token = uuid4(), uuid4()
     expires = (datetime.now(UTC) + timedelta(seconds=60)).isoformat()

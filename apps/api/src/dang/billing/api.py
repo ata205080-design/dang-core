@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
-from decimal import Decimal
 from uuid import UUID
 
 import httpx
@@ -22,12 +20,6 @@ from dang.billing.google_play_service import (
     GooglePlaySubscriptionService,
     GooglePlaySubscriptionUnavailableError,
 )
-from dang.billing.service import (
-    BillingAccessError,
-    BillingConflictError,
-    BillingService,
-    BillingUnavailableError,
-)
 from dang.integrations.supabase_identity import (
     IdentityAuthenticationError,
     IdentityAuthorizationError,
@@ -39,21 +31,6 @@ router = APIRouter(prefix="/v1/billing", tags=["billing"])
 bearer = HTTPBearer(auto_error=True)
 
 
-class UsageRecordBody(BaseModel):
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-
-    organization_id: UUID
-    idempotency_key: str = Field(min_length=1, max_length=200)
-    category: str = Field(
-        pattern="^(model_input|model_output|tool_execution|memory_storage|knowledge_storage|workflow_execution|compute)$"
-    )
-    quantity: Decimal = Field(gt=0, max_digits=24, decimal_places=8)
-    unit: str = Field(min_length=1, max_length=64)
-    provider: str | None = Field(default=None, max_length=100)
-    model: str | None = Field(default=None, max_length=160)
-    metadata: dict[str, str] = Field(default_factory=dict, max_length=32)
-
-
 class GooglePlayPurchaseBody(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
@@ -63,23 +40,18 @@ class GooglePlayPurchaseBody(BaseModel):
     purchase_token: str = Field(min_length=1, max_length=4096)
 
 
-def get_billing_service(request: Request) -> BillingService:
-    service = getattr(request.app.state, "billing_service", None)
-    if not isinstance(service, BillingService):
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Billing service is not configured",
-        )
-    return service
-
-
 def get_google_play_subscription_service(request: Request) -> GooglePlaySubscriptionService | None:
     configured = getattr(request.app.state, "google_play_subscription_service", None)
     if isinstance(configured, GooglePlaySubscriptionService):
         return configured
 
-    package_name = os.getenv("GOOGLE_PLAY_PACKAGE_NAME", "").strip()
-    service_account_json = os.getenv("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON", "")
+    settings = getattr(request.app.state, "settings", None)
+    if settings is None:
+        from dang.core.config import get_settings
+
+        settings = get_settings()
+    package_name = settings.google_play_package_name.strip()
+    service_account_json = settings.google_play_service_account_json.get_secret_value()
     supabase_client = getattr(request.app.state, "supabase_rest", None)
     if not package_name or not service_account_json or supabase_client is None:
         return None
@@ -128,18 +100,7 @@ async def get_active_billing_plans(
         raise HTTPException(status_code=502, detail="Identity verification service is unavailable") from exc
 
     try:
-        rows = await supabase.select_many(
-            "billing_plans",
-            {
-                "select": (
-                    "id,code,name,currency,interval,price_minor,"
-                    "included_usage,features,google_play_product_id"
-                ),
-                "is_active": "eq.true",
-                "order": "price_minor.asc,code.asc",
-                "limit": "100",
-            },
-            max_rows=100,
+        rows = await supabase.select_active_billing_plans(
             access_token=credentials.credentials,
         )
     except (httpx.HTTPError, ValueError, TypeError) as exc:
@@ -160,57 +121,12 @@ async def get_active_billing_plans(
     return {"plans": plans}
 
 
-@router.post("/usage", status_code=status.HTTP_201_CREATED)
-async def record_billing_usage(
-    body: UsageRecordBody,
-    request: Request,
-    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
-    service: BillingService = Depends(get_billing_service),  # noqa: B008
-) -> dict:
-    identity_provider = getattr(request.app.state, "identity_provider", None)
-    if identity_provider is None:
-        raise HTTPException(status_code=503, detail="Billing identity provider is not configured")
-    try:
-        identity = await identity_provider.authenticate(
-            access_token=credentials.credentials,
-            organization_id=body.organization_id,
-        )
-    except IdentityAuthenticationError as exc:
-        raise HTTPException(status_code=401, detail="Invalid or expired access token") from exc
-    except IdentityAuthorizationError as exc:
-        raise HTTPException(status_code=403, detail="Active organization membership is required") from exc
-    except IdentityProviderUnavailableError as exc:
-        logger.exception("Billing identity verification failed")
-        raise HTTPException(status_code=502, detail="Identity verification service is unavailable") from exc
-
-    try:
-        result = await service.record_usage(
-            organization_id=identity.organization_id,
-            idempotency_key=body.idempotency_key,
-            category=body.category,
-            quantity=body.quantity,
-            unit=body.unit,
-            provider=body.provider,
-            model=body.model,
-            metadata=body.metadata,
-            access_token=credentials.credentials,
-        )
-    except BillingAccessError as exc:
-        raise HTTPException(status_code=403, detail="Billing access denied") from exc
-    except BillingConflictError as exc:
-        raise HTTPException(status_code=409, detail="Idempotency key conflicts with prior usage") from exc
-    except BillingUnavailableError as exc:
-        logger.exception("Billing usage recording failed")
-        raise HTTPException(status_code=502, detail="Billing service is unavailable") from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail="Invalid billing usage request") from exc
-    return {
-        "usage_record_id": str(result.usage_record_id),
-        "ledger_entry_id": str(result.ledger_entry_id),
-        "amount_minor": result.amount_minor,
-        "currency": result.currency,
-        "was_replayed": result.was_replayed,
-    }
+@router.post("/usage", status_code=status.HTTP_410_GONE)
+async def reject_client_declared_billing_usage() -> None:
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Client-declared usage is disabled; usage must originate from trusted server execution telemetry",
+    )
 
 
 @router.get("/subscriptions/{organization_id}")

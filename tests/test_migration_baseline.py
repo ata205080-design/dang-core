@@ -1,69 +1,90 @@
+# ruff: noqa: I001
 import json
 import sys
 
-from dang.database.migration_baseline import main
+
+LEGACY = [{"version": "20261116100312", "name": "dang_initial_private_schema"}]
 
 
-def _write_manifest(repo_root, entries):
+def _write_manifest(repo_root, *, active=None, deployment_status="not_ready"):
     manifest = repo_root / "docs" / "database" / "baseline-migrations.json"
     manifest.parent.mkdir(parents=True, exist_ok=True)
     manifest.write_text(
-        json.dumps({"applied_baseline": entries}),
+        json.dumps(
+            {
+                "legacy_applied_history": LEGACY,
+                "active_baseline": active or [],
+                "deployment_baseline": {
+                    "status": deployment_status,
+                    "path": (
+                        "supabase/baseline/new-baseline.sql"
+                        if deployment_status == "ready"
+                        else None
+                    ),
+                },
+            }
+        ),
         encoding="utf-8",
     )
     (repo_root / "supabase" / "migrations").mkdir(parents=True, exist_ok=True)
 
 
-def test_strict_baseline_gate_fails_when_applied_source_is_missing(
-    tmp_path, monkeypatch, capsys
-):
-    _write_manifest(
-        tmp_path,
-        [{"version": "20261116100312", "name": "dang_initial_private_schema"}],
-    )
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        ["check_migration_baseline.py", "--strict", "--repo-root", str(tmp_path)],
-    )
+def test_legacy_history_does_not_block_active_development(tmp_path, monkeypatch, capsys):
+    from dang.database.migration_baseline import main
 
-    assert main() == 1
-    assert "applied canonical baseline migration sources are missing" in capsys.readouterr().out
-
-
-def test_non_strict_baseline_check_reports_missing_source_without_failing(
-    tmp_path, monkeypatch, capsys
-):
-    _write_manifest(
-        tmp_path,
-        [{"version": "20261116100312", "name": "dang_initial_private_schema"}],
-    )
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        ["check_migration_baseline.py", "--repo-root", str(tmp_path)],
-    )
+    _write_manifest(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["check_migration_baseline.py", "--repo-root", str(tmp_path)])
 
     assert main() == 0
-    assert "applied canonical baseline migration sources are missing" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "audit-only and excluded from active checks" in output
+    assert "NOT READY" in output
+    assert "applied canonical baseline migration sources are missing" not in output
 
-def test_strict_baseline_gate_rejects_empty_placeholder_source(
+
+def test_strict_gate_still_blocks_until_new_deployment_baseline_is_ready(
     tmp_path, monkeypatch, capsys
 ):
-    _write_manifest(
-        tmp_path,
-        [{"version": "20261116100312", "name": "dang_initial_private_schema"}],
-    )
-    placeholder = (
-        tmp_path / "supabase" / "migrations"
-        / "20261116100312_dang_initial_private_schema.sql"
-    )
-    placeholder.write_text("", encoding="utf-8")
+    from dang.database.migration_baseline import main
+
+    _write_manifest(tmp_path)
     monkeypatch.setattr(
-        sys,
-        "argv",
-        ["check_migration_baseline.py", "--strict", "--repo-root", str(tmp_path)],
+        sys, "argv", ["check_migration_baseline.py", "--strict", "--repo-root", str(tmp_path)]
     )
 
     assert main() == 1
-    assert "applied canonical baseline migration sources are missing" in capsys.readouterr().out
+    assert "new authoritative deployment baseline has not been approved" in capsys.readouterr().out
+
+
+def test_strict_gate_rejects_missing_active_baseline_source(tmp_path, monkeypatch, capsys):
+    from dang.database.migration_baseline import main
+
+    _write_manifest(
+        tmp_path,
+        active=[{"version": "20261202100000", "name": "dang_new_baseline"}],
+        deployment_status="ready",
+    )
+    monkeypatch.setattr(
+        sys, "argv", ["check_migration_baseline.py", "--strict", "--repo-root", str(tmp_path)]
+    )
+
+    assert main() == 1
+    assert "active baseline source files are missing" in capsys.readouterr().out
+
+
+def test_strict_gate_rejects_empty_active_placeholder(tmp_path, monkeypatch, capsys):
+    from dang.database.migration_baseline import main
+
+    _write_manifest(
+        tmp_path,
+        active=[{"version": "20261202100000", "name": "dang_new_baseline"}],
+        deployment_status="ready",
+    )
+    placeholder = tmp_path / "supabase" / "migrations" / "20261202100000_dang_new_baseline.sql"
+    placeholder.write_text("", encoding="utf-8")
+    monkeypatch.setattr(
+        sys, "argv", ["check_migration_baseline.py", "--strict", "--repo-root", str(tmp_path)]
+    )
+
+    assert main() == 1
+    assert "active baseline source files are missing" in capsys.readouterr().out

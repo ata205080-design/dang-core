@@ -41,19 +41,21 @@ class GooglePlayRtdnProcessor:
             notification.subscription_id,
             notification.purchase_token,
         )
-        bindings = await self._client.select_many(
-            "organization_subscriptions",
+        organization_binding = await self._client.rpc(
+            "resolve_google_play_subscription_binding",
             {
-                "select": "organization_id",
-                "provider": "eq.google_play",
-                "provider_subscription_id": f"eq.{provider_subscription_id}",
-                "limit": "1",
+                "p_product_id": notification.subscription_id,
+                "p_provider_subscription_id": provider_subscription_id,
             },
-            max_rows=1,
         )
-        if not bindings:
+        if organization_binding is None:
             raise ValueError("RTDN purchase is not linked to an organization")
-        organization_id = UUID(str(bindings[0]["organization_id"]))
+        try:
+            organization_id = UUID(str(organization_binding))
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError("Google Play subscription binding returned an invalid organization") from exc
+        if organization_id.int == 0:
+            raise RuntimeError("Google Play subscription binding returned an invalid organization")
 
         event = await self._verifier.verify_subscription(
             organization_id=organization_id,

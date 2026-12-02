@@ -31,7 +31,7 @@ Status: Source implementation committed; tests not executed; runtime remains dis
 - No scheduler, startup task, or continuous worker loop was added.
 - The worker is not enabled in the repository or production environment.
 - No Supabase migration was applied and no database schema/data was changed.
-- No n8n workflow, webhook, credential, or activation state was changed.
+- No production integration, webhook, credential, or activation state was changed.
 - No billing, Cloudflare, Neon, or external connector state was changed.
 - No merge, deployment, or main-branch change was performed.
 - Multi-step asynchronous continuation and durable plan persistence are not implemented.

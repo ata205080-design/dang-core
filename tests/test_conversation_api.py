@@ -39,6 +39,10 @@ class ConversationStoreFake:
         self.calls.append(("append", kwargs))
         return uuid4()
 
+    async def append_assistant_message(self, **kwargs):
+        self.calls.append(("append_assistant", kwargs))
+        return uuid4()
+
     async def load_context(self, **kwargs):
         self.calls.append(("load", kwargs))
         if self.error:
@@ -65,6 +69,7 @@ class AgentCoreFake:
             guardrails = Guardrails()
             response = "Done"
             error_code = None
+            step_results = ()
 
         return Result()
 
@@ -130,8 +135,8 @@ async def test_agent_api_persists_conversation_and_passes_history_separately():
     assert store.calls[1][1]["role"] == "user"
     assert store.calls[1][1]["request_id"] == request_id
     assert store.calls[2][0] == "load"
-    assert store.calls[3][0] == "append"
-    assert store.calls[3][1]["role"] == "assistant"
+    assert store.calls[3][0] == "append_assistant"
+    assert store.calls[3][1]["user_id"] == user_id
     assert store.calls[3][1]["request_id"] == request_id
 
 

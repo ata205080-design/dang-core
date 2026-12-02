@@ -112,7 +112,12 @@ async def test_api_executor_never_accepts_model_supplied_url_or_unknown_target()
         calls.append(request)
         return httpx.Response(200, json={"status": "succeeded", "result": {}})
 
-    executor = executor_for(payload, make_target(UUID(payload["organization_id"])), handler)
+    organization_id = UUID(payload["organization_id"])
+    executor = ApiFunctionExecutor(
+        {(organization_id, "inventory-api-v1"): make_target(organization_id)},
+        transport=httpx.MockTransport(handler),
+        resolver=public_resolver,
+    )
     result = await executor.execute(payload)
 
     assert result.status == "failed"
@@ -192,7 +197,7 @@ async def test_api_executor_bounds_response_and_keeps_unknown_result_non_termina
     result = await executor.execute(payload)
 
     assert result.status == "accepted"
-    assert "reconciliation" in result.message
+    assert "reconcile" in result.message
 
 
 @pytest.mark.asyncio

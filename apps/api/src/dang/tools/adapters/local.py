@@ -46,8 +46,8 @@ class LocalFunctionExecutor:
         for tool_id, handler in tools.items():
             if not isinstance(tool_id, str) or not 3 <= len(tool_id) <= 128:
                 raise ValueError("Local tool IDs must be between 3 and 128 characters")
-            is_async = inspect.iscoroutinefunction(handler) or inspect.iscoroutinefunction(
-                getattr(handler, "__call__", None)
+            is_async = inspect.iscoroutinefunction(handler) or (
+                callable(handler) and inspect.iscoroutinefunction(handler.__call__)
             )
             if not callable(handler) or not is_async:
                 raise ValueError("Local tools must be explicitly registered async callables")
