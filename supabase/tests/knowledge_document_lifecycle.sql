@@ -10,6 +10,23 @@ values
     ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
     ('dddddddd-dddd-4ddd-8ddd-dddddddddddd');
 
+insert into public.organization_members (
+    organization_id, user_id, role, status
+)
+values
+    (
+        '11111111-1111-4111-8111-111111111111',
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        'owner',
+        'active'
+    ),
+    (
+        '22222222-2222-4222-8222-222222222222',
+        'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+        'owner',
+        'active'
+    );
+
 set local role authenticated;
 select set_config(
     'request.jwt.claim.sub',
