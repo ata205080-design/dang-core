@@ -16,7 +16,7 @@ begin
     end if;
     if not (
         v_bucket.allowed_mime_types @> array[
-            'application/vnd.openxmlformats-officedocument.wordprocessingml.presentation',
+            'application/vnd.openxmlformats-officedocument.presentationml.presentation',
             'image/jpeg',
             'image/png'
         ]::text[]
