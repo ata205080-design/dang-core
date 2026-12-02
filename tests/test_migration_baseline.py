@@ -2,7 +2,6 @@ import json
 import sys
 
 
-
 LEGACY = [{"version": "20261116100312", "name": "dang_initial_private_schema"}]
 
 
@@ -36,7 +35,6 @@ def test_legacy_history_does_not_block_active_development(tmp_path, monkeypatch,
 
 
 def test_strict_gate_still_blocks_until_new_deployment_baseline_is_ready(tmp_path, monkeypatch, capsys):
-    from dang.database.migration_baseline import main
     from dang.database.migration_baseline import main
     _write_manifest(tmp_path)
     monkeypatch.setattr(
