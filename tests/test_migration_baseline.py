@@ -1,6 +1,8 @@
 import json
 import sys
 
+from dang.database.migration_baseline import main
+
 
 LEGACY = [{"version": "20261116100312", "name": "dang_initial_private_schema"}]
 
@@ -23,7 +25,6 @@ def _write_manifest(repo_root, *, active=None, deployment_status="not_ready"):
 
 
 def test_legacy_history_does_not_block_active_development(tmp_path, monkeypatch, capsys):
-    from dang.database.migration_baseline import main
     _write_manifest(tmp_path)
     monkeypatch.setattr(sys, "argv", ["check_migration_baseline.py", "--repo-root", str(tmp_path)])
 
