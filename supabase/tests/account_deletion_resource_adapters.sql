@@ -113,6 +113,18 @@ begin
                 raise exception 'Unexpected affected count for %: expected %, got %', v_key, v_count, v_affected;
             end if;
 
+            -- Simulate a worker retry after the mutation committed but before
+            -- its verification/result was persisted. Replaying every destructive
+            -- adapter with its original inventory must be a no-op.
+            v_affected := public.mutate_account_deletion_resource_fenced(
+                'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+                'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+                '11111111-1111-4111-8111-111111111111', v_key, v_count, v_expected_disposition
+            );
+            if v_affected <> 0 then
+                raise exception 'Repeated mutation for % was not idempotent: got %', v_key, v_affected;
+            end if;
+
             -- Simulate a worker retry after the resource mutation committed but
             -- before its outcome/verification was durably recorded. Replaying
             -- every destructive adapter with the original inventory must be a
