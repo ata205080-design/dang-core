@@ -38,8 +38,6 @@ $function$;
 
 grant usage on schema auth, private to authenticated, service_role;
 grant execute on function auth.uid() to authenticated;
-grant execute on function private.is_org_member(uuid) to authenticated;
-grant execute on function private.has_org_role(uuid, text[]) to authenticated;
 
 create table public.organizations (
     id uuid primary key,
@@ -140,6 +138,9 @@ as $function$
           and m.role = any(coalesce(p_roles, array[]::text[]))
     );
 $function$;
+
+grant execute on function private.is_org_member(uuid) to authenticated, service_role;
+grant execute on function private.has_org_role(uuid, text[]) to authenticated, service_role;
 
 create table public.conversations (
     id uuid primary key default gen_random_uuid(),
