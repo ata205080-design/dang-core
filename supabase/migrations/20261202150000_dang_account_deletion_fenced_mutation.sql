@@ -55,6 +55,9 @@ $function$;
 
 revoke all on function public.mutate_account_deletion_resource_fenced(uuid, uuid, uuid, text, integer, text)
     from public, anon, authenticated;
+-- Prevent the worker role from bypassing the lease-enforcing wrapper.
+revoke all on function public.mutate_account_deletion_resource(uuid, text, integer, text)
+    from public, anon, authenticated, service_role;
 grant execute on function public.mutate_account_deletion_resource_fenced(uuid, uuid, uuid, text, integer, text)
     to service_role;
 
