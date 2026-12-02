@@ -50,8 +50,9 @@ class SupabaseRestClient:
     async def delete_auth_user(self, user_id: UUID) -> None:
         """Delete an Auth identity with the trusted service-role credential.
 
-        This is intentionally separate from user-scoped operations. A 404 is
-        treated as success so the finalization step is safe to replay.
+        This is intentionally separate from user-scoped operations. Only the
+        Auth API's explicit user-not-found response is treated as success;
+        unrelated 404s must not be mistaken for a completed deletion.
         """
         if not isinstance(user_id, UUID) or user_id.int == 0:
             raise ValueError("A valid Auth user ID is required")
@@ -66,7 +67,18 @@ class SupabaseRestClient:
         ) as client:
             response = await client.delete(url, headers=self._headers)
         if response.status_code == 404:
-            return
+            try:
+                error_body = response.json()
+            except ValueError:
+                error_body = None
+            if isinstance(error_body, dict) and (
+                error_body.get("code") == "user_not_found"
+                or (
+                    isinstance(error_body.get("message"), str)
+                    and error_body["message"].strip().casefold() == "user not found"
+                )
+            ):
+                return
         response.raise_for_status()
 
     async def get_auth_user(self, access_token: str) -> dict[str, Any]:
