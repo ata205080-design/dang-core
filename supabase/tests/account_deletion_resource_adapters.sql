@@ -36,6 +36,12 @@ insert into public.approval_requests (
     repeat('b', 64), 'approved', now() + interval '30 minutes', now()
 );
 
+insert into public.approval_execution_payloads (approval_id, organization_id, execution_snapshot)
+select id, organization_id,
+       jsonb_build_object('tool_id', tool_key, 'arguments', jsonb_build_object('secret', 'private-tool-input'))
+  from public.approval_requests
+ where request_id in ('request-1', 'request-2');
+
 insert into public.agent_operations (
     organization_id, actor_user_id, operation_type, idempotency_key,
     request_fingerprint_version, request_fingerprint, request_id,
@@ -77,6 +83,7 @@ begin
             ('agent_run_attribution', 'anonymize'),
             ('audit_actor_attribution', 'anonymize'),
             ('tenant_creator_attribution', 'anonymize'),
+            ('approval_execution_payloads', 'delete'),
             ('approval_operation_identity', 'anonymize')
         ) as resources(resource_key, disposition)
     loop
@@ -185,6 +192,13 @@ begin
            and approver_redacted
     ) then
         raise exception 'Approved history was not retained with approver redacted';
+    end if;
+    if exists (
+        select 1 from public.approval_execution_payloads p
+        join public.approval_requests a on a.id = p.approval_id
+        where a.request_id in ('request-1', 'request-2')
+    ) then
+        raise exception 'Private approval execution snapshots were not purged';
     end if;
     if exists (
         select 1 from public.agent_operations
