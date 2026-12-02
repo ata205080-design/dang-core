@@ -215,6 +215,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202150000_dang_account_deletion_fenced_mutation.sql
       - name: Test account deletion identity foreign-key remediation
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_resource_adapters.sql
+      - name: Test concurrent account deletion lease fencing and post-commit takeover
+        run: python scripts/test_account_deletion_lease_concurrency.py
       - name: Test account deletion active execution preflight
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_active_work_preflight.sql
       - name: Report active migration inventory and new-baseline readiness
