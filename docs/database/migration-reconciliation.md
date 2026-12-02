@@ -379,3 +379,37 @@ The account-deletion identity redaction migration
 `20261201120000_dang_account_deletion_identity_redaction.sql` is the 47th
 timestamped feature migration. Seven authoritative baseline SQL sources remain
 missing. Complete source reconstruction therefore requires 54 migration files.
+
+
+
+## Phase 211 — Legacy baseline history retired from active development (2026-12-02)
+
+### Decision
+
+The seven previously applied canonical migration records are retained in
+`docs/database/baseline-migrations.json` under `legacy_applied_history`
+for audit and provenance only. They are no longer an active development
+baseline and are excluded from active source-inventory validation.
+
+The active manifest now has a separate `active_baseline` list. It is
+currently empty because a new authoritative clean-install baseline has not
+yet been designed, reviewed, and replay-tested. The reconstructed catalog
+candidate remains disposable-only and is not promoted to that role.
+
+### Gate behavior
+
+- Normal Python Quality reporting validates active migration filenames and
+  reports legacy history as audit-only; missing legacy SQL files do not block
+  ordinary feature development.
+- The strict release gate remains fail-closed until a new deployment baseline
+  is explicitly marked ready and all active baseline sources exist.
+- This change does not declare the database rebuildable from zero and does not
+  authorize applying any migration to the canonical Supabase project.
+- The canonical migration ledger and the seven historical records remain
+  untouched.
+
+### Safety boundary
+
+This change affects repository policy and CI diagnostics only. It does not
+delete or rewrite historical SQL, alter Supabase schema/data, change the
+canonical migration ledger, activate workers, deploy services, or merge the PR.
