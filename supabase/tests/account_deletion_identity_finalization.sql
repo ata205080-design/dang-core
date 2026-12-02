@@ -91,6 +91,11 @@ begin
         raise exception 'Retry must preserve the finalization marker while identity still exists';
     end if;
 
+    -- Advance the retry backoff clock in this isolated SQL test.
+    update public.account_deletion_requests
+       set next_attempt_at = now()
+     where id = fourth_job.request_id;
+
     select * into fourth_job from public.claim_account_deletion_request();
     if fourth_job.request_id is null then raise exception 'Expected reclaimed fourth deletion request'; end if;
     started := public.begin_account_deletion_finalization(fourth_job.request_id, fourth_job.lease_token);
