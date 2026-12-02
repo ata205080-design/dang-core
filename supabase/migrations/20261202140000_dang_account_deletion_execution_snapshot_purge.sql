@@ -141,6 +141,11 @@ begin
              where requester_id = p_user_id or approver_id = p_user_id;
             select v_count + count(*)::integer into v_count
               from public.agent_operations where actor_user_id = p_user_id;
+            select v_count + count(*)::integer into v_count
+              from public.agent_outbox b
+              join public.agent_operations o
+                on o.id = b.operation_id
+             where o.actor_user_id = p_user_id;
             v_disposition := 'anonymize';
     end case;
 
@@ -253,8 +258,26 @@ begin
             get diagnostics v_affected = row_count;
             update public.agent_operations
                set actor_user_id = null,
+                   payload = jsonb_build_object('redacted', true, 'reason', 'account_deletion'),
+                   result = null,
                    updated_at = clock_timestamp()
              where actor_user_id = p_user_id;
+            get diagnostics v_part = row_count;
+            v_affected := v_affected + v_part;
+            update public.agent_outbox b
+               set payload = jsonb_build_object('redacted', true, 'reason', 'account_deletion'),
+                   updated_at = clock_timestamp()
+              from public.agent_operations o
+             where o.id = b.operation_id
+               and o.actor_user_id is null
+               and o.actor_redacted
+               and o.updated_at >= clock_timestamp() - interval '1 minute'
+               and o.actor_redacted = true
+               and o.id in (
+                   select id from public.agent_operations
+                    where actor_redacted = true
+                      and payload = jsonb_build_object('redacted', true, 'reason', 'account_deletion')
+               );
             get diagnostics v_part = row_count;
             v_affected := v_affected + v_part;
         else
