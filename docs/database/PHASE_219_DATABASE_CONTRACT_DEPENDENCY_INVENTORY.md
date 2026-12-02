@@ -80,6 +80,7 @@ All 52 SQL files in the active branch directory were enumerated. The groups belo
 - `20261126233000_dang_run_step_workflow_reference.sql`
 - `20261126240000_dang_atomic_run_leases.sql`
 - `20261126250000_dang_recovery_candidate_source.sql`
+- `20261128180000_dang_run_step_update_lease_fencing.sql`
 
 Baseline prerequisites: `agent_runs`, `organizations`, active membership/role helpers, and the approved private schema/function ownership model. These migrations introduce approval, step, idempotency and run-lease objects. Run-step writes later depend on lease-fencing helpers/triggers.
 
