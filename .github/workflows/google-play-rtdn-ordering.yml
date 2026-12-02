@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -59,3 +59,12 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_rtdn_processing.sql
       - name: Test stale RTDN event ordering
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_rtdn_ordering.sql
+
+      - name: Apply service-only RTDN subscription binding lookup
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202160000_dang_google_play_rtdn_binding_lookup.sql
+
+      - name: Test RTDN binding lookup privilege and tenant resolution
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_rtdn_binding_lookup.sql
+
+      - name: Test authenticated active billing catalog RLS
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/billing_plan_catalog_rls.sql
