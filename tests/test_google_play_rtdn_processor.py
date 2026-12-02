@@ -22,16 +22,10 @@ class FakeDatabase:
     def __init__(self, organization_id=None):
         self.calls = []
         self.organization_id = organization_id
-        self.select_calls = []
-
-    async def select_many(self, table, params, *, max_rows=100, access_token=None):
-        self.select_calls.append((table, params, max_rows, access_token))
-        if self.organization_id is None:
-            return []
-        return [{"organization_id": str(self.organization_id)}]
-
     async def rpc(self, name, payload, *, access_token=None):
         self.calls.append((name, payload, access_token))
+        if name == "resolve_google_play_subscription_binding":
+            return str(self.organization_id) if self.organization_id is not None else None
         return [{"subscription_id": str(uuid4())}]
 
 
@@ -76,7 +70,14 @@ async def test_rtdn_reverifies_state_and_applies_without_persisting_raw_token():
         "product_id": "dingdang.monthly",
         "purchase_token": token,
     }]
-    name, payload, access_token = database.calls[0]
+    lookup_name, lookup_payload, lookup_token = database.calls[0]
+    assert lookup_name == "resolve_google_play_subscription_binding"
+    assert lookup_payload == {
+        "p_product_id": "dingdang.monthly",
+        "p_provider_subscription_id": event.provider_subscription_id,
+    }
+    assert lookup_token is None
+    name, payload, access_token = database.calls[1]
     assert name == "apply_google_play_rtdn"
     assert payload["p_provider_subscription_id"] == event.provider_subscription_id
     assert payload["p_provider_event_id"] == event.event_id
@@ -105,6 +106,22 @@ async def test_rtdn_revoke_and_expire_force_terminal_entitlement_even_if_play_ex
     assert payload["p_cancel_at_period_end"] is False
     assert payload["p_provider_event_id"] == f"rtdn-message:pubsub-terminal-{notification_type}"
 
+
+
+@pytest.mark.asyncio
+async def test_rtdn_rejects_unlinked_subscription_before_google_verification():
+    verifier = FakeVerifier(None)
+    database = FakeDatabase()
+    processor = GooglePlayRtdnProcessor(
+        package_name="com.example.dingdang", verifier=verifier, client=database,
+    )
+
+    with pytest.raises(ValueError, match="not linked"):
+        await processor(make_notification())
+
+    assert verifier.calls == []
+    assert len(database.calls) == 1
+    assert database.calls[0][0] == "resolve_google_play_subscription_binding"
 
 @pytest.mark.asyncio
 async def test_rtdn_processor_rejects_unexpected_package_before_google_or_database():
