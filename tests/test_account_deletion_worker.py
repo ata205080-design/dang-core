@@ -368,7 +368,7 @@ async def test_retry_after_worker_crash_post_mutation_reinventories_and_verifies
             return self.remaining == 0
 
     adapter = StatefulAdapter()
-    first_queue = QueueFake(lost_at=56)
+    first_queue = QueueFake(lost_at=50)
     first_worker = executor(first_queue, [adapter])
     with pytest.raises(DeletionLeaseLost, match="after a resource step"):
         await first_worker.execute(job())
