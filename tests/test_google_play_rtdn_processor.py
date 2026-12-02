@@ -101,7 +101,7 @@ async def test_rtdn_revoke_and_expire_force_terminal_entitlement_even_if_play_ex
         message_id=f"pubsub-terminal-{notification_type}",
         notification_type=notification_type,
     ))
-    _, payload, _ = database.calls[0]
+    _, payload, _ = database.calls[1]
     assert payload["p_subscription_status"] == "expired"
     assert payload["p_cancel_at_period_end"] is False
     assert payload["p_provider_event_id"] == f"rtdn-message:pubsub-terminal-{notification_type}"
