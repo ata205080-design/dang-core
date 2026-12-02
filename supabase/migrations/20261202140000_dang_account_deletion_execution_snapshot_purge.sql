@@ -176,6 +176,7 @@ declare
     v_count integer;
     v_affected integer := 0;
     v_part integer := 0;
+    v_operation_ids uuid[] := array[]::uuid[];
 begin
     if auth.role() <> 'service_role' then
         raise exception 'Service role is required' using errcode = '42501';
@@ -256,28 +257,22 @@ begin
                    updated_at = clock_timestamp()
              where requester_id = p_user_id or approver_id = p_user_id;
             get diagnostics v_affected = row_count;
+            select coalesce(array_agg(id), array[]::uuid[])
+              into v_operation_ids
+              from public.agent_operations
+             where actor_user_id = p_user_id;
             update public.agent_operations
                set actor_user_id = null,
                    payload = jsonb_build_object('redacted', true, 'reason', 'account_deletion'),
                    result = null,
                    updated_at = clock_timestamp()
-             where actor_user_id = p_user_id;
+             where id = any(v_operation_ids);
             get diagnostics v_part = row_count;
             v_affected := v_affected + v_part;
-            update public.agent_outbox b
+            update public.agent_outbox
                set payload = jsonb_build_object('redacted', true, 'reason', 'account_deletion'),
                    updated_at = clock_timestamp()
-              from public.agent_operations o
-             where o.id = b.operation_id
-               and o.actor_user_id is null
-               and o.actor_redacted
-               and o.updated_at >= clock_timestamp() - interval '1 minute'
-               and o.actor_redacted = true
-               and o.id in (
-                   select id from public.agent_operations
-                    where actor_redacted = true
-                      and payload = jsonb_build_object('redacted', true, 'reason', 'account_deletion')
-               );
+             where operation_id = any(v_operation_ids);
             get diagnostics v_part = row_count;
             v_affected := v_affected + v_part;
         else
