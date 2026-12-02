@@ -62,11 +62,11 @@ class AdapterFake:
         basis = "security_audit_retention" if self.disposition == "retain" else None
         return ResourceInventory(self.resource_key, self.count, self.disposition, basis, self.block_reason)
 
-    async def delete(self, user_id, expected_count):
+    async def delete(self, job, expected_count):
         self.calls.append(("delete", expected_count))
         return expected_count
 
-    async def anonymize(self, user_id, expected_count):
+    async def anonymize(self, job, expected_count):
         self.calls.append(("anonymize", expected_count))
         return expected_count
 
