@@ -3,7 +3,7 @@ from uuid import uuid4
 import pytest
 
 from dang.privacy.adapters import SupabaseDeletionResourceAdapter, build_supabase_deletion_adapters
-from dang.privacy.manifest import USER_DELETION_REQUIRED_RESOURCES
+from dang.privacy.manifest import USER_DELETION_REQUIRED_RESOURCES, USER_DELETION_RESOURCE_ORDER
 from dang.privacy.worker import ResourceInventory
 
 USER_ID = uuid4()
@@ -93,3 +93,4 @@ def test_adapter_factory_registers_every_and_only_manifest_resource():
     adapters = build_supabase_deletion_adapters(RpcFake([]))
     assert {adapter.resource_key for adapter in adapters} == USER_DELETION_REQUIRED_RESOURCES
     assert len(adapters) == len(USER_DELETION_REQUIRED_RESOURCES)
+    assert tuple(adapter.resource_key for adapter in adapters) == USER_DELETION_RESOURCE_ORDER
