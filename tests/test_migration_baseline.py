@@ -1,7 +1,7 @@
+from dang.database.migration_baseline import main
+
 import json
 import sys
-
-from dang.database.migration_baseline import main
 
 
 LEGACY = [{"version": "20261116100312", "name": "dang_initial_private_schema"}]
