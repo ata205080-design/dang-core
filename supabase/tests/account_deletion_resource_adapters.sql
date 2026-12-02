@@ -60,6 +60,15 @@ insert into public.conversations (id, user_id, title, organization_id) values
 insert into public.messages (conversation_id, user_id, role, content) values
  ('cccccccc-cccc-4ccc-8ccc-cccccccccccc', '11111111-1111-4111-8111-111111111111', 'user', 'private message');
 
+insert into public.account_deletion_requests (
+    id, user_id, status, attempt_count, lease_token, lease_expires_at, next_attempt_at
+) values (
+    'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    '11111111-1111-4111-8111-111111111111',
+    'processing', 1, 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    now() + interval '5 minutes', now()
+);
+
 set local role service_role;
 select set_config('request.jwt.claim.role', 'service_role', true);
 do $resource_adapters$
@@ -95,7 +104,9 @@ begin
         end if;
         v_count := (v_inventory->>'record_count')::integer;
         if v_expected_disposition in ('delete', 'anonymize') then
-            v_affected := public.mutate_account_deletion_resource(
+            v_affected := public.mutate_account_deletion_resource_fenced(
+                'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+                'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
                 '11111111-1111-4111-8111-111111111111', v_key, v_count, v_expected_disposition
             );
             if v_affected <> v_count then
@@ -113,7 +124,9 @@ begin
     end loop;
 
     -- Mutations are idempotent when replayed with the original inventory count.
-    if public.mutate_account_deletion_resource(
+    if public.mutate_account_deletion_resource_fenced(
+        'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+        'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
         '11111111-1111-4111-8111-111111111111', 'profile', 1, 'delete'
     ) <> 0 then
         raise exception 'Repeated profile deletion was not idempotent';
