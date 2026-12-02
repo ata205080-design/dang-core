@@ -11,11 +11,9 @@ begin
     if not has_table_privilege('authenticated', 'public.billing_plans', 'SELECT') then
         raise exception 'authenticated requires SELECT privilege on billing_plans';
     end if;
-    if not has_table_privilege('anon', 'public.billing_plans', 'SELECT') then
-        -- Table ACL is expected to remain denied for anon.
-        return;
+    if has_table_privilege('anon', 'public.billing_plans', 'SELECT') then
+        raise exception 'anon must not have direct SELECT privilege on billing_plans';
     end if;
-    raise exception 'anon must not have direct SELECT privilege on billing_plans';
 end;
 $privileges$;
 
