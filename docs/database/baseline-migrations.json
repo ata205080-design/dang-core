@@ -30,5 +30,22 @@
       "version": "20261126151030",
       "name": "dang_rls_policy_performance_and_fk_indexes"
     }
-  ]
+  ],
+  "reconstructed_candidate": {
+    "status": "non_authoritative_disposable_only",
+    "path": "supabase/reconstructed_baseline/catalog_candidate_2026-11-28.sql",
+    "source": {
+      "repository": "ata205080-design/dang-core",
+      "pull_request": 1,
+      "commit": "723ff2a2f0aab015e5c10fe572b5ad85cd678fb9",
+      "blob_sha": "f816a3dc0a2749d3ca36218f091f7e01c13116eb"
+    },
+    "limitations": [
+      "Generated from a read-only live catalog snapshot; not the seven historical migration sources.",
+      "Table grants and ALTER DEFAULT PRIVILEGES are intentionally omitted.",
+      "Does not establish historical migration order, intent, or exact replay equivalence.",
+      "Must never be placed in supabase/migrations or applied to the canonical project."
+    ],
+    "allowed_use": "Disposable PostgreSQL/Supabase-compatible schema comparison and test fixture only."
+  }
 }
