@@ -5,32 +5,46 @@ import json
 import re
 from pathlib import Path
 
-_MIGRATION_FILENAME = re.compile(r"(?P<version>[0-9]{14})_(?P<name>[a-z0-9_]+)\.sql\Z")
+_MIGRATION_FILENAME = re.compile(r"(?P<version>[0-9]{14})_(?P<name>[a-z0-9_]+)\\.sql\\Z")
+_ENTRY_VERSION = re.compile(r"[0-9]{14}\\Z")
+_ENTRY_NAME = re.compile(r"[a-z0-9_]+\\Z")
 
 
-def load_baseline_manifest(repo_root: Path) -> tuple[tuple[str, str], ...]:
-    manifest_path = repo_root / "docs/database/baseline-migrations.json"
-    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
-    entries = payload.get("applied_baseline")
-    if not isinstance(entries, list) or not entries:
-        raise ValueError("Baseline migration manifest must contain applied_baseline entries")
-
+def _parse_entries(entries: object, field: str) -> tuple[tuple[str, str], ...]:
+    if not isinstance(entries, list):
+        raise ValueError(f"Baseline manifest field {field!r} must be a list")
     parsed: list[tuple[str, str]] = []
     for entry in entries:
         if not isinstance(entry, dict):
-            raise TypeError("Baseline migration entries must be objects")
+            raise TypeError(f"Baseline manifest entries in {field!r} must be objects")
         version, name = entry.get("version"), entry.get("name")
-        if not isinstance(version, str) or not re.fullmatch(r"[0-9]{14}", version):
+        if not isinstance(version, str) or not _ENTRY_VERSION.fullmatch(version):
             raise ValueError("Baseline migration version must be a 14-digit timestamp")
-        if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9_]+", name):
+        if not isinstance(name, str) or not _ENTRY_NAME.fullmatch(name):
             raise ValueError("Baseline migration name must be a lowercase identifier")
         parsed.append((version, name))
-
     if len(parsed) != len(set(parsed)):
-        raise ValueError("Baseline migration manifest contains duplicate entries")
+        raise ValueError(f"Baseline manifest field {field!r} contains duplicate entries")
     if parsed != sorted(parsed):
-        raise ValueError("Baseline migration manifest must be timestamp ordered")
+        raise ValueError(f"Baseline manifest field {field!r} must be timestamp ordered")
     return tuple(parsed)
+
+
+def load_baseline_manifest(repo_root: Path) -> dict:
+    manifest_path = repo_root / "docs/database/baseline-migrations.json"
+    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError("Baseline migration manifest must be a JSON object")
+    legacy = _parse_entries(payload.get("legacy_applied_history"), "legacy_applied_history")
+    active = _parse_entries(payload.get("active_baseline"), "active_baseline")
+    if set(legacy) & set(active):
+        raise ValueError("Legacy audit history must not overlap the active baseline")
+    deployment = payload.get("deployment_baseline")
+    if not isinstance(deployment, dict) or deployment.get("status") not in {"not_ready", "ready"}:
+        raise ValueError("deployment_baseline must declare status 'not_ready' or 'ready'")
+    if deployment["status"] == "ready" and not deployment.get("path"):
+        raise ValueError("A ready deployment baseline must declare its source path")
+    return payload
 
 
 _NON_AUTHORITATIVE_SOURCE_MARKERS = (
@@ -74,21 +88,22 @@ def reconstructed_candidate_status(repo_root: Path) -> tuple[bool, str]:
         return False, "reconstructed candidate provenance markers are incomplete"
     return True, f"available for disposable validation only: {_RECONSTRUCTED_CANDIDATE}"
 
-def missing_baseline_sources(repo_root: Path) -> tuple[tuple[str, str], ...]:
+
+def missing_active_baseline_sources(repo_root: Path) -> tuple[tuple[str, str], ...]:
+    manifest = load_baseline_manifest(repo_root)
     migrations_dir = repo_root / "supabase/migrations"
     return tuple(
         (version, name)
-        for version, name in load_baseline_manifest(repo_root)
+        for version, name in _parse_entries(manifest["active_baseline"], "active_baseline")
         if not _has_tracked_source(migrations_dir / f"{version}_{name}.sql")
     )
 
 
 def migration_source_inventory(repo_root: Path) -> tuple[tuple[str, str], ...]:
-    """Return timestamp-ordered SQL sources, rejecting ambiguous migration history."""
+    """Return timestamp-ordered active SQL sources, rejecting ambiguous filenames."""
     migrations_dir = repo_root / "supabase/migrations"
     if not migrations_dir.is_dir():
         raise FileNotFoundError(f"Migration directory does not exist: {migrations_dir}")
-
     parsed: list[tuple[str, str]] = []
     malformed: list[str] = []
     for path in migrations_dir.glob("*.sql"):
@@ -97,7 +112,6 @@ def migration_source_inventory(repo_root: Path) -> tuple[tuple[str, str], ...]:
             malformed.append(path.name)
             continue
         parsed.append((match.group("version"), match.group("name")))
-
     if malformed:
         raise ValueError("Malformed SQL migration filenames: " + ", ".join(sorted(malformed)))
     versions = [version for version, _ in parsed]
@@ -108,31 +122,46 @@ def migration_source_inventory(repo_root: Path) -> tuple[tuple[str, str], ...]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Verify source files for applied canonical DANG baseline migrations")
-    parser.add_argument("--strict", action="store_true", help="Exit non-zero if any applied baseline source is missing")
+    parser = argparse.ArgumentParser(
+        description="Validate active DANG migration inventory and deployment-baseline readiness"
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Fail unless a reviewed, replay-ready deployment baseline and all its sources exist",
+    )
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[5])
     args = parser.parse_args()
 
     try:
+        manifest = load_baseline_manifest(args.repo_root)
         inventory = migration_source_inventory(args.repo_root)
-    except (FileNotFoundError, ValueError) as exc:
+        missing = missing_active_baseline_sources(args.repo_root)
+    except (FileNotFoundError, ValueError, TypeError, json.JSONDecodeError) as exc:
         print(f"BLOCKED: {exc}")
         return 1
-    print(f"Verified: {len(inventory)} SQL migration sources have valid, unique timestamps.")
+
+    legacy_count = len(manifest["legacy_applied_history"])
+    print(f"Verified: {len(inventory)} active feature SQL sources have valid, unique timestamps.")
+    print(f"INFO: {legacy_count} legacy applied migration records are audit-only and excluded from active checks.")
 
     candidate_ok, candidate_message = reconstructed_candidate_status(args.repo_root)
     print(("INFO: " if candidate_ok else "WARNING: ") + candidate_message)
-    print("This candidate is never counted as an applied historical baseline source.")
+    print("The reconstructed candidate is not an active baseline and is never deployment-authoritative.")
 
-    missing = missing_baseline_sources(args.repo_root)
+    deployment = manifest["deployment_baseline"]
     if missing:
-        print("BLOCKED: applied canonical baseline migration sources are missing:")
+        print("BLOCKED: active baseline source files are missing:")
         for version, name in missing:
             print(f"  - {version}_{name}.sql")
-        print("Do not apply feature migrations to the canonical database until exact sources are recovered.")
         return 1 if args.strict else 0
 
-    print("Verified: every applied canonical baseline migration has a tracked SQL source.")
+    if deployment["status"] != "ready":
+        print("NOT READY: a new authoritative deployment baseline has not been approved and replay-tested.")
+        return 1 if args.strict else 0
+
+    print("Verified: all active baseline sources are tracked.")
+    print("Deployment readiness still requires disposable PostgreSQL replay and explicit release approval.")
     return 0
 
 
