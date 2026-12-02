@@ -116,7 +116,7 @@ def main() -> None:
             f"""
             begin;
             set local role service_role;
-            select set_config('request.jwt.claim.role', 'service_role', true);
+            set request.jwt.claim.role = 'service_role';
             select public.mutate_account_deletion_resource_fenced(
                 '{REQUEST_ID}'::uuid, '{LEASE_TOKEN}'::uuid, '{USER_ID}'::uuid,
                 'profile', 1, 'delete'
@@ -169,7 +169,7 @@ def main() -> None:
             run_sql(
                 """
                 set role service_role;
-                select set_config('request.jwt.claim.role', 'service_role', true);
+                set request.jwt.claim.role = 'service_role';
                 select coalesce(json_agg(to_jsonb(c)), '[]'::json)::text
                   from public.claim_account_deletion_request() c;
                 """
