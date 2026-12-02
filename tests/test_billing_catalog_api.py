@@ -24,8 +24,11 @@ class SupabaseReadFake:
         self.rows = rows
         self.calls = []
 
-    async def select_many(self, table, params, *, max_rows=100, access_token=None):
-        self.calls.append((table, params, max_rows, access_token))
+    async def select_active_billing_plans(self, *, access_token):
+        self.calls.append(("billing_plans", {
+            "is_active": "eq.true",
+            "limit": "100",
+        }, 100, access_token))
         return self.rows
 
 
