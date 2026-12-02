@@ -1,12 +1,15 @@
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
 
 from dang.privacy.adapters import SupabaseDeletionResourceAdapter, build_supabase_deletion_adapters
 from dang.privacy.manifest import USER_DELETION_REQUIRED_RESOURCES, USER_DELETION_RESOURCE_ORDER
+from dang.privacy.queue import AccountDeletionJob
 from dang.privacy.worker import ResourceInventory
 
 USER_ID = uuid4()
+JOB = AccountDeletionJob(uuid4(), USER_ID, uuid4(), datetime.now(UTC), 1)
 
 
 class RpcFake:
@@ -63,10 +66,11 @@ async def test_adapter_rejects_malformed_inventory_payload():
 async def test_adapter_delete_and_anonymize_use_fenced_rpc_arguments():
     client = RpcFake([1, 2])
     adapter = SupabaseDeletionResourceAdapter(client=client, resource_key="profile")
-    assert await adapter.delete(USER_ID, 1) == 1
-    assert await adapter.anonymize(USER_ID, 2) == 2
+    assert await adapter.delete(JOB, 1) == 1
+    assert await adapter.anonymize(JOB, 2) == 2
     assert client.calls == [
-        ("mutate_account_deletion_resource", {
+        ("mutate_account_deletion_resource_fenced", {
+            "p_request_id": str(JOB.request_id), "p_lease_token": str(JOB.lease_token),
             "p_user_id": str(USER_ID), "p_resource_key": "profile",
             "p_expected_count": 1, "p_disposition": "delete",
         }),
