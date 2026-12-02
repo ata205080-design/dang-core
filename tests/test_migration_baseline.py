@@ -1,4 +1,6 @@
 import json
+
+# ruff: noqa: I001
 import sys
 
 
