@@ -218,11 +218,11 @@ class AccountDeletionExecutor:
         outcomes: list[ResourceOutcome] = []
         for adapter, item in zip(self._adapters, inventory, strict=True):
             affected = 0
-            if item.disposition == "delete":
+            if item.record_count > 0 and item.disposition == "delete":
                 affected = await self._step(
                     job, lambda adapter=adapter, item=item: adapter.delete(job, item.record_count)
                 )
-            elif item.disposition == "anonymize":
+            elif item.record_count > 0 and item.disposition == "anonymize":
                 affected = await self._step(
                     job, lambda adapter=adapter, item=item: adapter.anonymize(job, item.record_count)
                 )
