@@ -132,6 +132,33 @@ begin
         raise exception 'Repeated profile deletion was not idempotent';
     end if;
 
+    -- A stale worker token must never mutate resources after lease replacement.
+    begin
+        perform public.mutate_account_deletion_resource_fenced(
+            'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+            'ffffffff-ffff-4fff-8fff-ffffffffffff',
+            '11111111-1111-4111-8111-111111111111', 'profile', 1, 'delete'
+        );
+        raise exception 'Stale worker token unexpectedly mutated account resources';
+    exception when insufficient_privilege then
+        null;
+    end;
+
+    -- The correct token is also rejected after its lease expires.
+    update public.account_deletion_requests
+       set lease_expires_at = clock_timestamp() - interval '1 second'
+     where id = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    begin
+        perform public.mutate_account_deletion_resource_fenced(
+            'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+            'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+            '11111111-1111-4111-8111-111111111111', 'profile', 1, 'delete'
+        );
+        raise exception 'Expired worker lease unexpectedly mutated account resources';
+    exception when insufficient_privilege then
+        null;
+    end;
+
     -- Direct postcondition reads run as the database owner; service_role only calls the RPCs.
     reset role;
     if exists (select 1 from public.profiles where id = '11111111-1111-4111-8111-111111111111') then
