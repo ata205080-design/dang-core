@@ -43,7 +43,7 @@ begin
        or p_event_published_at is null
        or p_subscription_status is null
        or p_subscription_status not in (
-           'pending', 'active', 'past_due', 'grace_period', 'suspended', 'cancelled', 'expired'
+           'pending', 'active', 'past_due', 'grace_period', 'suspended', 'canceled', 'expired'
        )
        or p_current_period_end is null
        or p_cancel_at_period_end is null then
