@@ -1,0 +1,70 @@
+name: Google Play RTDN Ordering SQL
+
+on:
+  push:
+    branches:
+      - "feature/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rtdn-ordering:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dang_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dang_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: dang_test
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Bootstrap disposable PostgreSQL schema
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_knowledge_schema.sql
+      - name: Apply billing foundation
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127090000_dang_billing_foundation.sql
+      - name: Apply billing usage metering schema and RPC
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127093000_dang_billing_usage_metering.sql
+      - name: Apply Google Play subscription lifecycle
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127120000_dang_google_play_subscription_lifecycle.sql
+      - name: Apply Google Play purchase cancellation
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127140000_dang_google_play_purchase_cancellation.sql
+      - name: Apply Google Play billing admin guard
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127150000_dang_google_play_billing_admin_guard.sql
+      - name: Apply billing admin helper privileges
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127151000_dang_billing_admin_helper_privileges.sql
+      - name: Apply Google Play RTDN processing
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127130000_dang_google_play_rtdn_processing.sql
+      - name: Apply ordered RTDN state migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128170000_dang_google_play_rtdn_ordering.sql
+      - name: Apply trusted usage and canonical RTDN status hardening
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201110000_dang_billing_trusted_usage_and_rtdn_status.sql
+      - name: Test RTDN service-role lifecycle contract
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_rtdn_processing.sql
+      - name: Test stale RTDN event ordering
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_rtdn_ordering.sql
+
+      - name: Apply service-only RTDN subscription binding lookup
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202160000_dang_google_play_rtdn_binding_lookup.sql
+
+      - name: Test RTDN binding lookup privilege and tenant resolution
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_rtdn_binding_lookup.sql
+
+      - name: Test authenticated active billing catalog RLS
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/billing_plan_catalog_rls.sql
