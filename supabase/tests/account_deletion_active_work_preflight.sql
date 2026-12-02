@@ -78,6 +78,9 @@ select organization_id, id, 'operation.accepted', '{}'::jsonb
  where organization_id = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
    and operation_type = 'test.active';
 
+set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
+
 -- An unexpired pending approval must block deletion of its requester.
 select public.create_approval_request(
     'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
@@ -94,9 +97,6 @@ select public.create_approval_request(
         'idempotency_key', 'approval-preflight-idempotency-001'
     )
 );
-
-set local role service_role;
-select set_config('request.jwt.claim.role', 'service_role', true);
 
 do $active_work_preflight$
 declare
