@@ -46,17 +46,13 @@ def run_sql(statement: str, *, app_name: str | None = None) -> str:
 
 def launch(statement: str, app_name: str) -> subprocess.Popen[str]:
     process = subprocess.Popen(
-        PSQL,
-        stdin=subprocess.PIPE,
+        [*PSQL, "-c", statement],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
         env=env_for(app_name),
     )
     CHILDREN.append(process)
-    assert process.stdin is not None
-    process.stdin.write(statement)
-    process.stdin.close()
     return process
 
 
