@@ -1,36 +1,21 @@
 {
   "project_ref": "xxcofgrqofonjqrckkze",
-  "purpose": "Applied canonical baseline migration source manifest; do not reconstruct missing files from live schema.",
-  "applied_baseline": [
-    {
-      "version": "20261116100312",
-      "name": "dang_initial_private_schema"
-    },
-    {
-      "version": "20261116100324",
-      "name": "dang_security_and_fk_index_hardening"
-    },
-    {
-      "version": "20261116185828",
-      "name": "dang_auto_create_profile_on_signup"
-    },
-    {
-      "version": "20261126150525",
-      "name": "dang_multitenant_core_v1"
-    },
-    {
-      "version": "20261126150631",
-      "name": "dang_rls_hardening_and_fk_delete_scope"
-    },
-    {
-      "version": "20261126150925",
-      "name": "dang_rls_tenant_scoping_and_rag_v1"
-    },
-    {
-      "version": "20261126151030",
-      "name": "dang_rls_policy_performance_and_fk_indexes"
-    }
+  "purpose": "New development baseline policy. Legacy applied migration history is archived for audit only and is excluded from all active development source checks.",
+  "legacy_applied_history": [
+    {"version": "20261116100312", "name": "dang_initial_private_schema"},
+    {"version": "20261116100324", "name": "dang_security_and_fk_index_hardening"},
+    {"version": "20261116185828", "name": "dang_auto_create_profile_on_signup"},
+    {"version": "20261126150525", "name": "dang_multitenant_core_v1"},
+    {"version": "20261126150631", "name": "dang_rls_hardening_and_fk_delete_scope"},
+    {"version": "20261126150925", "name": "dang_rls_tenant_scoping_and_rag_v1"},
+    {"version": "20261126151030", "name": "dang_rls_policy_performance_and_fk_indexes"}
   ],
+  "active_baseline": [],
+  "deployment_baseline": {
+    "status": "not_ready",
+    "path": null,
+    "reason": "A new authoritative clean-install baseline has not yet been designed, reviewed, and replay-tested. The archived legacy history and reconstructed catalog candidate are not substitutes."
+  },
   "reconstructed_candidate": {
     "status": "non_authoritative_disposable_only",
     "path": "supabase/reconstructed_baseline/catalog_candidate_2026-11-28.sql",
@@ -41,11 +26,11 @@
       "blob_sha": "f816a3dc0a2749d3ca36218f091f7e01c13116eb"
     },
     "limitations": [
-      "Generated from a read-only live catalog snapshot; not the seven historical migration sources.",
+      "Generated from a read-only live catalog snapshot; not an authoritative new baseline.",
       "Table grants and ALTER DEFAULT PRIVILEGES are intentionally omitted.",
-      "Does not establish historical migration order, intent, or exact replay equivalence.",
+      "Does not establish the approved target schema, historical migration order, or exact replay equivalence.",
       "Must never be placed in supabase/migrations or applied to the canonical project."
     ],
-    "allowed_use": "Disposable PostgreSQL/Supabase-compatible schema comparison and test fixture only."
+    "allowed_use": "Disposable PostgreSQL schema comparison and test fixture only."
   }
 }
