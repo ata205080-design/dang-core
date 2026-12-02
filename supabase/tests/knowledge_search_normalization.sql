@@ -8,6 +8,16 @@ values
 insert into auth.users (id)
 values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
 
+insert into public.organization_members (
+    organization_id, user_id, role, status
+)
+values (
+    '11111111-1111-4111-8111-111111111111',
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'owner',
+    'active'
+);
+
 insert into public.knowledge_documents (
     id, organization_id, title, source_type, status
 )
