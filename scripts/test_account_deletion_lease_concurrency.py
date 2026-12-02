@@ -151,7 +151,7 @@ def main() -> None:
         competing_claim = run_sql(
             """
             set role service_role;
-            select set_config('request.jwt.claim.role', 'service_role', true);
+            set request.jwt.claim.role = 'service_role';
             select coalesce(json_agg(to_jsonb(c)), '[]'::json)::text
               from public.claim_account_deletion_request() c;
             """
