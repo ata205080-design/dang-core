@@ -205,7 +205,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_resource_adapters.sql
       - name: Test account deletion active execution preflight
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_active_work_preflight.sql
-      - name: Report canonical baseline migration source status
+      - name: Report active migration inventory and new-baseline readiness
         if: always()
         run: python scripts/check_migration_baseline.py
 
