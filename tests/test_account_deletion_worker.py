@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import pytest
 
-from dang.privacy.manifest import USER_DELETION_REQUIRED_RESOURCES
+from dang.privacy.manifest import USER_DELETION_REQUIRED_RESOURCES, USER_DELETION_RESOURCE_ORDER
 from dang.privacy.queue import AccountDeletionJob
 from dang.privacy.worker import (
     AccountDeletionExecutor,
@@ -135,6 +135,7 @@ async def test_inventory_precedes_mutation_and_verification_precedes_finalizer()
     profile_outcome = next(item for item in outcomes if item.resource_key == "profile")
     assert profile_outcome.verified is True and profile_outcome.affected == 2
     assert len(finalizer.calls) == 1
+    assert tuple(item.resource_key for item in outcomes) == USER_DELETION_RESOURCE_ORDER
     assert queue.heartbeats == 50
 
 
