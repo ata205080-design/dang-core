@@ -4,6 +4,7 @@ from uuid import uuid4
 import pytest
 
 from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
+from dang.billing.google_play import google_play_provider_subscription_id
 from dang.billing.google_play_rtdn import GooglePlayRtdnNotification
 from dang.billing.google_play_rtdn_processor import GooglePlayRtdnProcessor
 
@@ -48,7 +49,9 @@ def make_event(expiry):
         organization_id=uuid4(),
         subscription_status=SubscriptionStatus.ACTIVE,
         current_period_end=expiry,
-        provider_subscription_id="play-subscription:token-digest",
+        provider_subscription_id=google_play_provider_subscription_id(
+            "com.example.dingdang", "dingdang.monthly", "sensitive-purchase-token",
+        ),
     )
 
 
