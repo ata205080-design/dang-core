@@ -78,6 +78,23 @@ select organization_id, id, 'operation.accepted', '{}'::jsonb
  where organization_id = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
    and operation_type = 'test.active';
 
+-- An unexpired pending approval must block deletion of its requester.
+select public.create_approval_request(
+    'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+    'active-approval-preflight-1',
+    '44444444-4444-4444-8444-444444444444',
+    'preflight.fixture',
+    '1',
+    repeat('a', 64),
+    now() + interval '30 minutes',
+    jsonb_build_object(
+        'tool_id', 'preflight.fixture',
+        'tool_version', '1',
+        'arguments', '{}'::jsonb,
+        'idempotency_key', 'approval-preflight-idempotency-001'
+    )
+);
+
 set local role service_role;
 select set_config('request.jwt.claim.role', 'service_role', true);
 
@@ -96,6 +113,9 @@ begin
     end if;
     if not (v_result->'blockers' @> '[{"code":"ACTIVE_AGENT_OPERATIONS_MUST_SETTLE","count":1}]'::jsonb) then
         raise exception 'Active operation/outbox blocker missing: %', v_result;
+    end if;
+    if not (v_result->'blockers' @> '[{"code":"PENDING_APPROVALS_MUST_SETTLE","count":1}]'::jsonb) then
+        raise exception 'Pending approval blocker missing: %', v_result;
     end if;
 end;
 $active_work_preflight$;
