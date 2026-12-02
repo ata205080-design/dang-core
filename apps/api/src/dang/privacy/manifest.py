@@ -16,5 +16,28 @@ USER_DELETION_RESOURCE_SOURCES = MappingProxyType({
     "approval_operation_identity": ("public.approval_requests", "public.agent_operations"),
 })
 
+# Explicit dependency-conscious order. This is deliberately separate from the
+# resource mapping so a key rename cannot silently reorder destructive work.
+# Global preflight still runs before this sequence; Auth finalization runs last.
+USER_DELETION_RESOURCE_ORDER = (
+    "organization_ownership",
+    "organization_conversations",
+    "storage_ownership",
+    "personal_conversations",
+    "tenant_creator_attribution",
+    "approval_operation_identity",
+    "agent_run_attribution",
+    "audit_actor_attribution",
+    "organization_memberships",
+    "user_settings",
+    "profile",
+)
+
 USER_DELETION_REQUIRED_RESOURCES = frozenset(USER_DELETION_RESOURCE_SOURCES)
+if (
+    len(USER_DELETION_RESOURCE_ORDER) != len(USER_DELETION_REQUIRED_RESOURCES)
+    or set(USER_DELETION_RESOURCE_ORDER) != USER_DELETION_REQUIRED_RESOURCES
+):
+    raise RuntimeError("Account deletion order must cover every required resource exactly once")
+
 USER_DELETION_IDENTITY_FINALIZER = "supabase_auth_admin"
