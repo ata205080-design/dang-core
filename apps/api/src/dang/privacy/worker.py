@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 from uuid import UUID
 
-from dang.privacy.manifest import USER_DELETION_REQUIRED_RESOURCES
+from dang.privacy.manifest import USER_DELETION_REQUIRED_RESOURCES, USER_DELETION_RESOURCE_ORDER
 from dang.privacy.queue import AccountDeletionJob
 
 Disposition = Literal["delete", "anonymize", "retain", "block"]
@@ -127,7 +127,8 @@ class AccountDeletionExecutor:
         if any(not re.fullmatch(r"[a-z][a-z0-9_]{1,63}", key) for key in keys):
             raise ValueError("Deletion adapter keys must be stable lowercase identifiers")
         self._queue = queue
-        self._adapters = tuple(sorted(adapters, key=lambda adapter: adapter.resource_key))
+        adapter_by_key = {adapter.resource_key: adapter for adapter in adapters}
+        self._adapters = tuple(adapter_by_key[key] for key in USER_DELETION_RESOURCE_ORDER)
         self._finalizer = finalizer
         self._enabled = execution_enabled
         self._timeout = step_timeout_seconds
