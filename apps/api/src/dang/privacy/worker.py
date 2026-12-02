@@ -61,9 +61,9 @@ class DeletionResourceAdapter(Protocol):
 
     async def inventory(self, user_id: UUID) -> ResourceInventory: ...
 
-    async def delete(self, user_id: UUID, expected_count: int) -> int: ...
+    async def delete(self, job: AccountDeletionJob, expected_count: int) -> int: ...
 
-    async def anonymize(self, user_id: UUID, expected_count: int) -> int: ...
+    async def anonymize(self, job: AccountDeletionJob, expected_count: int) -> int: ...
 
     async def verify(self, user_id: UUID, inventory: ResourceInventory) -> bool: ...
 
@@ -220,11 +220,11 @@ class AccountDeletionExecutor:
             affected = 0
             if item.disposition == "delete":
                 affected = await self._step(
-                    job, lambda adapter=adapter, item=item: adapter.delete(job.user_id, item.record_count)
+                    job, lambda adapter=adapter, item=item: adapter.delete(job, item.record_count)
                 )
             elif item.disposition == "anonymize":
                 affected = await self._step(
-                    job, lambda adapter=adapter, item=item: adapter.anonymize(job.user_id, item.record_count)
+                    job, lambda adapter=adapter, item=item: adapter.anonymize(job, item.record_count)
                 )
             if (
                 isinstance(affected, bool)
