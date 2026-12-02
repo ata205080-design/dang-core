@@ -84,7 +84,7 @@ select set_config('request.jwt.claim.role', 'service_role', true);
 -- An unexpired pending approval must block deletion of its requester.
 select public.create_approval_request(
     'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
-    'active-approval-preflight-1',
+    'active-run-1',
     '44444444-4444-4444-8444-444444444444',
     'preflight.fixture',
     '1',
