@@ -1,5 +1,3 @@
-from dang.database.migration_baseline import main
-
 import json
 import sys
 
@@ -25,6 +23,7 @@ def _write_manifest(repo_root, *, active=None, deployment_status="not_ready"):
 
 
 def test_legacy_history_does_not_block_active_development(tmp_path, monkeypatch, capsys):
+    from dang.database.migration_baseline import main
     _write_manifest(tmp_path)
     monkeypatch.setattr(sys, "argv", ["check_migration_baseline.py", "--repo-root", str(tmp_path)])
 
@@ -36,6 +35,7 @@ def test_legacy_history_does_not_block_active_development(tmp_path, monkeypatch,
 
 
 def test_strict_gate_still_blocks_until_new_deployment_baseline_is_ready(tmp_path, monkeypatch, capsys):
+    from dang.database.migration_baseline import main
     _write_manifest(tmp_path)
     monkeypatch.setattr(
         sys, "argv", ["check_migration_baseline.py", "--strict", "--repo-root", str(tmp_path)]
@@ -46,6 +46,7 @@ def test_strict_gate_still_blocks_until_new_deployment_baseline_is_ready(tmp_pat
 
 
 def test_strict_gate_rejects_missing_active_baseline_source(tmp_path, monkeypatch, capsys):
+    from dang.database.migration_baseline import main
     _write_manifest(
         tmp_path,
         active=[{"version": "20261202100000", "name": "dang_new_baseline"}],
@@ -60,6 +61,7 @@ def test_strict_gate_rejects_missing_active_baseline_source(tmp_path, monkeypatc
 
 
 def test_strict_gate_rejects_empty_active_placeholder(tmp_path, monkeypatch, capsys):
+    from dang.database.migration_baseline import main
     _write_manifest(
         tmp_path,
         active=[{"version": "20261202100000", "name": "dang_new_baseline"}],
