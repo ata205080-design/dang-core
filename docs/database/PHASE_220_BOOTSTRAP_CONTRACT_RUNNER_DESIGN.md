@@ -185,7 +185,7 @@ The runner and artifact must eventually pass at least these disposable PostgreSQ
 
 | Gate | Required evidence | Status |
 |---|---|---|
-| Baseline artifact location and separation | Path remains outside `supabase/migrations/` | Design defined |
+| Baseline contract matrix | Exact columns, keys, FK graph, RLS, grants, function ownership/search paths, extensions and Storage contract | Open; prerequisite to SQL authoring |\n| Baseline artifact location and separation | Path remains outside `supabase/migrations/` | Design defined |
 | Target identity and explicit authorization | Dedicated DSN, confirmation, canonical target deny rule | Design defined |
 | Clean-target preflight | Exact platform allowlist and catalog inventory | Design defined; implementation pending |
 | Artifact integrity | Manifest and exact-byte SHA-256 | Design defined; implementation pending |
@@ -196,7 +196,7 @@ The runner and artifact must eventually pass at least these disposable PostgreSQ
 | PostgreSQL 17 replay | Baseline + all 52 migrations + SQL suites | Open |
 | Strict readiness gate | Checker validates all artifacts and replay evidence | Open |
 
-Next: **Phase 221 — implement the authoritative baseline SQL from the reviewed object/column/constraint/RLS/grant matrix.** Runner implementation must follow the approved contract and may be staged independently, but the baseline must not be called deployable before Phase 222 replay and Phase 223 strict verification.
+The Phase 219 inventory showed that the relation/family map is not yet a complete column-, constraint-, policy-, grant- and function-level contract. Therefore the next work is deliberately gated as follows:\n\n- **Phase 221 — close the database contract matrix:** finish exact columns/types, full FK and delete graph, RLS policy matrix, effective grants and sequence privileges, function owner/search-path inventory, extension compatibility, Storage provisioning contract, and full Python-tree dynamic table/RPC scan.\n- **Phase 222 — implement baseline and bootstrap runner:** author the reviewed baseline artifact, manifest, marker, preflight and runner; extend the strict checker without changing readiness to `ready`.\n- **Phase 223 — PostgreSQL 17 clean-install replay:** bootstrap a disposable harness, apply all 52 feature migrations in timestamp order, and run all SQL/security suites including failure and concurrency cases.\n- **Phase 224 — strict gate and freeze:** require machine-verifiable evidence for the artifact, runner, replay, migration history, RLS/grants and Storage contract before any readiness transition.\n\nThe runner may be developed alongside the matrix only where its behavior is independent of the final schema. It must not be treated as production-ready until the matrix is approved and the full replay passes.
 
 ## Gate result
 
