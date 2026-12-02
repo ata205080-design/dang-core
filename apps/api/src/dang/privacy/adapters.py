@@ -76,9 +76,9 @@ class SupabaseDeletionResourceAdapter:
 def build_supabase_deletion_adapters(
     client: SupabaseRestClient,
 ) -> tuple[SupabaseDeletionResourceAdapter, ...]:
-    from dang.privacy.manifest import USER_DELETION_REQUIRED_RESOURCES
+    from dang.privacy.manifest import USER_DELETION_RESOURCE_ORDER
 
     return tuple(
         SupabaseDeletionResourceAdapter(client=client, resource_key=key)
-        for key in sorted(USER_DELETION_REQUIRED_RESOURCES)
+        for key in USER_DELETION_RESOURCE_ORDER
     )
