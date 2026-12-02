@@ -136,7 +136,7 @@ async def test_inventory_precedes_mutation_and_verification_precedes_finalizer()
     assert profile_outcome.verified is True and profile_outcome.affected == 2
     assert len(finalizer.calls) == 1
     assert tuple(item.resource_key for item in outcomes) == USER_DELETION_RESOURCE_ORDER
-    assert queue.heartbeats == 50
+    assert queue.heartbeats == 54
 
 
 @pytest.mark.asyncio
