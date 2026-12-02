@@ -28,7 +28,7 @@ insert into public.approval_requests (
 ) values (
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'request-1',
     '11111111-1111-4111-8111-111111111111', null, 'tool.pending', '1',
-    repeat('a', 64), 'pending', now() + interval '30 minutes', null
+    repeat('a', 64), 'pending', now() - interval '30 minutes', null
 ), (
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'request-2',
     '22222222-2222-4222-8222-222222222222',
