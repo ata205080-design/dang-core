@@ -100,18 +100,7 @@ async def get_active_billing_plans(
         raise HTTPException(status_code=502, detail="Identity verification service is unavailable") from exc
 
     try:
-        rows = await supabase.select_many(
-            "billing_plans",
-            {
-                "select": (
-                    "id,code,name,currency,interval,price_minor,"
-                    "included_usage,features,google_play_product_id"
-                ),
-                "is_active": "eq.true",
-                "order": "price_minor.asc,code.asc",
-                "limit": "100",
-            },
-            max_rows=100,
+        rows = await supabase.select_active_billing_plans(
             access_token=credentials.credentials,
         )
     except (httpx.HTTPError, ValueError, TypeError) as exc:
