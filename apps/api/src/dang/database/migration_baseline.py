@@ -12,7 +12,7 @@ _ENTRY_NAME = re.compile(r"[a-z0-9_]+\Z")
 
 def _parse_entries(entries: object, field: str) -> tuple[tuple[str, str], ...]:
     if not isinstance(entries, list):
-        raise ValueError(f"Baseline manifest field {field!r} must be a list")
+        raise TypeError(f"Baseline manifest field {field!r} must be a list")
     parsed: list[tuple[str, str]] = []
     for entry in entries:
         if not isinstance(entry, dict):
@@ -34,7 +34,7 @@ def load_baseline_manifest(repo_root: Path) -> dict:
     manifest_path = repo_root / "docs/database/baseline-migrations.json"
     payload = json.loads(manifest_path.read_text(encoding="utf-8"))
     if not isinstance(payload, dict):
-        raise ValueError("Baseline migration manifest must be a JSON object")
+        raise TypeError("Baseline migration manifest must be a JSON object")
     legacy = _parse_entries(payload.get("legacy_applied_history"), "legacy_applied_history")
     active = _parse_entries(payload.get("active_baseline"), "active_baseline")
     if set(legacy) & set(active):
