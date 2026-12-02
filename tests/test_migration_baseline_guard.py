@@ -9,6 +9,7 @@ from dang.database.migration_baseline import (
     load_baseline_manifest,
     migration_source_inventory,
     missing_baseline_sources,
+    reconstructed_candidate_status,
 )
 
 
@@ -159,3 +160,50 @@ def test_real_migration_sql_is_not_rejected_by_candidate_guard(tmp_path):
     )
 
     assert missing_baseline_sources(tmp_path) == ()
+
+
+def test_reconstructed_candidate_is_reported_but_never_counts_as_history(tmp_path):
+    candidate = tmp_path / "supabase/reconstructed_baseline/catalog_candidate_2026-11-28.sql"
+    candidate.parent.mkdir(parents=True)
+    candidate.write_text(
+        "-- NON-AUTHORITATIVE reconstructed baseline candidate\\n"
+        "-- NOT any of the seven historical migrations\\n"
+        "-- NOT APPROVED for production application\\n"
+        "select 1;\\n",
+        encoding="utf-8",
+    )
+    ok, message = reconstructed_candidate_status(tmp_path)
+    assert ok is True
+    assert "disposable validation only" in message
+
+
+def test_reconstructed_candidate_requires_all_provenance_markers(tmp_path):
+    candidate = tmp_path / "supabase/reconstructed_baseline/catalog_candidate_2026-11-28.sql"
+    candidate.parent.mkdir(parents=True)
+    candidate.write_text("-- reconstructed candidate\\nselect 1;\\n", encoding="utf-8")
+    ok, message = reconstructed_candidate_status(tmp_path)
+    assert ok is False
+    assert "provenance markers" in message
+
+
+def test_reconstructed_candidate_is_not_a_historical_migration_source(tmp_path):
+    manifest_dir = tmp_path / "docs/database"
+    manifest_dir.mkdir(parents=True)
+    (manifest_dir / "baseline-migrations.json").write_text(
+        json.dumps({"applied_baseline": [
+            {"version": "20261116100312", "name": "dang_initial_private_schema"}
+        ]}),
+        encoding="utf-8",
+    )
+    (tmp_path / "supabase/migrations").mkdir(parents=True)
+    candidate = tmp_path / "supabase/reconstructed_baseline/catalog_candidate_2026-11-28.sql"
+    candidate.parent.mkdir(parents=True)
+    candidate.write_text(
+        "-- NON-AUTHORITATIVE reconstructed baseline candidate\\n"
+        "-- NOT any of the seven historical migrations\\n"
+        "-- NOT APPROVED for production application\\nselect 1;\\n",
+        encoding="utf-8",
+    )
+    assert missing_baseline_sources(tmp_path) == (
+        ("20261116100312", "dang_initial_private_schema"),
+    )
