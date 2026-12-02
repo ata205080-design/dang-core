@@ -346,3 +346,47 @@ def test_executor_rejects_a_caller_supplied_partial_resource_manifest():
             required_resources=frozenset({"profile"}), finalizer=FinalizerFake(),
             execution_enabled=True,
         )
+
+@pytest.mark.asyncio
+async def test_retry_after_worker_crash_post_mutation_reinventories_and_verifies_without_duplicate_delete():
+    class StatefulAdapter(AdapterFake):
+        def __init__(self):
+            super().__init__("profile", count=2)
+            self.remaining = 2
+
+        async def inventory(self, user_id):
+            self.calls.append("inventory")
+            return ResourceInventory(self.resource_key, self.remaining, "delete")
+
+        async def delete(self, deletion_job, expected_count):
+            self.calls.append(("delete", expected_count))
+            self.remaining = 0
+            return expected_count
+
+        async def verify(self, user_id, inventory):
+            self.calls.append("verify")
+            return self.remaining == 0
+
+    adapter = StatefulAdapter()
+    first_queue = QueueFake(lost_at=24)
+    first_worker = executor(first_queue, [adapter])
+    with pytest.raises(DeletionLeaseLost, match="after a resource step"):
+        await first_worker.execute(job())
+
+    # The database mutation committed, but the worker lost its lease before
+    # recording the step outcome. A replacement worker must observe zero rows.
+    assert adapter.remaining == 0
+    assert adapter.calls == ["inventory", ("delete", 2)]
+
+    second_queue = QueueFake()
+    second_finalizer = FinalizerFake()
+    second_worker = executor(second_queue, [adapter], second_finalizer)
+    retry_outcomes = await second_worker.execute(job())
+
+    assert adapter.calls == ["inventory", ("delete", 2), "inventory", "verify"]
+    profile = next(item for item in retry_outcomes if item.resource_key == "profile")
+    assert profile.inventoried == 0
+    assert profile.affected == 0
+    assert profile.verified is True
+    assert len(second_finalizer.calls) == 1
+
