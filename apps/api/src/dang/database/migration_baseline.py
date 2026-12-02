@@ -52,6 +52,28 @@ def _has_tracked_source(path: Path) -> bool:
     return not any(marker in header for marker in _NON_AUTHORITATIVE_SOURCE_MARKERS)
 
 
+_RECONSTRUCTED_CANDIDATE = "supabase/reconstructed_baseline/catalog_candidate_2026-11-28.sql"
+_RECONSTRUCTED_MARKERS = (
+    "non-authoritative",
+    "not any of the seven historical migrations",
+    "not approved for production application",
+)
+
+
+def reconstructed_candidate_status(repo_root: Path) -> tuple[bool, str]:
+    """Report availability of a disposable candidate without treating it as history."""
+    path = repo_root / _RECONSTRUCTED_CANDIDATE
+    if not path.is_file() or path.stat().st_size == 0:
+        return False, f"missing disposable reconstructed candidate: {_RECONSTRUCTED_CANDIDATE}"
+    try:
+        with path.open("r", encoding="utf-8") as source:
+            header = "".join(source.readline() for _ in range(12)).lower()
+    except (OSError, UnicodeDecodeError):
+        return False, f"unreadable disposable reconstructed candidate: {_RECONSTRUCTED_CANDIDATE}"
+    if not all(marker in header for marker in _RECONSTRUCTED_MARKERS):
+        return False, "reconstructed candidate provenance markers are incomplete"
+    return True, f"available for disposable validation only: {_RECONSTRUCTED_CANDIDATE}"
+
 def missing_baseline_sources(repo_root: Path) -> tuple[tuple[str, str], ...]:
     migrations_dir = repo_root / "supabase/migrations"
     return tuple(
@@ -97,6 +119,10 @@ def main() -> int:
         print(f"BLOCKED: {exc}")
         return 1
     print(f"Verified: {len(inventory)} SQL migration sources have valid, unique timestamps.")
+
+    candidate_ok, candidate_message = reconstructed_candidate_status(args.repo_root)
+    print(("INFO: " if candidate_ok else "WARNING: ") + candidate_message)
+    print("This candidate is never counted as an applied historical baseline source.")
 
     missing = missing_baseline_sources(args.repo_root)
     if missing:
