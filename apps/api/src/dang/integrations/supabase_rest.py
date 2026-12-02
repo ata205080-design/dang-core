@@ -169,6 +169,43 @@ class SupabaseRestClient:
             raise ValueError("Supabase returned an invalid or oversized row set")
         return rows
 
+    async def select_active_billing_plans(
+        self,
+        *,
+        access_token: str,
+    ) -> list[dict[str, Any]]:
+        """Read the globally visible active plan catalog under the caller's RLS identity.
+
+        This deliberately has no caller-supplied table or filter parameters. It is
+        the only non-tenant-scoped table read exposed by this client.
+        """
+        headers = self._user_headers(self._headers, access_token=access_token)
+        url = urljoin(self._base_url, "rest/v1/billing_plans")
+        params = {
+            "select": (
+                "id,code,name,currency,interval,price_minor,"
+                "included_usage,features,google_play_product_id"
+            ),
+            "is_active": "eq.true",
+            "order": "price_minor.asc,code.asc",
+            "limit": "100",
+        }
+        async with httpx.AsyncClient(
+            timeout=self._timeout,
+            transport=self._transport,
+            follow_redirects=False,
+        ) as client:
+            response = await client.get(url, params=params, headers=headers)
+            response.raise_for_status()
+        rows = response.json()
+        if (
+            not isinstance(rows, list)
+            or len(rows) > 100
+            or any(not isinstance(row, dict) for row in rows)
+        ):
+            raise ValueError("Supabase returned an invalid or oversized billing plan catalog")
+        return rows
+
     async def rpc(
         self,
         function_name: str,
