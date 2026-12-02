@@ -8,33 +8,70 @@ import pytest
 from dang.database.migration_baseline import (
     load_baseline_manifest,
     migration_source_inventory,
-    missing_baseline_sources,
+    missing_active_baseline_sources,
     reconstructed_candidate_status,
 )
 
+LEGACY = [
+    ("20261116100312", "dang_initial_private_schema"),
+    ("20261116100324", "dang_security_and_fk_index_hardening"),
+    ("20261116185828", "dang_auto_create_profile_on_signup"),
+    ("20261126150525", "dang_multitenant_core_v1"),
+    ("20261126150631", "dang_rls_hardening_and_fk_delete_scope"),
+    ("20261126150925", "dang_rls_tenant_scoping_and_rag_v1"),
+    ("20261126151030", "dang_rls_policy_performance_and_fk_indexes"),
+]
 
-def test_canonical_baseline_manifest_matches_the_seven_applied_versions():
-    root = Path(__file__).resolve().parents[1]
-    manifest = load_baseline_manifest(root)
-    assert manifest == (
-        ("20261116100312", "dang_initial_private_schema"),
-        ("20261116100324", "dang_security_and_fk_index_hardening"),
-        ("20261116185828", "dang_auto_create_profile_on_signup"),
-        ("20261126150525", "dang_multitenant_core_v1"),
-        ("20261126150631", "dang_rls_hardening_and_fk_delete_scope"),
-        ("20261126150925", "dang_rls_tenant_scoping_and_rag_v1"),
-        ("20261126151030", "dang_rls_policy_performance_and_fk_indexes"),
+
+def _write_manifest(tmp_path, *, legacy=None, active=None, deployment_status="not_ready"):
+    directory = tmp_path / "docs/database"
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "baseline-migrations.json").write_text(
+        json.dumps({
+            "legacy_applied_history": [
+                {"version": version, "name": name}
+                for version, name in (LEGACY if legacy is None else legacy)
+            ],
+            "active_baseline": [
+                {"version": version, "name": name}
+                for version, name in (active or [])
+            ],
+            "deployment_baseline": {
+                "status": deployment_status,
+                "path": "supabase/baseline/new-baseline.sql" if deployment_status == "ready" else None,
+            },
+        }),
+        encoding="utf-8",
     )
 
 
-def test_missing_baseline_sources_are_reported_without_synthesizing_them():
+def test_canonical_legacy_history_is_archived_but_not_active():
     root = Path(__file__).resolve().parents[1]
-    missing = missing_baseline_sources(root)
-    assert len(missing) == 7
-    assert all(not (root / "supabase/migrations" / f"{version}_{name}.sql").exists() for version, name in missing)
+    manifest = load_baseline_manifest(root)
+    assert tuple(
+        (entry["version"], entry["name"])
+        for entry in manifest["legacy_applied_history"]
+    ) == LEGACY
+    assert manifest["active_baseline"] == []
 
 
-def test_strict_release_gate_fails_when_applied_baseline_sources_are_missing():
+def test_missing_legacy_sql_sources_do_not_block_active_development(tmp_path, monkeypatch, capsys):
+    _write_manifest(tmp_path)
+    (tmp_path / "supabase/migrations").mkdir(parents=True)
+    monkeypatch.setattr(
+        sys, "argv", ["check_migration_baseline.py", "--repo-root", str(tmp_path)]
+    )
+
+    from dang.database.migration_baseline import main
+
+    assert main() == 0
+    output = capsys.readouterr().out
+    assert "audit-only and excluded from active checks" in output
+    assert "NOT READY" in output
+    assert "legacy applied migration sources are missing" not in output
+
+
+def test_strict_gate_stays_closed_until_new_baseline_is_ready(tmp_path):
     root = Path(__file__).resolve().parents[1]
     result = subprocess.run(
         [sys.executable, "scripts/check_migration_baseline.py", "--strict"],
@@ -44,33 +81,40 @@ def test_strict_release_gate_fails_when_applied_baseline_sources_are_missing():
         check=False,
     )
     assert result.returncode == 1
-    assert "applied canonical baseline migration sources are missing" in result.stdout
+    assert "new authoritative deployment baseline has not been approved" in result.stdout
 
 
-def test_manifest_rejects_duplicate_or_unsorted_versions(tmp_path):
-    (tmp_path / "docs/database").mkdir(parents=True)
-    payload = {"applied_baseline": [
-        {"version": "20261116100312", "name": "first"},
-        {"version": "20261116100312", "name": "first"},
-    ]}
-    (tmp_path / "docs/database/baseline-migrations.json").write_text(json.dumps(payload))
+def test_manifest_rejects_duplicate_legacy_versions(tmp_path):
+    _write_manifest(tmp_path, legacy=[
+        ("20261116100312", "first"),
+        ("20261116100312", "first"),
+    ])
     with pytest.raises(ValueError, match="duplicate"):
         load_baseline_manifest(tmp_path)
 
 
 def test_manifest_rejects_invalid_version(tmp_path):
-    (tmp_path / "docs/database").mkdir(parents=True)
-    payload = {"applied_baseline": [{"version": "bad", "name": "first"}]}
-    (tmp_path / "docs/database/baseline-migrations.json").write_text(json.dumps(payload))
+    _write_manifest(tmp_path, legacy=[("bad", "first")])
     with pytest.raises(ValueError, match="14-digit"):
         load_baseline_manifest(tmp_path)
 
 
 def test_manifest_rejects_non_object_entry(tmp_path):
-    (tmp_path / "docs/database").mkdir(parents=True)
-    payload = {"applied_baseline": ["not-an-object"]}
-    (tmp_path / "docs/database/baseline-migrations.json").write_text(json.dumps(payload))
-    with pytest.raises(TypeError, match="entries must be objects"):
+    directory = tmp_path / "docs/database"
+    directory.mkdir(parents=True)
+    (directory / "baseline-migrations.json").write_text(json.dumps({
+        "legacy_applied_history": ["not-an-object"],
+        "active_baseline": [],
+        "deployment_baseline": {"status": "not_ready", "path": None},
+    }))
+    with pytest.raises(TypeError, match="entries.*objects"):
+        load_baseline_manifest(tmp_path)
+
+
+def test_manifest_rejects_overlap_between_legacy_and_active(tmp_path):
+    entry = ("20261116100312", "dang_initial_private_schema")
+    _write_manifest(tmp_path, active=[entry])
+    with pytest.raises(ValueError, match="must not overlap"):
         load_baseline_manifest(tmp_path)
 
 
@@ -102,74 +146,26 @@ def test_migration_inventory_rejects_malformed_sql_filename(tmp_path):
         migration_source_inventory(tmp_path)
 
 
-def test_reconstructed_schema_candidate_cannot_satisfy_historical_baseline(
-    tmp_path,
-):
-    manifest_dir = tmp_path / "docs/database"
-    manifest_dir.mkdir(parents=True)
-    (manifest_dir / "baseline-migrations.json").write_text(
-        json.dumps(
-            {
-                "applied_baseline": [
-                    {
-                        "version": "20261116100312",
-                        "name": "dang_initial_private_schema",
-                    }
-                ]
-            }
-        ),
-        encoding="utf-8",
+def test_missing_active_baseline_source_is_reported_without_using_legacy_history(tmp_path):
+    _write_manifest(
+        tmp_path,
+        active=[("20261202100000", "dang_new_baseline")],
+        deployment_status="ready",
     )
-    migrations = tmp_path / "supabase/migrations"
-    migrations.mkdir(parents=True)
-    candidate = migrations / "20261116100312_dang_initial_private_schema.sql"
-    candidate.write_text(
-        "-- DANG generated schema baseline candidate\n"
-        "-- NOT a historical migration and NOT approved for direct production application.\n"
-        "CREATE TABLE public.example (id uuid primary key);\n",
-        encoding="utf-8",
-    )
-
-    assert missing_baseline_sources(tmp_path) == (
-        ("20261116100312", "dang_initial_private_schema"),
+    (tmp_path / "supabase/migrations").mkdir(parents=True)
+    assert missing_active_baseline_sources(tmp_path) == (
+        ("20261202100000", "dang_new_baseline"),
     )
 
 
-def test_real_migration_sql_is_not_rejected_by_candidate_guard(tmp_path):
-    manifest_dir = tmp_path / "docs/database"
-    manifest_dir.mkdir(parents=True)
-    (manifest_dir / "baseline-migrations.json").write_text(
-        json.dumps(
-            {
-                "applied_baseline": [
-                    {
-                        "version": "20261116100312",
-                        "name": "dang_initial_private_schema",
-                    }
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-    migrations = tmp_path / "supabase/migrations"
-    migrations.mkdir(parents=True)
-    source = migrations / "20261116100312_dang_initial_private_schema.sql"
-    source.write_text(
-        "-- Original migration source\nCREATE SCHEMA IF NOT EXISTS private;\n",
-        encoding="utf-8",
-    )
-
-    assert missing_baseline_sources(tmp_path) == ()
-
-
-def test_reconstructed_candidate_is_reported_but_never_counts_as_history(tmp_path):
+def test_reconstructed_candidate_is_disposable_only_and_never_a_baseline(tmp_path):
     candidate = tmp_path / "supabase/reconstructed_baseline/catalog_candidate_2026-11-28.sql"
     candidate.parent.mkdir(parents=True)
     candidate.write_text(
-        "-- NON-AUTHORITATIVE reconstructed baseline candidate\\n"
-        "-- NOT any of the seven historical migrations\\n"
-        "-- NOT APPROVED for production application\\n"
-        "select 1;\\n",
+        "-- NON-AUTHORITATIVE reconstructed baseline candidate\n"
+        "-- NOT any of the seven historical migrations\n"
+        "-- NOT APPROVED for production application\n"
+        "select 1;\n",
         encoding="utf-8",
     )
     ok, message = reconstructed_candidate_status(tmp_path)
@@ -180,30 +176,7 @@ def test_reconstructed_candidate_is_reported_but_never_counts_as_history(tmp_pat
 def test_reconstructed_candidate_requires_all_provenance_markers(tmp_path):
     candidate = tmp_path / "supabase/reconstructed_baseline/catalog_candidate_2026-11-28.sql"
     candidate.parent.mkdir(parents=True)
-    candidate.write_text("-- reconstructed candidate\\nselect 1;\\n", encoding="utf-8")
+    candidate.write_text("-- reconstructed candidate\nselect 1;\n", encoding="utf-8")
     ok, message = reconstructed_candidate_status(tmp_path)
     assert ok is False
     assert "provenance markers" in message
-
-
-def test_reconstructed_candidate_is_not_a_historical_migration_source(tmp_path):
-    manifest_dir = tmp_path / "docs/database"
-    manifest_dir.mkdir(parents=True)
-    (manifest_dir / "baseline-migrations.json").write_text(
-        json.dumps({"applied_baseline": [
-            {"version": "20261116100312", "name": "dang_initial_private_schema"}
-        ]}),
-        encoding="utf-8",
-    )
-    (tmp_path / "supabase/migrations").mkdir(parents=True)
-    candidate = tmp_path / "supabase/reconstructed_baseline/catalog_candidate_2026-11-28.sql"
-    candidate.parent.mkdir(parents=True)
-    candidate.write_text(
-        "-- NON-AUTHORITATIVE reconstructed baseline candidate\\n"
-        "-- NOT any of the seven historical migrations\\n"
-        "-- NOT APPROVED for production application\\nselect 1;\\n",
-        encoding="utf-8",
-    )
-    assert missing_baseline_sources(tmp_path) == (
-        ("20261116100312", "dang_initial_private_schema"),
-    )
