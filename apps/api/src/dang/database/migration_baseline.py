@@ -5,9 +5,9 @@ import json
 import re
 from pathlib import Path
 
-_MIGRATION_FILENAME = re.compile(r"(?P<version>[0-9]{14})_(?P<name>[a-z0-9_]+)\\.sql\\Z")
-_ENTRY_VERSION = re.compile(r"[0-9]{14}\\Z")
-_ENTRY_NAME = re.compile(r"[a-z0-9_]+\\Z")
+_MIGRATION_FILENAME = re.compile(r"(?P<version>[0-9]{14})_(?P<name>[a-z0-9_]+)\.sql\Z")
+_ENTRY_VERSION = re.compile(r"[0-9]{14}\Z")
+_ENTRY_NAME = re.compile(r"[a-z0-9_]+\Z")
 
 
 def _parse_entries(entries: object, field: str) -> tuple[tuple[str, str], ...]:
