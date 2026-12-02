@@ -413,3 +413,17 @@ candidate remains disposable-only and is not promoted to that role.
 This change affects repository policy and CI diagnostics only. It does not
 delete or rewrite historical SQL, alter Supabase schema/data, change the
 canonical migration ledger, activate workers, deploy services, or merge the PR.
+
+
+## Current development policy — legacy history is audit-only
+
+This section supersedes earlier recommendations in this historical reconciliation record that required recovery of the seven original SQL bodies as a prerequisite for future development. The owner has chosen a new, independent development lineage.
+
+- The seven versions listed above remain recorded in the canonical database migration history for audit and provenance only.
+- They are excluded from the active development manifest, active source validation, new-install baseline, and future feature-migration dependency chain.
+- No future application release or clean-install process may depend on replaying these seven missing SQL files.
+- A new authoritative clean-install baseline must be designed from the approved current application contracts, with complete schema, constraints, indexes, functions, triggers, grants, default privileges, RLS, and storage policies. It must be validated independently on disposable PostgreSQL 17 before it can be considered ready.
+- The existing reconstructed catalog candidate remains non-authoritative and disposable-only; it is not promoted to the new baseline.
+- This policy does not delete or rewrite rows in the canonical migration history and does not authorize applying migrations to the canonical project.
+
+The prior sections remain as historical evidence of the original source-recovery investigation. Where they describe the former deployment prerequisite, this current policy governs the new development lineage. Canonical deployment still requires separate explicit approval.
