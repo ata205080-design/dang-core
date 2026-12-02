@@ -209,6 +209,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261201120000_dang_account_deletion_identity_redaction.sql
       - name: Apply pending-approval account deletion preflight
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202130000_dang_account_deletion_pending_approval_preflight.sql
+      - name: Apply account deletion execution snapshot purge
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202140000_dang_account_deletion_execution_snapshot_purge.sql
       - name: Test account deletion identity foreign-key remediation
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_resource_adapters.sql
       - name: Test account deletion active execution preflight
