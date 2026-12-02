@@ -74,7 +74,8 @@ async def test_adapter_delete_and_anonymize_use_fenced_rpc_arguments():
             "p_user_id": str(USER_ID), "p_resource_key": "profile",
             "p_expected_count": 1, "p_disposition": "delete",
         }),
-        ("mutate_account_deletion_resource", {
+        ("mutate_account_deletion_resource_fenced", {
+            "p_request_id": str(JOB.request_id), "p_lease_token": str(JOB.lease_token),
             "p_user_id": str(USER_ID), "p_resource_key": "profile",
             "p_expected_count": 2, "p_disposition": "anonymize",
         }),
