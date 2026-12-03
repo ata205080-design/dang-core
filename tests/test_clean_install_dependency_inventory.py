@@ -98,3 +98,27 @@ def test_build_inventory_rejects_malformed_sql_migration_filename(tmp_path):
         assert "Malformed migration filenames" in str(exc)
     else:
         raise AssertionError("Malformed migration filename was accepted")
+
+
+def test_build_inventory_separates_platform_managed_from_application_prerequisites(tmp_path):
+    migrations = tmp_path / "supabase/migrations"
+    migrations.mkdir(parents=True)
+    (migrations / "20261203100000_example.sql").write_text(
+        """
+        ALTER TABLE public.organizations ADD COLUMN display_name text;
+        CREATE TABLE public.approval_requests (
+            id uuid primary key,
+            organization_id uuid REFERENCES public.organizations(id),
+            requester_id uuid REFERENCES auth.users(id)
+        );
+        """,
+        encoding="utf-8",
+    )
+
+    inventory = build_inventory(tmp_path)
+
+    assert inventory["baseline_prerequisite_candidates"] == ["public.organizations"]
+    assert inventory["platform_managed_relation_references"] == ["auth.users"]
+    assert inventory["baseline_prerequisite_sources"]["public.organizations"] == [
+        "20261203100000_example.sql"
+    ]
