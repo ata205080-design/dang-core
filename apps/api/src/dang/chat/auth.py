@@ -5,6 +5,9 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, ClassVar, Protocol
+from uuid import UUID
+
+import httpx
 
 import firebase_admin
 from firebase_admin import auth as firebase_auth
@@ -19,6 +22,10 @@ class ChatAuthorizationError(RuntimeError):
 
 
 class ChatAuthenticationUnavailableError(RuntimeError):
+    pass
+
+
+class ChatMembershipUnavailableError(RuntimeError):
     pass
 
 
@@ -98,7 +105,67 @@ class FirebaseTokenVerifier:
 
 
 class MembershipResolver(Protocol):
-    async def resolve(self, firebase_uid: str) -> ChatPrincipal: ...
+    async def resolve(
+        self,
+        firebase_uid: str,
+        organization_id: UUID,
+    ) -> ChatPrincipal: ...
+
+
+class SupabaseFirebaseMembershipResolver:
+    """Resolve a verified Firebase UID against the authoritative active membership RPC."""
+
+    _ROLES: ClassVar[frozenset[str]] = frozenset(
+        {"owner", "admin", "manager", "operator", "viewer"}
+    )
+
+    def __init__(self, client: Any) -> None:
+        self._client = client
+
+    async def resolve(
+        self,
+        firebase_uid: str,
+        organization_id: UUID,
+    ) -> ChatPrincipal:
+        if (
+            not isinstance(firebase_uid, str)
+            or not firebase_uid
+            or firebase_uid.strip() != firebase_uid
+            or len(firebase_uid) > 128
+            or organization_id.int == 0
+        ):
+            raise ChatAuthorizationError("Firebase organization membership is invalid")
+        try:
+            rows = await self._client.rpc(
+                "resolve_firebase_chat_membership",
+                {
+                    "p_firebase_uid": firebase_uid,
+                    "p_organization_id": str(organization_id),
+                },
+            )
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            raise ChatMembershipUnavailableError(
+                "Database membership verification is temporarily unavailable"
+            ) from exc
+        if not isinstance(rows, list):
+            raise ChatMembershipUnavailableError("Database membership response is invalid")
+        if not rows:
+            raise ChatAuthorizationError("Active organization membership is required")
+        if len(rows) != 1 or not isinstance(rows[0], dict):
+            raise ChatMembershipUnavailableError("Database membership response is ambiguous")
+        row = rows[0]
+        try:
+            resolved_org = UUID(row["organization_id"])
+            role = row["role"]
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ChatMembershipUnavailableError("Database membership record is invalid") from exc
+        if resolved_org != organization_id or role not in self._ROLES:
+            raise ChatAuthorizationError("Active organization membership is required")
+        return ChatPrincipal(
+            user_id=firebase_uid,
+            organization_id=str(resolved_org),
+            role=role,
+        )
 
 
 class EnvironmentMembershipStub:
@@ -148,22 +215,25 @@ class EnvironmentMembershipStub:
                 raise ValueError("Firebase membership must contain only organization_id and role")
             organization_id = row.get("organization_id")
             role = row.get("role")
-            if (
-                not isinstance(organization_id, str)
-                or not organization_id
-                or organization_id.strip() != organization_id
-                or len(organization_id) > 128
-            ):
+            if not isinstance(organization_id, str) or not organization_id:
                 raise ValueError("Membership organization is invalid")
+            try:
+                normalized_organization_id = str(UUID(organization_id))
+            except ValueError as exc:
+                raise ValueError("Membership organization must be a UUID") from exc
             if not isinstance(role, str) or role not in self._ROLES:
                 raise ValueError("Membership role is invalid")
             validated[firebase_uid] = {
-                "organization_id": organization_id,
+                "organization_id": normalized_organization_id,
                 "role": role,
             }
         self._memberships = validated
 
-    async def resolve(self, firebase_uid: str) -> ChatPrincipal:
+    async def resolve(
+        self,
+        firebase_uid: str,
+        organization_id: UUID,
+    ) -> ChatPrincipal:
         row = self._memberships.get(firebase_uid)
         if not isinstance(row, dict):
             raise ChatAuthorizationError("Active organization membership is required")
@@ -172,4 +242,6 @@ class EnvironmentMembershipStub:
             raise ChatAuthorizationError("Membership organization is invalid")
         if role not in self._ROLES:
             raise ChatAuthorizationError("Membership role is invalid")
-        return ChatPrincipal(firebase_uid, organization_id, role)
+        if organization_id != UUID(row["organization_id"]):
+            raise ChatAuthorizationError("Active organization membership is required")
+        return ChatPrincipal(firebase_uid, str(organization_id), role)
