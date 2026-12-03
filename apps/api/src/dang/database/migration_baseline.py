@@ -51,6 +51,8 @@ _NON_AUTHORITATIVE_SOURCE_MARKERS = (
     "generated schema baseline candidate",
     "not a historical migration",
     "not approved for direct production application",
+    "non-authoritative",
+    "disposable only",
 )
 
 
@@ -99,6 +101,30 @@ def missing_active_baseline_sources(repo_root: Path) -> tuple[tuple[str, str], .
     )
 
 
+
+def deployment_baseline_source_error(repo_root: Path, manifest: dict) -> str | None:
+    """Validate the separate bootstrap artifact; it must never enter feature migrations."""
+    deployment = manifest["deployment_baseline"]
+    if deployment["status"] != "ready":
+        return None
+    raw_path = deployment.get("path")
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        return "ready deployment baseline must declare a relative source path"
+    relative = Path(raw_path)
+    if relative.is_absolute() or ".." in relative.parts:
+        return "deployment baseline path must stay inside the repository"
+    migrations_root = Path("supabase/migrations")
+    if relative == migrations_root or migrations_root in relative.parents:
+        return "deployment baseline must remain outside supabase/migrations"
+    root = repo_root.resolve()
+    candidate = (root / relative).resolve()
+    if not candidate.is_relative_to(root):
+        return "deployment baseline path resolves outside the repository"
+    if not _has_tracked_source(candidate):
+        return f"deployment baseline source is missing, empty, or non-authoritative: {raw_path}"
+    return None
+
+
 def migration_source_inventory(repo_root: Path) -> tuple[tuple[str, str], ...]:
     """Return timestamp-ordered active SQL sources, rejecting ambiguous filenames."""
     migrations_dir = repo_root / "supabase/migrations"
@@ -137,6 +163,7 @@ def main() -> int:
         manifest = load_baseline_manifest(args.repo_root)
         inventory = migration_source_inventory(args.repo_root)
         missing = missing_active_baseline_sources(args.repo_root)
+        deployment_source_error = deployment_baseline_source_error(args.repo_root, manifest)
     except (FileNotFoundError, ValueError, TypeError, json.JSONDecodeError) as exc:
         print(f"BLOCKED: {exc}")
         return 1
@@ -150,6 +177,10 @@ def main() -> int:
     print("The reconstructed candidate is not an active baseline and is never deployment-authoritative.")
 
     deployment = manifest["deployment_baseline"]
+    if deployment_source_error:
+        print(f"BLOCKED: {deployment_source_error}")
+        return 1 if args.strict else 0
+
     if missing:
         print("BLOCKED: active baseline source files are missing:")
         for version, name in missing:
@@ -160,7 +191,7 @@ def main() -> int:
         print("NOT READY: a new authoritative deployment baseline has not been approved and replay-tested.")
         return 1 if args.strict else 0
 
-    print("Verified: all active baseline sources are tracked.")
+    print("Verified: separate deployment baseline artifact is tracked outside the feature migration stream.")
     print("Deployment readiness still requires disposable PostgreSQL replay and explicit release approval.")
     return 0
 
