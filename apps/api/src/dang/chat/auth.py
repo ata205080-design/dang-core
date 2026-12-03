@@ -88,7 +88,7 @@ class EnvironmentMembershipStub:
         except json.JSONDecodeError as exc:
             raise ValueError("Chat membership JSON is invalid") from exc
         if not isinstance(memberships, dict):
-            raise ValueError("Chat memberships must be a JSON object")
+            raise TypeError("Chat memberships must be a JSON object")
         return cls(memberships)
 
     def __init__(self, memberships: dict[str, dict[str, str]]) -> None:
