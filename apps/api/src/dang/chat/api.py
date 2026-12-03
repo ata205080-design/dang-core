@@ -37,11 +37,11 @@ class InMemoryChatQuota:
         if requests_per_minute < 0:
             raise ValueError("requests_per_minute must not be negative")
         self._limit = requests_per_minute
-        self._events: dict[str, deque[float]] = defaultdict(deque)
+        self._events: dict[tuple[str, str], deque[float]] = defaultdict(deque)
         self._lock = asyncio.Lock()
 
     async def check(self, user_id: str, organization_id: str) -> None:
-        key = f"{organization_id}:{user_id}"
+        key = (organization_id, user_id)
         now = time.monotonic()
         async with self._lock:
             events = self._events[key]
