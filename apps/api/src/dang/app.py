@@ -166,6 +166,13 @@ def create_app(
     )
     chat_router = None
     if settings.dang_firebase_project_id and chat_api_key:
+        if not settings.dang_chat_allow_environment_memberships:
+            raise RuntimeError(
+                "Firebase chat requires a database-backed membership resolver; "
+                "the environment membership stub is disabled unless "
+                "DANG_CHAT_ALLOW_ENVIRONMENT_MEMBERSHIPS=true is explicitly set "
+                "for non-production testing"
+            )
         try:
             memberships = EnvironmentMembershipStub.from_json(settings.dang_chat_memberships_json or "{}")
         except (TypeError, ValueError) as exc:
