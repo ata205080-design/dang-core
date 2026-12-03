@@ -151,12 +151,12 @@ def deployment_baseline_default_acl_error(repo_root: Path, manifest: dict) -> st
     required = {
         "tables": re.compile(
             r"alter default privileges for role postgres in schema public "
-            r"revoke all on tables from [^;]*\banon\b[^;]*\bauthenticated\b[^;]*;"
+            r"revoke all on tables from [^;]*\banon\b[^;]*\bauthenticated\b[^;]*\bservice_role\b[^;]*;"
         ),
         "functions": re.compile(
             r"alter default privileges for role postgres in schema public "
             r"revoke execute on functions from [^;]*\bpublic\b[^;]*"
-            r"\banon\b[^;]*\bauthenticated\b[^;]*;"
+            r"\banon\b[^;]*\bauthenticated\b[^;]*\bservice_role\b[^;]*;"
         ),
         "sequences": re.compile(
             r"alter default privileges for role postgres in schema public "
