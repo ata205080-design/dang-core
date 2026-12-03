@@ -52,6 +52,13 @@ def _write_baseline_sql(
     statements = [
         'CREATE EXTENSION IF NOT EXISTS "pgcrypto" WITH SCHEMA "extensions";',
         'CREATE EXTENSION IF NOT EXISTS "vector" WITH SCHEMA "extensions";',
+        "CREATE SCHEMA IF NOT EXISTS private;",
+        "CREATE FUNCTION private.has_org_role(uuid, text[]) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public AS $ SELECT false $;",
+        "CREATE FUNCTION private.is_org_member(uuid) RETURNS boolean LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, public AS $ SELECT false $;",
+        "REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, service_role;",
+        "GRANT USAGE ON SCHEMA private TO authenticated;",
+        "GRANT EXECUTE ON FUNCTION private.has_org_role(uuid, text[]) TO authenticated;",
+        "GRANT EXECUTE ON FUNCTION private.is_org_member(uuid) TO authenticated;",
     ]
     for table in tables:
         if table not in excluded:
