@@ -4,12 +4,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from dang.app import create_app
+from dang.core.config import Settings
 
 
 def test_firebase_gemini_chat_route_is_not_mounted_without_credentials(monkeypatch):
-    monkeypatch.delenv("DANG_FIREBASE_PROJECT_ID", raising=False)
-    monkeypatch.delenv("DANG_LLM_GEMINI_API_KEY", raising=False)
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setattr("dang.app.get_settings", lambda: Settings())
 
     application = create_app(supabase_client=object())
 
@@ -17,11 +16,15 @@ def test_firebase_gemini_chat_route_is_not_mounted_without_credentials(monkeypat
 
 
 def test_firebase_gemini_chat_route_is_mounted_with_server_configuration(monkeypatch):
-    monkeypatch.setenv("DANG_FIREBASE_PROJECT_ID", "dang-test-firebase")
-    monkeypatch.setenv("DANG_LLM_GEMINI_API_KEY", "server-only-test-key")
-    monkeypatch.setenv(
-        "DANG_CHAT_MEMBERSHIPS_JSON",
-        '{"firebase-test-uid":{"organization_id":"org-test","role":"operator"}}',
+    monkeypatch.setattr(
+        "dang.app.get_settings",
+        lambda: Settings(
+            dang_firebase_project_id="dang-test-firebase",
+            dang_llm_gemini_api_key="server-only-test-key",
+            dang_chat_memberships_json=(
+                '{"firebase-test-uid":{"organization_id":"org-test","role":"operator"}}'
+            ),
+        ),
     )
 
     application = create_app(supabase_client=object())
@@ -35,9 +38,14 @@ def test_firebase_gemini_chat_route_is_mounted_with_server_configuration(monkeyp
 
 
 def test_firebase_gemini_chat_rejects_invalid_membership_configuration_at_startup(monkeypatch):
-    monkeypatch.setenv("DANG_FIREBASE_PROJECT_ID", "dang-test-firebase")
-    monkeypatch.setenv("DANG_LLM_GEMINI_API_KEY", "server-only-test-key")
-    monkeypatch.setenv("DANG_CHAT_MEMBERSHIPS_JSON", '{"broken":')
+    monkeypatch.setattr(
+        "dang.app.get_settings",
+        lambda: Settings(
+            dang_firebase_project_id="dang-test-firebase",
+            dang_llm_gemini_api_key="server-only-test-key",
+            dang_chat_memberships_json='{"broken":',
+        ),
+    )
 
     with pytest.raises(RuntimeError, match="DANG_CHAT_MEMBERSHIPS_JSON is invalid"):
         create_app(supabase_client=object())
