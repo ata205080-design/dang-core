@@ -39,12 +39,42 @@ class GeminiDeveloperAPI:
         await asyncio.to_thread(self._client.close)
 
     async def synthesize(self, request: SpeechSynthesisRequest) -> SpeechSynthesisResult:
-        # Gemini 3.8 unary TTS currently returns a complete 24 kHz WAV file
-        # containing LINEAR16 PCM; do not silently ignore other requested formats.
-        if request.audio_encoding != "LINEAR16":
-            raise ValueError("Gemini Developer API TTS currently supports LINEAR16 WAV output only")
-        if request.sample_rate_hz not in (None, 24000):
-            raise ValueError("Gemini Developer API TTS currently returns 24000 Hz audio only")
+        # Gemini Interactions supports WAV, raw L16, A-law and μ-law audio.
+        # MP3 and OGG_OPUS are not native output formats for this adapter.
+        response_format = {"type": "audio"}
+        mime_type = "audio/wav"
+        sample_rate_hz = request.sample_rate_hz or 24000
+        if request.audio_encoding == "LINEAR16":
+            # Keep WAV as the interoperable default; PCM is the raw L16 variant.
+            if request.sample_rate_hz is not None:
+                response_format.update({
+                    "mime_type": "audio/wav",
+                    "sample_rate": request.sample_rate_hz,
+                })
+        elif request.audio_encoding == "PCM":
+            mime_type = "audio/l16"
+            response_format.update({
+                "mime_type": mime_type,
+                "sample_rate": sample_rate_hz,
+            })
+        elif request.audio_encoding == "ALAW":
+            mime_type = "audio/alaw"
+            response_format.update({
+                "mime_type": mime_type,
+                "sample_rate": request.sample_rate_hz or 8000,
+            })
+            sample_rate_hz = request.sample_rate_hz or 8000
+        elif request.audio_encoding == "MULAW":
+            mime_type = "audio/mulaw"
+            response_format.update({
+                "mime_type": mime_type,
+                "sample_rate": request.sample_rate_hz or 8000,
+            })
+            sample_rate_hz = request.sample_rate_hz or 8000
+        else:
+            raise ValueError(
+                "Gemini Developer API TTS supports LINEAR16, PCM, ALAW, and MULAW only"
+            )
 
         text_item = {
             "type": "text",
@@ -62,7 +92,7 @@ class GeminiDeveloperAPI:
                 "type": "user_input",
                 "content": [text_item],
             }],
-            response_format={"type": "audio"},
+            response_format=response_format,
             generation_config={
                 "speech_config": [{"voice": request.voice_name}],
             },
@@ -80,10 +110,10 @@ class GeminiDeveloperAPI:
             raise ValueError("Gemini TTS response contained empty audio bytes")
         return SpeechSynthesisResult(
             audio=raw,
-            mime_type="audio/wav",
+            mime_type=mime_type,
             provider_id="gemini-developer-api",
             model_id=request.model_id or self.tts_model,
-            sample_rate_hz=24000,
+            sample_rate_hz=sample_rate_hz,
         )
 
     async def transcribe(self, audio: AudioInput) -> AudioTranscription:
