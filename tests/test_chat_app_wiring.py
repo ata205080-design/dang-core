@@ -144,7 +144,13 @@ def test_firebase_gemini_chat_uses_and_closes_redis_quota_client(monkeypatch):
     application = create_app(supabase_client=object())
 
     with TestClient(application) as client:
-        response = client.post("/v1/chat", json={"message": "hello"})
+        response = client.post(
+            "/v1/chat",
+            json={
+                "message": "hello",
+                "organization_id": "a1000000-0000-4000-8000-000000000001",
+            },
+        )
 
     assert response.status_code == 401
     assert redis_client.closed is True
