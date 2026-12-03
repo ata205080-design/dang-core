@@ -164,11 +164,11 @@ def test_membership_json_rejects_non_object_root():
         EnvironmentMembershipStub.from_json("[]")
 
 
-def test_membership_json_parses_valid_allowlist():
+@pytest.mark.asyncio
+async def test_membership_json_parses_valid_allowlist():
     stub = EnvironmentMembershipStub.from_json(
         '{"firebase-uid-123":{"organization_id":"org-alpha","role":"operator"}}'
     )
-    assert stub._memberships["firebase-uid-123"] == {
-        "organization_id": "org-alpha",
-        "role": "operator",
-    }
+    principal = await stub.resolve("firebase-uid-123")
+    assert principal.organization_id == "org-alpha"
+    assert principal.role == "operator"
