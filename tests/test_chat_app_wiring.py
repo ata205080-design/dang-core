@@ -50,6 +50,7 @@ def test_firebase_gemini_chat_rejects_invalid_membership_configuration_at_startu
     settings = Settings()
     settings.dang_firebase_project_id = "dang-test-firebase"
     settings.dang_llm_gemini_api_key = SecretStr("server-only-test-key")
+    settings.dang_chat_allow_environment_memberships = True
     settings.dang_chat_memberships_json = '{"broken":'
     settings.dang_chat_allow_in_memory_quota = True
     monkeypatch.setattr("dang.app.get_settings", lambda: settings)
