@@ -14,9 +14,9 @@ RELATION_PATTERNS = (
     re.compile(rf"\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?{QUALIFIED}", re.IGNORECASE),
     re.compile(rf"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?{QUALIFIED}", re.IGNORECASE),
     re.compile(rf"\bREFERENCES\s+{QUALIFIED}", re.IGNORECASE),
-    re.compile(rf"\bCREATE\s+(?:UNIQUE\s+)?INDEX\b[^;]*?\bON\s+{QUALIFIED}", re.IGNORECASEGNORECASE | re.DOTALL),
-    re.compile(rf"\bCREATE\s+TRIGGER\b[^;]*?\bON\s+{QUALIFIED}", re.IGNORECASEGNORECASE | re.DOTALL),
-    re.compile(rf"\bCREATE\s+POLICY\b[^;]*?\bON\s+{QUALIFIED}", re.IGNORECASEGNORECASE | re.DOTALL),
+    re.compile(rf"\bCREATE\s+(?:UNIQUE\s+)?INDEX\b[^;]*?\bON\s+{QUALIFIED}", re.IGNORECASE | re.DOTALL),
+    re.compile(rf"\bCREATE\s+TRIGGER\b[^;]*?\bON\s+{QUALIFIED}", re.IGNORECASE | re.DOTALL),
+    re.compile(rf"\bCREATE\s+POLICY\b[^;]*?\bON\s+{QUALIFIED}", re.IGNORECASE | re.DOTALL),
     re.compile(rf"\b(?:FROM|JOIN|INTO|UPDATE|TRUNCATE\s+TABLE)\s+{QUALIFIED}", re.IGNORECASE),
 )
 FUNCTION_PATTERN = re.compile(
@@ -26,7 +26,7 @@ FUNCTION_CALL_PATTERN = re.compile(
     rf"\b(?P<schema>{IDENT})\s*\.\s*(?P<name>{IDENT})\s*\(", re.IGNORECASE
 )
 EXTENSION_PATTERN = re.compile(r"\bCREATE\s+EXTENSION\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-zA-Z_][a-zA-Z0-9_]*)", re.IGNORECASE)
-ROLE_PATTERN = re.compile(r"\b(?:GRANT|REVOKE)\b[^;]*?\b(?:TO|FROM)\s+([a-zA-Z_][a-zA-Z0-9_]*)", re.IGNORECASEGNORECASE | re.DOTALL)
+ROLE_PATTERN = re.compile(r"\b(?:GRANT|REVOKE)\b[^;]*?\b(?:TO|FROM)\s+([a-zA-Z_][a-zA-Z0-9_]*)", re.IGNORECASE | re.DOTALL)
 SPECIAL_REFERENCE_PATTERN = re.compile(r"\b(auth|storage|extensions|private)\s*\.\s*([a-zA-Z_][a-zA-Z0-9_]*)", re.IGNORECASE)
 
 
