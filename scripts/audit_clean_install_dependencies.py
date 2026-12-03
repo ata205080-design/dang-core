@@ -229,6 +229,21 @@ def build_inventory(repo_root: Path) -> dict:
         security_definer_marker_count += entry["security_definer_marker_count"]
         search_path_marker_count += entry["search_path_marker_count"]
 
+    defined_function_names = set(function_definitions)
+    platform_function_schemas = {
+        "auth",
+        "extensions",
+        "information_schema",
+        "pg_catalog",
+        "storage",
+    }
+    baseline_function_prerequisite_candidates = {
+        key: sorted(value)
+        for key, value in sorted(qualified_call_sources.items())
+        if key not in defined_function_names
+        and key.split(".", 1)[0] not in platform_function_schemas
+    }
+
     return {
         "migration_count": len(entries),
         "migrations": entries,
@@ -257,6 +272,7 @@ def build_inventory(repo_root: Path) -> dict:
         },
         "function_definitions": {key: sorted(value) for key, value in sorted(function_definitions.items())},
         "qualified_call_sources": {key: sorted(value) for key, value in sorted(qualified_call_sources.items())},
+        "baseline_function_prerequisite_candidates": baseline_function_prerequisite_candidates,
         "extensions": {key: sorted(value) for key, value in sorted(extensions.items())},
         "roles": {key: sorted(value) for key, value in sorted(roles.items())},
         "special_references": {key: sorted(value) for key, value in sorted(special_references.items())},
@@ -296,6 +312,9 @@ def main() -> int:
             print("Prerequisite candidates: " + ", ".join(inventory["baseline_prerequisite_candidates"]))
         print(f"Function definitions: {len(inventory['function_definitions'])}")
         print(f"Qualified call-like references: {len(inventory['qualified_call_sources'])}")
+        print(f"Baseline function prerequisite candidates: {len(inventory['baseline_function_prerequisite_candidates'])}")
+        if inventory["baseline_function_prerequisite_candidates"]:
+            print("Function prerequisite candidates: " + ", ".join(inventory["baseline_function_prerequisite_candidates"]))
         print(f"Extensions: {', '.join(inventory['extensions']) or 'none detected'}")
         print(f"Referenced roles: {', '.join(inventory['roles']) or 'none detected'}")
         print(f"Special-schema references: {len(inventory['special_references'])}")
