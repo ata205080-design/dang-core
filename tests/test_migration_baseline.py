@@ -88,3 +88,79 @@ def test_strict_gate_rejects_empty_active_placeholder(tmp_path, monkeypatch, cap
 
     assert main() == 1
     assert "active baseline source files are missing" in capsys.readouterr().out
+
+
+def test_strict_gate_rejects_ready_baseline_without_default_acl_contract(
+    tmp_path, monkeypatch, capsys
+):
+    from dang.database.migration_baseline import main
+
+    _write_manifest(tmp_path, deployment_status="ready")
+    baseline = tmp_path / "supabase" / "baseline" / "new-baseline.sql"
+    baseline.parent.mkdir(parents=True, exist_ok=True)
+    baseline.write_text(
+        "CREATE TABLE public.example (id uuid primary key);",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        sys, "argv", ["check_migration_baseline.py", "--strict", "--repo-root", str(tmp_path)]
+    )
+
+    assert main() == 1
+    assert "least-privilege default ACL revokes" in capsys.readouterr().out
+
+
+def test_strict_gate_accepts_explicit_least_privilege_default_acl_contract(
+    tmp_path, monkeypatch, capsys
+):
+    from dang.database.migration_baseline import main
+
+    _write_manifest(tmp_path, deployment_status="ready")
+    baseline = tmp_path / "supabase" / "baseline" / "new-baseline.sql"
+    baseline.parent.mkdir(parents=True, exist_ok=True)
+    baseline.write_text(
+        """
+        ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            REVOKE ALL ON TABLES FROM anon, authenticated;
+        ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated;
+        ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+            REVOKE ALL ON SEQUENCES FROM anon, authenticated;
+        """,
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        sys, "argv", ["check_migration_baseline.py", "--strict", "--repo-root", str(tmp_path)]
+    )
+
+    assert main() == 0
+    assert "Verified: separate deployment baseline artifact" in capsys.readouterr().out
+
+
+def test_default_acl_contract_in_comments_does_not_satisfy_gate(tmp_path):
+    from dang.database.migration_baseline import deployment_baseline_default_acl_error
+
+    _write_manifest(tmp_path, deployment_status="ready")
+    baseline = tmp_path / "supabase" / "baseline" / "new-baseline.sql"
+    baseline.parent.mkdir(parents=True, exist_ok=True)
+    baseline.write_text(
+        """
+        -- ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+        -- REVOKE ALL ON TABLES FROM anon, authenticated;
+        -- ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+        -- REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated;
+        -- ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+        -- REVOKE ALL ON SEQUENCES FROM anon, authenticated;
+        """,
+        encoding="utf-8",
+    )
+    manifest = {
+        "deployment_baseline": {
+            "status": "ready",
+            "path": "supabase/baseline/new-baseline.sql",
+        }
+    }
+
+    assert "least-privilege default ACL revokes" in deployment_baseline_default_acl_error(
+        tmp_path, manifest
+    )
