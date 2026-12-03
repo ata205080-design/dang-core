@@ -160,7 +160,11 @@ class SupabaseFirebaseMembershipResolver:
             role = row["role"]
         except (KeyError, TypeError, ValueError) as exc:
             raise ChatMembershipUnavailableError("Database membership record is invalid") from exc
-        if resolved_org != organization_id or role not in self._ROLES:
+        if (
+            resolved_org != organization_id
+            or not isinstance(role, str)
+            or role not in self._ROLES
+        ):
             raise ChatAuthorizationError("Active organization membership is required")
         return ChatPrincipal(
             user_id=firebase_uid,
