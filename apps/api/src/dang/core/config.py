@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     dang_firebase_project_id: str = ""
     dang_chat_memberships_json: str = "{}"
     dang_chat_gemini_model: str = "gemini-3.8-flash"
+    dang_chat_quota_redis_url: SecretStr = SecretStr("")
+    dang_chat_allow_in_memory_quota: bool = False
+    dang_chat_quota_requests_per_minute: int = 20
 
     dang_celery_enabled: bool = False
     dang_celery_broker_url: SecretStr = SecretStr("")
@@ -201,6 +204,7 @@ class Settings(BaseSettings):
         "dang_embedding_server_batch_size",
         "dang_embedding_port",
         "dang_audio_max_upload_bytes",
+        "dang_chat_quota_requests_per_minute",
     )
     @classmethod
     def validate_bounded_runtime_limits(cls, value: int, info) -> int:
@@ -235,6 +239,7 @@ class Settings(BaseSettings):
             "dang_embedding_server_batch_size": (1, 32),
             "dang_embedding_port": (1, 65535),
             "dang_audio_max_upload_bytes": (1024, 14 * 1024 * 1024),
+            "dang_chat_quota_requests_per_minute": (1, 600),
         }
         minimum, maximum = bounds[info.field_name]
         if not minimum <= value <= maximum:
@@ -273,6 +278,7 @@ class Settings(BaseSettings):
 
     @field_validator(
         "dang_audio_enabled",
+        "dang_chat_allow_in_memory_quota",
         "dang_celery_enabled",
         "dang_operation_worker_enabled",
         "dang_operation_scheduler_enabled",
