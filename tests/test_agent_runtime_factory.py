@@ -31,9 +31,13 @@ def configure_gemini(monkeypatch) -> None:
     monkeypatch.delenv("DANG_API_TARGETS_JSON", raising=False)
     monkeypatch.delenv("DANG_MCP_TARGETS_JSON", raising=False)
 
-def test_model_router_factory_requires_explicit_language_configuration(monkeypatch) -> None:
+def test_model_router_factory_requires_language_configuration_for_non_gemini_provider(
+    monkeypatch,
+) -> None:
     monkeypatch.setenv("DANG_LLM_GEMINI_API_KEY", "test-key")
     monkeypatch.setenv("DANG_LLM_GEMINI_MODEL", "gemini-test")
+    monkeypatch.setenv("DANG_LLM_OLLAMA_BASE_URL", "http://localhost:11434")
+    monkeypatch.setenv("DANG_LLM_OLLAMA_MODEL", "qwen-test")
     monkeypatch.delenv("DANG_LLM_LANGUAGES", raising=False)
     with pytest.raises(RuntimeError, match="DANG_LLM_LANGUAGES"):
         build_model_router_from_environment()
