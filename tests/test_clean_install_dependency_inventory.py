@@ -37,6 +37,23 @@ def test_scan_migration_finds_core_relations_functions_extensions_and_roles(tmp_
     assert "authenticated" in entry["roles"]
     assert "service_role" in entry["roles"]
     assert "auth.users" in entry["special_references"]
+    assert entry["auth_uid_call_count"] == 0
+    assert entry["auth_users_reference_count"] == 1
+
+
+def test_scan_migration_counts_auth_uid_calls_but_ignores_comments(tmp_path):
+    entry = scan_migration(
+        tmp_path / "20261203100000_example.sql",
+        """
+        -- SELECT auth.uid();
+        CREATE POLICY own_rows ON public.items
+            FOR SELECT TO authenticated USING (user_id = (SELECT auth.uid()));
+        SELECT auth.uid();
+        """,
+    )
+
+    assert entry["auth_uid_call_count"] == 2
+    assert entry["auth_users_reference_count"] == 0
 
 
 def test_scan_migration_does_not_promote_unqualified_sql_functions_to_tables(tmp_path):
