@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from dang.app import create_app
@@ -37,8 +38,6 @@ def test_firebase_gemini_chat_rejects_invalid_membership_configuration_at_startu
     monkeypatch.setenv("DANG_FIREBASE_PROJECT_ID", "dang-test-firebase")
     monkeypatch.setenv("DANG_LLM_GEMINI_API_KEY", "server-only-test-key")
     monkeypatch.setenv("DANG_CHAT_MEMBERSHIPS_JSON", '{"broken":')
-
-    import pytest
 
     with pytest.raises(RuntimeError, match="DANG_CHAT_MEMBERSHIPS_JSON is invalid"):
         create_app(supabase_client=object())
