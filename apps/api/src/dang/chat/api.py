@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import json
-from collections import defaultdict
+import time
+from collections import defaultdict, deque
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -25,17 +27,25 @@ class ChatRequest(BaseModel):
 
 
 class InMemoryChatQuota:
-    """Development-only process-local quota; replace with durable billing/quota service."""
+    """Development-only process-local sliding-window quota."""
 
     def __init__(self, *, requests_per_minute: int = 20) -> None:
+        if requests_per_minute < 1:
+            raise ValueError("requests_per_minute must be positive")
         self._limit = requests_per_minute
-        self._counts: dict[str, int] = defaultdict(int)
+        self._events: dict[str, deque[float]] = defaultdict(deque)
+        self._lock = asyncio.Lock()
 
     async def check(self, user_id: str, organization_id: str) -> None:
         key = f"{organization_id}:{user_id}"
-        self._counts[key] += 1
-        if self._counts[key] > self._limit:
-            raise ChatQuotaExceededError("Chat request quota exceeded")
+        now = time.monotonic()
+        async with self._lock:
+            events = self._events[key]
+            while events and now - events[0] >= 60:
+                events.popleft()
+            if len(events) >= self._limit:
+                raise ChatQuotaExceededError("Chat request quota exceeded")
+            events.append(now)
 
 
 def build_chat_router(*, verifier: Any, memberships: Any, quota: Any, gemini: Any) -> APIRouter:

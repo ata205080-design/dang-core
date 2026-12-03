@@ -47,6 +47,8 @@ class FirebaseTokenVerifier:
             )
         except Exception as exc:
             raise ChatAuthenticationError("Firebase ID token is invalid or expired") from exc
+        if not isinstance(claims, dict):
+            raise ChatAuthenticationError("Firebase token claims are invalid")
         uid = claims.get("uid") or claims.get("sub")
         if not isinstance(uid, str) or not uid.strip() or len(uid) > 128:
             raise ChatAuthenticationError("Firebase token has no valid UID")
