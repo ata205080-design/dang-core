@@ -5,11 +5,10 @@ import json
 import time
 from collections import defaultdict, deque
 from collections.abc import AsyncIterator
-from typing import Annotated, Any
+from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
 from dang.chat.auth import (
@@ -50,17 +49,17 @@ class InMemoryChatQuota:
 
 def build_chat_router(*, verifier: Any, memberships: Any, quota: Any, gemini: Any) -> APIRouter:
     router = APIRouter()
-    bearer = HTTPBearer(auto_error=False)
-
     @router.post("/v1/chat")
     async def chat(
         body: ChatRequest,
-        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)] = None,
+        request: Request,
     ):
-        if credentials is None or credentials.scheme.lower() != "bearer":
+        authorization = request.headers.get("authorization", "")
+        scheme, separator, token = authorization.partition(" ")
+        if not separator or scheme.lower() != "bearer" or not token.strip():
             raise HTTPException(status_code=401, detail="Bearer Firebase ID token required")
         try:
-            uid = await verifier.verify(credentials.credentials)
+            uid = await verifier.verify(token.strip())
             principal = await memberships.resolve(uid)
             await quota.check(principal.user_id, principal.organization_id)
         except ChatAuthenticationError as exc:
