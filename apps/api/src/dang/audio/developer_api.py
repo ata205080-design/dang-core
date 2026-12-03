@@ -61,9 +61,8 @@ class GeminiDeveloperAPI:
             mime_type = "audio/alaw"
             response_format.update({
                 "mime_type": mime_type,
-                "sample_rate": request.sample_rate_hz or 8000,
+                "sample_rate": sample_rate_hz,
             })
-            sample_rate_hz = request.sample_rate_hz or 8000
         elif request.audio_encoding == "MULAW":
             mime_type = "audio/mulaw"
             response_format.update({
