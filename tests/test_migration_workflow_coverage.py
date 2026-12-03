@@ -1,10 +1,15 @@
 import sys
 
-from dang.database.migration_workflow_coverage import check_workflow_coverage, main
+from dang.database.migration_workflow_coverage import (
+    check_sql_test_coverage,
+    check_workflow_coverage,
+    main,
+)
 
 
 def _layout(root):
     (root / "supabase/migrations").mkdir(parents=True)
+    (root / "supabase/tests").mkdir(parents=True)
     (root / ".github/workflows").mkdir(parents=True)
 
 
@@ -23,7 +28,7 @@ def test_all_migrations_must_be_referenced_by_a_workflow(tmp_path):
     assert stale == ()
 
 
-def test_stale_workflow_reference_is_rejected(tmp_path):
+def test_stale_workflow_migration_reference_is_rejected(tmp_path):
     _layout(tmp_path)
     (tmp_path / "supabase/migrations/20261201090000_first.sql").write_text("select 1;")
     (tmp_path / ".github/workflows/ci.yml").write_text(
@@ -37,11 +42,42 @@ def test_stale_workflow_reference_is_rejected(tmp_path):
     assert stale == ("20261202090000_removed.sql",)
 
 
-def test_coverage_gate_passes_for_complete_references(tmp_path, monkeypatch, capsys):
+def test_all_sql_contract_tests_must_be_referenced_by_a_workflow(tmp_path):
+    _layout(tmp_path)
+    (tmp_path / "supabase/tests/contract_one.sql").write_text("select 1;")
+    (tmp_path / "supabase/tests/contract_two.sql").write_text("select 2;")
+    (tmp_path / ".github/workflows/ci.yml").write_text(
+        "run: psql -f supabase/tests/contract_one.sql"
+    )
+
+    tests, missing, stale = check_sql_test_coverage(tmp_path)
+
+    assert len(tests) == 2
+    assert missing == ("contract_two.sql",)
+    assert stale == ()
+
+
+def test_stale_workflow_sql_test_reference_is_rejected(tmp_path):
+    _layout(tmp_path)
+    (tmp_path / "supabase/tests/contract_one.sql").write_text("select 1;")
+    (tmp_path / ".github/workflows/ci.yml").write_text(
+        "run: psql -f supabase/tests/contract_one.sql\n"
+        "run: psql -f supabase/tests/removed_contract.sql"
+    )
+
+    _, missing, stale = check_sql_test_coverage(tmp_path)
+
+    assert missing == ()
+    assert stale == ("removed_contract.sql",)
+
+
+def test_coverage_gate_passes_for_complete_migration_and_test_references(tmp_path, monkeypatch, capsys):
     _layout(tmp_path)
     (tmp_path / "supabase/migrations/20261201090000_first.sql").write_text("select 1;")
+    (tmp_path / "supabase/tests/contract_one.sql").write_text("select 1;")
     (tmp_path / ".github/workflows/ci.yaml").write_text(
-        "run: psql -f supabase/migrations/20261201090000_first.sql"
+        "run: psql -f supabase/migrations/20261201090000_first.sql\n"
+        "run: psql -f supabase/tests/contract_one.sql"
     )
     monkeypatch.setattr(
         sys, "argv",
@@ -49,7 +85,9 @@ def test_coverage_gate_passes_for_complete_references(tmp_path, monkeypatch, cap
     )
 
     assert main() == 0
-    assert "every active SQL migration is referenced" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "every active SQL migration is referenced" in output
+    assert "every SQL contract test is referenced" in output
 
 
 def test_malformed_migration_filename_fails_closed(tmp_path):
