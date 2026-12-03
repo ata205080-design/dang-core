@@ -17,7 +17,11 @@ def main() -> int:
     deployment["path"] = "supabase/baseline/clean_install_candidate_2026-12-03.sql"
     candidate_manifest["deployment_baseline"] = deployment
 
-    error = deployment_baseline_content_contract_error(repo_root, candidate_manifest)
+    error = deployment_baseline_content_contract_error(
+        repo_root,
+        candidate_manifest,
+        allow_non_authoritative_candidate=True,
+    )
     if error:
         print(f"BLOCKED: disposable clean-install candidate: {error}")
         return 1
