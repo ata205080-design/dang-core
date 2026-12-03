@@ -1,0 +1,41 @@
+name: gemini-smoke-test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gemini-smoke-test-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  gemini-smoke-test:
+    name: Gemini API-key smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout selected PR branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install project and SDK
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[google_genai]"
+
+      - name: Run independent Gemini checks
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DANG_CHAT_GEMINI_MODEL: gemini-3.8-flash
+          DANG_AUDIO_STT_MODEL: gemini-3.8-flash
+          DANG_AUDIO_TTS_MODEL: gemini-3.8-flash-tts
+        run: python scripts/gemini_smoke_test.py
