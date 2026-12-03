@@ -63,3 +63,29 @@ async def test_active_billing_catalog_rejects_oversized_or_invalid_payload():
     )
     with pytest.raises(ValueError, match="invalid or oversized"):
         await client.select_active_billing_plans(access_token="verified-user-token")
+
+
+@pytest.mark.asyncio
+async def test_new_secret_key_is_apikey_only_but_user_access_token_remains_bearer():
+    observed = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        observed.append(request)
+        return httpx.Response(200, json=[])
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="sb_secret_test_only_key",
+        transport=httpx.MockTransport(handler),
+    )
+    await client.rpc("resolve_firebase_chat_membership", {"p_firebase_uid": "uid"})
+    await client.rpc(
+        "resolve_firebase_chat_membership",
+        {"p_firebase_uid": "uid"},
+        access_token="verified-user-jwt",
+    )
+
+    assert observed[0].headers["apikey"] == "sb_secret_test_only_key"
+    assert "authorization" not in observed[0].headers
+    assert observed[1].headers["apikey"] == "sb_secret_test_only_key"
+    assert observed[1].headers["Authorization"] == "Bearer verified-user-jwt"
