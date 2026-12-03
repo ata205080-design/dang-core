@@ -67,7 +67,7 @@ class EnvironmentMembershipStub:
     Replace with the authoritative text-user_id membership table in the next phase.
     """
 
-    _ROLES: ClassVar[frozenset[str]] = frozenset(\n        {"owner", "admin", "manager", "operator", "viewer"}\n    )
+    _ROLES: ClassVar[frozenset[str]] = frozenset({"owner", "admin", "manager", "operator", "viewer"})
 
     def __init__(self, memberships: dict[str, dict[str, str]]) -> None:
         self._memberships = memberships
