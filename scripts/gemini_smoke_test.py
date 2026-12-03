@@ -133,9 +133,8 @@ async def main() -> int:
         except (APIError, httpx.HTTPError, RuntimeError, ValueError, OSError, TimeoutError) as exc:
             overall = False
             report("TTS", TTS_MODEL, exc)
-    finally:
-        if audio_client is not None:
-            await audio_client.close()
+    if audio_client is not None:
+        await audio_client.close()
 
     return 0 if overall else 1
 
