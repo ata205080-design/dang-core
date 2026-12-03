@@ -155,3 +155,25 @@ def test_scan_migration_inventories_sql_objects_and_security_controls(tmp_path):
     assert entry["default_privilege_statement_count"] == 1
     assert entry["security_definer_marker_count"] == 1
     assert entry["search_path_marker_count"] == 1
+
+
+def test_build_inventory_identifies_undefined_application_function_prerequisites(tmp_path):
+    migrations = tmp_path / "supabase/migrations"
+    migrations.mkdir(parents=True)
+    (migrations / "20261203100000_example.sql").write_text(
+        """
+        CREATE FUNCTION private.is_org_member(uuid) RETURNS boolean
+            LANGUAGE sql AS $$ SELECT true $$;
+        SELECT private.has_org_role('00000000-0000-0000-0000-000000000000', ARRAY['owner']);
+        SELECT auth.uid();
+        SELECT extensions.gen_random_uuid();
+        """,
+        encoding="utf-8",
+    )
+
+    inventory = build_inventory(tmp_path)
+
+    assert "private.has_org_role" in inventory["baseline_function_prerequisite_candidates"]
+    assert "private.is_org_member" not in inventory["baseline_function_prerequisite_candidates"]
+    assert "auth.uid" not in inventory["baseline_function_prerequisite_candidates"]
+    assert "extensions.gen_random_uuid" not in inventory["baseline_function_prerequisite_candidates"]
