@@ -8,6 +8,7 @@ from dang.chat.api import InMemoryChatQuota, build_chat_router
 from dang.chat.auth import (
     ChatAuthenticationError,
     ChatQuotaExceededError,
+    ChatQuotaUnavailableError,
     EnvironmentMembershipStub,
 )
 
@@ -102,6 +103,24 @@ async def test_chat_quota_is_checked_before_gemini():
             json={"message": "hello"},
         )
     assert response.status_code == 429
+    assert gemini.calls == []
+
+
+@pytest.mark.asyncio
+async def test_chat_returns_503_when_quota_backend_is_unavailable():
+    class UnavailableQuota:
+        async def check(self, user_id: str, organization_id: str) -> None:
+            raise ChatQuotaUnavailableError("Redis unavailable")
+
+    app, gemini = make_app(quota=UnavailableQuota())
+    async with await client_for(app) as client:
+        response = await client.post(
+            "/v1/chat",
+            headers={"Authorization": "Bearer valid-firebase-token"},
+            json={"message": "hello"},
+        )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Chat quota service is unavailable"
     assert gemini.calls == []
 
 
