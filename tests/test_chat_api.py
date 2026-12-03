@@ -160,7 +160,7 @@ def test_membership_json_rejects_oversized_input():
 
 
 def test_membership_json_rejects_non_object_root():
-    with pytest.raises(ValueError, match="JSON object"):
+    with pytest.raises(TypeError, match="JSON object"):
         EnvironmentMembershipStub.from_json("[]")
 
 
