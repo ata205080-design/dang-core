@@ -39,6 +39,13 @@ class GeminiDeveloperAPI:
         await asyncio.to_thread(self._client.close)
 
     async def synthesize(self, request: SpeechSynthesisRequest) -> SpeechSynthesisResult:
+        # Gemini 3.8 unary TTS currently returns a complete 24 kHz WAV file
+        # containing LINEAR16 PCM; do not silently ignore other requested formats.
+        if request.audio_encoding != "LINEAR16":
+            raise ValueError("Gemini Developer API TTS currently supports LINEAR16 WAV output only")
+        if request.sample_rate_hz not in (None, 24000):
+            raise ValueError("Gemini Developer API TTS currently returns 24000 Hz audio only")
+
         text_item = {
             "type": "text",
             "text": request.text,
