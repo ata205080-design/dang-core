@@ -3,8 +3,8 @@ from __future__ import annotations
 from uuid import uuid4
 
 import httpx
-from redis.asyncio import Redis
 from fastapi import FastAPI
+from redis.asyncio import Redis
 
 from dang.api.v1.router import build_api_v1_router
 from dang.audio.runtime import AudioRuntime, build_audio_runtime
