@@ -65,7 +65,7 @@ async def test_google_language_detector_is_open_vocabulary_and_metadata_only():
 
     async def handler(request):
         seen["payload"] = json.loads(request.content)
-        assert request.url.path.endswith("/models/gemini-3.1-flash-lite:generateContent")
+        assert request.url.path.endswith("/models/gemini-3.8-flash:generateContent")
         assert request.headers["x-goog-api-key"] == "test-google-key"
         return httpx.Response(
             200,
