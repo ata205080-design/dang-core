@@ -36,8 +36,18 @@ as $function$
     select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
 $function$;
 
+create or replace function auth.role()
+returns text
+language sql
+stable
+as $function$
+    select nullif(current_setting('request.jwt.claim.role', true), '');
+$function$;
+
 grant usage on schema auth, private to authenticated, service_role;
 grant execute on function auth.uid() to authenticated;
+
+grant execute on function auth.role() to authenticated, service_role;
 
 create table public.organizations (
     id uuid primary key,
