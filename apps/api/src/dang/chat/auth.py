@@ -21,6 +21,10 @@ class ChatQuotaExceededError(RuntimeError):
     pass
 
 
+class ChatQuotaUnavailableError(RuntimeError):
+    pass
+
+
 @dataclass(frozen=True)
 class ChatPrincipal:
     user_id: str
