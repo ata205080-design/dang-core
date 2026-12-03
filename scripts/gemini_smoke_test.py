@@ -2,9 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import wave
-from io import BytesIO
-
 import httpx
 
 from dang.audio.contracts import AudioInput, SpeechSynthesisRequest
@@ -36,13 +33,18 @@ async def main() -> int:
         async with httpx.AsyncClient(timeout=45) as client:
             chat = GeminiSSEClient(client, api_key=KEY, model=CHAT_MODEL)
             chunks = []
-            async for chunk in chat.stream("به فارسی فقط یک جمله کوتاه درباره همکاری بگو.", language="Persian"):
+            async for chunk in chat.stream(
+                "به فارسی فقط یک جمله کوتاه درباره همکاری بگو.",
+                language="Persian",
+            ):
                 if chunk.strip():
                     chunks.append(chunk)
             answer = "".join(chunks).strip()
             if not answer:
                 raise RuntimeError("Empty streamed answer")
-        print(f"LLM: PASS | model={CHAT_MODEL} | streamed_chars={len(answer)}")
+        print(
+            f"LLM: PASS | model={CHAT_MODEL} | streamed_chars={len(answer)}"
+        )
     except Exception as exc:
         overall = False
         report("LLM", CHAT_MODEL, exc)
@@ -50,16 +52,25 @@ async def main() -> int:
     # Check 2: API-key-only TTS. No Vertex/ADC fallback.
     audio_client = None
     try:
-        audio_client = GeminiDeveloperAPI(api_key=KEY, stt_model=STT_MODEL, tts_model=TTS_MODEL)
-        result = await audio_client.synthesize(SpeechSynthesisRequest(
-            text="سلام، به دستیار دنگ خوش آمدید.",
-            language="fa-IR", voice_name="Kore", model_id=TTS_MODEL,
-            audio_encoding="LINEAR16",
-        ))
+        audio_client = GeminiDeveloperAPI(
+            api_key=KEY, stt_model=STT_MODEL, tts_model=TTS_MODEL
+        )
+        result = await audio_client.synthesize(
+            SpeechSynthesisRequest(
+                text="سلام، به دستیار دنگ خوش آمدید.",
+                language="fa-IR",
+                voice_name="Kore",
+                model_id=TTS_MODEL,
+                audio_encoding="LINEAR16",
+            )
+        )
         if not result.audio:
             raise RuntimeError("Empty audio bytes")
         generated_audio, generated_mime = result.audio, result.mime_type
-        print(f"TTS: PASS | model={TTS_MODEL} | bytes={len(generated_audio)} | format={generated_mime}")
+        print(
+            f"TTS: PASS | model={TTS_MODEL} | bytes={len(generated_audio)} "
+            f"| format={generated_mime}"
+        )
     except Exception as exc:
         overall = False
         report("TTS", TTS_MODEL, exc)
