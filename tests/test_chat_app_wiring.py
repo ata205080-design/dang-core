@@ -91,9 +91,19 @@ def test_firebase_gemini_chat_uses_and_closes_redis_quota_client(monkeypatch):
 
     class RedisFactory:
         @staticmethod
-        def from_url(url, *, decode_responses):
+        def from_url(
+            url,
+            *,
+            decode_responses,
+            socket_connect_timeout,
+            socket_timeout,
+            health_check_interval,
+        ):
             assert url == "redis://redis.example:6379/2"
             assert decode_responses is True
+            assert socket_connect_timeout == 2
+            assert socket_timeout == 2
+            assert health_check_interval == 30
             return redis_client
 
     monkeypatch.setattr("dang.app.Redis", RedisFactory)
