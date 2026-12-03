@@ -3,7 +3,7 @@
 Date: 2026-12-03  
 Repository: `ata205080-design/dang-core`  
 Branch: `feature/firebase-gemini-chat-first`  
-Reviewed migration/application source head: `27ed4b7a00f0439171db124e201a97946cf83d3a` (later commits changed workflow/docs only)  
+Reviewed migration/application source head: `098e1039737b06d350cab330380062c9184f981d`  
 Scope: read-only source inspection of every active timestamped feature migration and selected application persistence adapters.
 
 ## Result
@@ -139,6 +139,16 @@ The reconstructed catalog candidate remains non-authoritative. Its known missing
 The newest migration, `20261202160000_dang_google_play_rtdn_binding_lookup.sql`, defines `resolve_google_play_subscription_binding(text,text)` as `SECURITY DEFINER` with a fixed `pg_catalog, public, auth` search path. It checks `auth.role() = 'service_role'`, bounds both lookup inputs, revokes EXECUTE from `PUBLIC`, `anon` and `authenticated`, and grants only `service_role`. The lookup is backed by the unique `(provider, provider_subscription_id)` subscription constraint and the partial unique Google Play product ID index.
 
 Its SQL contract test checks the effective EXECUTE privileges, correct tenant binding, product/subscription mismatch behavior, unknown subscriptions, malformed input, and denial for `anon` and `authenticated`. This is a positive source-level review; the workflow run on the latest head must still pass before it is treated as current CI evidence.
+
+## Latest branch-head CI evidence
+
+At branch head `098e1039737b06d350cab330380062c9184f981d` (2026-12-03), all three required CI workflows completed successfully:
+
+- Python Quality: run `47113809623` — `pytest -q`: 1,112 passed; SQL contract suite: 85 passed; Ruff completed successfully.
+- Squid Egress Proxy Runtime: run `47113809143` — native Squid configuration and live proxy security probes passed.
+- Google Play RTDN Ordering SQL: run `47113797191` — PostgreSQL RTDN ordering and binding lookup tests passed.
+
+The corresponding push-triggered runs for the same head also passed (`47113796790`, `47113796245`). This confirms the current branch head's automated test gates, but it does not approve the reconstructed database baseline or replace a single clean-install replay of the full migration sequence.
 
 ## CI migration coverage
 
