@@ -43,9 +43,19 @@ AS $function$
     SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid;
 $function$;
 
+CREATE OR REPLACE FUNCTION auth.role()
+RETURNS text
+LANGUAGE sql
+STABLE
+AS $function$
+    SELECT NULLIF(current_setting('request.jwt.claim.role', true), '');
+$function$;
+
 REVOKE ALL ON FUNCTION auth.uid() FROM PUBLIC, anon, service_role;
-GRANT USAGE ON SCHEMA auth TO authenticated;
+REVOKE ALL ON FUNCTION auth.role() FROM PUBLIC, anon, authenticated;
+GRANT USAGE ON SCHEMA auth TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated;
+GRANT EXECUTE ON FUNCTION auth.role() TO service_role;
 
 ALTER TABLE auth.users OWNER TO postgres;
 ALTER FUNCTION auth.uid() OWNER TO postgres;
