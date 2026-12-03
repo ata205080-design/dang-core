@@ -90,7 +90,7 @@ class SpeechSynthesisRequest:
     language: str = "auto"
     voice_name: str = "Kore"
     style_prompt: str = ""
-    model_id: str = "gemini-3.8-flash-lite-tts"
+    model_id: str = "gemini-3.8-flash-tts"
     audio_encoding: str = "LINEAR16"
     sample_rate_hz: int | None = None
 
