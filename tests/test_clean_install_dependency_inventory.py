@@ -39,6 +39,18 @@ def test_scan_migration_finds_core_relations_functions_extensions_and_roles(tmp_
     assert "auth.users" in entry["special_references"]
 
 
+def test_scan_migration_does_not_promote_unqualified_sql_functions_to_tables(tmp_path):
+    entry = scan_migration(
+        tmp_path / "20261203100000_example.sql",
+        """
+        SELECT * FROM public.organization_members;
+        SELECT * FROM jsonb_array_elements('[1, 2]'::jsonb);
+        """,
+    )
+    assert "public.organization_members" in entry["relations"]
+    assert "public.jsonb_array_elements" not in entry["relations"]
+
+
 def test_scan_migration_ignores_comment_only_relation_references(tmp_path):
     entry = scan_migration(
         tmp_path / "20261203100000_example.sql",
