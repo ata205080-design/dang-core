@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import os
+import wave
 from pathlib import Path
 
 import httpx
@@ -126,9 +128,24 @@ async def main() -> int:
                 raise RuntimeError("Empty audio bytes")
             if result.mime_type != "audio/wav":
                 raise ValueError(f"Expected WAV, received {result.mime_type}")
+            try:
+                with wave.open(io.BytesIO(result.audio), "rb") as wav_file:
+                    channels = wav_file.getnchannels()
+                    sample_width = wav_file.getsampwidth()
+                    sample_rate = wav_file.getframerate()
+                    frame_count = wav_file.getnframes()
+            except (wave.Error, EOFError) as exc:
+                raise RuntimeError("Gemini TTS returned an invalid WAV container") from exc
+            if (channels, sample_width, sample_rate) != (1, 2, 24000) or frame_count <= 0:
+                raise RuntimeError(
+                    "Expected non-empty mono 16-bit 24000 Hz WAV output; "
+                    f"received channels={channels}, width={sample_width}, "
+                    f"sample_rate={sample_rate}, frames={frame_count}"
+                )
             print(
                 f"TTS: PASS | model={TTS_MODEL} | bytes={len(result.audio)} "
-                f"| format={result.mime_type}"
+                f"| format={result.mime_type} | sample_rate={sample_rate} "
+                f"| frames={frame_count}"
             )
         except (APIError, httpx.HTTPError, RuntimeError, ValueError, OSError, TimeoutError) as exc:
             overall = False
