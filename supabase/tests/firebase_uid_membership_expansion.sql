@@ -139,6 +139,15 @@ BEGIN
         RAISE EXCEPTION 'cross-organization Firebase membership lookup was not denied';
     END IF;
 
+    PERFORM pg_catalog.set_config('request.jwt.claim.role', 'authenticated', true);
+    BEGIN
+        PERFORM 1 FROM public.resolve_firebase_chat_membership(v_uid, v_org_id);
+        RAISE EXCEPTION 'authenticated JWT role unexpectedly executed the service-only resolver';
+    EXCEPTION WHEN insufficient_privilege THEN
+        NULL;
+    END;
+    PERFORM pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
+
     UPDATE public.organization_members
        SET status = 'suspended'
      WHERE organization_id = v_org_id
