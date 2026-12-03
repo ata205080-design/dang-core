@@ -7,9 +7,8 @@ from dataclasses import dataclass
 from typing import Any, ClassVar, Protocol
 from uuid import UUID
 
-import httpx
-
 import firebase_admin
+import httpx
 from firebase_admin import auth as firebase_auth
 
 
@@ -177,8 +176,8 @@ class EnvironmentMembershipStub:
     """Temporary server-side allow-list; never accepts tenant or role from request data.
 
     DANG_CHAT_MEMBERSHIPS_JSON format:
-    {"firebase-uid":{"organization_id":"org-id","role":"owner"}}
-    Replace with the authoritative text-user_id membership table in the next phase.
+    {"firebase-uid":{"organization_id":"00000000-0000-4000-8000-000000000001","role":"owner"}}
+    Test-only compatibility path; production uses SupabaseFirebaseMembershipResolver.
     """
 
     _ROLES: ClassVar[frozenset[str]] = frozenset({"owner", "admin", "manager", "operator", "viewer"})
