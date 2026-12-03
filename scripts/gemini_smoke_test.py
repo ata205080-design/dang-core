@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import httpx
 import os
 
-import httpx
+from google.genai.errors import APIError
 
 from dang.audio.contracts import AudioInput, SpeechSynthesisRequest
 from dang.audio.developer_api import GeminiDeveloperAPI
@@ -46,7 +47,7 @@ async def main() -> int:
         print(
             f"LLM: PASS | model={CHAT_MODEL} | streamed_chars={len(answer)}"
         )
-    except Exception as exc:  # noqa: BLE001 - isolate provider failures and continue checks
+    except (APIError, httpx.HTTPError, RuntimeError, ValueError, OSError, TimeoutError) as exc:
         overall = False
         report("LLM", CHAT_MODEL, exc)
 
@@ -72,7 +73,7 @@ async def main() -> int:
             f"TTS: PASS | model={TTS_MODEL} | bytes={len(generated_audio)} "
             f"| format={generated_mime}"
         )
-    except Exception as exc:  # noqa: BLE001 - isolate provider failures and continue checks
+    except (APIError, httpx.HTTPError, RuntimeError, ValueError, OSError, TimeoutError) as exc:
         overall = False
         report("TTS", TTS_MODEL, exc)
 
@@ -88,7 +89,7 @@ async def main() -> int:
         if not transcript:
             raise RuntimeError("Empty transcript")
         print(f"STT: PASS | model={STT_MODEL} | transcript={transcript[:40]}")
-    except Exception as exc:  # noqa: BLE001 - isolate provider failures and continue checks
+    except (APIError, httpx.HTTPError, RuntimeError, ValueError, OSError, TimeoutError) as exc:
         overall = False
         report("STT", STT_MODEL, exc)
     finally:
