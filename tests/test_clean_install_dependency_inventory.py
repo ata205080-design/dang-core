@@ -162,8 +162,11 @@ def test_build_inventory_identifies_undefined_application_function_prerequisites
     migrations.mkdir(parents=True)
     (migrations / "20261203100000_example.sql").write_text(
         """
+        CREATE TABLE public.agent_runs (
+            organization_id uuid REFERENCES public.organizations(id)
+        );
         CREATE FUNCTION private.is_org_member(uuid) RETURNS boolean
-            LANGUAGE sql AS $$ SELECT true $$;
+            LANGUAGE sql AS $ SELECT true $;
         SELECT private.has_org_role('00000000-0000-0000-0000-000000000000', ARRAY['owner']);
         SELECT auth.uid();
         SELECT extensions.gen_random_uuid();
