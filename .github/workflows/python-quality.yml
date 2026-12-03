@@ -245,4 +245,7 @@ jobs:
       - name: Report active migration inventory and new-baseline readiness
         if: always()
         run: python scripts/check_migration_baseline.py
+      - name: Inventory clean-install baseline SQL dependencies (heuristic)
+        if: always()
+        run: python scripts/audit_clean_install_dependencies.py
 
