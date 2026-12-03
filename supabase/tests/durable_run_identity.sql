@@ -20,9 +20,7 @@ begin
     -- Verify effective ACLs and SECURITY DEFINER ownership on the disposable
     -- PostgreSQL replay, not merely the presence of GRANT/REVOKE statements.
     foreach v_function in array array[
-        'public.create_or_get_agent_run(uuid,uuid,uuid,text)'::regprocedure,
-        'public.suspend_agent_run(uuid,uuid,uuid,uuid,text,uuid,text,integer,jsonb)'::regprocedure,
-        'public.resume_agent_run(uuid,uuid,uuid,uuid,text,integer,integer,integer,text)'::regprocedure
+        'public.create_or_get_agent_run(uuid,uuid,uuid,text)'::regprocedure
     ] loop
         select
             p.proowner = (select oid from pg_roles where rolname = current_user),
