@@ -30,8 +30,8 @@ class InMemoryChatQuota:
     """Development-only process-local sliding-window quota."""
 
     def __init__(self, *, requests_per_minute: int = 20) -> None:
-        if requests_per_minute < 1:
-            raise ValueError("requests_per_minute must be positive")
+        if requests_per_minute < 0:
+            raise ValueError("requests_per_minute must not be negative")
         self._limit = requests_per_minute
         self._events: dict[str, deque[float]] = defaultdict(deque)
         self._lock = asyncio.Lock()
