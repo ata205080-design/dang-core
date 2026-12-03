@@ -29,6 +29,55 @@ def _write_manifest(repo_root, *, active=None, deployment_status="not_ready"):
     (repo_root / "supabase" / "migrations").mkdir(parents=True, exist_ok=True)
 
 
+def _write_baseline_sql(
+    repo_root, *, include_default_acls=True, exclude_tables=None, extra=""
+):
+    tables = (
+        "agent_runs",
+        "agents",
+        "audit_events",
+        "conversations",
+        "departments",
+        "knowledge_chunks",
+        "knowledge_documents",
+        "messages",
+        "organization_members",
+        "organizations",
+        "profiles",
+        "tool_registry",
+        "user_settings",
+        "workflow_registry",
+    )
+    excluded = set(exclude_tables or ())
+    statements = [
+        "CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;",
+        "CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions;",
+    ]
+    for table in tables:
+        if table not in excluded:
+            statements.append(f"CREATE TABLE public.{table} (id uuid primary key);")
+            statements.append(
+                f"ALTER TABLE public.{table} ENABLE ROW LEVEL SECURITY;"
+            )
+    if include_default_acls:
+        statements.extend(
+            [
+                "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
+                "REVOKE ALL ON TABLES FROM anon, authenticated, service_role;",
+                "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
+                "REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated, service_role;",
+                "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
+                "REVOKE ALL ON SEQUENCES FROM anon, authenticated, service_role;",
+            ]
+        )
+    if extra:
+        statements.append(extra)
+    baseline = repo_root / "supabase" / "baseline" / "new-baseline.sql"
+    baseline.parent.mkdir(parents=True, exist_ok=True)
+    baseline.write_text("\n".join(statements), encoding="utf-8")
+    return baseline
+
+
 def test_legacy_history_does_not_block_active_development(tmp_path, monkeypatch, capsys):
     from dang.database.migration_baseline import main
 
@@ -96,12 +145,7 @@ def test_strict_gate_rejects_ready_baseline_without_default_acl_contract(
     from dang.database.migration_baseline import main
 
     _write_manifest(tmp_path, deployment_status="ready")
-    baseline = tmp_path / "supabase" / "baseline" / "new-baseline.sql"
-    baseline.parent.mkdir(parents=True, exist_ok=True)
-    baseline.write_text(
-        "CREATE TABLE public.example (id uuid primary key);",
-        encoding="utf-8",
-    )
+    _write_baseline_sql(tmp_path, include_default_acls=False)
     monkeypatch.setattr(
         sys, "argv", ["check_migration_baseline.py", "--strict", "--repo-root", str(tmp_path)]
     )
@@ -116,19 +160,7 @@ def test_strict_gate_accepts_explicit_least_privilege_default_acl_contract(
     from dang.database.migration_baseline import main
 
     _write_manifest(tmp_path, deployment_status="ready")
-    baseline = tmp_path / "supabase" / "baseline" / "new-baseline.sql"
-    baseline.parent.mkdir(parents=True, exist_ok=True)
-    baseline.write_text(
-        """
-        ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-            REVOKE ALL ON TABLES FROM anon, authenticated, service_role;
-        ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-            REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated, service_role;
-        ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-            REVOKE ALL ON SEQUENCES FROM anon, authenticated, service_role;
-        """,
-        encoding="utf-8",
-    )
+    _write_baseline_sql(tmp_path)
     monkeypatch.setattr(
         sys, "argv", ["check_migration_baseline.py", "--strict", "--repo-root", str(tmp_path)]
     )
@@ -138,21 +170,20 @@ def test_strict_gate_accepts_explicit_least_privilege_default_acl_contract(
 
 
 def test_default_acl_contract_in_comments_does_not_satisfy_gate(tmp_path):
-    from dang.database.migration_baseline import deployment_baseline_default_acl_error
+    from dang.database.migration_baseline import deployment_baseline_content_contract_error
 
     _write_manifest(tmp_path, deployment_status="ready")
-    baseline = tmp_path / "supabase" / "baseline" / "new-baseline.sql"
-    baseline.parent.mkdir(parents=True, exist_ok=True)
-    baseline.write_text(
-        """
-        -- ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-        -- REVOKE ALL ON TABLES FROM anon, authenticated, service_role;
-        -- ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-        -- REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated, service_role;
-        -- ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-        -- REVOKE ALL ON SEQUENCES FROM anon, authenticated, service_role;
-        """,
-        encoding="utf-8",
+    _write_baseline_sql(
+        tmp_path,
+        include_default_acls=False,
+        extra=(
+            "-- ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public\\n"
+            "-- REVOKE ALL ON TABLES FROM anon, authenticated, service_role;\\n"
+            "-- ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public\\n"
+            "-- REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated, service_role;\\n"
+            "-- ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public\\n"
+            "-- REVOKE ALL ON SEQUENCES FROM anon, authenticated, service_role;"
+        ),
     )
     manifest = {
         "deployment_baseline": {
@@ -161,6 +192,6 @@ def test_default_acl_contract_in_comments_does_not_satisfy_gate(tmp_path):
         }
     }
 
-    assert "least-privilege default ACL revokes" in deployment_baseline_default_acl_error(
+    assert "least-privilege default ACL revokes" in deployment_baseline_content_contract_error(
         tmp_path, manifest
     )
