@@ -3,10 +3,10 @@ from __future__ import annotations
 import asyncio
 import json
 from dataclasses import dataclass
-from typing import ClassVar, Protocol
+from typing import Any, Callable, ClassVar, Protocol
 
-from google.auth.transport.requests import Request as GoogleAuthRequest
-from google.oauth2 import id_token
+import firebase_admin
+from firebase_admin import auth as firebase_auth
 
 
 class ChatAuthenticationError(RuntimeError):
@@ -14,6 +14,10 @@ class ChatAuthenticationError(RuntimeError):
 
 
 class ChatAuthorizationError(RuntimeError):
+    pass
+
+
+class ChatAuthenticationUnavailableError(RuntimeError):
     pass
 
 
@@ -33,25 +37,57 @@ class ChatPrincipal:
 
 
 class FirebaseTokenVerifier:
-    """Verify Firebase ID tokens against the configured Firebase project."""
+    """Verify Firebase ID tokens and reject disabled or revoked Firebase users."""
 
-    def __init__(self, project_id: str) -> None:
+    def __init__(
+        self,
+        project_id: str,
+        *,
+        app_factory: Callable[[str], Any] | None = None,
+        token_verifier: Callable[..., dict[str, Any]] | None = None,
+    ) -> None:
         if not project_id or project_id.strip() != project_id:
             raise ValueError("Firebase project ID must be non-empty and trimmed")
         self._project_id = project_id
+        self._app_factory = app_factory or self._get_or_create_app
+        self._token_verifier = token_verifier or firebase_auth.verify_id_token
+        self._app: Any | None = None
+
+    @staticmethod
+    def _get_or_create_app(project_id: str) -> Any:
+        app_name = f"dang-chat-{project_id}"
+        try:
+            return firebase_admin.get_app(app_name)
+        except ValueError:
+            return firebase_admin.initialize_app(
+                options={"projectId": project_id},
+                name=app_name,
+            )
 
     async def verify(self, token: str) -> str:
         if not token or len(token) > 16_384:
             raise ChatAuthenticationError("Firebase ID token is invalid")
         try:
+            if self._app is None:
+                self._app = self._app_factory(self._project_id)
             claims = await asyncio.to_thread(
-                id_token.verify_firebase_token,
+                self._token_verifier,
                 token,
-                GoogleAuthRequest(),
-                audience=self._project_id,
+                app=self._app,
+                check_revoked=True,
             )
+        except (
+            firebase_auth.InvalidIdTokenError,
+            firebase_auth.RevokedIdTokenError,
+            firebase_auth.UserDisabledError,
+        ) as exc:
+            raise ChatAuthenticationError(
+                "Firebase ID token is invalid, expired, revoked, or disabled"
+            ) from exc
         except Exception as exc:
-            raise ChatAuthenticationError("Firebase ID token is invalid or expired") from exc
+            raise ChatAuthenticationUnavailableError(
+                "Firebase token verification is temporarily unavailable"
+            ) from exc
         if not isinstance(claims, dict):
             raise ChatAuthenticationError("Firebase token claims are invalid")
         uid = claims.get("uid") or claims.get("sub")
