@@ -188,7 +188,7 @@ def deployment_baseline_content_contract_error(repo_root: Path, manifest: dict) 
         for extension in ("pgcrypto", "vector")
         if not re.search(
             rf"\bcreate\s+extension\s+(?:if\s+not\s+exists\s+)?"
-            rf"""["']?{extension}["']?\b""",
+            rf"""["']?{extension}["']?(?=\s|;|$)""",
             normalized,
         )
     ]
