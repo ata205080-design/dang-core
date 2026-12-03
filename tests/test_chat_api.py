@@ -143,3 +143,32 @@ async def test_membership_allowlist_copies_validated_entries():
 
     principal = await stub.resolve("firebase-uid-123")
     assert principal.role == "operator"
+
+
+def test_membership_json_rejects_duplicate_keys():
+    raw = (
+        '{"firebase-uid":{"organization_id":"org-alpha","role":"viewer"},'
+        '"firebase-uid":{"organization_id":"org-victim","role":"owner"}}'
+    )
+    with pytest.raises(ValueError, match="duplicate keys"):
+        EnvironmentMembershipStub.from_json(raw)
+
+
+def test_membership_json_rejects_oversized_input():
+    with pytest.raises(ValueError, match="64 KiB"):
+        EnvironmentMembershipStub.from_json(" " * 65_537)
+
+
+def test_membership_json_rejects_non_object_root():
+    with pytest.raises(ValueError, match="JSON object"):
+        EnvironmentMembershipStub.from_json("[]")
+
+
+def test_membership_json_parses_valid_allowlist():
+    stub = EnvironmentMembershipStub.from_json(
+        '{"firebase-uid-123":{"organization_id":"org-alpha","role":"operator"}}'
+    )
+    assert stub._memberships["firebase-uid-123"] == {
+        "organization_id": "org-alpha",
+        "role": "operator",
+    }
