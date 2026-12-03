@@ -70,8 +70,7 @@ def _write_baseline_sql(
                     "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
                     "REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated, service_role;"
                 ),
-                "ALTER DEFAULT PRIVILEGES FOR ROLE postgres "
-                "REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;",
+                "ALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;",
                 (
                     "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
                     "REVOKE ALL ON SEQUENCES FROM anon, authenticated, service_role;"
