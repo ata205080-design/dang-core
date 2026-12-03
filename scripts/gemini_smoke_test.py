@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import asyncio
-import httpx
 import os
+
+import httpx
 
 from google.genai.errors import APIError
 
