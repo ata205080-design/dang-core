@@ -93,6 +93,26 @@ Before an authoritative baseline can be authored:
 5. Verify the `vector` and `pgcrypto` platform prerequisites in a fresh disposable Supabase-compatible environment.
 6. Replay the separate authoritative baseline followed by all 53 ordered feature migrations in a clean PostgreSQL 17 test database, then run catalog, RLS, effective-grant and tenant-isolation parity checks.
 
+## 7. Supabase advisor findings (read-only)
+
+Security advisor findings at 2026-12-03 16:42 UTC:
+- One warning: `public.create_organization(text,text)` is SECURITY DEFINER and executable by `authenticated`.
+- One warning: Supabase Auth leaked-password protection is disabled.
+
+The SECURITY DEFINER finding was inspected with a read-only `pg_get_functiondef` query:
+- Owner is `postgres`.
+- `search_path` is fixed to `pg_catalog, public`.
+- Function checks `auth.uid()` and raises an authentication-required exception when it is null.
+- It creates the organization with `created_by = auth.uid()` and adds that same UID as owner.
+- Effective EXECUTE is true for `authenticated` and `service_role`, false for `anon`.
+- `anon` and `authenticated` do not have CREATE on the public schema.
+
+This appears to be an intentionally exposed authenticated organization-creation RPC rather than an anonymous entry point. Keep it as an explicit reviewed exception in the function allowlist and retain tests for missing identity, spoofed actor, and owner assignment. The advisor warning is not silently suppressed.
+
+The leaked-password-protection warning is an Auth configuration issue, not a SQL migration. It remains open for an explicit dashboard/configuration decision; no Auth setting was changed.
+
+Performance advisor reported 21 unused indexes. This is informational only: the project is still at low usage and these indexes must not be dropped without workload evidence and query-plan review.
+
 ## Gate
 
 **Phase 233 read-only canonical inventory: PASS.**
