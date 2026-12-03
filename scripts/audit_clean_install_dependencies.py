@@ -9,6 +9,10 @@ from pathlib import Path
 MIGRATION_NAME = re.compile(r"^[0-9]{14}_[a-z0-9_]+\.sql$")
 IDENT = r'"?[a-zA-Z_][a-zA-Z0-9_$]*"?'
 QUALIFIED = rf'(?:(?P<schema>{IDENT})\s*\.\s*)?(?P<name>{IDENT})'
+KNOWN_SCHEMA_QUALIFIED = (
+    rf'(?P<schema>"?(?:public|private|auth|storage|extensions|pg_catalog|information_schema)"?)'
+    rf'\s*\.\s*(?P<name>{IDENT})'
+)
 
 CREATE_TABLE_PATTERN = re.compile(
     rf"\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?{QUALIFIED}",
@@ -26,7 +30,14 @@ RELATION_PATTERNS = (
     re.compile(rf"\bCREATE\s+(?:UNIQUE\s+)?INDEX\b[^;]*?\bON\s+{QUALIFIED}", re.IGNORECASE | re.DOTALL),
     re.compile(rf"\bCREATE\s+TRIGGER\b[^;]*?\bON\s+{QUALIFIED}", re.IGNORECASE | re.DOTALL),
     re.compile(rf"\bCREATE\s+POLICY\b[^;]*?\bON\s+{QUALIFIED}", re.IGNORECASE | re.DOTALL),
-    re.compile(rf"\b(?:FROM|JOIN|INTO|UPDATE|TRUNCATE\s+TABLE)\s+{QUALIFIED}", re.IGNORECASE),
+    re.compile(
+        rf"\b(?:FROM|JOIN|INTO|UPDATE|TRUNCATE\s+TABLE)\s+{KNOWN_SCHEMA_QUALIFIED}",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        rf"\b(?:GRANT|REVOKE)\b[^;]*?\bON\s+TABLE\s+{KNOWN_SCHEMA_QUALIFIED}",
+        re.IGNORECASE | re.DOTALL,
+    ),
 )
 FUNCTION_PATTERN = re.compile(
     rf"\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+{QUALIFIED}", re.IGNORECASE
