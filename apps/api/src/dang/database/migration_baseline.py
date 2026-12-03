@@ -125,6 +125,50 @@ def deployment_baseline_source_error(repo_root: Path, manifest: dict) -> str | N
     return None
 
 
+def deployment_baseline_default_acl_error(repo_root: Path, manifest: dict) -> str | None:
+    """Require least-privilege default ACLs before a deployment baseline can be ready."""
+    deployment = manifest["deployment_baseline"]
+    if deployment["status"] != "ready":
+        return None
+    raw_path = deployment.get("path")
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        return "ready deployment baseline must declare a relative source path"
+    path = (repo_root / raw_path).resolve()
+    if not path.is_file():
+        return f"deployment baseline source is missing: {raw_path}"
+    try:
+        sql = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return f"deployment baseline source is unreadable: {raw_path}"
+
+    # Remove comments so documentation cannot satisfy the executable ACL contract.
+    sql = re.sub(r"/\\*.*?\\*/", "", sql, flags=re.DOTALL)
+    sql = re.sub(r"(?m)--[^\\n]*", "", sql)
+    normalized = re.sub(r"\\s+", " ", sql).lower()
+    required = {
+        "tables": re.compile(
+            r"alter default privileges for role postgres in schema public "
+            r"revoke all on tables from [^;]*\\banon\\b[^;]*\\bauthenticated\\b[^;]*;"
+        ),
+        "functions": re.compile(
+            r"alter default privileges for role postgres in schema public "
+            r"revoke execute on functions from [^;]*\\bpublic\\b[^;]*"
+            r"\\banon\\b[^;]*\\bauthenticated\\b[^;]*;"
+        ),
+        "sequences": re.compile(
+            r"alter default privileges for role postgres in schema public "
+            r"revoke all on sequences from [^;]*\\banon\\b[^;]*\\bauthenticated\\b[^;]*;"
+        ),
+    }
+    missing = [object_type for object_type, pattern in required.items() if not pattern.search(normalized)]
+    if missing:
+        return (
+            "deployment baseline is missing explicit least-privilege default ACL revokes "
+            "for: " + ", ".join(missing)
+        )
+    return None
+
+
 def migration_source_inventory(repo_root: Path) -> tuple[tuple[str, str], ...]:
     """Return timestamp-ordered active SQL sources, rejecting ambiguous filenames."""
     migrations_dir = repo_root / "supabase/migrations"
@@ -164,6 +208,7 @@ def main() -> int:
         inventory = migration_source_inventory(args.repo_root)
         missing = missing_active_baseline_sources(args.repo_root)
         deployment_source_error = deployment_baseline_source_error(args.repo_root, manifest)
+        default_acl_error = deployment_baseline_default_acl_error(args.repo_root, manifest)
     except (FileNotFoundError, ValueError, TypeError, json.JSONDecodeError) as exc:
         print(f"BLOCKED: {exc}")
         return 1
@@ -185,6 +230,10 @@ def main() -> int:
 
     if deployment_source_error:
         print(f"BLOCKED: {deployment_source_error}")
+        return 1 if args.strict else 0
+
+    if default_acl_error:
+        print(f"BLOCKED: {default_acl_error}")
         return 1 if args.strict else 0
 
     if deployment["status"] != "ready":
