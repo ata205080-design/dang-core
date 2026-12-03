@@ -34,8 +34,8 @@ def test_settings_can_be_constructed_without_loading_process_environment() -> No
     assert settings.dang_llm_preferred_providers == "gemini,ollama,openai"
     assert settings.dang_llm_allow_cloud is True
     assert settings.google_cloud_region == ""
-    assert settings.dang_audio_stt_model == "gemini-3.5-transcribe"
-    assert settings.dang_audio_tts_model == "gemini-3.8-flash-lite-tts"
+    assert settings.dang_audio_stt_model == "gemini-3.8-flash"
+    assert settings.dang_audio_tts_model == "gemini-3.8-flash-tts"
     assert settings.dang_audio_max_upload_bytes == 14 * 1024 * 1024
     assert settings.dang_embedding_device == "cpu"
     assert settings.dang_embedding_max_length == 1024
