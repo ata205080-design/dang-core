@@ -10,8 +10,9 @@ This module adds audio contracts and Google-only adapters. It does not add phone
 | Speech-to-text | Gemini 3.5 Transcribe (`gemini-3.5-transcribe`) | Agent Platform GenerateContent API | Adapter implemented for prerecorded audio; auto language detection, optional word timestamps and diarization; requires Google Cloud ADC |
 | Speech-to-text fallback | Chirp 3 (`chirp_3`) | Cloud Speech-to-Text V2 | Adapter implemented for synchronous short audio; requires Google Cloud ADC |
 | Real-time speech-to-text | Gemini 3.5 Transcribe Live (`gemini-3.5-transcribe-live`) | Agent Platform Gemini Live API | WebSocket session adapter implemented using Google Gen AI SDK; requires `google_genai` extra and ADC |
-| Text-to-speech | Gemini 3.8 Flash-Lite TTS (`gemini-3.8-flash-lite-tts`) | Agent Platform GenerateContent API | Adapter implemented; GA, optimized for high throughput and low latency |
-| Higher-fidelity TTS | Gemini 3.8 Flash TTS (`gemini-3.8-flash-tts`) | Agent Platform GenerateContent API | Adapter implemented; GA, supports expressive and multi-speaker generation |
+| Text-to-speech | Gemini 3.8 Flash TTS (`gemini-3.8-flash-tts`) | Gemini Developer API Interactions API (`v1beta`) | API-key adapter implemented; available on the Gemini API free tier subject to account/model quotas |
+| Text-to-speech (Cloud) | Gemini 3.8 Flash-Lite TTS (`gemini-3.8-flash-lite-tts`) | Agent Platform GenerateContent API | ADC adapter implemented; GA, optimized for high throughput and low latency |
+| Higher-fidelity TTS (Cloud) | Gemini 3.8 Flash TTS (`gemini-3.8-flash-tts`) | Agent Platform GenerateContent API | ADC adapter implemented; GA, supports expressive and multi-speaker generation |
 | Legacy TTS | Gemini 2.5 Flash / Pro TTS | Cloud Text-to-Speech API | Adapter implemented; retain only where the Cloud TTS API/model is required |
 | Real-time audio-to-audio | Gemini 3.8 Live (`gemini-3.8-live`) | Agent Platform Gemini Live API over WebSocket | Bidirectional audio session adapter implemented; requires `google_genai` extra and ADC |
 
@@ -62,10 +63,10 @@ pip install -e ".[google_cloud,google_genai]"
 
 Set server-side configuration:
 
-- `GEMINI_API_KEY` for Gemini audio understanding.
+- `GEMINI_API_KEY` for Gemini audio understanding and Gemini Developer API TTS.
 - `GOOGLE_CLOUD_PROJECT` for Gemini Enterprise Agent Platform, Cloud Speech-to-Text, and legacy Cloud Text-to-Speech.
 - `GOOGLE_CLOUD_REGION` must be `global`, `us`, or `eu` for Gemini 3.5 Transcribe and Gemini 3.8 TTS. The EU endpoint uses `aiplatform.eu.rep.googleapis.com`.
-- Enable the Gemini Enterprise API and billing for Gemini 3.5 Transcribe and Gemini 3.8 TTS. Enable Speech-to-Text V2 only when using the Chirp 3 fallback. Enable Cloud Text-to-Speech only when using the legacy Gemini 2.5 TTS adapter.
+- Enable the Gemini Enterprise API and billing for Agent Platform Gemini 3.5 Transcribe and Agent Platform TTS. The Gemini Developer API TTS route uses `GEMINI_API_KEY` through Interactions API `v1beta`; it does not require Google Cloud ADC or Cloud Billing, but free-tier access and quotas depend on the Gemini API account and model availability. Enable Speech-to-Text V2 only when using the Chirp 3 fallback. Enable Cloud Text-to-Speech only when using the legacy Gemini 2.5 TTS adapter.
 - Configure Application Default Credentials (ADC) using an attached service account or a managed workload identity. Do not store service-account JSON in source control.
 
 The Cloud adapters obtain short-lived OAuth access tokens through ADC. No static access token is stored in the repository.
@@ -85,7 +86,7 @@ The Cloud adapters obtain short-lived OAuth access tokens through ADC. No static
 - Gemini 3.8 Live now has a stateful WebSocket session adapter with setup handshake, 16 kHz PCM input, 24 kHz PCM output, interim/final input transcripts, output transcripts, interruption events, and turn-complete events. The adapter is tested with a mocked SDK session; a live Google credential/API integration test remains outstanding.
 - The Gemini Live session adapter does not expose function calling or session resumption yet. The `/v1/audio/live` route provides authenticated bidirectional audio, but live credential/region tests, connection quotas, rate limiting and operational monitoring remain production gates.
 - Gemini 3.5 Transcribe and Gemini 3.5 Transcribe Live use Agent Platform GenerateContent and Live APIs, not the Gemini Developer Interactions API. The file adapter uses GenerateContent with ADC; the live adapter uses the Google Gen AI SDK with ADC.
-- Gemini 3.8 TTS is available through the Agent Platform GenerateContent API, not the Cloud Text-to-Speech `text:synthesize` endpoint. EU and US multi-region requests must use the `.rep.googleapis.com` hostnames.
+- The API-key TTS adapter uses the Gemini Developer API Interactions endpoint on `v1beta`; the Cloud TTS adapter uses Agent Platform GenerateContent. Neither Gemini 3.8 TTS route should be sent to the Cloud Text-to-Speech `text:synthesize` endpoint. EU and US multi-region Agent Platform requests must use the `.rep.googleapis.com` hostnames.
 
 ## Official Google references
 
@@ -93,6 +94,7 @@ The Cloud adapters obtain short-lived OAuth access tokens through ADC. No static
 - [Gemini Live API overview, supported languages and formats](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/live-api)
 - [Gemini Live API reference](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/models/live-api)
 - [Cloud Speech-to-Text Chirp 3](https://docs.cloud.google.com/speech-to-text/docs/models/chirp-3)
+- [Gemini Developer API speech generation](https://ai.google.dev/gemini-api/docs/speech-generation)
 - [Gemini 3.8 Flash TTS](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-8-flash-tts)
 - [Gemini 3.8 Flash-Lite TTS](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-8-flash-lite-tts)
 - [Generate speech with Gemini TTS](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/text-to-speech/overview)
