@@ -241,6 +241,7 @@ def build_inventory(repo_root: Path) -> dict:
         key: sorted(value)
         for key, value in sorted(qualified_call_sources.items())
         if key not in defined_function_names
+        and key not in relation_sources
         and key.split(".", 1)[0] not in platform_function_schemas
     }
 
