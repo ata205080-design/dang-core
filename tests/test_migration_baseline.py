@@ -30,7 +30,8 @@ def _write_manifest(repo_root, *, active=None, deployment_status="not_ready"):
 
 
 def _write_baseline_sql(
-    repo_root, *, include_default_acls=True, exclude_tables=None, extra=""
+    repo_root, *, include_default_acls=True, include_global_public_acl=True,
+    exclude_tables=None, extra=""
 ):
     tables = (
         "agent_runs",
@@ -77,12 +78,15 @@ def _write_baseline_sql(
                     "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
                     "REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated, service_role;"
                 ),
-                "ALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;",
                 (
                     "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
                     "REVOKE ALL ON SEQUENCES FROM anon, authenticated, service_role;"
                 ),
             ]
+        )
+    if include_global_public_acl:
+        statements.append(
+            "ALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;"
         )
     if extra:
         statements.append(extra)
@@ -225,3 +229,18 @@ def test_strict_gate_rejects_baseline_missing_a_canonical_core_table(
     assert main() == 1
     output = capsys.readouterr().out
     assert "missing public tables: workflow_registry" in output
+
+
+def test_strict_gate_rejects_schema_scoped_function_revoke_without_global_public_revoke(
+    tmp_path, monkeypatch, capsys
+):
+    from dang.database.migration_baseline import main
+
+    _write_manifest(tmp_path, deployment_status="ready")
+    _write_baseline_sql(tmp_path, include_global_public_acl=False)
+    monkeypatch.setattr(
+        sys, "argv", ["check_migration_baseline.py", "--strict", "--repo-root", str(tmp_path)]
+    )
+
+    assert main() == 1
+    assert "global_functions" in capsys.readouterr().out
