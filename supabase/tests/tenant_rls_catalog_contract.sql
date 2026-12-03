@@ -83,9 +83,13 @@ begin
 
         select exists (
             select 1
-              from aclexplode(coalesce(v.relacl, acldefault('r', v.relowner))) acl
-              join pg_class v on v.oid = v_table_oid
-             where acl.grantee = 0
+              from pg_class c
+              cross join lateral aclexplode(coalesce(
+                  c.relacl,
+                  acldefault('r', c.relowner)
+              )) acl
+             where c.oid = v_table_oid
+               and acl.grantee = 0
                and acl.privilege_type in ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
         ) into v_public_table_grant;
 
