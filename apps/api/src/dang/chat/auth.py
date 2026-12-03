@@ -70,7 +70,35 @@ class EnvironmentMembershipStub:
     _ROLES: ClassVar[frozenset[str]] = frozenset({"owner", "admin", "manager", "operator", "viewer"})
 
     def __init__(self, memberships: dict[str, dict[str, str]]) -> None:
-        self._memberships = memberships
+        if not isinstance(memberships, dict):
+            raise TypeError("Chat memberships must be an object")
+        validated: dict[str, dict[str, str]] = {}
+        for firebase_uid, row in memberships.items():
+            if (
+                not isinstance(firebase_uid, str)
+                or not firebase_uid
+                or firebase_uid.strip() != firebase_uid
+                or len(firebase_uid) > 128
+            ):
+                raise ValueError("Firebase membership UID is invalid")
+            if not isinstance(row, dict) or set(row) != {"organization_id", "role"}:
+                raise ValueError("Firebase membership must contain only organization_id and role")
+            organization_id = row.get("organization_id")
+            role = row.get("role")
+            if (
+                not isinstance(organization_id, str)
+                or not organization_id
+                or organization_id.strip() != organization_id
+                or len(organization_id) > 128
+            ):
+                raise ValueError("Membership organization is invalid")
+            if not isinstance(role, str) or role not in self._ROLES:
+                raise ValueError("Membership role is invalid")
+            validated[firebase_uid] = {
+                "organization_id": organization_id,
+                "role": role,
+            }
+        self._memberships = validated
 
     async def resolve(self, firebase_uid: str) -> ChatPrincipal:
         row = self._memberships.get(firebase_uid)
