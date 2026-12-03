@@ -51,3 +51,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/baseline/clean_install_candidate_2026-12-03.sql
       - name: Verify schema parity and effective ACLs
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/verify_clean_install_candidate.sql
+      - name: Apply Firebase UID membership expansion migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261203180000_dang_firebase_uid_membership_expansion.sql
+      - name: Verify Firebase UID membership expansion contract
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/firebase_uid_membership_expansion.sql
