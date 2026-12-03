@@ -49,6 +49,19 @@ EXTENSION_PATTERN = re.compile(r"\bCREATE\s+EXTENSION\s+(?:IF\s+NOT\s+EXISTS\s+)
 ROLE_PATTERN = re.compile(r"\b(?:GRANT|REVOKE)\b[^;]*?\b(?:TO|FROM)\s+([a-zA-Z_][a-zA-Z0-9_]*)", re.IGNORECASE | re.DOTALL)
 SPECIAL_REFERENCE_PATTERN = re.compile(r"\b(auth|storage|extensions|private)\s*\.\s*([a-zA-Z_][a-zA-Z0-9_]*)", re.IGNORECASE)
 
+PLATFORM_MANAGED_RELATIONS = {
+    "auth.users",
+    "information_schema.columns",
+    "pg_catalog.pg_attribute",
+    "storage.buckets",
+    "storage.objects",
+}
+NON_RELATION_CANDIDATES = {
+    # These are function/pattern artifacts, not relation prerequisites.
+    "auth.uid",
+    "public.public",
+}
+
 
 def _strip_comments(sql: str) -> str:
     """Remove SQL comments while preserving line breaks and quoted content."""
@@ -152,7 +165,26 @@ def build_inventory(repo_root: Path) -> dict:
         "relations": {key: sorted(value) for key, value in sorted(relation_sources.items())},
         "created_tables": {key: sorted(value) for key, value in sorted(created_table_sources.items())},
         "altered_tables": {key: sorted(value) for key, value in sorted(altered_table_sources.items())},
-        "baseline_prerequisite_candidates": sorted(set(relation_sources) - set(created_table_sources)),
+        "platform_managed_relation_references": sorted(
+            (set(relation_sources) - set(created_table_sources)) & PLATFORM_MANAGED_RELATIONS
+        ),
+        "excluded_non_relation_candidates": sorted(
+            (set(relation_sources) - set(created_table_sources)) & NON_RELATION_CANDIDATES
+        ),
+        "baseline_prerequisite_candidates": sorted(
+            (set(relation_sources) - set(created_table_sources))
+            - PLATFORM_MANAGED_RELATIONS
+            - NON_RELATION_CANDIDATES
+        ),
+        "baseline_prerequisite_sources": {
+            key: sorted(value)
+            for key, value in sorted(relation_sources.items())
+            if key in (
+                (set(relation_sources) - set(created_table_sources))
+                - PLATFORM_MANAGED_RELATIONS
+                - NON_RELATION_CANDIDATES
+            )
+        },
         "function_definitions": {key: sorted(value) for key, value in sorted(function_definitions.items())},
         "qualified_call_sources": {key: sorted(value) for key, value in sorted(qualified_call_sources.items())},
         "extensions": {key: sorted(value) for key, value in sorted(extensions.items())},
@@ -179,6 +211,8 @@ def main() -> int:
         print(f"Scanned {inventory['migration_count']} timestamped feature migrations.")
         print(f"Relation identifiers: {len(inventory['relations'])}")
         print(f"Feature-owned table definitions: {len(inventory['created_tables'])}")
+        print(f"Platform-managed relation references: {len(inventory['platform_managed_relation_references'])}")
+        print(f"Excluded non-relation candidates: {len(inventory['excluded_non_relation_candidates'])}")
         print(f"Baseline prerequisite relation candidates: {len(inventory['baseline_prerequisite_candidates'])}")
         if inventory["baseline_prerequisite_candidates"]:
             print("Prerequisite candidates: " + ", ".join(inventory["baseline_prerequisite_candidates"]))
