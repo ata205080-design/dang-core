@@ -5,7 +5,10 @@ import wave
 from io import BytesIO
 
 from dang.audio.contracts import (
-    AudioInput, AudioTranscription, SpeechSynthesisRequest, SpeechSynthesisResult,
+    AudioInput,
+    AudioTranscription,
+    SpeechSynthesisRequest,
+    SpeechSynthesisResult,
     TranscriptSegment,
 )
 
@@ -53,8 +56,11 @@ class GeminiDeveloperAPI:
             config=config,
         )
         audio_part = next(
-            (part.inline_data for part in (response.candidates[0].content.parts or [])
-             if getattr(part, "inline_data", None) is not None),
+            (
+                part.inline_data
+                for part in (response.candidates[0].content.parts or [])
+                if getattr(part, "inline_data", None) is not None
+            ),
             None,
         )
         if audio_part is None or not audio_part.data:
@@ -81,8 +87,10 @@ class GeminiDeveloperAPI:
             model=self.stt_model,
             contents=[
                 types.Part.from_bytes(data=audio.data, mime_type=audio.mime_type),
-                "Transcribe the spoken audio verbatim. Return only the transcript, "
-                "preserving the original language.",
+                (
+                    "Transcribe the spoken audio verbatim. Return only the transcript, "
+                    "preserving the original language."
+                ),
             ],
             config=types.GenerateContentConfig(temperature=0),
         )
