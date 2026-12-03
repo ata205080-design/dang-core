@@ -2,6 +2,22 @@ name: gemini-smoke-test
 
 on:
   workflow_dispatch:
+    inputs:
+      stt_sample_path:
+        description: Optional repository fixture path under tests/fixtures/audio/
+        required: false
+        type: string
+        default: ""
+      stt_sample_mime_type:
+        description: MIME type of the optional prerecorded STT sample
+        required: false
+        type: string
+        default: audio/wav
+      stt_sample_language:
+        description: Language hint for the optional STT sample
+        required: false
+        type: string
+        default: auto
 
 permissions:
   contents: read
@@ -32,10 +48,24 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[google_genai]"
 
+      - name: Validate optional STT fixture path
+        if: ${{ inputs.stt_sample_path != '' }}
+        env:
+          STT_SAMPLE_PATH: ${{ inputs.stt_sample_path }}
+        run: |
+          case "$STT_SAMPLE_PATH" in
+            tests/fixtures/audio/*) ;;
+            *) echo "::error::STT fixture must be under tests/fixtures/audio/"; exit 1 ;;
+          esac
+          test -f "$STT_SAMPLE_PATH"
+
       - name: Run independent Gemini checks
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           DANG_CHAT_GEMINI_MODEL: gemini-3.8-flash
           DANG_AUDIO_STT_MODEL: gemini-3.8-flash
           DANG_AUDIO_TTS_MODEL: gemini-3.8-flash-tts
+          DANG_STT_SAMPLE_PATH: ${{ inputs.stt_sample_path }}
+          DANG_STT_SAMPLE_MIME_TYPE: ${{ inputs.stt_sample_mime_type }}
+          DANG_STT_SAMPLE_LANGUAGE: ${{ inputs.stt_sample_language }}
         run: python scripts/gemini_smoke_test.py
