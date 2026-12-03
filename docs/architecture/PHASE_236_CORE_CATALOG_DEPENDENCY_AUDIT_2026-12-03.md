@@ -66,3 +66,28 @@ The current reconstructed candidate is not an authoritative baseline. The catalo
 **Full clean-install replay: NOT PERFORMED.**
 
 No live database changes, migration execution, PR merge, or deployment occurred.
+
+
+## Expanded identity and direct-grant audit
+
+A second read-only catalog pass found nine public-table foreign keys to `auth.users(id)`:
+- `agent_runs.user_id`
+- `agents.created_by`
+- `audit_events.actor_user_id`
+- `conversations.user_id`
+- `knowledge_documents.created_by`
+- `messages.user_id`
+- `organization_members.user_id`
+- `organizations.created_by`
+- `profiles.id`
+- `user_settings.user_id`
+
+There are nine FK constraints (the `profiles.id` and other identity columns are included in this list; the inventory contains ten table/column references when `profiles.id` is counted separately). The associated identity columns are UUID typed. Three catalog functions reference `auth.uid()`: `create_organization(text,text)`, `private.has_org_role(uuid,text[])`, and `private.is_org_member(uuid)`.
+
+Effective table privileges were also checked separately from RLS:
+- `anon` has effective SELECT/INSERT/UPDATE/DELETE table privileges on `conversations`, `messages`, `profiles`, and `user_settings`.
+- `anon` has no effective CRUD table privileges on the other seven audited tables.
+- RLS is enabled on all eleven tables, and the policies returned for these tables target `authenticated`; no anon policies were present in the inspected set. Therefore the observed grants do not by themselves prove anonymous row access, but they are broader than the intended least-privilege baseline and create a latent exposure if anon policies are added later.
+- `authenticated` and `service_role` have effective CRUD grants on all eleven tables. This is the current live state, not a proposed future policy.
+
+This is a concrete hardening item for the next access-model review. Do not revoke these live grants or alter the baseline until the direct Supabase client usage is inventoried and the server-mediated Firebase/RPC migration plan accounts for every current callsite.
