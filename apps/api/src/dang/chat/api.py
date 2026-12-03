@@ -22,7 +22,12 @@ from dang.chat.gemini_stream import GeminiStreamError
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     message: str = Field(min_length=1, max_length=4000)
-    language: str = Field(default="en", min_length=2, max_length=16)
+    language: str = Field(
+        default="en",
+        min_length=2,
+        max_length=16,
+        pattern=r"^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$",
+    )
 
 
 class InMemoryChatQuota:
@@ -85,7 +90,6 @@ def build_chat_router(*, verifier: Any, memberships: Any, quota: Any, gemini: An
             headers={
                 "Cache-Control": "no-cache, no-transform",
                 "X-Accel-Buffering": "no",
-                "X-DANG-Organization": principal.organization_id,
             },
         )
 
