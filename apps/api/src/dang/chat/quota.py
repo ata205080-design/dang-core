@@ -48,7 +48,7 @@ return 1
         if not user_id or not organization_id:
             raise ChatQuotaUnavailableError("Chat quota identity is incomplete")
         digest = hashlib.sha256(
-            f"{organization_id}\x1f{user_id}".encode("utf-8")
+            f"{organization_id}\x1f{user_id}".encode()
         ).hexdigest()
         key = f"dang:chat:quota:v1:{digest}"
         try:
