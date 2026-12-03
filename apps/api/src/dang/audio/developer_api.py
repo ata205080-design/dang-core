@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import base64
 
 from dang.audio.contracts import (
     AudioInput,
@@ -37,23 +36,34 @@ class GeminiDeveloperAPI:
         await asyncio.to_thread(self._client.close)
 
     async def synthesize(self, request: SpeechSynthesisRequest) -> SpeechSynthesisResult:
-        interaction = await self._client.aio.interactions.create(
+        response = await self._client.aio.models.generate_content(
             model=request.model_id or self.tts_model,
-            input=[{
-                "type": "user_input",
-                "content": [{"type": "text", "text": request.text}],
+            contents=[{
+                "role": "user",
+                "parts": [{"text": request.text}],
             }],
-            response_format={"type": "audio"},
-            generation_config={
-                "speech_config": [{"voice": request.voice_name}],
+            config={
+                "response_modalities": ["AUDIO"],
+                "speech_config": {
+                    "voice_config": {"voice": request.voice_name},
+                    "language_code": request.language,
+                },
             },
         )
-        output_audio = getattr(interaction, "output_audio", None)
-        encoded_audio = getattr(output_audio, "data", None)
-        if not encoded_audio:
+        audio_part = next(
+            (
+                part.inline_data
+                for part in (response.candidates[0].content.parts or [])
+                if getattr(part, "inline_data", None) is not None
+            ),
+            None,
+        )
+        if audio_part is None or not audio_part.data:
             raise ValueError("Gemini TTS response did not contain audio bytes")
-        raw = base64.b64decode(encoded_audio)
-        mime = "audio/wav"
+        raw = bytes(audio_part.data)
+        mime = (audio_part.mime_type or "audio/wav").lower()
+        if mime not in {"audio/wav", "audio/x-wav"}:
+            raise ValueError(f"Expected complete WAV from Gemini TTS, received {mime}")
         return SpeechSynthesisResult(
             audio=raw, mime_type=mime, provider_id="gemini-developer-api",
             model_id=request.model_id or self.tts_model, sample_rate_hz=24000,
