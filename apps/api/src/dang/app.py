@@ -178,7 +178,13 @@ def create_app(
                 quota_redis_url = broker_url
 
         if quota_redis_url:
-            chat_redis_client = Redis.from_url(quota_redis_url, decode_responses=True)
+            chat_redis_client = Redis.from_url(
+                quota_redis_url,
+                decode_responses=True,
+                socket_connect_timeout=2,
+                socket_timeout=2,
+                health_check_interval=30,
+            )
             chat_quota = RedisChatQuota(
                 chat_redis_client,
                 requests_per_minute=settings.dang_chat_quota_requests_per_minute,
