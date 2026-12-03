@@ -76,4 +76,51 @@ begin
 end;
 $security_definer_audit$;
 
+-- Pin the intended effective grants for the highest-risk trusted RPCs.
+-- These are deliberately checked after the complete disposable migration sequence.
+do $trusted_rpc_acl$
+declare
+    v_expected record;
+    v_function_oid oid;
+    v_service_role_execute boolean;
+    v_authenticated_execute boolean;
+begin
+    for v_expected in
+        select *
+          from (values
+            ('public.record_billing_usage(uuid, text, text, numeric, text, text, text, jsonb)', true, false),
+            ('public.apply_google_play_rtdn(text, text, text, text, timestamptz, boolean, text)', true, false),
+            ('public.inventory_account_deletion_resource(uuid, text)', true, false),
+            ('public.mutate_account_deletion_resource(uuid, text, integer, text)', false, false),
+            ('public.verify_account_deletion_resource(uuid, text)', true, false),
+            ('public.mutate_account_deletion_resource_fenced(uuid, uuid, uuid, text, integer, text)', true, false),
+            ('public.resolve_google_play_subscription_binding(text, text)', true, false)
+          ) as expected(signature, service_role_execute, authenticated_execute)
+    loop
+        v_function_oid := to_regprocedure(v_expected.signature);
+        if v_function_oid is null then
+            raise exception 'Expected trusted RPC is missing: %', v_expected.signature;
+        end if;
+
+        v_service_role_execute := has_function_privilege(
+            'service_role', v_function_oid, 'EXECUTE'
+        );
+        v_authenticated_execute := has_function_privilege(
+            'authenticated', v_function_oid, 'EXECUTE'
+        );
+
+        if v_service_role_execute is distinct from v_expected.service_role_execute then
+            raise exception 'Unexpected service_role EXECUTE on %: expected %, got %',
+                v_expected.signature, v_expected.service_role_execute, v_service_role_execute;
+        end if;
+        if v_authenticated_execute is distinct from v_expected.authenticated_execute then
+            raise exception 'Unexpected authenticated EXECUTE on %: expected %, got %',
+                v_expected.signature, v_expected.authenticated_execute, v_authenticated_execute;
+        end if;
+    end loop;
+
+    raise notice 'Verified effective service_role/authenticated grants for 7 trusted RPC contracts.';
+end;
+$trusted_rpc_acl$;
+
 rollback;
