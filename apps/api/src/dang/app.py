@@ -165,7 +165,7 @@ def create_app(
     if settings.dang_firebase_project_id and chat_api_key:
         try:
             memberships = EnvironmentMembershipStub.from_json(settings.dang_chat_memberships_json or "{}")
-        except ValueError as exc:
+        except (TypeError, ValueError) as exc:
             raise RuntimeError("DANG_CHAT_MEMBERSHIPS_JSON is invalid") from exc
         chat_http_client = httpx.AsyncClient(timeout=60.0)
         chat_router = build_chat_router(
