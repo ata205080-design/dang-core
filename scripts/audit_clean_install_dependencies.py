@@ -118,6 +118,12 @@ def scan_migration(path: Path, sql: str) -> dict:
         f"{match.group(1).lower()}.{match.group(2).lower()}"
         for match in SPECIAL_REFERENCE_PATTERN.finditer(source)
     }
+    auth_uid_call_count = len(
+        re.findall(r"\bauth\s*\.\s*uid\s*\(", source, re.IGNORECASE)
+    )
+    auth_users_reference_count = len(
+        re.findall(r"\bauth\s*\.\s*users\b", source, re.IGNORECASE)
+    )
     created_types = {
         _qualified(match.group("schema"), match.group("name"))
         for match in CREATE_TYPE_PATTERN.finditer(source)
@@ -156,6 +162,8 @@ def scan_migration(path: Path, sql: str) -> dict:
         "extensions": sorted(extensions),
         "roles": sorted(roles),
         "special_references": sorted(special_refs),
+        "auth_uid_call_count": auth_uid_call_count,
+        "auth_users_reference_count": auth_users_reference_count,
         "created_types": sorted(created_types),
         "created_sequences": sorted(created_sequences),
         "created_views": sorted(created_views),
@@ -202,6 +210,8 @@ def build_inventory(repo_root: Path) -> dict:
     default_privilege_statement_count = 0
     security_definer_marker_count = 0
     search_path_marker_count = 0
+    auth_uid_call_count = 0
+    auth_users_reference_count = 0
 
     for entry in entries:
         migration = entry["migration"]
@@ -228,6 +238,8 @@ def build_inventory(repo_root: Path) -> dict:
         default_privilege_statement_count += entry["default_privilege_statement_count"]
         security_definer_marker_count += entry["security_definer_marker_count"]
         search_path_marker_count += entry["search_path_marker_count"]
+        auth_uid_call_count += entry["auth_uid_call_count"]
+        auth_users_reference_count += entry["auth_users_reference_count"]
 
     defined_function_names = set(function_definitions)
     platform_function_schemas = {
@@ -285,6 +297,8 @@ def build_inventory(repo_root: Path) -> dict:
         "default_privilege_statement_count": default_privilege_statement_count,
         "security_definer_marker_count": security_definer_marker_count,
         "search_path_marker_count": search_path_marker_count,
+        "auth_uid_call_count": auth_uid_call_count,
+        "auth_users_reference_count": auth_users_reference_count,
     }
 
 
@@ -330,6 +344,8 @@ def main() -> int:
         print(f"ALTER DEFAULT PRIVILEGES statements: {inventory['default_privilege_statement_count']}")
         print(f"SECURITY DEFINER markers: {inventory['security_definer_marker_count']}")
         print(f"search_path markers: {inventory['search_path_marker_count']}")
+        print(f"auth.uid() call sites: {inventory['auth_uid_call_count']}")
+        print(f"auth.users reference sites: {inventory['auth_users_reference_count']}")
         print("NOTE: heuristic source inventory only; review SQL bodies, dynamic SQL, grants, RLS, and bootstrap prerequisites manually.")
     return 0
 
