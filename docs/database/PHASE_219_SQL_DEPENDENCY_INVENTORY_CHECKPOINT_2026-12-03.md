@@ -96,6 +96,26 @@ Selected application adapters were also inspected. The following field-level con
 
 The reconstructed catalog candidate contains matching column names for the identity and tool-registry reads, but it remains a non-authoritative snapshot. This is a consistency clue only, not approval of any column, constraint, grant or policy. Application contract mapping is still incomplete for the other baseline objects and must be reconciled against trusted source provenance and feature SQL.
 
+## SQL security-object lexical tally
+
+A second lexical pass across all 53 migration files counted:
+
+- 100 `CREATE FUNCTION` declarations.
+- 100 `SET search_path` clauses.
+- 75 `SECURITY DEFINER` markers.
+- 20 `CREATE POLICY` statements and 18 `ENABLE ROW LEVEL SECURITY` statements.
+- 4 `CREATE TRIGGER` statements.
+- 31 `CREATE INDEX` statements.
+- 116 `GRANT` and 111 `REVOKE` statements.
+
+These are source-token counts, not a security approval. In particular, they do not prove that every `SECURITY DEFINER` function has the correct owner, fixed path, least-privilege EXECUTE grant, or correct caller boundary. The next pass must pair each function definition with its body, owner, path, grants and dependent tables, and inspect policy expressions and trigger bodies individually.
+
+## Runtime identity gap found during application-contract inspection
+
+The current Firebase chat route still wires `EnvironmentMembershipStub` from `DANG_CHAT_MEMBERSHIPS_JSON`, and uses process-local `InMemoryChatQuota`. The chat auth module itself marks the environment membership map as temporary and calls for a future authoritative text-user membership source.
+
+This is server-side configuration rather than client-controlled tenant data, but it is not the authoritative database-backed membership contract and the quota is not shared across multiple API instances. Do not treat this chat path as production-ready tenant authorization or distributed rate limiting. A Firebase-UID-to-DANG-user identity bridge and authoritative membership resolver need a separately designed and tested phase; do not silently map Firebase UID strings to Supabase UUIDs.
+
 ## Security characteristics requiring object-by-object validation
 
 The feature SQL contains tenant-scoped policies, explicit grants/revokes, and numerous privileged RPCs. The next inventory pass must record, for every object and function:
