@@ -26,7 +26,7 @@ On the reviewed head, CI reported:
 | Active timestamped feature migrations scanned | 53 |
 | Relation identifiers | 128 |
 | Function definitions | 70 |
-| Qualified function-call references | 118 |
+| Qualified call-like references | 118 |
 | Special-schema references | 14 |
 
 The scanner found no `CREATE EXTENSION` statements in the active feature migration files. Role references include `anon`, `authenticated`, `public`, and `service_role`.
