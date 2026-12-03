@@ -86,6 +86,40 @@ async def test_chat_rejects_invalid_firebase_token_before_gemini():
     assert gemini.calls == []
 
 
+
+@pytest.mark.asyncio
+async def test_chat_returns_503_when_database_membership_is_unavailable():
+    class UnavailableMembership:
+        async def resolve(self, _uid, _organization_id):
+            raise ChatMembershipUnavailableError("database unavailable")
+
+    app, gemini = make_app(memberships=UnavailableMembership())
+    async with await client_for(app) as client:
+        response = await client.post(
+            "/v1/chat",
+            headers={"Authorization": "Bearer valid-firebase-token"},
+            json={"message": "hello", "organization_id": CHAT_ORG_ID},
+        )
+    assert response.status_code == 503
+    assert response.json()["detail"] == (
+        "Database membership verification is temporarily unavailable"
+    )
+    assert gemini.calls == []
+
+
+@pytest.mark.asyncio
+async def test_environment_membership_stub_rejects_unassigned_organization():
+    stub = EnvironmentMembershipStub(
+        {"firebase-uid-123": {"organization_id": CHAT_ORG_ID, "role": "operator"}}
+    )
+
+    with pytest.raises(Exception, match="Active organization membership"):
+        await stub.resolve(
+            "firebase-uid-123",
+            UUID("a1000000-0000-4000-8000-000000000099"),
+        )
+
+
 @pytest.mark.asyncio
 async def test_chat_rejects_user_without_membership():
     app, gemini = make_app(memberships=EnvironmentMembershipStub({}))
@@ -153,6 +187,7 @@ async def test_chat_does_not_accept_client_supplied_tenant_or_role():
         {1: {"organization_id": "a1000000-0000-4000-8000-000000000001", "role": "operator"}},
         {" ": {"organization_id": "a1000000-0000-4000-8000-000000000001", "role": "operator"}},
         {"firebase-uid": {"organization_id": "", "role": "operator"}},
+        {"firebase-uid": {"organization_id": "not-a-uuid", "role": "operator"}},
         {"firebase-uid": {"organization_id": "a1000000-0000-4000-8000-000000000001", "role": "superadmin"}},
         {"firebase-uid": {"organization_id": "a1000000-0000-4000-8000-000000000001", "role": "operator", "tenant": "spoof"}},
     ],
