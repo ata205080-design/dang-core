@@ -9,6 +9,7 @@ from dang.chat.api import InMemoryChatQuota, build_chat_router
 from dang.chat.auth import (
     ChatAuthenticationError,
     ChatAuthenticationUnavailableError,
+    ChatAuthorizationError,
     ChatMembershipUnavailableError,
     ChatQuotaExceededError,
     ChatQuotaUnavailableError,
@@ -113,7 +114,7 @@ async def test_environment_membership_stub_rejects_unassigned_organization():
         {"firebase-uid-123": {"organization_id": CHAT_ORG_ID, "role": "operator"}}
     )
 
-    with pytest.raises(Exception, match="Active organization membership"):
+    with pytest.raises(ChatAuthorizationError, match="Active organization membership"):
         await stub.resolve(
             "firebase-uid-123",
             UUID("a1000000-0000-4000-8000-000000000099"),
