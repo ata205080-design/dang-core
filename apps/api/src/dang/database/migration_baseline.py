@@ -202,7 +202,7 @@ def deployment_baseline_content_contract_error(repo_root: Path, manifest: dict) 
             problems.append("missing required extensions: " + ", ".join(missing_extensions))
         return "deployment baseline schema contract incomplete; " + "; ".join(problems)
 
-    if not re.search(r"\\bcreate\\s+schema\\s+(?:if\\s+not\\s+exists\\s+)?private\\b", normalized):
+    if not re.search(r"\bcreate\s+schema\s+(?:if\s+not\s+exists\s+)?private\b", normalized):
         return "deployment baseline schema contract incomplete; missing private schema"
 
     helper_names = ("has_org_role", "is_org_member")
@@ -211,7 +211,7 @@ def deployment_baseline_content_contract_error(repo_root: Path, manifest: dict) 
     missing_helper_grants: list[str] = []
     for helper in helper_names:
         match = re.search(
-            rf"\\bcreate\\s+(?:or\\s+replace\\s+)?function\\s+private\\.{helper}\\s*\\(",
+            rf"\bcreate\s+(?:or\s+replace\s+)?function\s+private\.{helper}\s*\(",
             normalized,
         )
         if match is None:
@@ -219,26 +219,26 @@ def deployment_baseline_content_contract_error(repo_root: Path, manifest: dict) 
             continue
         helper_positions[helper] = match.start()
         declaration_tail = normalized[match.start():]
-        body_marker = re.search(r"\\bas\\s+(\\$[a-z0-9_]*\\$)", declaration_tail)
+        body_marker = re.search(r"\bas\s+(\$[a-z0-9_]*\$)", declaration_tail)
         if body_marker is None:
             unsafe_helpers.append(helper)
             continue
         declaration = declaration_tail[:body_marker.start()]
         if "security definer" not in declaration or not re.search(
-            r"\\bset\\s+search_path\\b", declaration
+            r"\bset\s+search_path\b", declaration
         ):
             unsafe_helpers.append(helper)
         if helper == "has_org_role":
             grant_pattern = (
-                r"\\bgrant\\s+execute\\s+on\\s+function\\s+"
-                r"private\\.has_org_role\\s*\\(\\s*uuid\\s*,\\s*text\\[\\]\\s*\\)"
-                r"\\s+to\\s+authenticated\\b"
+                r"\bgrant\s+execute\s+on\s+function\s+"
+                r"private\.has_org_role\s*\(\s*uuid\s*,\s*text\[\]\s*\)"
+                r"\s+to\s+authenticated\b"
             )
         else:
             grant_pattern = (
-                r"\\bgrant\\s+execute\\s+on\\s+function\\s+"
-                r"private\\.is_org_member\\s*\\(\\s*uuid\\s*\\)"
-                r"\\s+to\\s+authenticated\\b"
+                r"\bgrant\s+execute\s+on\s+function\s+"
+                r"private\.is_org_member\s*\(\s*uuid\s*\)"
+                r"\s+to\s+authenticated\b"
             )
         if not re.search(grant_pattern, normalized):
             missing_helper_grants.append(helper)
@@ -253,11 +253,11 @@ def deployment_baseline_content_contract_error(repo_root: Path, manifest: dict) 
             + ", ".join(missing_helper_grants)
         )
     if not re.search(
-        r"\\brevoke\\s+all\\s+on\\s+schema\\s+private\\s+from\\s+[^;]*"
-        r"\\bpublic\\b[^;]*\\banon\\b[^;]*\\bservice_role\\b[^;]*;",
+        r"\brevoke\s+all\s+on\s+schema\s+private\s+from\s+[^;]*"
+        r"\bpublic\b[^;]*\banon\b[^;]*\bservice_role\b[^;]*;",
         normalized,
     ) or not re.search(
-        r"\\bgrant\\s+usage\\s+on\\s+schema\\s+private\\s+to\\s+authenticated\\b",
+        r"\bgrant\s+usage\s+on\s+schema\s+private\s+to\s+authenticated\b",
         normalized,
     ):
         return "deployment baseline is missing least-privilege private schema grants"
