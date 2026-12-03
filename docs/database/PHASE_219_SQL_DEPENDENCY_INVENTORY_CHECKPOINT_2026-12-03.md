@@ -103,12 +103,12 @@ A second lexical pass across all 53 migration files counted:
 - 100 `CREATE FUNCTION` declarations.
 - 100 `SET search_path` clauses.
 - 74 function definitions marked `SECURITY DEFINER`.
-- 20 `CREATE POLICY` statements and 18 `ENABLE ROW LEVEL SECURITY` statements.
+- 19 explicit `CREATE POLICY` statements plus one dynamic policy template that generates three tenant-membership policies (22 effective policy objects total). The 18 `ENABLE ROW LEVEL SECURITY` statements include one dynamic loop that enables three table targets, for 20 effective table targets.
 - 4 `CREATE TRIGGER` statements.
 - 31 `CREATE INDEX` statements.
 - 116 `GRANT` and 111 `REVOKE` statements.
 
-A separate function-block pass paired all 100 function declarations with their declaration blocks: all 100 include an explicit `SET search_path`, including all 74 `SECURITY DEFINER` functions. This is a useful source-level result, but not a security approval. It does not prove that every function has the correct owner, least-privilege EXECUTE grant, or correct caller boundary. The next pass must inspect each function body, owner, grants and dependent tables, and inspect policy expressions and trigger bodies individually.
+The billing-foundation migration uses a dynamic loop to enable RLS and create tenant-membership SELECT policies for `organization_subscriptions`, `billing_usage_records`, and `billing_ledger_entries`; those three generated policies are in addition to the static `billing_plans` policy. A separate function-block pass paired all 100 function declarations with their declaration blocks: all 100 include an explicit `SET search_path`, including all 74 `SECURITY DEFINER` functions. This is a useful source-level result, but not a security approval. It does not prove that every function has the correct owner, least-privilege EXECUTE grant, or correct caller boundary. The next pass must inspect each function body, owner, grants and dependent tables, and inspect policy expressions and trigger bodies individually.
 
 ## Runtime identity gap found during application-contract inspection
 
