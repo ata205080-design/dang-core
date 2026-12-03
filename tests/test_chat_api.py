@@ -133,12 +133,13 @@ def test_membership_allowlist_rejects_malformed_entries(memberships):
         EnvironmentMembershipStub(memberships)
 
 
-def test_membership_allowlist_copies_validated_entries():
+@pytest.mark.asyncio
+async def test_membership_allowlist_copies_validated_entries():
     memberships = {
         "firebase-uid-123": {"organization_id": "org-alpha", "role": "operator"}
     }
     stub = EnvironmentMembershipStub(memberships)
     memberships["firebase-uid-123"]["role"] = "owner"
 
-    principal = __import__("asyncio").run(stub.resolve("firebase-uid-123"))
+    principal = await stub.resolve("firebase-uid-123")
     assert principal.role == "operator"
