@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     dang_firebase_project_id: str = ""
     dang_firebase_check_revoked: bool = True
     dang_chat_memberships_json: str = "{}"
+    dang_chat_allow_environment_memberships: bool = False
     dang_chat_gemini_model: str = "gemini-3.8-flash"
     dang_chat_quota_redis_url: SecretStr = SecretStr("")
     dang_chat_allow_in_memory_quota: bool = False
