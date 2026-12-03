@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from dataclasses import dataclass
 from typing import ClassVar, Protocol
 
@@ -68,6 +69,27 @@ class EnvironmentMembershipStub:
     """
 
     _ROLES: ClassVar[frozenset[str]] = frozenset({"owner", "admin", "manager", "operator", "viewer"})
+
+    @classmethod
+    def from_json(cls, raw: str) -> EnvironmentMembershipStub:
+        if not isinstance(raw, str) or len(raw) > 65_536:
+            raise ValueError("Chat membership JSON exceeds the 64 KiB limit")
+
+        def reject_duplicate_keys(pairs):
+            values = {}
+            for key, value in pairs:
+                if key in values:
+                    raise ValueError("Chat membership JSON contains duplicate keys")
+                values[key] = value
+            return values
+
+        try:
+            memberships = json.loads(raw, object_pairs_hook=reject_duplicate_keys)
+        except json.JSONDecodeError as exc:
+            raise ValueError("Chat membership JSON is invalid") from exc
+        if not isinstance(memberships, dict):
+            raise ValueError("Chat memberships must be a JSON object")
+        return cls(memberships)
 
     def __init__(self, memberships: dict[str, dict[str, str]]) -> None:
         if not isinstance(memberships, dict):
