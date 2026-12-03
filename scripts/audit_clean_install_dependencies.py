@@ -85,7 +85,7 @@ def scan_migration(path: Path, sql: str) -> dict:
         _qualified(match.group("schema"), match.group("name"))
         for match in FUNCTION_PATTERN.finditer(source)
     }
-    called_functions = {
+    qualified_call_references = {
         _qualified(match.group("schema"), match.group("name"))
         for match in FUNCTION_CALL_PATTERN.finditer(source)
     }
@@ -101,7 +101,7 @@ def scan_migration(path: Path, sql: str) -> dict:
         "created_tables": sorted(created_tables),
         "altered_tables": sorted(altered_tables),
         "defined_functions": sorted(defined_functions),
-        "called_functions": sorted(called_functions),
+        "qualified_call_references": sorted(qualified_call_references),
         "extensions": sorted(extensions),
         "roles": sorted(roles),
         "special_references": sorted(special_refs),
@@ -122,7 +122,7 @@ def build_inventory(repo_root: Path) -> dict:
     created_table_sources: dict[str, set[str]] = defaultdict(set)
     altered_table_sources: dict[str, set[str]] = defaultdict(set)
     function_definitions: dict[str, set[str]] = defaultdict(set)
-    function_calls: dict[str, set[str]] = defaultdict(set)
+    qualified_call_sources: dict[str, set[str]] = defaultdict(set)
     extensions: dict[str, set[str]] = defaultdict(set)
     roles: dict[str, set[str]] = defaultdict(set)
     special_references: dict[str, set[str]] = defaultdict(set)
@@ -137,8 +137,8 @@ def build_inventory(repo_root: Path) -> dict:
             altered_table_sources[value].add(migration)
         for value in entry["defined_functions"]:
             function_definitions[value].add(migration)
-        for value in entry["called_functions"]:
-            function_calls[value].add(migration)
+        for value in entry["qualified_call_references"]:
+            qualified_call_sources[value].add(migration)
         for value in entry["extensions"]:
             extensions[value].add(migration)
         for value in entry["roles"]:
@@ -154,7 +154,7 @@ def build_inventory(repo_root: Path) -> dict:
         "altered_tables": {key: sorted(value) for key, value in sorted(altered_table_sources.items())},
         "baseline_prerequisite_candidates": sorted(set(relation_sources) - set(created_table_sources)),
         "function_definitions": {key: sorted(value) for key, value in sorted(function_definitions.items())},
-        "function_calls": {key: sorted(value) for key, value in sorted(function_calls.items())},
+        "qualified_call_sources": {key: sorted(value) for key, value in sorted(qualified_call_sources.items())},
         "extensions": {key: sorted(value) for key, value in sorted(extensions.items())},
         "roles": {key: sorted(value) for key, value in sorted(roles.items())},
         "special_references": {key: sorted(value) for key, value in sorted(special_references.items())},
@@ -183,7 +183,7 @@ def main() -> int:
         if inventory["baseline_prerequisite_candidates"]:
             print("Prerequisite candidates: " + ", ".join(inventory["baseline_prerequisite_candidates"]))
         print(f"Function definitions: {len(inventory['function_definitions'])}")
-        print(f"Function call references: {len(inventory['function_calls'])}")
+        print(f"Qualified call-like references: {len(inventory['qualified_call_sources'])}")
         print(f"Extensions: {', '.join(inventory['extensions']) or 'none detected'}")
         print(f"Referenced roles: {', '.join(inventory['roles']) or 'none detected'}")
         print(f"Special-schema references: {len(inventory['special_references'])}")
