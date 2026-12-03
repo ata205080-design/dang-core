@@ -69,7 +69,7 @@ The live catalog contains schema-level default ACL entries for `public` with bro
 
 The active 53 feature migration files contain zero `ALTER DEFAULT PRIVILEGES` statements according to the source scanner. This does not mean default privileges are absent: the live project catalog proves default ACLs already exist.
 
-The authoritative clean-install baseline must explicitly set least-privilege default ACLs for every relevant object owner and schema. In particular:
+The authoritative clean-install baseline must explicitly set least-privilege default ACLs for every relevant object owner and schema. This matches Supabase's current [Securing your API guidance](https://supabase.com/docs/guides/api/securing-your-api), which documents automatic default grants on existing projects and recommends revoking default table, function and sequence privileges from `anon`, `authenticated`, `service_role`, and `PUBLIC` where applicable. In particular:
 - Revoke default table privileges from `anon`, `authenticated`, and `service_role`; then grant only the exact table privileges required by backend components.
 - Revoke default function EXECUTE from `PUBLIC`, `anon`, `authenticated`, and `service_role`; grant execution narrowly by function and role.
 - Revoke default sequence privileges from `anon`, `authenticated`, and `service_role`; define sequence privileges narrowly.
