@@ -10,7 +10,6 @@ from dang.audio.contracts import AudioInput, SpeechSynthesisRequest
 from dang.audio.developer_api import GeminiDeveloperAPI
 from dang.chat.gemini_stream import GeminiSSEClient
 
-
 KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 CHAT_MODEL = os.getenv("DANG_CHAT_GEMINI_MODEL", "gemini-3.8-flash")
 STT_MODEL = os.getenv("DANG_AUDIO_STT_MODEL", "gemini-3.8-flash")
