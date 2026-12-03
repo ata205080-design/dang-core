@@ -221,6 +221,8 @@ jobs:
         run: python scripts/test_account_deletion_lease_concurrency.py
       - name: Test account deletion active execution preflight
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_active_work_preflight.sql
+      - name: Apply service-only RTDN subscription binding lookup migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202160000_dang_google_play_rtdn_binding_lookup.sql
       - name: Audit SECURITY DEFINER ownership and effective grants
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/security_definer_function_privileges.sql
       - name: Report active migration inventory and new-baseline readiness
