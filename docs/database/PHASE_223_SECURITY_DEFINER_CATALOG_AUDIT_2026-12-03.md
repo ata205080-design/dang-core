@@ -45,13 +45,13 @@ The final successful run confirms that the fixture no longer exposes those helpe
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Python Quality | `47127644938` | Success |
-| Durable Run PostgreSQL Contract | `47127645916` | Success |
-| Squid Egress Proxy Runtime | `47127644953` | Success |
-| Google Play RTDN Ordering SQL | `47127631156` | Success |
+| Python Quality | `47130274969` | Success |
+| Durable Run PostgreSQL Contract | `47130275140` | Success |
+| Squid Egress Proxy Runtime | `47130275098` | Success |
+| Google Play RTDN Ordering SQL | `47130265913` | Success |
 
 Python Quality evidence:
-- 1,160 Python tests passed.
+- 1,175 Python tests passed.
 - 85 PostgreSQL SQL contract tests passed.
 - Ruff passed.
 - All 53 active SQL migration files were recognized and referenced by at least one workflow.
@@ -59,6 +59,16 @@ Python Quality evidence:
 - 56 final catalog SECURITY DEFINER functions passed owner, search_path, anon and PUBLIC ACL checks.
 
 The separate RTDN workflow also verifies `resolve_google_play_subscription_binding(text,text)` has the expected SECURITY DEFINER owner, exact fixed search_path, service-role-only execution, and correct tenant binding behavior.
+
+## Additional application-boundary gate
+
+The Python Quality run also passed a new AST-based RPC callsite gate:
+- 61 RPC callsites found across `apps/api/src`.
+- 61 unique RPC names.
+- Zero dynamic RPC names outside the single reviewed conversation-store dispatcher.
+- A new dynamic RPC callsite fails CI until it is reviewed and converted to a fixed literal.
+
+The same run passed the Redis-backed chat quota integration test. Its real Redis 7 test issued 12 concurrent requests for one tenant/user with a limit of three: exactly three were accepted and nine rejected. Separate users and organizations received isolated hashed keys with expiry.
 
 ## Feature-table RLS catalog audit
 
