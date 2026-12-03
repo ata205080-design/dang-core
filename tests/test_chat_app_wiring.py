@@ -6,6 +6,7 @@ from pydantic import SecretStr
 
 from dang.app import create_app
 from dang.core.config import Settings
+from dang.chat.auth import SupabaseFirebaseMembershipResolver
 
 
 def test_firebase_gemini_chat_route_is_not_mounted_without_credentials(monkeypatch):
@@ -14,7 +15,13 @@ def test_firebase_gemini_chat_route_is_not_mounted_without_credentials(monkeypat
     application = create_app(supabase_client=object())
 
     with TestClient(application) as client:
-        response = client.post("/v1/chat", json={"message": "hello"})
+        response = client.post(
+            "/v1/chat",
+            json={
+                "message": "hello",
+                "organization_id": "a1000000-0000-4000-8000-000000000001",
+            },
+        )
 
     assert response.status_code == 404
 
@@ -26,7 +33,7 @@ def test_firebase_gemini_chat_route_is_mounted_with_server_configuration(monkeyp
     settings.dang_chat_allow_environment_memberships = True
     settings.dang_environment = "test"
     settings.dang_chat_memberships_json = (
-        '{"firebase-test-uid":{"organization_id":"org-test","role":"operator"}}'
+        '{"firebase-test-uid":{"organization_id":"a1000000-0000-4000-8000-000000000001","role":"operator"}}'
     )
     settings.dang_chat_allow_in_memory_quota = True
     monkeypatch.setattr("dang.app.get_settings", lambda: settings)
@@ -66,8 +73,6 @@ def test_firebase_gemini_chat_rejects_invalid_membership_configuration_at_startu
     settings.dang_llm_gemini_api_key = SecretStr("server-only-test-key")
     settings.dang_chat_allow_environment_memberships = True
     settings.dang_environment = "test"
-    settings.dang_chat_allow_environment_memberships = True
-    settings.dang_environment = "test"
     settings.dang_chat_memberships_json = '{"broken":'
     settings.dang_chat_allow_in_memory_quota = True
     monkeypatch.setattr("dang.app.get_settings", lambda: settings)
@@ -84,7 +89,7 @@ def test_firebase_gemini_chat_fails_closed_without_distributed_quota_or_dev_opt_
     settings.dang_chat_allow_environment_memberships = True
     settings.dang_environment = "test"
     settings.dang_chat_memberships_json = (
-        '{"firebase-test-uid":{"organization_id":"org-test","role":"operator"}}'
+        '{"firebase-test-uid":{"organization_id":"a1000000-0000-4000-8000-000000000001","role":"operator"}}'
     )
     monkeypatch.setattr("dang.app.get_settings", lambda: settings)
 
@@ -99,7 +104,7 @@ def test_firebase_gemini_chat_uses_and_closes_redis_quota_client(monkeypatch):
     settings.dang_chat_allow_environment_memberships = True
     settings.dang_environment = "test"
     settings.dang_chat_memberships_json = (
-        '{"firebase-test-uid":{"organization_id":"org-test","role":"operator"}}'
+        '{"firebase-test-uid":{"organization_id":"a1000000-0000-4000-8000-000000000001","role":"operator"}}'
     )
     settings.dang_chat_quota_redis_url = SecretStr("redis://redis.example:6379/2")
     monkeypatch.setattr("dang.app.get_settings", lambda: settings)
@@ -139,15 +144,25 @@ def test_firebase_gemini_chat_uses_and_closes_redis_quota_client(monkeypatch):
     assert redis_client.closed is True
 
 
-def test_firebase_gemini_chat_rejects_environment_memberships_without_explicit_opt_in(monkeypatch):
+def test_firebase_gemini_chat_uses_database_membership_resolver_by_default(monkeypatch):
     settings = Settings()
     settings.dang_firebase_project_id = "dang-test-firebase"
     settings.dang_llm_gemini_api_key = SecretStr("server-only-test-key")
-    settings.dang_chat_memberships_json = (
-        '{"firebase-test-uid":{"organization_id":"org-test","role":"operator"}}'
-    )
     settings.dang_chat_allow_in_memory_quota = True
     monkeypatch.setattr("dang.app.get_settings", lambda: settings)
 
-    with pytest.raises(RuntimeError, match="database-backed membership resolver"):
-        create_app(supabase_client=object())
+    application = create_app(supabase_client=object())
+
+    assert isinstance(
+        application.state.chat_membership_resolver,
+        SupabaseFirebaseMembershipResolver,
+    )
+    with TestClient(application) as client:
+        response = client.post(
+            "/v1/chat",
+            json={
+                "message": "hello",
+                "organization_id": "a1000000-0000-4000-8000-000000000001",
+            },
+        )
+    assert response.status_code == 401
