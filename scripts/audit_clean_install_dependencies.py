@@ -11,28 +11,28 @@ IDENT = r'"?[a-zA-Z_][a-zA-Z0-9_$]*"?'
 QUALIFIED = rf'(?:(?P<schema>{IDENT})\s*\.\s*)?(?P<name>{IDENT})'
 
 RELATION_PATTERNS = (
-    re.compile(rf"\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?{QUALIFIED}", re.I),
-    re.compile(rf"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?{QUALIFIED}", re.I),
-    re.compile(rf"\bREFERENCES\s+{QUALIFIED}", re.I),
-    re.compile(rf"\bCREATE\s+(?:UNIQUE\s+)?INDEX\b[^;]*?\bON\s+{QUALIFIED}", re.I | re.S),
-    re.compile(rf"\bCREATE\s+TRIGGER\b[^;]*?\bON\s+{QUALIFIED}", re.I | re.S),
-    re.compile(rf"\bCREATE\s+POLICY\b[^;]*?\bON\s+{QUALIFIED}", re.I | re.S),
-    re.compile(rf"\b(?:FROM|JOIN|INTO|UPDATE|TRUNCATE\s+TABLE)\s+{QUALIFIED}", re.I),
+    re.compile(rf"\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?{QUALIFIED}", re.IGNORECASE),
+    re.compile(rf"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?{QUALIFIED}", re.IGNORECASE),
+    re.compile(rf"\bREFERENCES\s+{QUALIFIED}", re.IGNORECASE),
+    re.compile(rf"\bCREATE\s+(?:UNIQUE\s+)?INDEX\b[^;]*?\bON\s+{QUALIFIED}", re.IGNORECASEGNORECASE | re.DOTALL),
+    re.compile(rf"\bCREATE\s+TRIGGER\b[^;]*?\bON\s+{QUALIFIED}", re.IGNORECASEGNORECASE | re.DOTALL),
+    re.compile(rf"\bCREATE\s+POLICY\b[^;]*?\bON\s+{QUALIFIED}", re.IGNORECASEGNORECASE | re.DOTALL),
+    re.compile(rf"\b(?:FROM|JOIN|INTO|UPDATE|TRUNCATE\s+TABLE)\s+{QUALIFIED}", re.IGNORECASE),
 )
 FUNCTION_PATTERN = re.compile(
-    rf"\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+{QUALIFIED}", re.I
+    rf"\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+{QUALIFIED}", re.IGNORECASE
 )
 FUNCTION_CALL_PATTERN = re.compile(
-    rf"\b(?:PERFORM|CALL|EXECUTE\s+FUNCTION)\s+{QUALIFIED}\s*(?:\(|;)", re.I
+    rf"\b(?P<schema>{IDENT})\s*\.\s*(?P<name>{IDENT})\s*\(", re.IGNORECASE
 )
-EXTENSION_PATTERN = re.compile(r"\bCREATE\s+EXTENSION\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-zA-Z_][a-zA-Z0-9_]*)", re.I)
-ROLE_PATTERN = re.compile(r"\b(?:GRANT|REVOKE)\b[^;]*?\b(?:TO|FROM)\s+([a-zA-Z_][a-zA-Z0-9_]*)", re.I | re.S)
-SPECIAL_REFERENCE_PATTERN = re.compile(r"\b(auth|storage|extensions|private)\s*\.\s*([a-zA-Z_][a-zA-Z0-9_]*)", re.I)
+EXTENSION_PATTERN = re.compile(r"\bCREATE\s+EXTENSION\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-zA-Z_][a-zA-Z0-9_]*)", re.IGNORECASE)
+ROLE_PATTERN = re.compile(r"\b(?:GRANT|REVOKE)\b[^;]*?\b(?:TO|FROM)\s+([a-zA-Z_][a-zA-Z0-9_]*)", re.IGNORECASEGNORECASE | re.DOTALL)
+SPECIAL_REFERENCE_PATTERN = re.compile(r"\b(auth|storage|extensions|private)\s*\.\s*([a-zA-Z_][a-zA-Z0-9_]*)", re.IGNORECASE)
 
 
 def _strip_comments(sql: str) -> str:
     """Remove SQL comments while preserving line breaks and quoted content."""
-    sql = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), sql, flags=re.S)
+    sql = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), sql, flags=re.DOTALL)
     return re.sub(r"(?m)--[^\n]*", "", sql)
 
 
