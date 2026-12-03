@@ -160,7 +160,7 @@ def deployment_baseline_default_acl_error(repo_root: Path, manifest: dict) -> st
         ),
         "sequences": re.compile(
             r"alter default privileges for role postgres in schema public "
-            r"revoke all on sequences from [^;]*\banon\b[^;]*\bauthenticated\b[^;]*;"
+            r"revoke all on sequences from [^;]*\banon\b[^;]*\bauthenticated\b[^;]*\bservice_role\b[^;]*;"
         ),
     }
     missing = [object_type for object_type, pattern in required.items() if not pattern.search(normalized)]
