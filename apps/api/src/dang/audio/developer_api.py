@@ -67,9 +67,8 @@ class GeminiDeveloperAPI:
             mime_type = "audio/mulaw"
             response_format.update({
                 "mime_type": mime_type,
-                "sample_rate": request.sample_rate_hz or 8000,
+                "sample_rate": sample_rate_hz,
             })
-            sample_rate_hz = request.sample_rate_hz or 8000
         else:
             raise ValueError(
                 "Gemini Developer API TTS supports LINEAR16, PCM, ALAW, and MULAW only"
