@@ -212,14 +212,37 @@ def deployment_baseline_content_contract_error(repo_root: Path, manifest: dict) 
     for helper in helper_names:
         helper_pattern = re.compile(
             rf"\bcreate\s+(?:or\s+replace\s+)?function\s+"
-            rf"private\.{helper}\s*\([^;]*?\bsecurity\s+definer\b"
-            rf"[^;]*?\bset\s+search_path\b[^;]*?\bas\s+\$[a-z0-9_]*\$"
+            rf"private\.{helper}\s*\((?P<args>.*?)\)\s*returns\s+boolean\b"
+            rf"(?P<declaration>.*?)"
+            rf"(?P<tag>\$[a-z0-9_]*\$)(?P<body>.*?)(?P=tag)",
+            re.DOTALL,
         )
         match = helper_pattern.search(normalized)
         if match is None:
             unsafe_helpers.append(helper)
             continue
         helper_positions[helper] = match.start()
+        declaration = match.group("declaration")
+        body = match.group("body")
+        safe_declaration = (
+            re.search(r"\bsecurity\s+definer\b", declaration)
+            and re.search(
+                r"\bset\s+search_path\s+(?:to|=)\s*'pg_catalog'\s*,\s*'public'",
+                declaration,
+            )
+        )
+        common_body_contract = (
+            re.search(r"\bselect\s+exists\s*\(", body)
+            and re.search(r"\bfrom\s+public\.organization_members\s+m\b", body)
+            and re.search(r"\bm\.organization_id\s*=\s*p_org_id\b", body)
+            and re.search(r"\bm\.user_id\s*=\s*\(?\s*select\s+auth\.uid\s*\(\s*\)\s*\)?", body)
+            and re.search(r"\bm\.status\s*=\s*'active'\b", body)
+        )
+        role_body_contract = helper != "has_org_role" or re.search(
+            r"\bm\.role\s*=\s*any\s*\(\s*p_roles\s*\)", body
+        )
+        if not safe_declaration or not common_body_contract or not role_body_contract:
+            unsafe_helpers.append(helper)
         if helper == "has_org_role":
             grant_pattern = (
                 r"\bgrant\s+execute\s+on\s+function\s+"
