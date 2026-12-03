@@ -276,6 +276,21 @@ def deployment_baseline_content_contract_error(repo_root: Path, manifest: dict) 
         normalized,
     ):
         return "deployment baseline is missing least-privilege private schema grants"
+
+    for helper, signature in (
+        ("has_org_role", r"uuid\s*,\s*text\[\]"),
+        ("is_org_member", r"uuid"),
+    ):
+        revoke_pattern = (
+            rf"\brevoke\s+(?:all|execute)\s+on\s+function\s+"
+            rf"private\.{helper}\s*\(\s*{signature}\s*\)"
+            rf"\s+from\s+[^;]*\bpublic\b[^;]*\banon\b[^;]*\bservice_role\b[^;]*;"
+        )
+        if not re.search(revoke_pattern, normalized):
+            return (
+                "deployment baseline is missing explicit EXECUTE revokes "
+                f"for private.{helper}"
+            )
     first_policy = normalized.find("create policy")
     if first_policy >= 0 and any(position > first_policy for position in helper_positions.values()):
         return "private membership helpers must be created before RLS policies that depend on them"
