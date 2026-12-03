@@ -51,6 +51,7 @@ This confirms that the Phase 231 eleven application prerequisite candidates are 
 
 Catalog inspection found:
 - RLS enabled on all 14 listed public tables.
+- RLS is not FORCE-enabled on those tables (`relforcerowsecurity = false`); PostgreSQL table owners and BYPASSRLS roles can bypass RLS, so privileged RPCs and service-role access must enforce their own tenant/actor checks.
 - Policies returned for these tables target `authenticated`; no `anon` policy was listed.
 - `anon` has direct table CRUD privileges on four legacy tables: `conversations`, `messages`, `profiles`, and `user_settings`.
 - `anon` did not have direct table CRUD privileges on the other ten listed tables in the checked privilege set.
