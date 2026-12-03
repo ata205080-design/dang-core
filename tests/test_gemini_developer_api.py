@@ -83,9 +83,78 @@ async def test_gemini_developer_tts_uses_v1beta_interactions_and_decodes_wav(mon
     assert result.mime_type == "audio/wav"
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("encoding", "sample_rate", "expected_mime", "expected_format"),
+    [
+        ("LINEAR16", 16000, "audio/wav", {
+            "type": "audio", "mime_type": "audio/wav", "sample_rate": 16000,
+        }),
+        ("PCM", 24000, "audio/l16", {
+            "type": "audio", "mime_type": "audio/l16", "sample_rate": 24000,
+        }),
+        ("ALAW", 8000, "audio/alaw", {
+            "type": "audio", "mime_type": "audio/alaw", "sample_rate": 8000,
+        }),
+        ("MULAW", 8000, "audio/mulaw", {
+            "type": "audio", "mime_type": "audio/mulaw", "sample_rate": 8000,
+        }),
+    ],
+)
+async def test_gemini_developer_tts_maps_supported_output_formats(
+    monkeypatch, encoding, sample_rate, expected_mime, expected_format
+):
+    seen = {}
+
+    class FakeInteractions:
+        async def create(self, **kwargs):
+            seen["interaction"] = kwargs
+            return SimpleNamespace(
+                output_audio=SimpleNamespace(
+                    data=base64.b64encode(b"audio-bytes").decode("ascii")
+                )
+            )
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            self.aio = SimpleNamespace(interactions=FakeInteractions())
+
+        def close(self):
+            return None
+
+    fake_google = pytypes.ModuleType("google")
+    fake_google.genai = SimpleNamespace(Client=FakeClient)
+    fake_google_genai = pytypes.ModuleType("google.genai")
+    fake_google_genai.types = SimpleNamespace(
+        HttpOptions=lambda **kwargs: kwargs,
+        HttpRetryOptions=lambda **kwargs: kwargs,
+    )
+    monkeypatch.setitem(sys.modules, "google", fake_google)
+    monkeypatch.setitem(sys.modules, "google.genai", fake_google_genai)
+
+    provider = GeminiDeveloperAPI(
+        api_key="test-key",
+        stt_model="gemini-3.8-flash",
+        tts_model="gemini-3.8-flash-tts",
+    )
+    result = await provider.synthesize(
+        SpeechSynthesisRequest(
+            text="Hello",
+            model_id="gemini-3.8-flash-tts",
+            audio_encoding=encoding,
+            sample_rate_hz=sample_rate,
+        )
+    )
+
+    assert seen["interaction"]["response_format"] == expected_format
+    assert result.mime_type == expected_mime
+    assert result.sample_rate_hz == sample_rate
+    assert result.audio == b"audio-bytes"
+
 
 @pytest.mark.asyncio
-async def test_gemini_developer_tts_rejects_unsupported_output_contract(monkeypatch):
+@pytest.mark.parametrize("encoding", ["MP3", "OGG_OPUS"])
+async def test_gemini_developer_tts_rejects_unsupported_output_formats(monkeypatch, encoding):
     class FakeClient:
         def __init__(self, **kwargs):
             self.aio = SimpleNamespace(interactions=SimpleNamespace(create=None))
@@ -105,19 +174,11 @@ async def test_gemini_developer_tts_rejects_unsupported_output_contract(monkeypa
         stt_model="gemini-3.8-flash",
         tts_model="gemini-3.8-flash-tts",
     )
-    with pytest.raises(ValueError, match="LINEAR16 WAV"):
+    with pytest.raises(ValueError, match="supports LINEAR16, PCM, ALAW, and MULAW"):
         await provider.synthesize(
             SpeechSynthesisRequest(
                 text="Hello",
                 model_id="gemini-3.8-flash-tts",
-                audio_encoding="MP3",
-            )
-        )
-    with pytest.raises(ValueError, match="24000 Hz"):
-        await provider.synthesize(
-            SpeechSynthesisRequest(
-                text="Hello",
-                model_id="gemini-3.8-flash-tts",
-                sample_rate_hz=16000,
+                audio_encoding=encoding,
             )
         )
