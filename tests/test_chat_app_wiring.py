@@ -4,9 +4,9 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
+from dang.chat.auth import SupabaseFirebaseMembershipResolver
 from dang.app import create_app
 from dang.core.config import Settings
-from dang.chat.auth import SupabaseFirebaseMembershipResolver
 
 
 def test_firebase_gemini_chat_route_is_not_mounted_without_credentials(monkeypatch):
@@ -48,7 +48,13 @@ def test_firebase_gemini_chat_route_is_mounted_with_server_configuration(monkeyp
         == "server-only-test-key"
     )
     with TestClient(application) as client:
-        response = client.post("/v1/chat", json={"message": "hello"})
+        response = client.post(
+            "/v1/chat",
+            json={
+                "message": "hello",
+                "organization_id": "a1000000-0000-4000-8000-000000000001",
+            },
+        )
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Bearer Firebase ID token required"
