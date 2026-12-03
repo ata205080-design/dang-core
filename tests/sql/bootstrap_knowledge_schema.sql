@@ -51,6 +51,9 @@ grant execute on function auth.role() to authenticated, service_role;
 
 create table public.organizations (
     id uuid primary key,
+    name text,
+    slug text,
+    status text not null default 'active',
     created_by uuid references auth.users(id) on delete restrict
 );
 create table public.agents (
