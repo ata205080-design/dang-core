@@ -1,5 +1,60 @@
 begin;
 
+do $privileges$
+declare
+    v_inventory oid := 'public.inventory_account_deletion_resource(uuid,text)'::regprocedure;
+    v_legacy oid := 'public.mutate_account_deletion_resource(uuid,text,integer,text)'::regprocedure;
+    v_verify oid := 'public.verify_account_deletion_resource(uuid,text)'::regprocedure;
+    v_fenced oid := 'public.mutate_account_deletion_resource_fenced(uuid,uuid,uuid,text,integer,text)'::regprocedure;
+    v_public_execute boolean;
+    v_owner_matches boolean;
+    v_is_definer boolean;
+    v_fixed_search_path boolean;
+begin
+    if not has_function_privilege('service_role', v_inventory, 'EXECUTE')
+       or has_function_privilege('anon', v_inventory, 'EXECUTE')
+       or has_function_privilege('authenticated', v_inventory, 'EXECUTE') then
+        raise exception 'Account deletion inventory RPC grants are incorrect';
+    end if;
+    if not has_function_privilege('service_role', v_verify, 'EXECUTE')
+       or has_function_privilege('anon', v_verify, 'EXECUTE')
+       or has_function_privilege('authenticated', v_verify, 'EXECUTE') then
+        raise exception 'Account deletion verification RPC grants are incorrect';
+    end if;
+    if has_function_privilege('service_role', v_legacy, 'EXECUTE')
+       or has_function_privilege('anon', v_legacy, 'EXECUTE')
+       or has_function_privilege('authenticated', v_legacy, 'EXECUTE') then
+        raise exception 'Legacy unfenced account deletion mutation must be inaccessible';
+    end if;
+    if not has_function_privilege('service_role', v_fenced, 'EXECUTE')
+       or has_function_privilege('anon', v_fenced, 'EXECUTE')
+       or has_function_privilege('authenticated', v_fenced, 'EXECUTE') then
+        raise exception 'Lease-fenced account deletion mutation grants are incorrect';
+    end if;
+
+    select
+        p.proowner = (select oid from pg_roles where rolname = current_user),
+        p.prosecdef,
+        coalesce(p.proconfig, array[]::text[]) @> array['search_path=pg_catalog, public, auth']::text[],
+        exists (
+            select 1
+              from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) acl
+             where acl.grantee = 0 and acl.privilege_type = 'EXECUTE'
+        )
+      into v_owner_matches, v_is_definer, v_fixed_search_path, v_public_execute
+      from pg_proc p
+     where p.oid = v_fenced;
+
+    if not v_owner_matches or not v_is_definer or not v_fixed_search_path then
+        raise exception 'Fenced account deletion RPC owner/definer/search_path contract failed';
+    end if;
+    if v_public_execute then
+        raise exception 'PUBLIC must not execute fenced account deletion mutation';
+    end if;
+end;
+$privileges$;
+
+
 insert into auth.users (id) values
  ('11111111-1111-4111-8111-111111111111'),
  ('22222222-2222-4222-8222-222222222222')
