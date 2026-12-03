@@ -49,6 +49,16 @@ EXTENSION_PATTERN = re.compile(r"\bCREATE\s+EXTENSION\s+(?:IF\s+NOT\s+EXISTS\s+)
 ROLE_PATTERN = re.compile(r"\b(?:GRANT|REVOKE)\b[^;]*?\b(?:TO|FROM)\s+([a-zA-Z_][a-zA-Z0-9_]*)", re.IGNORECASE | re.DOTALL)
 SPECIAL_REFERENCE_PATTERN = re.compile(r"\b(auth|storage|extensions|private)\s*\.\s*([a-zA-Z_][a-zA-Z0-9_]*)", re.IGNORECASE)
 
+CREATE_TYPE_PATTERN = re.compile(rf"\bCREATE\s+TYPE\s+{QUALIFIED}\s+AS\s+(?:ENUM|RANGE|\()", re.IGNORECASE)
+CREATE_SEQUENCE_PATTERN = re.compile(rf"\bCREATE\s+SEQUENCE\s+(?:IF\s+NOT\s+EXISTS\s+)?{QUALIFIED}", re.IGNORECASE)
+CREATE_VIEW_PATTERN = re.compile(rf"\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:MATERIALIZED\s+)?VIEW\s+{QUALIFIED}", re.IGNORECASE)
+INDEX_TARGET_PATTERN = re.compile(rf"\bCREATE\s+(?:UNIQUE\s+)?INDEX\b[^;]*?\bON\s+{QUALIFIED}", re.IGNORECASE | re.DOTALL)
+TRIGGER_TARGET_PATTERN = re.compile(rf"\bCREATE\s+TRIGGER\b[^;]*?\bON\s+{QUALIFIED}", re.IGNORECASE | re.DOTALL)
+POLICY_TARGET_PATTERN = re.compile(rf"\bCREATE\s+POLICY\b[^;]*?\bON\s+{QUALIFIED}", re.IGNORECASE | re.DOTALL)
+RLS_PATTERN = re.compile(rf"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?{QUALIFIED}[^;]*?\b(?:ENABLE|DISABLE|FORCE|NO\s+FORCE)\s+ROW\s+LEVEL\s+SECURITY", re.IGNORECASE | re.DOTALL)
+DEFAULT_PRIVILEGE_PATTERN = re.compile(r"\bALTER\s+DEFAULT\s+PRIVILEGES\b", re.IGNORECASE)
+GRANT_STATEMENT_PATTERN = re.compile(r"\b(?:GRANT|REVOKE)\b[^;]*;", re.IGNORECASE | re.DOTALL)
+
 PLATFORM_MANAGED_RELATIONS = {
     "auth.users",
     "information_schema.columns",
@@ -108,6 +118,34 @@ def scan_migration(path: Path, sql: str) -> dict:
         f"{match.group(1).lower()}.{match.group(2).lower()}"
         for match in SPECIAL_REFERENCE_PATTERN.finditer(source)
     }
+    created_types = {
+        _qualified(match.group("schema"), match.group("name"))
+        for match in CREATE_TYPE_PATTERN.finditer(source)
+    }
+    created_sequences = {
+        _qualified(match.group("schema"), match.group("name"))
+        for match in CREATE_SEQUENCE_PATTERN.finditer(source)
+    }
+    created_views = {
+        _qualified(match.group("schema"), match.group("name"))
+        for match in CREATE_VIEW_PATTERN.finditer(source)
+    }
+    index_targets = {
+        _qualified(match.group("schema"), match.group("name"))
+        for match in INDEX_TARGET_PATTERN.finditer(source)
+    }
+    trigger_targets = {
+        _qualified(match.group("schema"), match.group("name"))
+        for match in TRIGGER_TARGET_PATTERN.finditer(source)
+    }
+    policy_targets = {
+        _qualified(match.group("schema"), match.group("name"))
+        for match in POLICY_TARGET_PATTERN.finditer(source)
+    }
+    rls_targets = {
+        _qualified(match.group("schema"), match.group("name"))
+        for match in RLS_PATTERN.finditer(source)
+    }
     return {
         "migration": path.name,
         "relations": sorted(relations),
@@ -118,6 +156,17 @@ def scan_migration(path: Path, sql: str) -> dict:
         "extensions": sorted(extensions),
         "roles": sorted(roles),
         "special_references": sorted(special_refs),
+        "created_types": sorted(created_types),
+        "created_sequences": sorted(created_sequences),
+        "created_views": sorted(created_views),
+        "index_targets": sorted(index_targets),
+        "trigger_targets": sorted(trigger_targets),
+        "policy_targets": sorted(policy_targets),
+        "rls_targets": sorted(rls_targets),
+        "grant_statement_count": len(GRANT_STATEMENT_PATTERN.findall(source)),
+        "default_privilege_statement_count": len(DEFAULT_PRIVILEGE_PATTERN.findall(source)),
+        "security_definer_marker_count": len(re.findall(r"\\bSECURITY\\s+DEFINER\\b", source, re.IGNORECASE)),
+        "search_path_marker_count": len(re.findall(r"\\bSET\\s+search_path\\b", source, re.IGNORECASE)),
     }
 
 
