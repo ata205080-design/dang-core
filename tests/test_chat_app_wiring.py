@@ -23,6 +23,7 @@ def test_firebase_gemini_chat_route_is_mounted_with_server_configuration(monkeyp
     settings = Settings()
     settings.dang_firebase_project_id = "dang-test-firebase"
     settings.dang_llm_gemini_api_key = SecretStr("server-only-test-key")
+    settings.dang_chat_allow_environment_memberships = True
     settings.dang_chat_memberships_json = (
         '{"firebase-test-uid":{"organization_id":"org-test","role":"operator"}}'
     )
@@ -62,6 +63,7 @@ def test_firebase_gemini_chat_fails_closed_without_distributed_quota_or_dev_opt_
     settings = Settings()
     settings.dang_firebase_project_id = "dang-test-firebase"
     settings.dang_llm_gemini_api_key = SecretStr("server-only-test-key")
+    settings.dang_chat_allow_environment_memberships = True
     settings.dang_chat_memberships_json = (
         '{"firebase-test-uid":{"organization_id":"org-test","role":"operator"}}'
     )
@@ -75,6 +77,7 @@ def test_firebase_gemini_chat_uses_and_closes_redis_quota_client(monkeypatch):
     settings = Settings()
     settings.dang_firebase_project_id = "dang-test-firebase"
     settings.dang_llm_gemini_api_key = SecretStr("server-only-test-key")
+    settings.dang_chat_allow_environment_memberships = True
     settings.dang_chat_memberships_json = (
         '{"firebase-test-uid":{"organization_id":"org-test","role":"operator"}}'
     )
@@ -114,3 +117,17 @@ def test_firebase_gemini_chat_uses_and_closes_redis_quota_client(monkeypatch):
 
     assert response.status_code == 401
     assert redis_client.closed is True
+
+
+def test_firebase_gemini_chat_rejects_environment_memberships_without_explicit_opt_in(monkeypatch):
+    settings = Settings()
+    settings.dang_firebase_project_id = "dang-test-firebase"
+    settings.dang_llm_gemini_api_key = SecretStr("server-only-test-key")
+    settings.dang_chat_memberships_json = (
+        '{"firebase-test-uid":{"organization_id":"org-test","role":"operator"}}'
+    )
+    settings.dang_chat_allow_in_memory_quota = True
+    monkeypatch.setattr("dang.app.get_settings", lambda: settings)
+
+    with pytest.raises(RuntimeError, match="database-backed membership resolver"):
+        create_app(supabase_client=object())
