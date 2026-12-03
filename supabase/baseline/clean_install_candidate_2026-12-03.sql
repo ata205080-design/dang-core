@@ -583,6 +583,10 @@ GRANT USAGE, SELECT ON SEQUENCE public.audit_events_id_seq TO service_role;
 
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA public FROM PUBLIC, anon, authenticated, service_role;
 REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA private FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION private.has_org_role(uuid, text[])
+    FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION private.is_org_member(uuid)
+    FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION private.has_org_role(uuid, text[]) TO authenticated;
 GRANT EXECUTE ON FUNCTION private.is_org_member(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.create_organization(text, text) TO authenticated, service_role;
