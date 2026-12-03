@@ -169,6 +169,8 @@ def main() -> int:
         print(f"Relation identifiers: {len(inventory['relations'])}")
         print(f"Feature-owned table definitions: {len(inventory['created_tables'])}")
         print(f"Baseline prerequisite relation candidates: {len(inventory['baseline_prerequisite_candidates'])}")
+        if inventory["baseline_prerequisite_candidates"]:
+            print("Prerequisite candidates: " + ", ".join(inventory["baseline_prerequisite_candidates"]))
         print(f"Function definitions: {len(inventory['function_definitions'])}")
         print(f"Function call references: {len(inventory['function_calls'])}")
         print(f"Extensions: {', '.join(inventory['extensions']) or 'none detected'}")
