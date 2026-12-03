@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from uuid import UUID
+
 import httpx
 import pytest
 from fastapi import FastAPI
-from uuid import UUID
 
 from dang.chat.api import InMemoryChatQuota, build_chat_router
 from dang.chat.auth import (
@@ -130,6 +131,24 @@ async def test_chat_rejects_user_without_membership():
             headers={"Authorization": "Bearer valid-firebase-token"},
             json={"message": "hello", "organization_id": CHAT_ORG_ID},
         )
+    assert response.status_code == 403
+    assert gemini.calls == []
+
+
+
+@pytest.mark.asyncio
+async def test_chat_rejects_unassigned_organization_selector():
+    app, gemini = make_app()
+    async with await client_for(app) as client:
+        response = await client.post(
+            "/v1/chat",
+            headers={"Authorization": "Bearer valid-firebase-token"},
+            json={
+                "message": "hello",
+                "organization_id": "a1000000-0000-4000-8000-000000000099",
+            },
+        )
+
     assert response.status_code == 403
     assert gemini.calls == []
 
