@@ -429,7 +429,7 @@ begin
 end;
 $function$;
 -- Explicit least-privilege function grants for public RPCs; anon is intentionally excluded.
-GRANT EXECUTE ON FUNCTION public.create_organization(text, text) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.create_organization(text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.search_knowledge_chunks(uuid, vector, integer, uuid) TO authenticated, service_role;
 
 -- trigger:public.agents.agents_set_updated_at
@@ -586,7 +586,7 @@ GRANT EXECUTE ON FUNCTION private.has_org_role(uuid, text[]) TO authenticated;
 GRANT EXECUTE ON FUNCTION private.is_org_member(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.create_organization(text, text) TO authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.search_knowledge_chunks(uuid, vector, integer, uuid)
-    TO authenticated, service_role;
+    TO authenticated;
 
 -- The snapshot is still a candidate; successful disposable replay is not production approval.
 COMMIT;
