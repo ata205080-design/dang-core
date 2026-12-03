@@ -29,7 +29,13 @@ def test_firebase_gemini_chat_route_is_mounted_with_server_configuration(monkeyp
     assert settings.dang_llm_gemini_api_key.get_secret_value()
     application = create_app(supabase_client=object())
 
-    assert any(getattr(route, "path", None) == "/v1/chat" for route in application.routes)
+    assert application.state.settings.dang_firebase_project_id == "dang-test-firebase"
+    assert (
+        application.state.settings.dang_llm_gemini_api_key.get_secret_value()
+        == "server-only-test-key"
+    )
+    route_paths = [getattr(route, "path", None) for route in application.routes]
+    assert "/v1/chat" in route_paths, route_paths
     with TestClient(application) as client:
         response = client.post("/v1/chat", json={"message": "hello"})
 
