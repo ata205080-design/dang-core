@@ -177,14 +177,14 @@ def main() -> int:
     print("The reconstructed candidate is not an active baseline and is never deployment-authoritative.")
 
     deployment = manifest["deployment_baseline"]
-    if deployment_source_error:
-        print(f"BLOCKED: {deployment_source_error}")
-        return 1 if args.strict else 0
-
     if missing:
         print("BLOCKED: active baseline source files are missing:")
         for version, name in missing:
             print(f"  - {version}_{name}.sql")
+        return 1 if args.strict else 0
+
+    if deployment_source_error:
+        print(f"BLOCKED: {deployment_source_error}")
         return 1 if args.strict else 0
 
     if deployment["status"] != "ready":
