@@ -26,6 +26,7 @@ def test_firebase_gemini_chat_route_is_mounted_with_server_configuration(monkeyp
     settings.dang_chat_memberships_json = (
         '{"firebase-test-uid":{"organization_id":"org-test","role":"operator"}}'
     )
+    settings.dang_chat_allow_in_memory_quota = True
     monkeypatch.setattr("dang.app.get_settings", lambda: settings)
 
     assert settings.dang_firebase_project_id
@@ -49,7 +50,57 @@ def test_firebase_gemini_chat_rejects_invalid_membership_configuration_at_startu
     settings.dang_firebase_project_id = "dang-test-firebase"
     settings.dang_llm_gemini_api_key = SecretStr("server-only-test-key")
     settings.dang_chat_memberships_json = '{"broken":'
+    settings.dang_chat_allow_in_memory_quota = True
     monkeypatch.setattr("dang.app.get_settings", lambda: settings)
 
     with pytest.raises(RuntimeError, match="DANG_CHAT_MEMBERSHIPS_JSON is invalid"):
         create_app(supabase_client=object())
+
+
+
+def test_firebase_gemini_chat_fails_closed_without_distributed_quota_or_dev_opt_in(monkeypatch):
+    settings = Settings()
+    settings.dang_firebase_project_id = "dang-test-firebase"
+    settings.dang_llm_gemini_api_key = SecretStr("server-only-test-key")
+    settings.dang_chat_memberships_json = (
+        '{"firebase-test-uid":{"organization_id":"org-test","role":"operator"}}'
+    )
+    monkeypatch.setattr("dang.app.get_settings", lambda: settings)
+
+    with pytest.raises(RuntimeError, match="DANG_CHAT_QUOTA_REDIS_URL must be configured"):
+        create_app(supabase_client=object())
+
+
+def test_firebase_gemini_chat_uses_and_closes_redis_quota_client(monkeypatch):
+    settings = Settings()
+    settings.dang_firebase_project_id = "dang-test-firebase"
+    settings.dang_llm_gemini_api_key = SecretStr("server-only-test-key")
+    settings.dang_chat_memberships_json = (
+        '{"firebase-test-uid":{"organization_id":"org-test","role":"operator"}}'
+    )
+    settings.dang_chat_quota_redis_url = SecretStr("redis://redis.example:6379/2")
+    monkeypatch.setattr("dang.app.get_settings", lambda: settings)
+
+    class RedisFake:
+        closed = False
+
+        async def aclose(self):
+            self.closed = True
+
+    redis_client = RedisFake()
+
+    class RedisFactory:
+        @staticmethod
+        def from_url(url, *, decode_responses):
+            assert url == "redis://redis.example:6379/2"
+            assert decode_responses is True
+            return redis_client
+
+    monkeypatch.setattr("dang.app.Redis", RedisFactory)
+    application = create_app(supabase_client=object())
+
+    with TestClient(application) as client:
+        response = client.post("/v1/chat", json={"message": "hello"})
+
+    assert response.status_code == 401
+    assert redis_client.closed is True
