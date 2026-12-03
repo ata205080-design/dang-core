@@ -11,11 +11,11 @@ IDENT = r'"?[a-zA-Z_][a-zA-Z0-9_$]*"?'
 QUALIFIED = rf'(?:(?P<schema>{IDENT})\s*\.\s*)?(?P<name>{IDENT})'
 
 CREATE_TABLE_PATTERN = re.compile(
-    rf"\\bCREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?{QUALIFIED}",
+    rf"\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?{QUALIFIED}",
     re.IGNORECASE,
 )
 ALTER_TABLE_PATTERN = re.compile(
-    rf"\\bALTER\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?(?:ONLY\\s+)?{QUALIFIED}",
+    rf"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?{QUALIFIED}",
     re.IGNORECASE,
 )
 
