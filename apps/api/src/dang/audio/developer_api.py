@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-import wave
-from io import BytesIO
+import base64
 
 from dang.audio.contracts import (
     AudioInput,
@@ -38,43 +37,23 @@ class GeminiDeveloperAPI:
         await asyncio.to_thread(self._client.close)
 
     async def synthesize(self, request: SpeechSynthesisRequest) -> SpeechSynthesisResult:
-        from google.genai import types
-
-        config = types.GenerateContentConfig(
-            response_modalities=["AUDIO"],
-            speech_config=types.SpeechConfig(
-                voice_config=types.VoiceConfig(
-                    prebuilt_voice_config=types.PrebuiltVoiceConfig(
-                        voice_name=request.voice_name
-                    )
-                )
-            ),
-        )
-        response = await self._client.aio.models.generate_content(
+        interaction = await self._client.aio.interactions.create(
             model=request.model_id or self.tts_model,
-            contents=request.text,
-            config=config,
+            input=[{
+                "type": "user_input",
+                "content": [{"type": "text", "text": request.text}],
+            }],
+            response_format={"type": "audio"},
+            generation_config={
+                "speech_config": [{"voice": request.voice_name}],
+            },
         )
-        audio_part = next(
-            (
-                part.inline_data
-                for part in (response.candidates[0].content.parts or [])
-                if getattr(part, "inline_data", None) is not None
-            ),
-            None,
-        )
-        if audio_part is None or not audio_part.data:
+        output_audio = getattr(interaction, "output_audio", None)
+        encoded_audio = getattr(output_audio, "data", None)
+        if not encoded_audio:
             raise ValueError("Gemini TTS response did not contain audio bytes")
-        raw = bytes(audio_part.data)
-        mime = (audio_part.mime_type or "audio/pcm").lower()
-        if mime in {"audio/pcm", "audio/l16", "audio/linear16"}:
-            wav_buffer = BytesIO()
-            with wave.open(wav_buffer, "wb") as wav_file:
-                wav_file.setnchannels(1)
-                wav_file.setsampwidth(2)
-                wav_file.setframerate(24000)
-                wav_file.writeframes(raw)
-            raw, mime = wav_buffer.getvalue(), "audio/wav"
+        raw = base64.b64decode(encoded_audio)
+        mime = "audio/wav"
         return SpeechSynthesisResult(
             audio=raw, mime_type=mime, provider_id="gemini-developer-api",
             model_id=request.model_id or self.tts_model, sample_rate_hz=24000,
