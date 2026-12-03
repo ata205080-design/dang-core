@@ -116,7 +116,9 @@ class AudioRuntime:
         self,
         request: SpeechSynthesisRequest,
     ) -> SpeechSynthesisResult:
-        if self.developer_api is not None and request.model_id == self.tts_model_id:
+        if request.model_id == self.tts_model_id:
+            if self.developer_api is None:
+                raise RuntimeError("GEMINI_API_KEY is required for the default Gemini Developer API TTS provider")
             return await self.developer_api.synthesize(request)
         if request.model_id in {
             "gemini-3.8-flash-tts",
