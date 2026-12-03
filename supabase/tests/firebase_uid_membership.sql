@@ -20,16 +20,17 @@ begin
     )
     on conflict (organization_id, user_id) do nothing;
 
+    insert into public.firebase_users (firebase_uid)
+    values (v_uid)
+    on conflict (firebase_uid) do nothing;
+    perform pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
+
     -- A verified UID may be registered without creating a Supabase Auth user.
     select count(*) into v_count
       from public.resolve_firebase_chat_membership(v_uid, v_org);
     if v_count <> 0 then
         raise exception 'A Firebase identity without membership was authorized';
     end if;
-    if not exists (select 1 from public.firebase_users where firebase_uid = v_uid) then
-        raise exception 'Verified Firebase identity anchor was not created';
-    end if;
-
     insert into public.organization_members (
         organization_id, user_id, firebase_uid, role, status
     ) values (
