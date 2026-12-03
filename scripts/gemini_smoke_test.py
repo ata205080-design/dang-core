@@ -40,7 +40,7 @@ async def main() -> int:
 
     # Check 1: actual streaming chat module; independent from audio checks.
     try:
-        async with httpx.AsyncClient(timeout=45) as client:
+        async with httpx.AsyncClient(timeout=90) as client:
             chat = GeminiSSEClient(client, api_key=KEY, model=CHAT_MODEL)
             chunks = []
             async for chunk in chat.stream(
