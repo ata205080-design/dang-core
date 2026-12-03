@@ -15,6 +15,7 @@ from dang.chat.auth import (
     ChatAuthenticationError,
     ChatAuthorizationError,
     ChatQuotaExceededError,
+    ChatQuotaUnavailableError,
 )
 from dang.chat.gemini_stream import GeminiStreamError
 
@@ -73,6 +74,8 @@ def build_chat_router(*, verifier: Any, memberships: Any, quota: Any, gemini: An
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except ChatQuotaExceededError as exc:
             raise HTTPException(status_code=429, detail=str(exc)) from exc
+        except ChatQuotaUnavailableError as exc:
+            raise HTTPException(status_code=503, detail="Chat quota service is unavailable") from exc
 
         async def events() -> AsyncIterator[str]:
             try:
