@@ -132,6 +132,7 @@ class SupabaseFirebaseMembershipResolver:
             or not firebase_uid
             or firebase_uid.strip() != firebase_uid
             or len(firebase_uid) > 128
+            or not isinstance(organization_id, UUID)
             or organization_id.int == 0
         ):
             raise ChatAuthorizationError("Firebase organization membership is invalid")
@@ -237,11 +238,15 @@ class EnvironmentMembershipStub:
         row = self._memberships.get(firebase_uid)
         if not isinstance(row, dict):
             raise ChatAuthorizationError("Active organization membership is required")
-        organization_id, role = row.get("organization_id"), row.get("role")
-        if not isinstance(organization_id, str) or not organization_id.strip():
+        member_organization_id, role = row.get("organization_id"), row.get("role")
+        if not isinstance(member_organization_id, str) or not member_organization_id.strip():
             raise ChatAuthorizationError("Membership organization is invalid")
+        try:
+            resolved_organization_id = UUID(member_organization_id)
+        except ValueError as exc:
+            raise ChatAuthorizationError("Membership organization is invalid") from exc
         if role not in self._ROLES:
             raise ChatAuthorizationError("Membership role is invalid")
-        if organization_id != UUID(row["organization_id"]):
+        if resolved_organization_id != organization_id:
             raise ChatAuthorizationError("Active organization membership is required")
-        return ChatPrincipal(firebase_uid, str(organization_id), role)
+        return ChatPrincipal(firebase_uid, str(resolved_organization_id), role)
