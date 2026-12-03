@@ -8,11 +8,11 @@ import httpx
 from fastapi import FastAPI
 
 from dang.api.v1.router import build_api_v1_router
+from dang.audio.runtime import AudioRuntime, build_audio_runtime
+from dang.billing.service import BillingService
 from dang.chat.api import InMemoryChatQuota, build_chat_router
 from dang.chat.auth import EnvironmentMembershipStub, FirebaseTokenVerifier
 from dang.chat.gemini_stream import GeminiSSEClient
-from dang.audio.runtime import AudioRuntime, build_audio_runtime
-from dang.billing.service import BillingService
 from dang.conversations.runtime_factory import build_conversation_memory_service
 from dang.conversations.service import ConversationMemoryService
 from dang.conversations.store import SupabaseConversationStore

@@ -5,7 +5,7 @@ import json
 import time
 from collections import defaultdict, deque
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -55,7 +55,7 @@ def build_chat_router(*, verifier: Any, memberships: Any, quota: Any, gemini: An
     @router.post("/v1/chat")
     async def chat(
         body: ChatRequest,
-        credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
     ):
         if credentials is None or credentials.scheme.lower() != "bearer":
             raise HTTPException(status_code=401, detail="Bearer Firebase ID token required")

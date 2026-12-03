@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from typing import Protocol
+from typing import ClassVar, Protocol
 
 from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2 import id_token
@@ -67,7 +67,7 @@ class EnvironmentMembershipStub:
     Replace with the authoritative text-user_id membership table in the next phase.
     """
 
-    _ROLES = {"owner", "admin", "manager", "operator", "viewer"}
+    _ROLES: ClassVar[frozenset[str]] = frozenset(\n        {"owner", "admin", "manager", "operator", "viewer"}\n    )
 
     def __init__(self, memberships: dict[str, dict[str, str]]) -> None:
         self._memberships = memberships
