@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     supabase_url: str = ""
     supabase_secret_key: SecretStr = SecretStr("")
     dang_firebase_project_id: str = ""
+    dang_firebase_check_revoked: bool = True
     dang_chat_memberships_json: str = "{}"
     dang_chat_gemini_model: str = "gemini-3.8-flash"
     dang_chat_quota_redis_url: SecretStr = SecretStr("")
@@ -279,6 +280,7 @@ class Settings(BaseSettings):
     @field_validator(
         "dang_audio_enabled",
         "dang_chat_allow_in_memory_quota",
+        "dang_firebase_check_revoked",
         "dang_celery_enabled",
         "dang_operation_worker_enabled",
         "dang_operation_scheduler_enabled",
