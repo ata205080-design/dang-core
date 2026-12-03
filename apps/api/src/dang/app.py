@@ -10,7 +10,11 @@ from dang.api.v1.router import build_api_v1_router
 from dang.audio.runtime import AudioRuntime, build_audio_runtime
 from dang.billing.service import BillingService
 from dang.chat.api import InMemoryChatQuota, build_chat_router
-from dang.chat.auth import EnvironmentMembershipStub, FirebaseTokenVerifier
+from dang.chat.auth import (
+    EnvironmentMembershipStub,
+    FirebaseTokenVerifier,
+    SupabaseFirebaseMembershipResolver,
+)
 from dang.chat.gemini_stream import GeminiSSEClient
 from dang.chat.quota import RedisChatQuota
 from dang.conversations.runtime_factory import build_conversation_memory_service
@@ -166,22 +170,20 @@ def create_app(
     )
     chat_router = None
     if settings.dang_firebase_project_id and chat_api_key:
-        if not settings.dang_chat_allow_environment_memberships:
-            raise RuntimeError(
-                "Firebase chat requires a database-backed membership resolver; "
-                "the environment membership stub is disabled unless "
-                "DANG_CHAT_ALLOW_ENVIRONMENT_MEMBERSHIPS=true is explicitly set "
-                "for non-production testing"
-            )
-        if settings.dang_environment not in {"development", "test"}:
-            raise RuntimeError(
-                "DANG_CHAT_ALLOW_ENVIRONMENT_MEMBERSHIPS is permitted only when "
-                "DANG_ENVIRONMENT is development or test"
-            )
-        try:
-            memberships = EnvironmentMembershipStub.from_json(settings.dang_chat_memberships_json or "{}")
-        except (TypeError, ValueError) as exc:
-            raise RuntimeError("DANG_CHAT_MEMBERSHIPS_JSON is invalid") from exc
+        if settings.dang_chat_allow_environment_memberships:
+            if settings.dang_environment not in {"development", "test"}:
+                raise RuntimeError(
+                    "DANG_CHAT_ALLOW_ENVIRONMENT_MEMBERSHIPS is permitted only when "
+                    "DANG_ENVIRONMENT is development or test"
+                )
+            try:
+                memberships = EnvironmentMembershipStub.from_json(
+                    settings.dang_chat_memberships_json or "{}"
+                )
+            except (TypeError, ValueError) as exc:
+                raise RuntimeError("DANG_CHAT_MEMBERSHIPS_JSON is invalid") from exc
+        else:
+            memberships = SupabaseFirebaseMembershipResolver(supabase_client)
 
         quota_redis_url = settings.dang_chat_quota_redis_url.get_secret_value()
         if not quota_redis_url:
@@ -240,6 +242,9 @@ def create_app(
     application.add_middleware(RequestContextMiddleware)
     application.state.settings = settings
     application.state.supabase_rest = supabase_client
+    application.state.chat_membership_resolver = (
+        memberships if chat_router is not None else None
+    )
     application.state.identity_provider = identity_provider
     application.state.billing_service = BillingService(supabase_client)
     application.state.recovery_batch_runner = recovery_batch_runner
