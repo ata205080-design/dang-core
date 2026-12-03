@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from uuid import UUID
-
 import httpx
 import pytest
 from fastapi import FastAPI
+
+from uuid import UUID
 
 from dang.chat.api import InMemoryChatQuota, build_chat_router
 from dang.chat.auth import (
