@@ -74,8 +74,8 @@ begin
             has_function_privilege('service_role', v_function.oid, 'EXECUTE');
     end loop;
 
-    if v_count = 0 then
-        raise exception 'No application SECURITY DEFINER functions were found to audit';
+    if v_count <> 56 then
+        raise exception 'Expected 56 application SECURITY DEFINER functions, found %', v_count;
     end if;
 
     raise notice 'Verified % application SECURITY DEFINER functions: owner, search_path, anon and PUBLIC ACLs.',
@@ -95,13 +95,62 @@ begin
     for v_expected in
         select *
           from (values
-            ('public.record_billing_usage(uuid, text, text, numeric, text, text, text, jsonb)', true, false),
-            ('public.apply_google_play_rtdn(text, text, text, text, timestamptz, boolean, text, timestamptz)', true, false),
+            ('private.can_manage_org_billing(uuid)', false, false),
+            ('private.has_org_role(uuid, text[])', true, true),
+            ('private.is_org_member(uuid)', true, true),
+            ('public.accept_agent_operation(uuid, uuid, text, text, smallint, text, text, jsonb, integer)', true, false),
+            ('public.append_agent_assistant_message(uuid, uuid, uuid, uuid, text)', true, false),
+            ('public.append_agent_message(uuid, uuid, uuid, text, text)', false, true),
+            ('public.apply_google_play_rtdn(text, text, text, text, timestamp with time zone, boolean, text, timestamp with time zone)', true, false),
+            ('public.apply_google_play_subscription(uuid, text, text, text, text, timestamp with time zone, boolean, text)', false, true),
+            ('public.begin_account_deletion_finalization(uuid, uuid)', true, false),
+            ('public.claim_account_deletion_request()', true, false),
+            ('public.claim_agent_operation(uuid, uuid, text, integer)', true, false),
+            ('public.claim_agent_outbox(text, integer, integer)', true, false),
+            ('public.claim_agent_run(uuid, uuid, text, integer)', true, false),
+            ('public.claim_knowledge_ingestion_jobs(text, integer, integer)', true, false),
+            ('public.complete_account_deletion_finalization(uuid, uuid)', true, false),
+            ('public.complete_agent_operation(uuid, uuid, uuid, bigint, text, jsonb, text, integer)', true, false),
+            ('public.complete_agent_outbox(uuid, uuid)', true, false),
+            ('public.complete_agent_run(uuid, uuid, text, uuid, text, text, text)', true, false),
+            ('public.complete_execution_idempotency(uuid, text, text, uuid, text, jsonb)', true, false),
+            ('public.complete_knowledge_ingestion_job(uuid, uuid)', true, false),
+            ('public.create_agent_conversation(uuid, uuid, text)', false, true),
+            ('public.create_approval_request(uuid, text, uuid, text, text, text, timestamp with time zone, jsonb)', true, false),
+            ('public.create_or_get_agent_run(uuid, uuid, uuid, text)', true, false),
+            ('public.decide_approval_request(uuid, text, text)', false, true),
+            ('public.enqueue_knowledge_ingestion(uuid, uuid)', false, true),
+            ('public.fail_agent_outbox(uuid, uuid, text, integer, integer)', true, false),
+            ('public.fail_knowledge_ingestion_job(uuid, uuid, text, boolean)', true, false),
+            ('public.get_account_deletion_request()', false, true),
+            ('public.get_agent_operation_status(uuid, uuid)', false, true),
+            ('public.get_agent_run_resume_state(uuid, uuid)', true, false),
+            ('public.get_approved_approval_execution_snapshot(uuid, uuid, uuid, text, text, text)', true, false),
+            ('public.get_knowledge_document_status(uuid, uuid)', false, true),
+            ('public.inspect_account_deletion_preconditions(uuid)', true, false),
             ('public.inventory_account_deletion_resource(uuid, text)', true, false),
+            ('public.list_account_deletion_manual_review()', true, false),
+            ('public.list_pending_approval_requests(integer, integer)', false, true),
+            ('public.list_recoverable_agent_runs(integer)', true, false),
             ('public.mutate_account_deletion_resource(uuid, text, integer, text)', false, false),
-            ('public.verify_account_deletion_resource(uuid, text)', true, false),
             ('public.mutate_account_deletion_resource_fenced(uuid, uuid, uuid, text, integer, text)', true, false),
-            ('public.resolve_google_play_subscription_binding(text, text)', true, false)
+            ('public.reconcile_expired_agent_operations(integer)', true, false),
+            ('public.record_agent_run_step(uuid, uuid, integer, text, text, text, text, jsonb, jsonb, text, text, uuid, text)', true, false),
+            ('public.record_billing_usage(uuid, text, text, numeric, text, text, text, jsonb)', true, false),
+            ('public.recover_account_deletion_finalization()', true, false),
+            ('public.release_agent_run_lease(uuid, uuid, text, uuid)', true, false),
+            ('public.renew_account_deletion_lease(uuid, uuid)', true, false),
+            ('public.renew_agent_operation_lease(uuid, uuid, text, uuid, bigint, integer)', true, false),
+            ('public.renew_agent_outbox_lease(uuid, uuid, integer)', true, false),
+            ('public.renew_agent_run_lease(uuid, uuid, text, uuid, integer)', true, false),
+            ('public.request_account_deletion()', false, true),
+            ('public.reserve_execution_idempotency(uuid, text, text, text)', true, false),
+            ('public.resolve_google_play_subscription_binding(text, text)', true, false),
+            ('public.resolve_unknown_agent_operation(uuid, uuid, uuid, text, jsonb, text)', true, false),
+            ('public.resume_agent_run(uuid, uuid, uuid, uuid, text, integer, integer, integer, text)', true, false),
+            ('public.retry_account_deletion_request(uuid, uuid, text, boolean)', true, false),
+            ('public.suspend_agent_run(uuid, uuid, uuid, uuid, text, uuid, text, integer, jsonb)', true, false),
+            ('public.verify_account_deletion_resource(uuid, text)', true, false)
           ) as expected(signature, service_role_execute, authenticated_execute)
     loop
         v_function_oid := to_regprocedure(v_expected.signature);
@@ -126,7 +175,7 @@ begin
         end if;
     end loop;
 
-    raise notice 'Verified effective service_role/authenticated grants for 7 trusted RPC contracts.';
+    raise notice 'Verified effective service_role/authenticated grants for all 56 SECURITY DEFINER functions.';
 end;
 $trusted_rpc_acl$;
 
