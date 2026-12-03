@@ -6,6 +6,7 @@ import time
 from collections import defaultdict, deque
 from collections.abc import AsyncIterator
 from typing import Any
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -15,6 +16,7 @@ from dang.chat.auth import (
     ChatAuthenticationError,
     ChatAuthenticationUnavailableError,
     ChatAuthorizationError,
+    ChatMembershipUnavailableError,
     ChatQuotaExceededError,
     ChatQuotaUnavailableError,
 )
@@ -24,6 +26,7 @@ from dang.chat.gemini_stream import GeminiStreamError
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     message: str = Field(min_length=1, max_length=4000)
+    organization_id: UUID
     language: str = Field(
         default="en",
         min_length=2,
@@ -67,7 +70,7 @@ def build_chat_router(*, verifier: Any, memberships: Any, quota: Any, gemini: An
             raise HTTPException(status_code=401, detail="Bearer Firebase ID token required")
         try:
             uid = await verifier.verify(token.strip())
-            principal = await memberships.resolve(uid)
+            principal = await memberships.resolve(uid, body.organization_id)
             await quota.check(principal.user_id, principal.organization_id)
         except ChatAuthenticationError as exc:
             raise HTTPException(status_code=401, detail=str(exc)) from exc
@@ -78,6 +81,11 @@ def build_chat_router(*, verifier: Any, memberships: Any, quota: Any, gemini: An
             ) from exc
         except ChatAuthorizationError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ChatMembershipUnavailableError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Database membership verification is temporarily unavailable",
+            ) from exc
         except ChatQuotaExceededError as exc:
             raise HTTPException(status_code=429, detail=str(exc)) from exc
         except ChatQuotaUnavailableError as exc:
