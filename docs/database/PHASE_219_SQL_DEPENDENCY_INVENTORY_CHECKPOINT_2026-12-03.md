@@ -102,13 +102,13 @@ A second lexical pass across all 53 migration files counted:
 
 - 100 `CREATE FUNCTION` declarations.
 - 100 `SET search_path` clauses.
-- 75 `SECURITY DEFINER` markers.
+- 74 function definitions marked `SECURITY DEFINER`.
 - 20 `CREATE POLICY` statements and 18 `ENABLE ROW LEVEL SECURITY` statements.
 - 4 `CREATE TRIGGER` statements.
 - 31 `CREATE INDEX` statements.
 - 116 `GRANT` and 111 `REVOKE` statements.
 
-These are source-token counts, not a security approval. In particular, they do not prove that every `SECURITY DEFINER` function has the correct owner, fixed path, least-privilege EXECUTE grant, or correct caller boundary. The next pass must pair each function definition with its body, owner, path, grants and dependent tables, and inspect policy expressions and trigger bodies individually.
+A separate function-block pass paired all 100 function declarations with their declaration blocks: all 100 include an explicit `SET search_path`, including all 74 `SECURITY DEFINER` functions. This is a useful source-level result, but not a security approval. It does not prove that every function has the correct owner, least-privilege EXECUTE grant, or correct caller boundary. The next pass must inspect each function body, owner, grants and dependent tables, and inspect policy expressions and trigger bodies individually.
 
 ## Runtime identity gap found during application-contract inspection
 
