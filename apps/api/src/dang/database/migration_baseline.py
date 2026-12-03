@@ -125,7 +125,7 @@ def deployment_baseline_source_error(repo_root: Path, manifest: dict) -> str | N
     return None
 
 
-def deployment_baseline_default_acl_error(repo_root: Path, manifest: dict) -> str | None:
+def deployment_baseline_content_contract_error(repo_root: Path, manifest: dict) -> str | None:
     """Require least-privilege default ACLs before a deployment baseline can be ready."""
     deployment = manifest["deployment_baseline"]
     if deployment["status"] != "ready":
@@ -148,6 +148,60 @@ def deployment_baseline_default_acl_error(repo_root: Path, manifest: dict) -> st
     sql = re.sub(r"/\*.*?\*/", "", sql, flags=re.DOTALL)
     sql = re.sub(r"(?m)--[^\n]*", "", sql)
     normalized = re.sub(r"\s+", " ", sql).lower()
+    required_tables = (
+        "agent_runs",
+        "agents",
+        "audit_events",
+        "conversations",
+        "departments",
+        "knowledge_chunks",
+        "knowledge_documents",
+        "messages",
+        "organization_members",
+        "organizations",
+        "profiles",
+        "tool_registry",
+        "user_settings",
+        "workflow_registry",
+    )
+    missing_tables = [
+        table
+        for table in required_tables
+        if not re.search(
+            rf"\\bcreate\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?"
+            rf'(?:"?public"?\\s*\\.\\s*)?"?{re.escape(table)}"?\\s*\\(',
+            normalized,
+        )
+    ]
+    missing_rls = [
+        table
+        for table in required_tables
+        if not re.search(
+            rf"\\balter\\s+table\\s+(?:if\\s+exists\\s+)?"
+            rf'(?:"?public"?\\s*\\.\\s*)?"?{re.escape(table)}"?'
+            rf"\\s+enable\\s+row\\s+level\\s+security\\b",
+            normalized,
+        )
+    ]
+    missing_extensions = [
+        extension
+        for extension in ("pgcrypto", "vector")
+        if not re.search(
+            rf"\\bcreate\\s+extension\\s+(?:if\\s+not\\s+exists\\s+)?"
+            rf"""["']?{extension}["']?\\b""",
+            normalized,
+        )
+    ]
+    if missing_tables or missing_rls or missing_extensions:
+        problems = []
+        if missing_tables:
+            problems.append("missing public tables: " + ", ".join(missing_tables))
+        if missing_rls:
+            problems.append("missing RLS enablement: " + ", ".join(missing_rls))
+        if missing_extensions:
+            problems.append("missing required extensions: " + ", ".join(missing_extensions))
+        return "deployment baseline schema contract incomplete; " + "; ".join(problems)
+
     required = {
         "tables": re.compile(
             r"alter default privileges for role postgres in schema public "
@@ -211,7 +265,7 @@ def main() -> int:
         inventory = migration_source_inventory(args.repo_root)
         missing = missing_active_baseline_sources(args.repo_root)
         deployment_source_error = deployment_baseline_source_error(args.repo_root, manifest)
-        default_acl_error = deployment_baseline_default_acl_error(args.repo_root, manifest)
+        baseline_contract_error = deployment_baseline_content_contract_error(args.repo_root, manifest)
     except (FileNotFoundError, ValueError, TypeError, json.JSONDecodeError) as exc:
         print(f"BLOCKED: {exc}")
         return 1
@@ -235,8 +289,8 @@ def main() -> int:
         print(f"BLOCKED: {deployment_source_error}")
         return 1 if args.strict else 0
 
-    if default_acl_error:
-        print(f"BLOCKED: {default_acl_error}")
+    if baseline_contract_error:
+        print(f"BLOCKED: {baseline_contract_error}")
         return 1 if args.strict else 0
 
     if deployment["status"] != "ready":
