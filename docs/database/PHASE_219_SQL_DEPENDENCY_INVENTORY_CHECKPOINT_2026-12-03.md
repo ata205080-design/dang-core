@@ -132,6 +132,12 @@ The feature SQL contains tenant-scoped policies, explicit grants/revokes, and nu
 
 The reconstructed catalog candidate remains non-authoritative. Its known missing grants/default privileges and other limitations prevent it from being used as baseline SQL.
 
+## Review note — Google Play binding lookup (migration 53)
+
+The newest migration, `20261202160000_dang_google_play_rtdn_binding_lookup.sql`, defines `resolve_google_play_subscription_binding(text,text)` as `SECURITY DEFINER` with a fixed `pg_catalog, public, auth` search path. It checks `auth.role() = 'service_role'`, bounds both lookup inputs, revokes EXECUTE from `PUBLIC`, `anon` and `authenticated`, and grants only `service_role`. The lookup is backed by the unique `(provider, provider_subscription_id)` subscription constraint and the partial unique Google Play product ID index.
+
+Its SQL contract test checks the effective EXECUTE privileges, correct tenant binding, product/subscription mismatch behavior, unknown subscriptions, malformed input, and denial for `anon` and `authenticated`. This is a positive source-level review; the workflow run on the latest head must still pass before it is treated as current CI evidence.
+
 ## CI migration coverage
 
 The active migration set contains 53 files. The `python-quality.yml` workflow directly applies 52 of them; the remaining `20261202160000_dang_google_play_rtdn_binding_lookup.sql` is applied and tested by `google-play-rtdn-ordering.yml`. A source scan across all six GitHub Actions workflow files confirms that the union references all 53 active migration paths (53/53).
