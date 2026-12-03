@@ -16,7 +16,7 @@ begin
                      'image/jpeg',
                      'image/png'
                  ]::text[]
-             ) as mime_type
+             ) as allowed(mime_type)
        )
      where id = 'dang-knowledge';
 
