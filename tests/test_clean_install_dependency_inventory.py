@@ -123,3 +123,35 @@ def test_build_inventory_separates_platform_managed_from_application_prerequisit
     assert inventory["baseline_prerequisite_sources"]["public.organizations"] == [
         "20261203100000_example.sql"
     ]
+
+
+def test_scan_migration_inventories_sql_objects_and_security_controls(tmp_path):
+    sql = """
+    CREATE TYPE public.job_state AS ENUM ('queued', 'done');
+    CREATE SEQUENCE public.job_sequence;
+    CREATE VIEW public.active_jobs AS SELECT id FROM public.jobs;
+    CREATE INDEX jobs_id_idx ON public.jobs (id);
+    CREATE TRIGGER jobs_touch BEFORE UPDATE ON public.jobs
+        FOR EACH ROW EXECUTE FUNCTION public.touch_updated_at();
+    CREATE POLICY jobs_read ON public.jobs FOR SELECT TO authenticated USING (true);
+    ALTER TABLE public.jobs ENABLE ROW LEVEL SECURITY;
+    GRANT SELECT ON TABLE public.jobs TO authenticated;
+    ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO authenticated;
+    CREATE FUNCTION private.can_read_job(uuid) RETURNS boolean
+        LANGUAGE sql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+        SELECT true;
+    $$;
+    """
+    entry = scan_migration(tmp_path / "20261203100000_example.sql", sql)
+
+    assert "public.job_state" in entry["created_types"]
+    assert "public.job_sequence" in entry["created_sequences"]
+    assert "public.active_jobs" in entry["created_views"]
+    assert "public.jobs" in entry["index_targets"]
+    assert "public.jobs" in entry["trigger_targets"]
+    assert "public.jobs" in entry["policy_targets"]
+    assert "public.jobs" in entry["rls_targets"]
+    assert entry["grant_statement_count"] == 2
+    assert entry["default_privilege_statement_count"] == 1
+    assert entry["security_definer_marker_count"] == 1
+    assert entry["search_path_marker_count"] == 1
