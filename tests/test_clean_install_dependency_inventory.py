@@ -32,6 +32,7 @@ def test_scan_migration_finds_core_relations_functions_extensions_and_roles(tmp_
     assert "public.organization_members" in entry["relations"]
     assert "auth.users" in entry["relations"]
     assert "private.is_member" in entry["defined_functions"]
+    assert "private.is_member" in entry["called_functions"]
     assert "vector" in entry["extensions"]
     assert "authenticated" in entry["roles"]
     assert "service_role" in entry["roles"]
