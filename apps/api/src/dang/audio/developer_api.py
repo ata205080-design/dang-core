@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 
 from dang.audio.contracts import (
     AudioInput,
@@ -12,7 +13,7 @@ from dang.audio.contracts import (
 
 
 class GeminiDeveloperAPI:
-    """API-key-only Gemini audio adapter using the google-genai SDK."""
+    """API-key-only Gemini audio adapter using the v1beta Gemini API."""
 
     def __init__(self, *, api_key: str, stt_model: str, tts_model: str) -> None:
         if not api_key.strip():
@@ -25,6 +26,7 @@ class GeminiDeveloperAPI:
         self._client = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(
+                api_version="v1beta",
                 timeout=90_000,
                 retry_options=types.HttpRetryOptions(attempts=1),
             ),
@@ -37,51 +39,41 @@ class GeminiDeveloperAPI:
         await asyncio.to_thread(self._client.close)
 
     async def synthesize(self, request: SpeechSynthesisRequest) -> SpeechSynthesisResult:
-        contents = [{
-            "role": "user",
-            "parts": [{
-                "text": request.text,
-                **(
-                    {"speech_metadata": {"style": request.style_prompt.strip()}}
-                    if request.style_prompt.strip()
-                    else {}
-                ),
-            }],
-        }]
-        speech_config = {"voice_config": {"voice": request.voice_name}}
-        if request.language != "auto":
-            speech_config["language_code"] = request.language
+        text_item = {
+            "type": "text",
+            "text": request.text,
+        }
+        if request.style_prompt.strip():
+            text_item["annotations"] = [{
+                "type": "speech_metadata",
+                "style": request.style_prompt.strip(),
+            }]
 
-        response = await self._client.aio.models.generate_content(
+        interaction = await self._client.aio.interactions.create(
             model=request.model_id or self.tts_model,
-            contents=contents,
-            config={
-                "response_modalities": ["AUDIO"],
-                "speech_config": speech_config,
+            input=[{
+                "type": "user_input",
+                "content": [text_item],
+            }],
+            response_format={"type": "audio"},
+            generation_config={
+                "speech_config": [{"voice": request.voice_name}],
             },
         )
-        candidates = getattr(response, "candidates", None) or []
-        if not candidates:
-            raise ValueError("Gemini TTS response did not contain candidates")
-        content = getattr(candidates[0], "content", None)
-        parts = getattr(content, "parts", None) or []
-        audio_part = next(
-            (
-                part.inline_data
-                for part in parts
-                if getattr(part, "inline_data", None) is not None
-            ),
-            None,
-        )
-        if audio_part is None or not audio_part.data:
+        output_audio = getattr(interaction, "output_audio", None)
+        encoded_audio = getattr(output_audio, "data", None)
+        if not encoded_audio:
             raise ValueError("Gemini TTS response did not contain audio bytes")
-        raw = bytes(audio_part.data)
-        mime = (audio_part.mime_type or "audio/wav").lower()
-        if mime not in {"audio/wav", "audio/x-wav"}:
-            raise ValueError(f"Expected complete WAV from Gemini TTS, received {mime}")
+        raw = (
+            bytes(encoded_audio)
+            if isinstance(encoded_audio, (bytes, bytearray))
+            else base64.b64decode(encoded_audio)
+        )
+        if not raw:
+            raise ValueError("Gemini TTS response contained empty audio bytes")
         return SpeechSynthesisResult(
             audio=raw,
-            mime_type=mime,
+            mime_type="audio/wav",
             provider_id="gemini-developer-api",
             model_id=request.model_id or self.tts_model,
             sample_rate_hz=24000,
