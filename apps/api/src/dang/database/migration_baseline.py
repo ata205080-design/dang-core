@@ -126,7 +126,7 @@ def deployment_baseline_source_error(repo_root: Path, manifest: dict) -> str | N
 
 
 def deployment_baseline_content_contract_error(repo_root: Path, manifest: dict) -> str | None:
-    """Require least-privilege default ACLs before a deployment baseline can be ready."""
+    """Require core tables, RLS, extensions and least-privilege default ACLs."""
     deployment = manifest["deployment_baseline"]
     if deployment["status"] != "ready":
         return None
