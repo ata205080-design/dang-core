@@ -341,6 +341,7 @@ AS $function$
   );
 $function$;
 ALTER FUNCTION private.has_org_role(uuid,text[]) OWNER TO "postgres";
+REVOKE ALL ON FUNCTION private.has_org_role(uuid,text[]) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION private.has_org_role(uuid,text[]) TO "authenticated";
 CREATE OR REPLACE FUNCTION private.is_org_member(p_org_id uuid)
  RETURNS boolean
@@ -356,6 +357,7 @@ AS $function$
   );
 $function$;
 ALTER FUNCTION private.is_org_member(uuid) OWNER TO "postgres";
+REVOKE ALL ON FUNCTION private.is_org_member(uuid) FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION private.is_org_member(uuid) TO "authenticated";
 CREATE OR REPLACE FUNCTION private.prevent_membership_identity_change()
  RETURNS trigger
