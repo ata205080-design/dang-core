@@ -81,3 +81,43 @@ async def test_gemini_developer_tts_uses_v1beta_interactions_and_decodes_wav(mon
     assert call["generation_config"]["speech_config"] == [{"voice": "Kore"}]
     assert result.audio == b"RIFF-test-wav"
     assert result.mime_type == "audio/wav"
+
+
+
+@pytest.mark.asyncio
+async def test_gemini_developer_tts_rejects_unsupported_output_contract(monkeypatch):
+    class FakeClient:
+        def __init__(self, **kwargs):
+            self.aio = SimpleNamespace(interactions=SimpleNamespace(create=None))
+
+    fake_google = pytypes.ModuleType("google")
+    fake_google.genai = SimpleNamespace(Client=FakeClient)
+    fake_google_genai = pytypes.ModuleType("google.genai")
+    fake_google_genai.types = SimpleNamespace(
+        HttpOptions=lambda **kwargs: kwargs,
+        HttpRetryOptions=lambda **kwargs: kwargs,
+    )
+    monkeypatch.setitem(sys.modules, "google", fake_google)
+    monkeypatch.setitem(sys.modules, "google.genai", fake_google_genai)
+
+    provider = GeminiDeveloperAPI(
+        api_key="test-key",
+        stt_model="gemini-3.8-flash",
+        tts_model="gemini-3.8-flash-tts",
+    )
+    with pytest.raises(ValueError, match="LINEAR16 WAV"):
+        await provider.synthesize(
+            SpeechSynthesisRequest(
+                text="Hello",
+                model_id="gemini-3.8-flash-tts",
+                audio_encoding="MP3",
+            )
+        )
+    with pytest.raises(ValueError, match="24000 Hz"):
+        await provider.synthesize(
+            SpeechSynthesisRequest(
+                text="Hello",
+                model_id="gemini-3.8-flash-tts",
+                sample_rate_hz=16000,
+            )
+        )
