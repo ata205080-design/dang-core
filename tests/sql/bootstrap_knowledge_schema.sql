@@ -141,6 +141,10 @@ $function$;
 
 revoke all on function private.is_org_member(uuid) from public, anon, authenticated, service_role;
 revoke all on function private.has_org_role(uuid, text[]) from public, anon, authenticated, service_role;
+-- PostgreSQL grants EXECUTE to PUBLIC on newly created functions by default.
+-- Remove that default (and any direct anon grant) before granting only trusted roles.
+revoke all on function private.is_org_member(uuid) from public, anon;
+revoke all on function private.has_org_role(uuid, text[]) from public, anon;
 grant execute on function private.is_org_member(uuid) to authenticated, service_role;
 grant execute on function private.has_org_role(uuid, text[]) to authenticated, service_role;
 
