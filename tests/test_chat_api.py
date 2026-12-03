@@ -5,7 +5,11 @@ import pytest
 from fastapi import FastAPI
 
 from dang.chat.api import InMemoryChatQuota, build_chat_router
-from dang.chat.auth import ChatAuthenticationError, EnvironmentMembershipStub
+from dang.chat.auth import (
+    ChatAuthenticationError,
+    ChatQuotaExceededError,
+    EnvironmentMembershipStub,
+)
 
 
 class VerifierFake:
@@ -205,5 +209,5 @@ async def test_chat_quota_keys_are_collision_safe_across_tenant_and_user_ids():
     quota = InMemoryChatQuota(requests_per_minute=1)
     await quota.check("b", "org:a")
     await quota.check("a:b", "org")
-    with pytest.raises(Exception, match="quota exceeded"):
+    with pytest.raises(ChatQuotaExceededError, match="quota exceeded"):
         await quota.check("b", "org:a")
