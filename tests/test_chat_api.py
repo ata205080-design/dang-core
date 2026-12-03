@@ -3,15 +3,20 @@ from __future__ import annotations
 import httpx
 import pytest
 from fastapi import FastAPI
+from uuid import UUID
 
 from dang.chat.api import InMemoryChatQuota, build_chat_router
 from dang.chat.auth import (
     ChatAuthenticationError,
     ChatAuthenticationUnavailableError,
+    ChatMembershipUnavailableError,
     ChatQuotaExceededError,
     ChatQuotaUnavailableError,
     EnvironmentMembershipStub,
 )
+
+
+CHAT_ORG_ID = "a1000000-0000-4000-8000-000000000001"
 
 
 class VerifierFake:
@@ -42,7 +47,7 @@ def make_app(*, memberships=None, quota=None, gemini=None):
         build_chat_router(
             verifier=VerifierFake(),
             memberships=memberships or EnvironmentMembershipStub(
-                {"firebase-uid-123": {"organization_id": "org-alpha", "role": "operator"}}
+                {"firebase-uid-123": {"organization_id": "a1000000-0000-4000-8000-000000000001", "role": "operator"}}
             ),
             quota=quota or InMemoryChatQuota(),
             gemini=provider,
@@ -58,7 +63,7 @@ async def test_chat_streams_sse_after_firebase_membership_and_quota():
         response = await client.post(
             "/v1/chat",
             headers={"Authorization": "Bearer valid-firebase-token"},
-            json={"message": "Say hello", "language": "en"},
+            json={"message": "Say hello", "language": "en", "organization_id": CHAT_ORG_ID},
         )
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
@@ -75,7 +80,7 @@ async def test_chat_rejects_invalid_firebase_token_before_gemini():
         response = await client.post(
             "/v1/chat",
             headers={"Authorization": "Bearer wrong"},
-            json={"message": "hello"},
+            json={"message": "hello", "organization_id": CHAT_ORG_ID},
         )
     assert response.status_code == 401
     assert gemini.calls == []
@@ -88,7 +93,7 @@ async def test_chat_rejects_user_without_membership():
         response = await client.post(
             "/v1/chat",
             headers={"Authorization": "Bearer valid-firebase-token"},
-            json={"message": "hello"},
+            json={"message": "hello", "organization_id": CHAT_ORG_ID},
         )
     assert response.status_code == 403
     assert gemini.calls == []
@@ -101,7 +106,7 @@ async def test_chat_quota_is_checked_before_gemini():
         response = await client.post(
             "/v1/chat",
             headers={"Authorization": "Bearer valid-firebase-token"},
-            json={"message": "hello"},
+            json={"message": "hello", "organization_id": CHAT_ORG_ID},
         )
     assert response.status_code == 429
     assert gemini.calls == []
@@ -118,7 +123,7 @@ async def test_chat_returns_503_when_quota_backend_is_unavailable():
         response = await client.post(
             "/v1/chat",
             headers={"Authorization": "Bearer valid-firebase-token"},
-            json={"message": "hello"},
+            json={"message": "hello", "organization_id": CHAT_ORG_ID},
         )
     assert response.status_code == 503
     assert response.json()["detail"] == "Chat quota service is unavailable"
@@ -134,7 +139,7 @@ async def test_chat_does_not_accept_client_supplied_tenant_or_role():
             headers={"Authorization": "Bearer valid-firebase-token"},
             json={
                 "message": "hello",
-                "organization_id": "org-victim",
+                "organization_id": "a1000000-0000-4000-8000-000000000099",
                 "role": "owner",
             },
         )
@@ -145,11 +150,11 @@ async def test_chat_does_not_accept_client_supplied_tenant_or_role():
 @pytest.mark.parametrize(
     "memberships",
     [
-        {1: {"organization_id": "org-alpha", "role": "operator"}},
-        {" ": {"organization_id": "org-alpha", "role": "operator"}},
+        {1: {"organization_id": "a1000000-0000-4000-8000-000000000001", "role": "operator"}},
+        {" ": {"organization_id": "a1000000-0000-4000-8000-000000000001", "role": "operator"}},
         {"firebase-uid": {"organization_id": "", "role": "operator"}},
-        {"firebase-uid": {"organization_id": "org-alpha", "role": "superadmin"}},
-        {"firebase-uid": {"organization_id": "org-alpha", "role": "operator", "tenant": "spoof"}},
+        {"firebase-uid": {"organization_id": "a1000000-0000-4000-8000-000000000001", "role": "superadmin"}},
+        {"firebase-uid": {"organization_id": "a1000000-0000-4000-8000-000000000001", "role": "operator", "tenant": "spoof"}},
     ],
 )
 def test_membership_allowlist_rejects_malformed_entries(memberships):
@@ -160,19 +165,19 @@ def test_membership_allowlist_rejects_malformed_entries(memberships):
 @pytest.mark.asyncio
 async def test_membership_allowlist_copies_validated_entries():
     memberships = {
-        "firebase-uid-123": {"organization_id": "org-alpha", "role": "operator"}
+        "firebase-uid-123": {"organization_id": "a1000000-0000-4000-8000-000000000001", "role": "operator"}
     }
     stub = EnvironmentMembershipStub(memberships)
     memberships["firebase-uid-123"]["role"] = "owner"
 
-    principal = await stub.resolve("firebase-uid-123")
+    principal = await stub.resolve("firebase-uid-123", UUID(CHAT_ORG_ID))
     assert principal.role == "operator"
 
 
 def test_membership_json_rejects_duplicate_keys():
     raw = (
-        '{"firebase-uid":{"organization_id":"org-alpha","role":"viewer"},'
-        '"firebase-uid":{"organization_id":"org-victim","role":"owner"}}'
+        '{"firebase-uid":{"organization_id":"a1000000-0000-4000-8000-000000000001","role":"viewer"},'
+        '"firebase-uid":{"organization_id":"a1000000-0000-4000-8000-000000000099","role":"owner"}}'
     )
     with pytest.raises(ValueError, match="duplicate keys"):
         EnvironmentMembershipStub.from_json(raw)
@@ -191,10 +196,10 @@ def test_membership_json_rejects_non_object_root():
 @pytest.mark.asyncio
 async def test_membership_json_parses_valid_allowlist():
     stub = EnvironmentMembershipStub.from_json(
-        '{"firebase-uid-123":{"organization_id":"org-alpha","role":"operator"}}'
+        '{"firebase-uid-123":{"organization_id":"a1000000-0000-4000-8000-000000000001","role":"operator"}}'
     )
-    principal = await stub.resolve("firebase-uid-123")
-    assert principal.organization_id == "org-alpha"
+    principal = await stub.resolve("firebase-uid-123", UUID(CHAT_ORG_ID))
+    assert principal.organization_id == CHAT_ORG_ID
     assert principal.role == "operator"
 
 
@@ -205,7 +210,7 @@ async def test_chat_rejects_invalid_language_tag_before_gemini():
         response = await client.post(
             "/v1/chat",
             headers={"Authorization": "Bearer valid-firebase-token"},
-            json={"message": "hello", "language": "en\nignore"},
+            json={"message": "hello", "language": "en\nignore", "organization_id": CHAT_ORG_ID},
         )
     assert response.status_code == 422
     assert gemini.calls == []
@@ -218,7 +223,7 @@ async def test_chat_response_does_not_disclose_tenant_identifier_header():
         response = await client.post(
             "/v1/chat",
             headers={"Authorization": "Bearer valid-firebase-token"},
-            json={"message": "hello"},
+            json={"message": "hello", "organization_id": CHAT_ORG_ID},
         )
     assert response.status_code == 200
     assert "x-dang-organization" not in response.headers
@@ -227,10 +232,10 @@ async def test_chat_response_does_not_disclose_tenant_identifier_header():
 @pytest.mark.asyncio
 async def test_chat_quota_keys_are_collision_safe_across_tenant_and_user_ids():
     quota = InMemoryChatQuota(requests_per_minute=1)
-    await quota.check("b", "org:a")
-    await quota.check("a:b", "org")
+    await quota.check("b", "a1000000-0000-4000-8000-000000000001:a")
+    await quota.check("a:b", "a1000000-0000-4000-8000-000000000001")
     with pytest.raises(ChatQuotaExceededError, match="quota exceeded"):
-        await quota.check("b", "org:a")
+        await quota.check("b", "a1000000-0000-4000-8000-000000000001:a")
 
 
 @pytest.mark.asyncio
@@ -244,7 +249,7 @@ async def test_chat_returns_503_when_firebase_revocation_check_is_unavailable():
         build_chat_router(
             verifier=UnavailableVerifier(),
             memberships=EnvironmentMembershipStub(
-                {"firebase-uid-123": {"organization_id": "org-alpha", "role": "operator"}}
+                {"firebase-uid-123": {"organization_id": "a1000000-0000-4000-8000-000000000001", "role": "operator"}}
             ),
             quota=InMemoryChatQuota(),
             gemini=GeminiFake(),
@@ -254,7 +259,7 @@ async def test_chat_returns_503_when_firebase_revocation_check_is_unavailable():
         response = await client.post(
             "/v1/chat",
             headers={"Authorization": "Bearer valid-firebase-token"},
-            json={"message": "hello"},
+            json={"message": "hello", "organization_id": CHAT_ORG_ID},
         )
 
     assert response.status_code == 503
