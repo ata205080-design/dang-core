@@ -53,11 +53,15 @@ jobs:
         env:
           STT_SAMPLE_PATH: ${{ inputs.stt_sample_path }}
         run: |
-          case "$STT_SAMPLE_PATH" in
-            tests/fixtures/audio/*) ;;
-            *) echo "::error::STT fixture must be under tests/fixtures/audio/"; exit 1 ;;
-          esac
-          test -f "$STT_SAMPLE_PATH"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          sample = Path(os.environ["STT_SAMPLE_PATH"]).resolve()
+          fixture_root = Path("tests/fixtures/audio").resolve()
+          if not sample.is_relative_to(fixture_root) or not sample.is_file():
+              raise SystemExit("STT fixture must be a file under tests/fixtures/audio/")
+          PY
 
       - name: Run independent Gemini checks
         env:
