@@ -142,22 +142,22 @@ def deployment_baseline_default_acl_error(repo_root: Path, manifest: dict) -> st
         return f"deployment baseline source is unreadable: {raw_path}"
 
     # Remove comments so documentation cannot satisfy the executable ACL contract.
-    sql = re.sub(r"/\\*.*?\\*/", "", sql, flags=re.DOTALL)
-    sql = re.sub(r"(?m)--[^\\n]*", "", sql)
-    normalized = re.sub(r"\\s+", " ", sql).lower()
+    sql = re.sub(r"/\*.*?\*/", "", sql, flags=re.DOTALL)
+    sql = re.sub(r"(?m)--[^\n]*", "", sql)
+    normalized = re.sub(r"\s+", " ", sql).lower()
     required = {
         "tables": re.compile(
             r"alter default privileges for role postgres in schema public "
-            r"revoke all on tables from [^;]*\\banon\\b[^;]*\\bauthenticated\\b[^;]*;"
+            r"revoke all on tables from [^;]*\banon\b[^;]*\bauthenticated\b[^;]*;"
         ),
         "functions": re.compile(
             r"alter default privileges for role postgres in schema public "
-            r"revoke execute on functions from [^;]*\\bpublic\\b[^;]*"
-            r"\\banon\\b[^;]*\\bauthenticated\\b[^;]*;"
+            r"revoke execute on functions from [^;]*\bpublic\b[^;]*"
+            r"\banon\b[^;]*\bauthenticated\b[^;]*;"
         ),
         "sequences": re.compile(
             r"alter default privileges for role postgres in schema public "
-            r"revoke all on sequences from [^;]*\\banon\\b[^;]*\\bauthenticated\\b[^;]*;"
+            r"revoke all on sequences from [^;]*\banon\b[^;]*\bauthenticated\b[^;]*;"
         ),
     }
     missing = [object_type for object_type, pattern in required.items() if not pattern.search(normalized)]
