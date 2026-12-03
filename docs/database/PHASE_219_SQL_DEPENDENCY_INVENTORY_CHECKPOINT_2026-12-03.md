@@ -105,6 +105,12 @@ The reconstructed catalog candidate contains matching column names for the ident
 - **Billing usage:** `record_billing_usage` is called without a user token from trusted server-side code; the SQL function owns pricing, idempotency and ledger writes. Google Play subscription lookup and RTDN state application are service-role-only RPC paths.
 - **Departments and workflow registry:** no current Python API adapter read/write contract was found for either candidate table in the inspected source paths. They remain unconfirmed baseline objects; do not create them in a baseline solely because they appear in the reconstructed catalog candidate. Revisit only if an active UI/API or migration dependency is located.
 
+### Conditional baseline dependencies exposed by the catalog candidate
+
+The non-authoritative candidate defines `organization_members.department_id` and a composite foreign key `(organization_id, department_id) -> departments(organization_id, id)`. Therefore, a baseline cannot keep that column/FK while omitting `departments`. The design review must choose one coherent contract: include and fully secure the tenant-scoped departments feature, or omit both the column and FK from the new-install baseline. The candidate also contains department indexes, updated-at triggers and four RLS policies; these must not be copied without the same decision.
+
+The candidate's `workflow_registry` table is described as an organization-approved n8n workflow allowlist, with its own tenant FK, uniqueness/check constraints, updated-at trigger and four RLS policies. The current `SupabaseToolRegistry` does not read it and returns `workflow_id=None`; the active feature migrations also do not create or alter it. Unless an active workflow execution adapter is introduced and reviewed, it should remain outside the initial baseline rather than be included speculatively.
+
 This narrows the current application contract map, but it does not complete the full 14-object matrix. In particular, exact columns, keys, FKs, RLS and grants for the remaining tables still require source-provenance review.
 
 ## SQL security-object lexical tally
