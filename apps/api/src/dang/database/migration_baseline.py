@@ -107,6 +107,9 @@ def deployment_baseline_source_error(repo_root: Path, manifest: dict) -> str | N
     deployment = manifest["deployment_baseline"]
     if deployment["status"] != "ready":
         return None
+    source_error = deployment_baseline_source_error(repo_root, manifest)
+    if source_error:
+        return source_error
     raw_path = deployment.get("path")
     if not isinstance(raw_path, str) or not raw_path.strip():
         return "ready deployment baseline must declare a relative source path"
