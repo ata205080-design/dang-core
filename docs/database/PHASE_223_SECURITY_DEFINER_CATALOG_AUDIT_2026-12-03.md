@@ -18,6 +18,20 @@ The catalog test verified **56 unique application SECURITY DEFINER functions** f
 
 The test reports the actual catalog count rather than assuming the 74 source-level SECURITY DEFINER declarations correspond to 74 unique final catalog signatures.
 
+
+## Exact effective role matrix
+
+The same successful CI run now pins the exact final effective EXECUTE matrix for all 56 signatures (not just the seven highest-risk RPCs):
+
+- `authenticated` effective EXECUTE: 12 functions.
+- `service_role` effective EXECUTE: 44 functions.
+- Both roles: 2 functions.
+- Service-role only: 42 functions.
+- Authenticated only: 10 functions.
+- Neither role: 2 functions.
+
+The allowlist compares each exact `to_regprocedure` signature with the expected effective privilege booleans. It also requires the final catalog count to remain exactly 56, so a newly added, removed, overloaded, or signature-changed SECURITY DEFINER function forces an explicit ACL review and allowlist update. The generic loop separately denies effective `anon` and `PUBLIC` execution for every function.
+
 ## Test fixture issue found and corrected
 
 The first audit execution found that disposable fixture helpers `private.is_org_member(uuid)` and `private.has_org_role(uuid,text[])` inherited PostgreSQL's default PUBLIC EXECUTE grant. The fixture was corrected to:
@@ -31,10 +45,10 @@ The final successful run confirms that the fixture no longer exposes those helpe
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Python Quality | `47125094073` | Success |
-| Durable Run PostgreSQL Contract | `47125093840` | Success |
-| Squid Egress Proxy Runtime | `47125093988` | Success |
-| Google Play RTDN Ordering SQL | `47125079814` | Success |
+| Python Quality | `47126598223` | Success |
+| Durable Run PostgreSQL Contract | `47126598376` | Success |
+| Squid Egress Proxy Runtime | `47126598481` | Success |
+| Google Play RTDN Ordering SQL | `47126583472` | Success |
 
 Python Quality evidence:
 - 1,160 Python tests passed.
