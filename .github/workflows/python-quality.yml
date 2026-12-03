@@ -31,6 +31,15 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       PGHOST: localhost
       PGPORT: 5432
@@ -53,6 +62,10 @@ jobs:
         run: python scripts/check_migration_workflow_coverage.py
       - name: Verify application RPC names are static literals
         run: python scripts/check_rpc_callsite_literals.py
+      - name: Test Redis chat quota atomicity and tenant isolation
+        env:
+          DANG_TEST_REDIS_URL: redis://localhost:6379/15
+        run: python scripts/test_chat_quota_redis_integration.py
       - name: Run tests
         run: pytest -q
       - name: Run lint checks
