@@ -11,7 +11,48 @@ declare
     v_fingerprint text := 'sha256:v2:' || repeat('a', 64);
     v_replay jsonb;
     v_result jsonb;
+    v_function oid;
+    v_owner_matches boolean;
+    v_is_definer boolean;
+    v_fixed_search_path boolean;
+    v_public_execute boolean;
 begin
+    -- Verify effective ACLs and SECURITY DEFINER ownership on the disposable
+    -- PostgreSQL replay, not merely the presence of GRANT/REVOKE statements.
+    foreach v_function in array array[
+        'public.create_or_get_agent_run(uuid,uuid,uuid,text)'::regprocedure,
+        'public.suspend_agent_run(uuid,uuid,uuid,uuid,text,uuid,text,integer,jsonb)'::regprocedure,
+        'public.resume_agent_run(uuid,uuid,uuid,uuid,text,integer,integer,integer,text)'::regprocedure
+    ] loop
+        select
+            p.proowner = (select oid from pg_roles where rolname = current_user),
+            p.prosecdef,
+            coalesce(p.proconfig, array[]::text[]) @> array['search_path=""']::text[],
+            exists (
+                select 1
+                  from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) acl
+                 where acl.grantee = 0
+                   and acl.privilege_type = 'EXECUTE'
+            )
+          into v_owner_matches, v_is_definer, v_fixed_search_path, v_public_execute
+          from pg_proc p
+         where p.oid = v_function;
+
+        if not v_owner_matches then
+            raise exception 'SECURITY DEFINER owner differs from migration executor for %', v_function::regprocedure;
+        end if;
+        if not v_is_definer or not v_fixed_search_path then
+            raise exception 'SECURITY DEFINER or empty search_path contract failed for %', v_function::regprocedure;
+        end if;
+        if v_public_execute then
+            raise exception 'PUBLIC must not execute %', v_function::regprocedure;
+        end if;
+        if has_function_privilege('anon', v_function, 'EXECUTE')
+           or has_function_privilege('authenticated', v_function, 'EXECUTE')
+           or not has_function_privilege('service_role', v_function, 'EXECUTE') then
+            raise exception 'Effective role grants are incorrect for %', v_function::regprocedure;
+        end if;
+    end loop;
     insert into auth.users (id) values (v_actor), (v_second_actor), (v_non_member);
     insert into public.organizations (id, created_by) values (v_org, v_actor);
     insert into public.organization_members (organization_id, user_id, role, status)
