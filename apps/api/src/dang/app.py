@@ -173,6 +173,11 @@ def create_app(
                 "DANG_CHAT_ALLOW_ENVIRONMENT_MEMBERSHIPS=true is explicitly set "
                 "for non-production testing"
             )
+        if settings.dang_environment not in {"development", "test"}:
+            raise RuntimeError(
+                "DANG_CHAT_ALLOW_ENVIRONMENT_MEMBERSHIPS is permitted only when "
+                "DANG_ENVIRONMENT is development or test"
+            )
         try:
             memberships = EnvironmentMembershipStub.from_json(settings.dang_chat_memberships_json or "{}")
         except (TypeError, ValueError) as exc:
