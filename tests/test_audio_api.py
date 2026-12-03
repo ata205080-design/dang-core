@@ -1,10 +1,11 @@
 import asyncio
 import base64
+
+import pytest
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
-import pytest
 
 from dang.app import create_app
 from dang.audio.contracts import (
