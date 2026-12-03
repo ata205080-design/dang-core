@@ -9,6 +9,7 @@ from google.genai.errors import APIError
 from dang.audio.contracts import AudioInput, SpeechSynthesisRequest
 from dang.audio.developer_api import GeminiDeveloperAPI
 from dang.chat.gemini_stream import GeminiSSEClient
+from dang.knowledge.google import GoogleGeminiEmbeddingProvider
 
 KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 CHAT_MODEL = os.getenv("DANG_CHAT_GEMINI_MODEL", "gemini-3.8-flash")
@@ -50,7 +51,18 @@ async def main() -> int:
         overall = False
         report("LLM", CHAT_MODEL, exc)
 
-    # Check 2: API-key-only TTS. No Vertex/ADC fallback.
+    # Check 2: actual Gemini Embedding 2 connectivity and the schema's 1024 dimensions.
+    try:
+        embeddings = GoogleGeminiEmbeddingProvider(api_key=KEY)
+        vector = await embeddings.embed_query("DANG live RAG embedding connectivity check")
+        if len(vector) != 1024:
+            raise RuntimeError(f"Expected 1024 embedding dimensions, received {len(vector)}")
+        print(f"RAG_EMBEDDING: PASS | model={embeddings.model} | dimensions={len(vector)}")
+    except (httpx.HTTPError, RuntimeError, ValueError, OSError, TimeoutError) as exc:
+        overall = False
+        report("RAG_EMBEDDING", "gemini-embedding-2", exc)
+
+    # Check 3: API-key-only TTS. No Vertex/ADC fallback.
     audio_client = None
     try:
         audio_client = GeminiDeveloperAPI(
@@ -76,7 +88,7 @@ async def main() -> int:
         overall = False
         report("TTS", TTS_MODEL, exc)
 
-    # Check 3: STT only runs when TTS yielded audio; never substitutes another source.
+    # Check 4: STT only runs when TTS yielded audio; never substitutes another source.
     try:
         if generated_audio is None:
             raise RuntimeError("Skipped: TTS did not produce audio")
