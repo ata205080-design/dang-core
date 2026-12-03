@@ -10,6 +10,15 @@ MIGRATION_NAME = re.compile(r"^[0-9]{14}_[a-z0-9_]+\.sql$")
 IDENT = r'"?[a-zA-Z_][a-zA-Z0-9_$]*"?'
 QUALIFIED = rf'(?:(?P<schema>{IDENT})\s*\.\s*)?(?P<name>{IDENT})'
 
+CREATE_TABLE_PATTERN = re.compile(
+    rf"\\bCREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?{QUALIFIED}",
+    re.IGNORECASE,
+)
+ALTER_TABLE_PATTERN = re.compile(
+    rf"\\bALTER\\s+TABLE\\s+(?:IF\\s+EXISTS\\s+)?(?:ONLY\\s+)?{QUALIFIED}",
+    re.IGNORECASE,
+)
+
 RELATION_PATTERNS = (
     re.compile(rf"\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?{QUALIFIED}", re.IGNORECASE),
     re.compile(rf"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?{QUALIFIED}", re.IGNORECASE),
@@ -53,6 +62,14 @@ def scan_migration(path: Path, sql: str) -> dict:
         for match in pattern.finditer(source):
             relations.add(_qualified(match.group("schema"), match.group("name")))
 
+    created_tables = {
+        _qualified(match.group("schema"), match.group("name"))
+        for match in CREATE_TABLE_PATTERN.finditer(source)
+    }
+    altered_tables = {
+        _qualified(match.group("schema"), match.group("name"))
+        for match in ALTER_TABLE_PATTERN.finditer(source)
+    }
     defined_functions = {
         _qualified(match.group("schema"), match.group("name"))
         for match in FUNCTION_PATTERN.finditer(source)
@@ -70,6 +87,8 @@ def scan_migration(path: Path, sql: str) -> dict:
     return {
         "migration": path.name,
         "relations": sorted(relations),
+        "created_tables": sorted(created_tables),
+        "altered_tables": sorted(altered_tables),
         "defined_functions": sorted(defined_functions),
         "called_functions": sorted(called_functions),
         "extensions": sorted(extensions),
@@ -89,6 +108,8 @@ def build_inventory(repo_root: Path) -> dict:
 
     entries = [scan_migration(path, path.read_text(encoding="utf-8")) for path in paths]
     relation_sources: dict[str, set[str]] = defaultdict(set)
+    created_table_sources: dict[str, set[str]] = defaultdict(set)
+    altered_table_sources: dict[str, set[str]] = defaultdict(set)
     function_definitions: dict[str, set[str]] = defaultdict(set)
     function_calls: dict[str, set[str]] = defaultdict(set)
     extensions: dict[str, set[str]] = defaultdict(set)
@@ -99,6 +120,10 @@ def build_inventory(repo_root: Path) -> dict:
         migration = entry["migration"]
         for value in entry["relations"]:
             relation_sources[value].add(migration)
+        for value in entry["created_tables"]:
+            created_table_sources[value].add(migration)
+        for value in entry["altered_tables"]:
+            altered_table_sources[value].add(migration)
         for value in entry["defined_functions"]:
             function_definitions[value].add(migration)
         for value in entry["called_functions"]:
@@ -114,6 +139,9 @@ def build_inventory(repo_root: Path) -> dict:
         "migration_count": len(entries),
         "migrations": entries,
         "relations": {key: sorted(value) for key, value in sorted(relation_sources.items())},
+        "created_tables": {key: sorted(value) for key, value in sorted(created_table_sources.items())},
+        "altered_tables": {key: sorted(value) for key, value in sorted(altered_table_sources.items())},
+        "baseline_prerequisite_candidates": sorted(set(relation_sources) - set(created_table_sources)),
         "function_definitions": {key: sorted(value) for key, value in sorted(function_definitions.items())},
         "function_calls": {key: sorted(value) for key, value in sorted(function_calls.items())},
         "extensions": {key: sorted(value) for key, value in sorted(extensions.items())},
@@ -139,6 +167,8 @@ def main() -> int:
     else:
         print(f"Scanned {inventory['migration_count']} timestamped feature migrations.")
         print(f"Relation identifiers: {len(inventory['relations'])}")
+        print(f"Feature-owned table definitions: {len(inventory['created_tables'])}")
+        print(f"Baseline prerequisite relation candidates: {len(inventory['baseline_prerequisite_candidates'])}")
         print(f"Function definitions: {len(inventory['function_definitions'])}")
         print(f"Function call references: {len(inventory['function_calls'])}")
         print(f"Extensions: {', '.join(inventory['extensions']) or 'none detected'}")
