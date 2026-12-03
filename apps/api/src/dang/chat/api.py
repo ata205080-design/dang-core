@@ -55,7 +55,7 @@ def build_chat_router(*, verifier: Any, memberships: Any, quota: Any, gemini: An
     @router.post("/v1/chat")
     async def chat(
         body: ChatRequest,
-        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)] = None,
     ):
         if credentials is None or credentials.scheme.lower() != "bearer":
             raise HTTPException(status_code=401, detail="Bearer Firebase ID token required")
