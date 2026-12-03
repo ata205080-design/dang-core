@@ -54,7 +54,7 @@ def test_build_inventory_is_timestamp_ordered_and_aggregates_sources(tmp_path):
         "ALTER TABLE public.organizations ADD COLUMN name text;", encoding="utf-8"
     )
     (migrations / "20261203100000_first.sql").write_text(
-        "CREATE TABLE public.organizations (id uuid);", encoding="utf-8"
+        "CREATE TABLE public.organizations (id uuid REFERENCES auth.users(id));", encoding="utf-8"
     )
 
     inventory = build_inventory(tmp_path)
@@ -72,6 +72,7 @@ def test_build_inventory_is_timestamp_ordered_and_aggregates_sources(tmp_path):
         "20261203100000_first.sql"
     ]
     assert "public.organizations" not in inventory["baseline_prerequisite_candidates"]
+    assert "auth.users" in inventory["baseline_prerequisite_candidates"]
 
 
 def test_build_inventory_rejects_malformed_sql_migration_filename(tmp_path):
