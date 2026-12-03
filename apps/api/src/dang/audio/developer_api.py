@@ -29,6 +29,7 @@ class GeminiDeveloperAPI:
         )
         self.stt_model = stt_model
         self.tts_model = tts_model
+        self.model_id = stt_model
 
     async def close(self) -> None:
         await asyncio.to_thread(self._client.close)
