@@ -177,6 +177,7 @@ def test_build_inventory_identifies_undefined_application_function_prerequisites
     inventory = build_inventory(tmp_path)
 
     assert "private.has_org_role" in inventory["baseline_function_prerequisite_candidates"]
+    assert "public.organizations" not in inventory["baseline_function_prerequisite_candidates"]
     assert "private.is_org_member" not in inventory["baseline_function_prerequisite_candidates"]
     assert "auth.uid" not in inventory["baseline_function_prerequisite_candidates"]
     assert "extensions.gen_random_uuid" not in inventory["baseline_function_prerequisite_candidates"]
