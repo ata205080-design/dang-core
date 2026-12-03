@@ -132,6 +132,12 @@ The feature SQL contains tenant-scoped policies, explicit grants/revokes, and nu
 
 The reconstructed catalog candidate remains non-authoritative. Its known missing grants/default privileges and other limitations prevent it from being used as baseline SQL.
 
+## CI migration coverage
+
+The active migration set contains 53 files. The `python-quality.yml` workflow directly applies 52 of them; the remaining `20261202160000_dang_google_play_rtdn_binding_lookup.sql` is applied and tested by `google-play-rtdn-ordering.yml`. A source scan across all six GitHub Actions workflow files confirms that the union references all 53 active migration paths (53/53).
+
+This is coverage across separate workflow-specific disposable databases, not one clean chronological replay of all 53 migrations from an approved baseline. It therefore does not close the Phase 220 clean-install/replay gate.
+
 ## Remaining Phase 219 work
 
 - Produce the CREATE-vs-ALTER ownership matrix for all 53 migrations.
