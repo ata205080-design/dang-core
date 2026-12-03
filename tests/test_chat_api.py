@@ -198,3 +198,12 @@ async def test_chat_response_does_not_disclose_tenant_identifier_header():
         )
     assert response.status_code == 200
     assert "x-dang-organization" not in response.headers
+
+
+@pytest.mark.asyncio
+async def test_chat_quota_keys_are_collision_safe_across_tenant_and_user_ids():
+    quota = InMemoryChatQuota(requests_per_minute=1)
+    await quota.check("b", "org:a")
+    await quota.check("a:b", "org")
+    with pytest.raises(Exception, match="quota exceeded"):
+        await quota.check("b", "org:a")
