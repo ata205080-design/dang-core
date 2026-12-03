@@ -42,9 +42,9 @@ class GeminiSSEClient:
                 json=payload,
             ) as response:
                 if response.status_code == 429 or response.status_code >= 500:
-                    raise GeminiStreamError("Gemini is temporarily unavailable")
+                    raise GeminiStreamError(f"Gemini is temporarily unavailable (HTTP {response.status_code})")
                 if response.is_error:
-                    raise GeminiStreamError("Gemini rejected the request")
+                    raise GeminiStreamError(f"Gemini rejected the request (HTTP {response.status_code})")
                 async for line in response.aiter_lines():
                     if not line.startswith("data:"):
                         continue
