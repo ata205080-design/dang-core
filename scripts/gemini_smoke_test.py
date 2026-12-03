@@ -18,7 +18,15 @@ TTS_MODEL = os.getenv("DANG_AUDIO_TTS_MODEL", "gemini-3.8-flash-tts")
 
 
 def report(name: str, model: str, error: Exception) -> None:
-    print(f"{name}: FAIL | model={model} | exception={type(error).__name__}")
+    # Emit actionable provider diagnostics without ever exposing the API key.
+    detail = str(error).replace(KEY, "[REDACTED]") if KEY else str(error)
+    detail = " ".join(detail.split())[:240]
+    code = getattr(error, "code", None)
+    status = f" | status={code}" if isinstance(code, int) else ""
+    print(
+        f"{name}: FAIL | model={model} | exception={type(error).__name__}"
+        f"{status} | detail={detail or 'no provider detail available'}"
+    )
 
 
 async def main() -> int:
