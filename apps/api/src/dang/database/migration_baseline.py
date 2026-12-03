@@ -236,7 +236,7 @@ def deployment_baseline_content_contract_error(repo_root: Path, manifest: dict) 
             and re.search(r"\bfrom\s+public\.organization_members\s+m\b", body)
             and re.search(r"\bm\.organization_id\s*=\s*p_org_id\b", body)
             and re.search(r"\bm\.user_id\s*=\s*\(?\s*select\s+auth\.uid\s*\(\s*\)\s*\)?", body)
-            and re.search(r"\bm\.status\s*=\s*'active'\b", body)
+            and re.search(r"\bm\.status\s*=\s*'active'(?![a-z0-9_])", body)
         )
         role_body_contract = helper != "has_org_role" or re.search(
             r"\bm\.role\s*=\s*any\s*\(\s*p_roles\s*\)", body
