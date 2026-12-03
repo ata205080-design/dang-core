@@ -33,6 +33,17 @@ declare
 begin
     v_function := 'public.resolve_google_play_subscription_binding(text,text)'::regprocedure;
 
+    if not exists (
+        select 1
+          from pg_proc p
+         where p.oid = v_function
+           and p.prosecdef
+           and p.proowner = (select oid from pg_roles where rolname = current_user)
+           and p.proconfig @> array['search_path=pg_catalog, public, auth']::text[]
+    ) then
+        raise exception 'Binding lookup owner/SECURITY DEFINER/fixed search_path contract failed';
+    end if;
+
     if not has_function_privilege('service_role', v_function, 'EXECUTE') then
         raise exception 'service_role must be able to execute binding lookup';
     end if;
