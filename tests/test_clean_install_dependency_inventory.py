@@ -68,6 +68,10 @@ def test_build_inventory_is_timestamp_ordered_and_aggregates_sources(tmp_path):
         "20261203100000_first.sql",
         "20261203110000_second.sql",
     ]
+    assert inventory["created_tables"]["public.organizations"] == [
+        "20261203100000_first.sql"
+    ]
+    assert "public.organizations" not in inventory["baseline_prerequisite_candidates"]
 
 
 def test_build_inventory_rejects_malformed_sql_migration_filename(tmp_path):
