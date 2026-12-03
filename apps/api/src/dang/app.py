@@ -4,7 +4,6 @@ import json
 from uuid import uuid4
 
 import httpx
-
 from fastapi import FastAPI
 
 from dang.api.v1.router import build_api_v1_router
