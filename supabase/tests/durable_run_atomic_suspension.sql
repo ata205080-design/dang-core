@@ -40,7 +40,7 @@ begin
 end;
 $security$;
 
-do $
+do $$
 declare
     v_org uuid := gen_random_uuid();
     v_user uuid := gen_random_uuid();
