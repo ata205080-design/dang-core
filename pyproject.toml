@@ -24,6 +24,7 @@ dependencies = [
     "PyMuPDF>=1.24,<2",
     "tokenizers>=0.20,<1",
     "google-auth>=2.35,<3",
+    "firebase-admin>=6.5,<8",
     "requests>=2.32,<3",
     "google-genai>=2.25,<4",
 ]
