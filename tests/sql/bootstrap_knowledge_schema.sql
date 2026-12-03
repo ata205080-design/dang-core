@@ -97,11 +97,14 @@ create table public.audit_events (
 -- Minimal membership shape used by the Google Play billing owner/admin guard
 -- in disposable integration tests. Production schema is managed separately.
 create table public.organization_members (
+    id uuid primary key default gen_random_uuid(),
     organization_id uuid not null references public.organizations(id) on delete cascade,
-    user_id uuid not null references auth.users(id) on delete cascade,
+    user_id uuid references auth.users(id) on delete cascade,
     role text not null,
     status text not null,
-    primary key (organization_id, user_id)
+    joined_at timestamptz not null default now(),
+    created_at timestamptz not null default now(),
+    unique (organization_id, user_id)
 );
 
 -- Match production tenant authorization semantics in disposable tests:
@@ -147,6 +150,51 @@ revoke all on function private.is_org_member(uuid) from public, anon;
 revoke all on function private.has_org_role(uuid, text[]) from public, anon;
 grant execute on function private.is_org_member(uuid) to authenticated, service_role;
 grant execute on function private.has_org_role(uuid, text[]) to authenticated, service_role;
+
+alter table public.organization_members enable row level security;
+grant select, insert, update, delete on public.organization_members to authenticated;
+
+create policy organization_members_select on public.organization_members
+for select to authenticated using (
+    user_id = (select auth.uid())
+    or private.has_org_role(
+        organization_id,
+        array['owner'::text, 'admin'::text, 'manager'::text]
+    )
+);
+
+create policy organization_members_insert_admin on public.organization_members
+for insert to authenticated with check (
+    role <> 'owner'
+    and private.has_org_role(
+        organization_id,
+        array['owner'::text, 'admin'::text]
+    )
+);
+
+create policy organization_members_update_admin on public.organization_members
+for update to authenticated using (
+    role <> 'owner'
+    and private.has_org_role(
+        organization_id,
+        array['owner'::text, 'admin'::text]
+    )
+) with check (
+    role <> 'owner'
+    and private.has_org_role(
+        organization_id,
+        array['owner'::text, 'admin'::text]
+    )
+);
+
+create policy organization_members_delete_admin on public.organization_members
+for delete to authenticated using (
+    role <> 'owner'
+    and private.has_org_role(
+        organization_id,
+        array['owner'::text, 'admin'::text]
+    )
+);
 
 create table public.conversations (
     id uuid primary key default gen_random_uuid(),
