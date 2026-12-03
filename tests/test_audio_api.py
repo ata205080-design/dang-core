@@ -3,7 +3,6 @@ import base64
 from uuid import uuid4
 
 import pytest
-
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
