@@ -211,9 +211,9 @@ def deployment_baseline_content_contract_error(repo_root: Path, manifest: dict) 
     missing_helper_grants: list[str] = []
     for helper in helper_names:
         helper_pattern = re.compile(
-            rf"\\bcreate\\s+(?:or\\s+replace\\s+)?function\\s+"
-            rf"private\\.{helper}\\s*\\([^;]*?\\bsecurity\\s+definer\\b"
-            rf"[^;]*?\\bset\\s+search_path\\b[^;]*?\\bas\\s+\\$[a-z0-9_]*\\$"
+            rf"\bcreate\s+(?:or\s+replace\s+)?function\s+"
+            rf"private\.{helper}\s*\([^;]*?\bsecurity\s+definer\b"
+            rf"[^;]*?\bset\s+search_path\b[^;]*?\bas\s+\$[a-z0-9_]*\$"
         )
         match = helper_pattern.search(normalized)
         if match is None:
@@ -222,15 +222,15 @@ def deployment_baseline_content_contract_error(repo_root: Path, manifest: dict) 
         helper_positions[helper] = match.start()
         if helper == "has_org_role":
             grant_pattern = (
-                r"\\bgrant\\s+execute\\s+on\\s+function\\s+"
-                r"private\\.has_org_role\\s*\\(\\s*uuid\\s*,\\s*text\\[\\]\\s*\\)"
-                r"\\s+to\\s+authenticated\\b"
+                r"\bgrant\s+execute\s+on\s+function\s+"
+                r"private\.has_org_role\s*\(\s*uuid\s*,\s*text\[\]\s*\)"
+                r"\s+to\s+authenticated\b"
             )
         else:
             grant_pattern = (
-                r"\\bgrant\\s+execute\\s+on\\s+function\\s+"
-                r"private\\.is_org_member\\s*\\(\\s*uuid\\s*\\)"
-                r"\\s+to\\s+authenticated\\b"
+                r"\bgrant\s+execute\s+on\s+function\s+"
+                r"private\.is_org_member\s*\(\s*uuid\s*\)"
+                r"\s+to\s+authenticated\b"
             )
         if not re.search(grant_pattern, normalized):
             missing_helper_grants.append(helper)
