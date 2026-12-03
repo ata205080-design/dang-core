@@ -1,7 +1,46 @@
 \set ON_ERROR_STOP on
 begin;
 
-do $$
+do $security$
+declare
+    v_function oid := 'public.resume_agent_run(uuid,uuid,uuid,uuid,text,integer,integer,integer,text)'::regprocedure;
+    v_owner_matches boolean;
+    v_is_definer boolean;
+    v_fixed_search_path boolean;
+    v_public_execute boolean;
+begin
+    select
+        p.proowner = (select oid from pg_roles where rolname = current_user),
+        p.prosecdef,
+        coalesce(p.proconfig, array[]::text[]) @> array['search_path=""']::text[],
+        exists (
+            select 1
+              from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) acl
+             where acl.grantee = 0
+               and acl.privilege_type = 'EXECUTE'
+        )
+      into v_owner_matches, v_is_definer, v_fixed_search_path, v_public_execute
+      from pg_proc p
+     where p.oid = v_function;
+
+    if not v_owner_matches then
+        raise exception 'SECURITY DEFINER owner differs from migration executor for %', v_function::regprocedure;
+    end if;
+    if not v_is_definer or not v_fixed_search_path then
+        raise exception 'SECURITY DEFINER or empty search_path contract failed for %', v_function::regprocedure;
+    end if;
+    if v_public_execute then
+        raise exception 'PUBLIC must not execute %', v_function::regprocedure;
+    end if;
+    if has_function_privilege('anon', v_function, 'EXECUTE')
+       or has_function_privilege('authenticated', v_function, 'EXECUTE')
+       or not has_function_privilege('service_role', v_function, 'EXECUTE') then
+        raise exception 'Effective role grants are incorrect for %', v_function::regprocedure;
+    end if;
+end;
+$security$;
+
+do $
 declare
     v_org uuid := gen_random_uuid();
     v_user uuid := gen_random_uuid();
