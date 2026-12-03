@@ -58,6 +58,8 @@ def _write_baseline_sql(
         "CREATE FUNCTION private.is_org_member(p_org_id uuid) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'pg_catalog', 'public' AS $function$ SELECT EXISTS (SELECT 1 FROM public.organization_members m WHERE m.organization_id = p_org_id AND m.user_id = (SELECT auth.uid()) AND m.status = 'active') $function$;",
         "REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, service_role;",
         "GRANT USAGE ON SCHEMA private TO authenticated;",
+        "REVOKE ALL ON FUNCTION private.has_org_role(uuid, text[]) FROM PUBLIC, anon, service_role;",
+        "REVOKE ALL ON FUNCTION private.is_org_member(uuid) FROM PUBLIC, anon, service_role;",
         "GRANT EXECUTE ON FUNCTION private.has_org_role(uuid, text[]) TO authenticated;",
         "GRANT EXECUTE ON FUNCTION private.is_org_member(uuid) TO authenticated;",
     ]
@@ -209,6 +211,28 @@ def test_baseline_gate_rejects_private_helper_without_active_membership_semantic
         tmp_path, manifest
     )
 
+
+
+def test_baseline_gate_rejects_private_helper_without_explicit_public_execute_revoke(tmp_path):
+    from dang.database.migration_baseline import deployment_baseline_content_contract_error
+
+    _write_manifest(tmp_path, deployment_status="ready")
+    baseline = _write_baseline_sql(tmp_path)
+    sql = baseline.read_text(encoding="utf-8").replace(
+        "REVOKE ALL ON FUNCTION private.has_org_role(uuid, text[]) FROM PUBLIC, anon, service_role;",
+        "",
+    )
+    baseline.write_text(sql, encoding="utf-8")
+    manifest = {
+        "deployment_baseline": {
+            "status": "ready",
+            "path": "supabase/baseline/new-baseline.sql",
+        }
+    }
+
+    assert "explicit EXECUTE revokes for private.has_org_role" in (
+        deployment_baseline_content_contract_error(tmp_path, manifest)
+    )
 
 def test_baseline_gate_rejects_private_helper_without_authenticated_grant(tmp_path):
     from dang.database.migration_baseline import deployment_baseline_content_contract_error
