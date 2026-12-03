@@ -3,8 +3,8 @@ from __future__ import annotations
 import asyncio
 import os
 
-from google.genai.errors import APIError
 import httpx
+from google.genai.errors import APIError
 
 from dang.audio.contracts import AudioInput, SpeechSynthesisRequest
 from dang.audio.developer_api import GeminiDeveloperAPI
