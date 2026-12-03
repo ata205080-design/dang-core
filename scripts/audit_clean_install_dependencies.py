@@ -165,8 +165,8 @@ def scan_migration(path: Path, sql: str) -> dict:
         "rls_targets": sorted(rls_targets),
         "grant_statement_count": len(GRANT_STATEMENT_PATTERN.findall(source)),
         "default_privilege_statement_count": len(DEFAULT_PRIVILEGE_PATTERN.findall(source)),
-        "security_definer_marker_count": len(re.findall(r"\\bSECURITY\\s+DEFINER\\b", source, re.IGNORECASE)),
-        "search_path_marker_count": len(re.findall(r"\\bSET\\s+search_path\\b", source, re.IGNORECASE)),
+        "security_definer_marker_count": len(re.findall(r"\bSECURITY\s+DEFINER\b", source, re.IGNORECASE)),
+        "search_path_marker_count": len(re.findall(r"\bSET\s+search_path\b", source, re.IGNORECASE)),
     }
 
 
@@ -188,6 +188,20 @@ def build_inventory(repo_root: Path) -> dict:
     extensions: dict[str, set[str]] = defaultdict(set)
     roles: dict[str, set[str]] = defaultdict(set)
     special_references: dict[str, set[str]] = defaultdict(set)
+    object_source_fields = (
+        "created_types",
+        "created_sequences",
+        "created_views",
+        "index_targets",
+        "trigger_targets",
+        "policy_targets",
+        "rls_targets",
+    )
+    object_sources = {field: defaultdict(set) for field in object_source_fields}
+    grant_statement_count = 0
+    default_privilege_statement_count = 0
+    security_definer_marker_count = 0
+    search_path_marker_count = 0
 
     for entry in entries:
         migration = entry["migration"]
@@ -207,6 +221,13 @@ def build_inventory(repo_root: Path) -> dict:
             roles[value].add(migration)
         for value in entry["special_references"]:
             special_references[value].add(migration)
+        for field in object_source_fields:
+            for value in entry[field]:
+                object_sources[field][value].add(migration)
+        grant_statement_count += entry["grant_statement_count"]
+        default_privilege_statement_count += entry["default_privilege_statement_count"]
+        security_definer_marker_count += entry["security_definer_marker_count"]
+        search_path_marker_count += entry["search_path_marker_count"]
 
     return {
         "migration_count": len(entries),
@@ -239,6 +260,14 @@ def build_inventory(repo_root: Path) -> dict:
         "extensions": {key: sorted(value) for key, value in sorted(extensions.items())},
         "roles": {key: sorted(value) for key, value in sorted(roles.items())},
         "special_references": {key: sorted(value) for key, value in sorted(special_references.items())},
+        **{
+            field: {key: sorted(value) for key, value in sorted(object_sources[field].items())}
+            for field in object_source_fields
+        },
+        "grant_statement_count": grant_statement_count,
+        "default_privilege_statement_count": default_privilege_statement_count,
+        "security_definer_marker_count": security_definer_marker_count,
+        "search_path_marker_count": search_path_marker_count,
     }
 
 
@@ -270,6 +299,17 @@ def main() -> int:
         print(f"Extensions: {', '.join(inventory['extensions']) or 'none detected'}")
         print(f"Referenced roles: {', '.join(inventory['roles']) or 'none detected'}")
         print(f"Special-schema references: {len(inventory['special_references'])}")
+        print(f"Created SQL types: {len(inventory['created_types'])}")
+        print(f"Created sequences: {len(inventory['created_sequences'])}")
+        print(f"Created views: {len(inventory['created_views'])}")
+        print(f"Index target relations: {len(inventory['index_targets'])}")
+        print(f"Trigger target relations: {len(inventory['trigger_targets'])}")
+        print(f"Policy target relations: {len(inventory['policy_targets'])}")
+        print(f"RLS target relations: {len(inventory['rls_targets'])}")
+        print(f"GRANT/REVOKE statements: {inventory['grant_statement_count']}")
+        print(f"ALTER DEFAULT PRIVILEGES statements: {inventory['default_privilege_statement_count']}")
+        print(f"SECURITY DEFINER markers: {inventory['security_definer_marker_count']}")
+        print(f"search_path markers: {inventory['search_path_marker_count']}")
         print("NOTE: heuristic source inventory only; review SQL bodies, dynamic SQL, grants, RLS, and bootstrap prerequisites manually.")
     return 0
 
