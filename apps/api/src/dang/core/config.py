@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     supabase_secret_key: SecretStr = SecretStr("")
     dang_firebase_project_id: str = ""
     dang_chat_memberships_json: str = "{}"
-    dang_chat_gemini_model: str = "gemini-3.1-flash-lite"
+    dang_chat_gemini_model: str = "gemini-3.8-flash"
 
     dang_celery_enabled: bool = False
     dang_celery_broker_url: SecretStr = SecretStr("")
@@ -108,7 +108,7 @@ class Settings(BaseSettings):
     dang_ocrmypdf_bin: str = "ocrmypdf"
     dang_tesseract_bin: str = "tesseract"
     dang_gemini_embedding_model: str = "gemini-embedding-2"
-    dang_gemini_language_model: str = "gemini-3.1-flash-lite"
+    dang_gemini_language_model: str = "gemini-3.8-flash"
     dang_reranker_base_url: str = ""
     dang_reranker_api_key: SecretStr = SecretStr("")
     dang_reranker_allow_insecure_http: bool = False
@@ -134,8 +134,8 @@ class Settings(BaseSettings):
     google_cloud_region: str = ""
     dang_chirp3_region: str = ""
     dang_cloud_tts_region: str = ""
-    dang_audio_stt_model: str = "gemini-3.5-transcribe"
-    dang_audio_tts_model: str = "gemini-3.8-flash-lite-tts"
+    dang_audio_stt_model: str = "gemini-3.8-flash"
+    dang_audio_tts_model: str = "gemini-3.8-flash-tts"
     dang_audio_understanding_model: str = "gemini-3.8-flash"
     dang_audio_max_upload_bytes: int = 14 * 1024 * 1024
     dynamic_secrets: dict[str, SecretStr] = Field(default_factory=dict, exclude=True, repr=False)
