@@ -50,6 +50,37 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 values ('dang-knowledge', 'dang-knowledge', false, 104857600, array['text/plain'])
 on conflict (id) do nothing;
 
+do $mime_contract$
+declare
+    v_allowed text[];
+begin
+    select allowed_mime_types
+      into v_allowed
+      from storage.buckets
+     where id = 'dang-knowledge';
+
+    if v_allowed is null
+       or not (
+           v_allowed @> array[
+               'text/plain',
+               'text/csv',
+               'application/pdf',
+               'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+               'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+               'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+               'image/jpeg',
+               'image/png'
+           ]::text[]
+       ) then
+        raise exception 'Knowledge bucket is missing a required document/image MIME type';
+    end if;
+
+    if 'application/octet-stream' = any(v_allowed) then
+        raise exception 'Knowledge bucket must not allow generic application/octet-stream uploads';
+    end if;
+end;
+$mime_contract$;
+
 insert into storage.objects (bucket_id, name)
 values (
     'dang-knowledge',
