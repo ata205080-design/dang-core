@@ -53,7 +53,8 @@ No database changes were performed.
 
 The current chat API code confirms the transition is not yet complete:
 - `FirebaseTokenVerifier` has now been changed to use Firebase Admin SDK `verify_id_token(check_revoked=True)` with a project-scoped Admin app. Invalid, expired, revoked and disabled-user tokens are rejected; verifier infrastructure failures return HTTP 503 (fail closed). CI for this change is pending at the time of this document revision.
-- `MembershipResolver` is only a protocol. The app still wires `EnvironmentMembershipStub` using `DANG_CHAT_MEMBERSHIPS_JSON`.
+- `MembershipResolver` is only a protocol. The app still has `EnvironmentMembershipStub` using `DANG_CHAT_MEMBERSHIPS_JSON`, but it is now disabled by default.
+- A new explicit `DANG_CHAT_ALLOW_ENVIRONMENT_MEMBERSHIPS=true` opt-in is required to mount the chat route with the static allow-list. This is for non-production testing only; startup fails closed when the Firebase chat route is configured without the opt-in or a future DB-backed resolver.
 - The environment allow-list is server-side and does not trust organization/role from the HTTP request, but it is not a production membership source and does not provide DB-backed membership revocation or immediate role changes.
 - The chat route does not yet obtain membership from the canonical database.
 
