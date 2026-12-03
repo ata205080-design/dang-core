@@ -82,7 +82,7 @@ A second read-only catalog pass found nine public-table foreign keys to `auth.us
 - `profiles.id`
 - `user_settings.user_id`
 
-There are nine FK constraints (the `profiles.id` and other identity columns are included in this list; the inventory contains ten table/column references when `profiles.id` is counted separately). The associated identity columns are UUID typed. Three catalog functions reference `auth.uid()`: `create_organization(text,text)`, `private.has_org_role(uuid,text[])`, and `private.is_org_member(uuid)`.
+There are ten FK constraints, one for each listed identity reference. The associated identity columns are UUID typed. Three catalog functions reference `auth.uid()`: `create_organization(text,text)`, `private.has_org_role(uuid,text[])`, and `private.is_org_member(uuid)`.
 
 Effective table privileges were also checked separately from RLS:
 - `anon` has effective SELECT/INSERT/UPDATE/DELETE table privileges on `conversations`, `messages`, `profiles`, and `user_settings`.
