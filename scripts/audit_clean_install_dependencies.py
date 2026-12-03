@@ -1,0 +1,152 @@
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from collections import defaultdict
+from pathlib import Path
+
+MIGRATION_NAME = re.compile(r"^[0-9]{14}_[a-z0-9_]+\.sql$")
+IDENT = r'"?[a-zA-Z_][a-zA-Z0-9_$]*"?'
+QUALIFIED = rf'(?:(?P<schema>{IDENT})\s*\.\s*)?(?P<name>{IDENT})'
+
+RELATION_PATTERNS = (
+    re.compile(rf"\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?{QUALIFIED}", re.I),
+    re.compile(rf"\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?{QUALIFIED}", re.I),
+    re.compile(rf"\bREFERENCES\s+{QUALIFIED}", re.I),
+    re.compile(rf"\bCREATE\s+(?:UNIQUE\s+)?INDEX\b[^;]*?\bON\s+{QUALIFIED}", re.I | re.S),
+    re.compile(rf"\bCREATE\s+TRIGGER\b[^;]*?\bON\s+{QUALIFIED}", re.I | re.S),
+    re.compile(rf"\bCREATE\s+POLICY\b[^;]*?\bON\s+{QUALIFIED}", re.I | re.S),
+    re.compile(rf"\b(?:FROM|JOIN|INTO|UPDATE|TRUNCATE\s+TABLE)\s+{QUALIFIED}", re.I),
+)
+FUNCTION_PATTERN = re.compile(
+    rf"\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+{QUALIFIED}", re.I
+)
+FUNCTION_CALL_PATTERN = re.compile(
+    rf"\b(?:PERFORM|CALL|EXECUTE\s+FUNCTION)\s+{QUALIFIED}\s*(?:\(|;)", re.I
+)
+EXTENSION_PATTERN = re.compile(r"\bCREATE\s+EXTENSION\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-zA-Z_][a-zA-Z0-9_]*)", re.I)
+ROLE_PATTERN = re.compile(r"\b(?:GRANT|REVOKE)\b[^;]*?\b(?:TO|FROM)\s+([a-zA-Z_][a-zA-Z0-9_]*)", re.I | re.S)
+SPECIAL_REFERENCE_PATTERN = re.compile(r"\b(auth|storage|extensions|private)\s*\.\s*([a-zA-Z_][a-zA-Z0-9_]*)", re.I)
+
+
+def _strip_comments(sql: str) -> str:
+    """Remove SQL comments while preserving line breaks and quoted content."""
+    sql = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), sql, flags=re.S)
+    return re.sub(r"(?m)--[^\n]*", "", sql)
+
+
+def _normalize_identifier(value: str) -> str:
+    return value.replace('"', "").lower()
+
+
+def _qualified(schema: str | None, name: str) -> str:
+    normalized_name = _normalize_identifier(name)
+    normalized_schema = _normalize_identifier(schema) if schema else "public"
+    return f"{normalized_schema}.{normalized_name}"
+
+
+def scan_migration(path: Path, sql: str) -> dict:
+    source = _strip_comments(sql)
+    relations: set[str] = set()
+    for pattern in RELATION_PATTERNS:
+        for match in pattern.finditer(source):
+            relations.add(_qualified(match.group("schema"), match.group("name")))
+
+    defined_functions = {
+        _qualified(match.group("schema"), match.group("name"))
+        for match in FUNCTION_PATTERN.finditer(source)
+    }
+    called_functions = {
+        _qualified(match.group("schema"), match.group("name"))
+        for match in FUNCTION_CALL_PATTERN.finditer(source)
+    }
+    extensions = {match.group(1).lower() for match in EXTENSION_PATTERN.finditer(source)}
+    roles = {match.group(1).lower() for match in ROLE_PATTERN.finditer(source)}
+    special_refs = {
+        f"{match.group(1).lower()}.{match.group(2).lower()}"
+        for match in SPECIAL_REFERENCE_PATTERN.finditer(source)
+    }
+    return {
+        "migration": path.name,
+        "relations": sorted(relations),
+        "defined_functions": sorted(defined_functions),
+        "called_functions": sorted(called_functions),
+        "extensions": sorted(extensions),
+        "roles": sorted(roles),
+        "special_references": sorted(special_refs),
+    }
+
+
+def build_inventory(repo_root: Path) -> dict:
+    migrations_dir = repo_root / "supabase/migrations"
+    if not migrations_dir.is_dir():
+        raise FileNotFoundError(f"Migration directory not found: {migrations_dir}")
+    paths = sorted(path for path in migrations_dir.glob("*.sql") if MIGRATION_NAME.fullmatch(path.name))
+    malformed = sorted(path.name for path in migrations_dir.glob("*.sql") if not MIGRATION_NAME.fullmatch(path.name))
+    if malformed:
+        raise ValueError("Malformed migration filenames: " + ", ".join(malformed))
+
+    entries = [scan_migration(path, path.read_text(encoding="utf-8")) for path in paths]
+    relation_sources: dict[str, set[str]] = defaultdict(set)
+    function_definitions: dict[str, set[str]] = defaultdict(set)
+    function_calls: dict[str, set[str]] = defaultdict(set)
+    extensions: dict[str, set[str]] = defaultdict(set)
+    roles: dict[str, set[str]] = defaultdict(set)
+    special_references: dict[str, set[str]] = defaultdict(set)
+
+    for entry in entries:
+        migration = entry["migration"]
+        for value in entry["relations"]:
+            relation_sources[value].add(migration)
+        for value in entry["defined_functions"]:
+            function_definitions[value].add(migration)
+        for value in entry["called_functions"]:
+            function_calls[value].add(migration)
+        for value in entry["extensions"]:
+            extensions[value].add(migration)
+        for value in entry["roles"]:
+            roles[value].add(migration)
+        for value in entry["special_references"]:
+            special_references[value].add(migration)
+
+    return {
+        "migration_count": len(entries),
+        "migrations": entries,
+        "relations": {key: sorted(value) for key, value in sorted(relation_sources.items())},
+        "function_definitions": {key: sorted(value) for key, value in sorted(function_definitions.items())},
+        "function_calls": {key: sorted(value) for key, value in sorted(function_calls.items())},
+        "extensions": {key: sorted(value) for key, value in sorted(extensions.items())},
+        "roles": {key: sorted(value) for key, value in sorted(roles.items())},
+        "special_references": {key: sorted(value) for key, value in sorted(special_references.items())},
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Build a heuristic dependency inventory for DANG clean-install baseline review"
+    )
+    parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[1])
+    parser.add_argument("--json", action="store_true", help="Print the full inventory as JSON")
+    args = parser.parse_args()
+    try:
+        inventory = build_inventory(args.repo_root)
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        print(f"BLOCKED: {exc}")
+        return 1
+    if args.json:
+        print(json.dumps(inventory, indent=2, sort_keys=True))
+    else:
+        print(f"Scanned {inventory['migration_count']} timestamped feature migrations.")
+        print(f"Relation identifiers: {len(inventory['relations'])}")
+        print(f"Function definitions: {len(inventory['function_definitions'])}")
+        print(f"Function call references: {len(inventory['function_calls'])}")
+        print(f"Extensions: {', '.join(inventory['extensions']) or 'none detected'}")
+        print(f"Referenced roles: {', '.join(inventory['roles']) or 'none detected'}")
+        print(f"Special-schema references: {len(inventory['special_references'])}")
+        print("NOTE: heuristic source inventory only; review SQL bodies, dynamic SQL, grants, RLS, and bootstrap prerequisites manually.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
