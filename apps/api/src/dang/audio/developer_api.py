@@ -37,28 +37,28 @@ class GeminiDeveloperAPI:
         await asyncio.to_thread(self._client.close)
 
     async def synthesize(self, request: SpeechSynthesisRequest) -> SpeechSynthesisResult:
-        from google.genai import types
-
-        text_part = types.Part(text=request.text)
-        if request.style_prompt.strip():
-            text_part.speech_metadata = types.SpeechMetadata(
-                style=request.style_prompt.strip()
-            )
-        speech_config = {
-            "voice_config": {
-                "prebuilt_voice_config": {"voice_name": request.voice_name}
-            }
-        }
+        contents = [{
+            "role": "user",
+            "parts": [{
+                "text": request.text,
+                **(
+                    {"speech_metadata": {"style": request.style_prompt.strip()}}
+                    if request.style_prompt.strip()
+                    else {}
+                ),
+            }],
+        }]
+        speech_config = {"voice_config": {"voice": request.voice_name}}
         if request.language != "auto":
             speech_config["language_code"] = request.language
 
         response = await self._client.aio.models.generate_content(
             model=request.model_id or self.tts_model,
-            contents=[types.Content(role="user", parts=[text_part])],
-            config=types.GenerateContentConfig(
-                response_modalities=["AUDIO"],
-                speech_config=types.SpeechConfig(**speech_config),
-            ),
+            contents=contents,
+            config={
+                "response_modalities": ["AUDIO"],
+                "speech_config": speech_config,
+            },
         )
         candidates = getattr(response, "candidates", None) or []
         if not candidates:
