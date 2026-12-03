@@ -1,6 +1,11 @@
 from __future__ import annotations
 
-from scripts.audit_clean_install_dependencies import build_inventory, scan_migration
+from pathlib import Path
+from runpy import run_path
+
+_AUDIT = run_path(str(Path(__file__).resolve().parents[1] / "scripts/audit_clean_install_dependencies.py"))
+build_inventory = _AUDIT["build_inventory"]
+scan_migration = _AUDIT["scan_migration"]
 
 
 def test_scan_migration_finds_core_relations_functions_extensions_and_roles(tmp_path):
