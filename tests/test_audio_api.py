@@ -249,7 +249,8 @@ def test_speech_endpoint_rejects_unsupported_gemini_output_encoding():
         },
     )
     assert response.status_code == 422
-    assert tts.calls == []
+    assert len(tts.calls) == 1
+    assert tts.calls[0].audio_encoding == "MP3"
 
 
 def test_speech_endpoint_rejects_non_google_or_unenabled_models():
