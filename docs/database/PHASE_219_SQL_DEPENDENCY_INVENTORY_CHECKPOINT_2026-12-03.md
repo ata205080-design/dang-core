@@ -3,7 +3,7 @@
 Date: 2026-12-03  
 Repository: `ata205080-design/dang-core`  
 Branch: `feature/firebase-gemini-chat-first`  
-Reviewed head: `171ba524cedd0112139c4bca3139462251e60497`  
+Reviewed migration/application source head: `27ed4b7a00f0439171db124e201a97946cf83d3a` (later commits changed workflow/docs only)  
 Scope: read-only source inspection of every active timestamped feature migration and selected application persistence adapters.
 
 ## Result
@@ -39,7 +39,7 @@ The Phase 218 candidate inventory also includes `public.departments` and `public
 
 The migration scan identifies dependencies that must be provisioned by the disposable Supabase-compatible test harness, not created or owned by the application baseline:
 
-- `auth.users` and `auth.uid()` for identity and RLS evaluation.
+- `auth.users`, `auth.uid()`, and `auth.role()` for identity, RLS and service-role enforcement.
 - Platform roles including `anon`, `authenticated`, and `service_role`.
 - `storage.buckets`, `storage.objects`, and `storage.foldername()` for private knowledge storage and account-deletion inventory.
 - `extensions.vector` and `extensions.vector_dims()` for vector columns and dimensionality checks.
@@ -110,7 +110,9 @@ A second lexical pass across all 53 migration files counted:
 
 The billing-foundation migration uses a dynamic loop to enable RLS and create tenant-membership SELECT policies for `organization_subscriptions`, `billing_usage_records`, and `billing_ledger_entries`; those three generated policies are in addition to the static `billing_plans` policy.
 
-The knowledge Storage sequence defines overlapping policies on `storage.objects` in both `20261126260000` and `20261126267000`. Both migrations define SELECT, INSERT and DELETE policies for the `dang-knowledge` bucket; the later migration also adds UPDATE. Their path and role predicates appear closely aligned, but PostgreSQL's permissive-policy OR behavior means both policy sets are active. The exact equivalence and intended consolidation must be proven with policy-level tests before baseline approval; do not remove either policy as part of this inventory-only phase. A separate function-block pass paired all 100 function declarations with their declaration blocks: all 100 include an explicit `SET search_path`, including all 74 `SECURITY DEFINER` functions. This is a useful source-level result, but not a security approval. It does not prove that every function has the correct owner, least-privilege EXECUTE grant, or correct caller boundary. The next pass must inspect each function body, owner, grants and dependent tables, and inspect policy expressions and trigger bodies individually.
+The knowledge Storage sequence defines overlapping policies on `storage.objects` in both `20261126260000` and `20261126267000`. Both migrations define SELECT, INSERT and DELETE policies for the `dang-knowledge` bucket; the later migration also adds UPDATE. Their path and role predicates appear closely aligned, but PostgreSQL's permissive-policy OR behavior means both policy sets are active. The exact equivalence and intended consolidation must be proven with policy-level tests before baseline approval; do not remove either policy as part of this inventory-only phase.
+
+The disposable SQL test `supabase/tests/knowledge_storage_rls.sql` was extended to assert owner update success, cross-tenant rename rejection by `WITH CHECK`, and viewer update denial. The updated test passed in Python Quality run `47113166321` on commit `27ed4b7`. That full run reported 1,112 Python tests passed, 85 SQL contract tests passed, and 53 active migration timestamps verified. The baseline gate still correctly reports `NOT READY`. A separate function-block pass paired all 100 function declarations with their declaration blocks: all 100 include an explicit `SET search_path`, including all 74 `SECURITY DEFINER` functions. This is a useful source-level result, but not a security approval. It does not prove that every function has the correct owner, least-privilege EXECUTE grant, or correct caller boundary. The next pass must inspect each function body, owner, grants and dependent tables, and inspect policy expressions and trigger bodies individually.
 
 ## Runtime identity gap found during application-contract inspection
 
@@ -146,9 +148,9 @@ This is coverage across separate workflow-specific disposable databases, not one
 
 ## Remaining Phase 219 work
 
-- Produce the CREATE-vs-ALTER ownership matrix for all 53 migrations.
-- Map all 14 candidate baseline objects to concrete Python/API contracts and current schema expectations.
-- Extract all function signatures, trigger bodies, indexes, policies and effective grants into a reviewable matrix.
+- Complete the ALTER column/constraint matrix for all 53 migrations, beyond the first-CREATE ownership map for 20 feature tables.
+- Map all 14 candidate baseline objects to concrete Python/API contracts and current schema expectations; `departments` and `workflow_registry` remain unconfirmed.
+- Complete the per-object function signature, trigger, index, policy-expression and effective-grant matrix; current counts and initial RLS review are not a substitute for that review.
 - Verify all feature migration prerequisites and order, including the first migration's dependency on existing `agent_runs`, `organizations`, `auth.users` and `private.has_org_role(...)`.
 - Compare the resulting matrix against the disposable PostgreSQL 17 harness design.
 
