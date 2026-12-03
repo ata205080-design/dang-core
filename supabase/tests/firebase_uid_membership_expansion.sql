@@ -93,8 +93,16 @@ BEGIN
         RAISE EXCEPTION 'authenticated member update policy must reject Firebase bindings';
     END IF;
 
-    INSERT INTO public.organizations (name, slug, status)
-    VALUES ('Firebase Contract Test', 'firebase-contract-test-org', 'active')
+    INSERT INTO auth.users (id)
+    VALUES ('a2000000-0000-4000-8000-000000000001'::uuid);
+
+    INSERT INTO public.organizations (name, slug, status, created_by)
+    VALUES (
+        'Firebase Contract Test',
+        'firebase-contract-test-org',
+        'active',
+        'a2000000-0000-4000-8000-000000000001'::uuid
+    )
     RETURNING id INTO v_org_id;
 
     INSERT INTO public.firebase_users (firebase_uid)
