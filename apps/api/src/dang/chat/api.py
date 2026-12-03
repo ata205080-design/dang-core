@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from dang.chat.auth import (
     ChatAuthenticationError,
+    ChatAuthenticationUnavailableError,
     ChatAuthorizationError,
     ChatQuotaExceededError,
     ChatQuotaUnavailableError,
@@ -70,6 +71,11 @@ def build_chat_router(*, verifier: Any, memberships: Any, quota: Any, gemini: An
             await quota.check(principal.user_id, principal.organization_id)
         except ChatAuthenticationError as exc:
             raise HTTPException(status_code=401, detail=str(exc)) from exc
+        except ChatAuthenticationUnavailableError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Firebase token verification is temporarily unavailable",
+            ) from exc
         except ChatAuthorizationError as exc:
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except ChatQuotaExceededError as exc:
