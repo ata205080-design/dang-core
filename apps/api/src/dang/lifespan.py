@@ -14,6 +14,7 @@ def build_lifespan(
     knowledge_scheduler: Any = None,
     audio_runtime: Any = None,
     managed_http_client: Any = None,
+    managed_redis_client: Any = None,
 ) -> Callable[[Any], Any]:
     """Build the FastAPI lifespan while keeping optional runtime ownership explicit.
 
@@ -42,5 +43,7 @@ def build_lifespan(
                 await audio_runtime.close()
             if managed_http_client is not None:
                 await managed_http_client.aclose()
+            if managed_redis_client is not None:
+                await managed_redis_client.aclose()
 
     return lifespan
