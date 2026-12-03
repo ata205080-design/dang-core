@@ -13,7 +13,7 @@ def test_firebase_gemini_chat_route_is_not_mounted_without_credentials(monkeypat
 
     application = create_app(supabase_client=object())
 
-    assert not any(getattr(route, "path", None) == "/v1/chat" for route in application.routes)
+    assert "/v1/chat" not in application.openapi()["paths"]
 
 
 def test_firebase_gemini_chat_route_is_mounted_with_server_configuration(monkeypatch):
@@ -34,8 +34,7 @@ def test_firebase_gemini_chat_route_is_mounted_with_server_configuration(monkeyp
         application.state.settings.dang_llm_gemini_api_key.get_secret_value()
         == "server-only-test-key"
     )
-    route_paths = [getattr(route, "path", None) for route in application.routes]
-    assert "/v1/chat" in route_paths, route_paths
+    assert "/v1/chat" in application.openapi()["paths"]
     with TestClient(application) as client:
         response = client.post("/v1/chat", json={"message": "hello"})
 
