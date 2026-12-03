@@ -32,8 +32,8 @@ class FirebaseTokenVerifier:
     """Verify Firebase ID tokens against the configured Firebase project."""
 
     def __init__(self, project_id: str) -> None:
-        if not project_id.strip():
-            raise ValueError("Firebase project ID is required")
+        if not project_id or project_id.strip() != project_id:
+            raise ValueError("Firebase project ID must be non-empty and trimmed")
         self._project_id = project_id
 
     async def verify(self, token: str) -> str:
@@ -51,7 +51,7 @@ class FirebaseTokenVerifier:
         if not isinstance(claims, dict):
             raise ChatAuthenticationError("Firebase token claims are invalid")
         uid = claims.get("uid") or claims.get("sub")
-        if not isinstance(uid, str) or not uid.strip() or len(uid) > 128:
+        if not isinstance(uid, str) or not uid or uid.strip() != uid or len(uid) > 128:
             raise ChatAuthenticationError("Firebase token has no valid UID")
         return uid
 
