@@ -139,6 +139,8 @@ as $function$
     );
 $function$;
 
+revoke all on function private.is_org_member(uuid) from public, anon, authenticated, service_role;
+revoke all on function private.has_org_role(uuid, text[]) from public, anon, authenticated, service_role;
 grant execute on function private.is_org_member(uuid) to authenticated, service_role;
 grant execute on function private.has_org_role(uuid, text[]) to authenticated, service_role;
 
