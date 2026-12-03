@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     supabase_url: str = ""
     supabase_secret_key: SecretStr = SecretStr("")
+    dang_firebase_project_id: str = ""
+    dang_chat_memberships_json: str = "{}"
+    dang_chat_gemini_model: str = "gemini-3.1-flash-lite"
 
     dang_celery_enabled: bool = False
     dang_celery_broker_url: SecretStr = SecretStr("")

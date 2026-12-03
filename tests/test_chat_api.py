@@ -1,0 +1,118 @@
+from __future__ import annotations
+
+import httpx
+import pytest
+from fastapi import FastAPI
+
+from dang.chat.api import InMemoryChatQuota, build_chat_router
+from dang.chat.auth import ChatAuthenticationError, EnvironmentMembershipStub
+
+
+class VerifierFake:
+    async def verify(self, token: str) -> str:
+        if token != "valid-firebase-token":
+            raise ChatAuthenticationError("invalid token")
+        return "firebase-uid-123"
+
+
+class GeminiFake:
+    def __init__(self) -> None:
+        self.calls = []
+
+    async def stream(self, prompt: str, *, language: str):
+        self.calls.append((prompt, language))
+        yield "Hello "
+        yield "from Gemini"
+
+
+async def client_for(app: FastAPI):
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+
+
+def make_app(*, memberships=None, quota=None, gemini=None):
+    provider = gemini or GeminiFake()
+    app = FastAPI()
+    app.include_router(
+        build_chat_router(
+            verifier=VerifierFake(),
+            memberships=memberships or EnvironmentMembershipStub(
+                {"firebase-uid-123": {"organization_id": "org-alpha", "role": "operator"}}
+            ),
+            quota=quota or InMemoryChatQuota(),
+            gemini=provider,
+        )
+    )
+    return app, provider
+
+
+@pytest.mark.asyncio
+async def test_chat_streams_sse_after_firebase_membership_and_quota():
+    app, gemini = make_app()
+    async with await client_for(app) as client:
+        response = await client.post(
+            "/v1/chat",
+            headers={"Authorization": "Bearer valid-firebase-token"},
+            json={"message": "Say hello", "language": "en"},
+        )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert 'event: delta\ndata: {"text": "Hello "}' in response.text
+    assert 'event: delta\ndata: {"text": "from Gemini"}' in response.text
+    assert "event: done" in response.text
+    assert gemini.calls == [("Say hello", "en")]
+
+
+@pytest.mark.asyncio
+async def test_chat_rejects_invalid_firebase_token_before_gemini():
+    app, gemini = make_app()
+    async with await client_for(app) as client:
+        response = await client.post(
+            "/v1/chat",
+            headers={"Authorization": "Bearer wrong"},
+            json={"message": "hello"},
+        )
+    assert response.status_code == 401
+    assert gemini.calls == []
+
+
+@pytest.mark.asyncio
+async def test_chat_rejects_user_without_membership():
+    app, gemini = make_app(memberships=EnvironmentMembershipStub({}))
+    async with await client_for(app) as client:
+        response = await client.post(
+            "/v1/chat",
+            headers={"Authorization": "Bearer valid-firebase-token"},
+            json={"message": "hello"},
+        )
+    assert response.status_code == 403
+    assert gemini.calls == []
+
+
+@pytest.mark.asyncio
+async def test_chat_quota_is_checked_before_gemini():
+    app, gemini = make_app(quota=InMemoryChatQuota(requests_per_minute=0))
+    async with await client_for(app) as client:
+        response = await client.post(
+            "/v1/chat",
+            headers={"Authorization": "Bearer valid-firebase-token"},
+            json={"message": "hello"},
+        )
+    assert response.status_code == 429
+    assert gemini.calls == []
+
+
+@pytest.mark.asyncio
+async def test_chat_does_not_accept_client_supplied_tenant_or_role():
+    app, gemini = make_app()
+    async with await client_for(app) as client:
+        response = await client.post(
+            "/v1/chat",
+            headers={"Authorization": "Bearer valid-firebase-token"},
+            json={
+                "message": "hello",
+                "organization_id": "org-victim",
+                "role": "owner",
+            },
+        )
+    assert response.status_code == 422
+    assert gemini.calls == []

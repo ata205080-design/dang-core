@@ -13,6 +13,7 @@ def build_lifespan(
     operation_scheduler: Any = None,
     knowledge_scheduler: Any = None,
     audio_runtime: Any = None,
+    managed_http_client: Any = None,
 ) -> Callable[[Any], Any]:
     """Build the FastAPI lifespan while keeping optional runtime ownership explicit.
 
@@ -39,5 +40,7 @@ def build_lifespan(
                 logger.info("DANG operation outbox scheduler stopped")
             if audio_runtime is not None:
                 await audio_runtime.close()
+            if managed_http_client is not None:
+                await managed_http_client.aclose()
 
     return lifespan

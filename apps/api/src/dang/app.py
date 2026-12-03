@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+import json
+
+import httpx
+
 from uuid import uuid4
 
 from fastapi import FastAPI
 
 from dang.api.v1.router import build_api_v1_router
+from dang.chat.api import InMemoryChatQuota, build_chat_router
+from dang.chat.auth import EnvironmentMembershipStub, FirebaseTokenVerifier
+from dang.chat.gemini_stream import GeminiSSEClient
 from dang.audio.runtime import AudioRuntime, build_audio_runtime
 from dang.billing.service import BillingService
 from dang.conversations.runtime_factory import build_conversation_memory_service
@@ -152,7 +159,33 @@ def create_app(
         batch_size=settings.dang_knowledge_worker_batch_size,
     )
 
+    chat_http_client = None
+    chat_api_key = (
+        settings.dang_llm_gemini_api_key.get_secret_value()
+        or settings.gemini_api_key.get_secret_value()
+    )
+    chat_router = None
+    if settings.dang_firebase_project_id and chat_api_key:
+        try:
+            memberships_config = json.loads(settings.dang_chat_memberships_json or "{}")
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("DANG_CHAT_MEMBERSHIPS_JSON must be valid JSON") from exc
+        if not isinstance(memberships_config, dict):
+            raise RuntimeError("DANG_CHAT_MEMBERSHIPS_JSON must be a JSON object")
+        chat_http_client = httpx.AsyncClient(timeout=60.0)
+        chat_router = build_chat_router(
+            verifier=FirebaseTokenVerifier(settings.dang_firebase_project_id),
+            memberships=EnvironmentMembershipStub(memberships_config),
+            quota=InMemoryChatQuota(),
+            gemini=GeminiSSEClient(
+                chat_http_client,
+                api_key=chat_api_key,
+                model=settings.dang_chat_gemini_model,
+            ),
+        )
+
     lifespan = build_lifespan(
+        managed_http_client=chat_http_client,
         operation_scheduler=operation_scheduler,
         knowledge_scheduler=knowledge_scheduler,
         audio_runtime=audio_runtime,
@@ -197,5 +230,7 @@ def create_app(
             recovery_webhook_key=recovery_webhook_key,
         )
     )
+    if chat_router is not None:
+        application.include_router(chat_router)
 
     return application
