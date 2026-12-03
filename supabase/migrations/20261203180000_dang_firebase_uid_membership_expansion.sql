@@ -133,6 +133,9 @@ as $function$
         and exists (
             select 1
             from public.organization_members m
+            join public.organizations o
+              on o.id = m.organization_id
+             and o.status = 'active'
             where m.firebase_uid = p_firebase_uid
               and m.organization_id = p_organization_id
               and m.status = 'active'
