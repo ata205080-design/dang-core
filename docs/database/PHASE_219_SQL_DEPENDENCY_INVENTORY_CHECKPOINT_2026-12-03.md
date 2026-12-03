@@ -81,7 +81,20 @@ Knowledge document and chunk persistence relies on the existing baseline `knowle
 - **Account deletion:** request, lease, finalization, preflight, inventory, mutation, verification and fenced-mutation RPC families.
 - **Transactional operations:** `accept_agent_operation`, `claim_agent_outbox`, `complete_agent_outbox`, `fail_agent_outbox`, `claim_agent_operation`, `renew_agent_operation_lease`, `reconcile_expired_agent_operations`, `complete_agent_operation`, `resolve_unknown_agent_operation`, `get_agent_operation_status`.
 
-Selected application adapters were also inspected. They call the knowledge, conversation, durable-run, billing, privacy and approval RPCs by name; identity reads `organization_members(organization_id,user_id,role,status)`; tool registry reads `tool_registry`; storage operations use the Supabase Storage API; and the account-deletion manifest explicitly enumerates baseline and feature-owned resources.
+Selected application adapters were also inspected. The following field-level contracts are directly visible in current Python code:
+
+| Application adapter | Direct contract observed |
+|---|---|
+| Supabase identity | Reads `organization_members(organization_id,user_id,role,status)`; validates tenant and actor identity before authorizing a request |
+| Tool registry | Reads `tool_registry(tool_key)` and `tool_registry(organization_id,tool_key,description,is_enabled,risk_level,required_roles,config)` |
+| Billing plan catalog | Reads active `billing_plans` fields: `id,code,name,currency,interval,price_minor,included_usage,features,google_play_product_id`; filters `is_active=true` |
+| Knowledge repository | Uses the fixed private Storage bucket `dang-knowledge`; invokes document create/begin/fail/status, worker chunk replacement, vector search and lexical search RPCs |
+| Conversation store | Invokes conversation create, message append, assistant append, context retrieval and versioned memory save RPCs with organization, conversation, request and actor identifiers |
+| Durable execution persistence | Invokes create-or-get run, claim/renew/release lease, record step, resume state, suspend, resume and terminal-completion RPCs |
+| Billing usage service | Invokes `record_billing_usage` with organization, idempotency key, category, quantity, unit, provider, model and metadata |
+| Account deletion | The explicit manifest enumerates `profiles`, `user_settings`, `conversations`, `messages`, `organization_members`, `organizations`, `storage.objects`, `storage.buckets`, `agent_runs`, `audit_events`, `agents`, `knowledge_documents`, `approval_execution_payloads`, `approval_requests` and `agent_operations` |
+
+The reconstructed catalog candidate contains matching column names for the identity and tool-registry reads, but it remains a non-authoritative snapshot. This is a consistency clue only, not approval of any column, constraint, grant or policy. Application contract mapping is still incomplete for the other baseline objects and must be reconciled against trusted source provenance and feature SQL.
 
 ## Security characteristics requiring object-by-object validation
 
