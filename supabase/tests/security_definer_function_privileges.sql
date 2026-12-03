@@ -9,8 +9,10 @@ declare
     v_search_path text;
     v_public_execute boolean;
     v_count integer := 0;
-    v_expected_owner oid := (select oid from pg_roles where rolname = current_user);
+    v_expected_owner oid;
 begin
+    select oid into v_expected_owner from pg_roles where rolname = current_user;
+
     for v_function in
         select p.oid, n.nspname, p.proname,
                pg_get_function_identity_arguments(p.oid) as identity_arguments,
@@ -30,8 +32,8 @@ begin
 
         select replace(replace(split_part(setting, '=', 2), '"', ''), ' ', '')
           into v_search_path
-          from unnest(coalesce(v_function.proconfig, array[]::text[])) as setting
-         where setting like 'search_path=%'
+          from unnest(coalesce(v_function.proconfig, array[]::text[])) as config(setting)
+         where config.setting like 'search_path=%'
          limit 1;
 
         if v_search_path is null then
