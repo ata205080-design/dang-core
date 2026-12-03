@@ -225,7 +225,9 @@ def deployment_baseline_content_contract_error(repo_root: Path, manifest: dict) 
             continue
         declaration = declaration_tail[:body_marker.start()]
         if "security definer" not in declaration or not re.search(
-            r"\bset\s+search_path\b", declaration
+            r"\bset\s+search_path\s+(?:to|=)\s*['\"]?pg_catalog['\"]?"
+            r"\s*,\s*['\"]?public['\"]?",
+            declaration,
         ):
             unsafe_helpers.append(helper)
         if helper == "has_org_role":
