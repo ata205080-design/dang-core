@@ -72,6 +72,10 @@ jobs:
         run: ruff check apps tests scripts
       - name: Bootstrap disposable PostgreSQL schema
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_knowledge_schema.sql
+      - name: Apply Firebase UID membership expansion migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261203180000_dang_firebase_uid_membership_expansion.sql
+      - name: Test Firebase UID membership and RLS boundary
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/firebase_uid_membership.sql
       - name: Apply tool execution persistence migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126180000_dang_tool_execution_persistence.sql
       - name: Apply approval request creation migration
