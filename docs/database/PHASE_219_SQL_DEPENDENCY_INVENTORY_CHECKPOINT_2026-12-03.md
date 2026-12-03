@@ -70,6 +70,18 @@ The CREATE-vs-ALTER scan also confirms that `agent_runs` is a pre-existing basel
 
 Knowledge document and chunk persistence relies on the existing baseline `knowledge_documents` and `knowledge_chunks` objects; the feature migrations add RPCs, policies, storage integration and ingestion queue behavior around them.
 
+## Baseline-table ALTER matrix (all 53 migrations)
+
+A source scan of every active migration found only one pre-existing baseline table modified with explicit `ALTER TABLE`: `public.agent_runs`. The verified changes are:
+
+| Migration | Change to baseline table | Baseline implication |
+|---|---|---|
+| `20261126180000_dang_tool_execution_persistence.sql` | Adds unique constraint `(organization_id, id)` | Baseline must provide both columns; required by tenant-scoped downstream references |
+| `20261130120000_dang_durable_run_identity.sql` | Adds nullable `request_fingerprint` and a format check for null or `sha256:v1/v2:` plus 64 lowercase hex characters | Baseline may omit this feature-owned later column; migration owns its introduction |
+| `20261130140000_dang_durable_run_atomic_suspension.sql` | Replaces `agent_runs_status_check` with the nine-state run lifecycle constraint | Baseline's original status constraint must not block the migration; final allowed states are queued, running, waiting_for_approval, waiting_for_user, paused, succeeded, blocked, failed, cancelled |
+
+No active feature migration explicitly alters the other 13 candidate baseline tables. That does not mean they are unused: many are referenced by feature RPCs and foreign keys. It means their new-install table definitions must be sourced from an independently verified current application contract and the SQL dependencies, not copied from the candidate. The `agent_runs` additions above are migration-owned and must not be duplicated in the baseline.
+
 ## Dependency and RPC families found in SQL
 
 - **Authorization:** `private.has_org_role(...)`, `private.is_org_member(...)`, and `auth.uid()`.
@@ -175,7 +187,7 @@ This is coverage across separate workflow-specific disposable databases, not one
 
 ## Remaining Phase 219 work
 
-- Complete the ALTER column/constraint matrix for all 53 migrations, beyond the first-CREATE ownership map for 20 feature tables.
+- Complete the remaining baseline-object field/constraint matrix; the full 53-file ALTER scan is complete and identifies only the three migration-owned change groups to `agent_runs` listed above.
 - Map all 14 candidate baseline objects to concrete Python/API contracts and current schema expectations; `departments` and `workflow_registry` remain unconfirmed.
 - Complete the per-object function signature, trigger, index, policy-expression and effective-grant matrix; current counts and initial RLS review are not a substitute for that review.
 - Verify all feature migration prerequisites and order, including the first migration's dependency on existing `agent_runs`, `organizations`, `auth.users` and `private.has_org_role(...)`.
