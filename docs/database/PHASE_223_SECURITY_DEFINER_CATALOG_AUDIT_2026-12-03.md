@@ -1,0 +1,70 @@
+# Phase 223 — SECURITY DEFINER Catalog Audit Results (2026-12-03)
+
+Repository: `ata205080-design/dang-core`
+Branch: `feature/firebase-gemini-chat-first`
+Verified head: `0dfc39496592f0d84c9790e6783e3f42f89f8393`
+
+## Result
+
+**Disposable PostgreSQL catalog audit passed.** The Python Quality workflow applied the 53 active feature migrations to its PostgreSQL 17 test database, then audited all application `SECURITY DEFINER` functions present in `public` and `private`.
+
+The catalog test verified **56 unique application SECURITY DEFINER functions** for:
+
+1. Function owner equals the migration execution role in the disposable test database.
+2. An explicit fixed `search_path` is present in `pg_proc.proconfig`.
+3. No `$user` or `pg_temp` entry is present in the function search path.
+4. The `anon` role has no effective EXECUTE privilege.
+5. The `PUBLIC` pseudo-role has no EXECUTE privilege in the effective ACL.
+
+The test reports the actual catalog count rather than assuming the 74 source-level SECURITY DEFINER declarations correspond to 74 unique final catalog signatures.
+
+## Test fixture issue found and corrected
+
+The first audit execution found that disposable fixture helpers `private.is_org_member(uuid)` and `private.has_org_role(uuid,text[])` inherited PostgreSQL's default PUBLIC EXECUTE grant. The fixture was corrected to:
+
+- Revoke all privileges from `PUBLIC`, `anon`, `authenticated`, and `service_role`.
+- Grant EXECUTE only to `authenticated` and `service_role`.
+
+The final successful run confirms that the fixture no longer exposes those helpers to `anon` or PUBLIC. This was a test-harness privilege issue; it is not evidence that the live Supabase project had the same grant.
+
+## CI evidence on verified head
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Python Quality | `47125094073` | Success |
+| Durable Run PostgreSQL Contract | `47125093840` | Success |
+| Squid Egress Proxy Runtime | `47125093988` | Success |
+| Google Play RTDN Ordering SQL | `47125079814` | Success |
+
+Python Quality evidence:
+- 1,160 Python tests passed.
+- 85 PostgreSQL SQL contract tests passed.
+- Ruff passed.
+- All 53 active SQL migration files were recognized and referenced by at least one workflow.
+- All 31 SQL contract test files were recognized and referenced by at least one workflow.
+- 56 final catalog SECURITY DEFINER functions passed owner, search_path, anon and PUBLIC ACL checks.
+
+The separate RTDN workflow also verifies `resolve_google_play_subscription_binding(text,text)` has the expected SECURITY DEFINER owner, exact fixed search_path, service-role-only execution, and correct tenant binding behavior.
+
+## Important limits
+
+This audit is against a disposable PostgreSQL 17 harness whose migrations are executed under the CI migration role. It does **not** prove:
+- The owner or effective ACLs of functions in the canonical live Supabase project.
+- That the independent clean-install baseline is valid.
+- That all 53 migrations replay chronologically from an approved baseline.
+- That every RLS policy expression, trigger, sequence privilege, or tenant-composite FK has been fully audited.
+- That Firebase UID TEXT identity is reconciled with the UUID-based feature migration contracts.
+
+The workflow's baseline readiness check still reports:
+
+`NOT READY: a new authoritative deployment baseline has not been approved and replay-tested.`
+
+## Safety
+
+No live Supabase database was connected to or modified. No migration was applied to production. No deployment, merge, worker activation, or Billing activation occurred.
+
+## Exit status
+
+**Phase 223 security-definer catalog audit: passed in disposable CI.**
+**Phase 219 full database contract matrix: still in progress.**
+**Clean-install baseline and deployment readiness: not ready.**
