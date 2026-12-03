@@ -125,13 +125,27 @@ def deployment_baseline_source_error(repo_root: Path, manifest: dict) -> str | N
     return None
 
 
-def deployment_baseline_content_contract_error(repo_root: Path, manifest: dict) -> str | None:
-    """Require core tables, RLS, extensions and least-privilege default ACLs."""
+def deployment_baseline_content_contract_error(
+    repo_root: Path,
+    manifest: dict,
+    *,
+    allow_non_authoritative_candidate: bool = False,
+) -> str | None:
+    """Require core tables, RLS, extensions and least-privilege default ACLs.
+
+    The candidate-only opt-in validates SQL contents without approving the
+    artifact as the authoritative deployment baseline.
+    """
     deployment = manifest["deployment_baseline"]
     if deployment["status"] != "ready":
         return None
     source_error = deployment_baseline_source_error(repo_root, manifest)
-    if source_error:
+    if source_error and not (
+        allow_non_authoritative_candidate
+        and source_error.startswith(
+            "deployment baseline source is missing, empty, or non-authoritative:"
+        )
+    ):
         return source_error
     raw_path = deployment.get("path")
     if not isinstance(raw_path, str) or not raw_path.strip():
