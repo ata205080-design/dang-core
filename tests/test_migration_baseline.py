@@ -121,11 +121,11 @@ def test_strict_gate_accepts_explicit_least_privilege_default_acl_contract(
     baseline.write_text(
         """
         ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-            REVOKE ALL ON TABLES FROM anon, authenticated;
+            REVOKE ALL ON TABLES FROM anon, authenticated, service_role;
         ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-            REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated;
+            REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated, service_role;
         ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-            REVOKE ALL ON SEQUENCES FROM anon, authenticated;
+            REVOKE ALL ON SEQUENCES FROM anon, authenticated, service_role;
         """,
         encoding="utf-8",
     )
@@ -146,11 +146,11 @@ def test_default_acl_contract_in_comments_does_not_satisfy_gate(tmp_path):
     baseline.write_text(
         """
         -- ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-        -- REVOKE ALL ON TABLES FROM anon, authenticated;
+        -- REVOKE ALL ON TABLES FROM anon, authenticated, service_role;
         -- ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-        -- REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated;
+        -- REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated, service_role;
         -- ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-        -- REVOKE ALL ON SEQUENCES FROM anon, authenticated;
+        -- REVOKE ALL ON SEQUENCES FROM anon, authenticated, service_role;
         """,
         encoding="utf-8",
     )
