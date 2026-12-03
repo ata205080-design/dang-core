@@ -123,6 +123,8 @@ The non-authoritative candidate defines `organization_members.department_id` and
 
 The candidate's `workflow_registry` table is described as an organization-approved n8n workflow allowlist, with its own tenant FK, uniqueness/check constraints, updated-at trigger and four RLS policies. The current `SupabaseToolRegistry` does not read it and returns `workflow_id=None`; the active feature migrations also do not create or alter it. Unless an active workflow execution adapter is introduced and reviewed, it should remain outside the initial baseline rather than be included speculatively.
 
+The current account-deletion resource manifest independently lists the user-data tables it operates on and does not include `departments` or `workflow_registry`. It also does not include `tool_registry`, which is currently an organization-owned configuration resource rather than a user-attributed deletion resource. This is supporting evidence for the current API scope, not a decision about future organization-deletion behavior.
+
 This narrows the current application contract map, but it does not complete the full 14-object matrix. In particular, exact columns, keys, FKs, RLS and grants for the remaining tables still require source-provenance review.
 
 ## SQL security-object lexical tally
