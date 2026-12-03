@@ -72,8 +72,8 @@ BEGIN
 
     IF NOT has_table_privilege('authenticated', 'public.conversations', 'SELECT')
        OR NOT has_table_privilege('authenticated', 'public.conversations', 'INSERT')
-       OR has_table_privilege('authenticated', 'public.agent_runs', 'SELECT')
-       OR has_table_privilege('authenticated', 'public.organizations', 'UPDATE') THEN
+       OR NOT has_table_privilege('authenticated', 'public.agent_runs', 'SELECT')
+       OR NOT has_table_privilege('authenticated', 'public.organizations', 'UPDATE') THEN
         RAISE EXCEPTION 'authenticated core table grants are incomplete';
     END IF;
 
