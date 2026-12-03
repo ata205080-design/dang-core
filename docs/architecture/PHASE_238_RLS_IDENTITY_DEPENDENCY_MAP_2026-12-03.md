@@ -47,3 +47,19 @@ The current RLS policy layer is built for Supabase Auth JWT claims. A verified F
 **Production identity boundary: BLOCKED until schema, RPC, policy, adapter and negative-test changes are coordinated.**
 
 No database changes were performed.
+
+
+## Current API implementation gap
+
+The current chat API code confirms the transition is not yet complete:
+- `FirebaseTokenVerifier` calls `google.oauth2.id_token.verify_firebase_token`; the current verifier does not perform Firebase Auth user-revocation/disabled-user checks.
+- `MembershipResolver` is only a protocol. The app currently wires `EnvironmentMembershipStub` using `DANG_CHAT_MEMBERSHIPS_JSON`.
+- The environment allow-list is server-side and does not trust organization/role from the HTTP request, but it is not a production membership source and does not provide DB-backed revocation or immediate role changes.
+- The chat route does not yet obtain membership from the canonical database.
+
+Required implementation sequence:
+1. Build a Firebase Admin-backed verifier that checks token signature, issuer, audience, expiry, disabled-user state and revocation; fail closed if verification infrastructure is unavailable.
+2. Define the canonical Firebase UID-to-organization membership data model only after the full UUID/FK/RLS inventory is reviewed.
+3. Implement a DB-backed resolver that derives organization and role exclusively from the verified UID and active database membership.
+4. Replace the environment stub in production wiring; no fallback to stale environment membership when DB lookup fails.
+5. Implement narrow tenant RPCs that revalidate membership in-transaction, then add negative tests for revoked tokens, no/inactive membership, spoofed org/role, cross-tenant resources and DB outage.
