@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from pathlib import Path
 
 import httpx
 from google.genai.errors import APIError
@@ -15,6 +16,9 @@ KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 CHAT_MODEL = os.getenv("DANG_CHAT_GEMINI_MODEL", "gemini-3.8-flash")
 STT_MODEL = os.getenv("DANG_AUDIO_STT_MODEL", "gemini-3.8-flash")
 TTS_MODEL = os.getenv("DANG_AUDIO_TTS_MODEL", "gemini-3.8-flash-tts")
+STT_SAMPLE_PATH = os.getenv("DANG_STT_SAMPLE_PATH", "").strip()
+STT_SAMPLE_MIME = os.getenv("DANG_STT_SAMPLE_MIME_TYPE", "audio/wav").strip()
+STT_SAMPLE_LANGUAGE = os.getenv("DANG_STT_SAMPLE_LANGUAGE", "auto").strip()
 
 
 def report(name: str, model: str, error: Exception) -> None:
@@ -35,8 +39,6 @@ async def main() -> int:
         return 1
 
     overall = True
-    generated_audio: bytes | None = None
-    generated_mime = "audio/wav"
 
     # Check 1: actual streaming chat module; independent from audio checks.
     try:
@@ -52,9 +54,7 @@ async def main() -> int:
             answer = "".join(chunks).strip()
             if not answer:
                 raise RuntimeError("Empty streamed answer")
-        print(
-            f"LLM: PASS | model={CHAT_MODEL} | streamed_chars={len(answer)}"
-        )
+        print(f"LLM: PASS | model={CHAT_MODEL} | streamed_chars={len(answer)}")
     except (APIError, httpx.HTTPError, RuntimeError, ValueError, OSError, TimeoutError) as exc:
         overall = False
         report("LLM", CHAT_MODEL, exc)
@@ -66,51 +66,73 @@ async def main() -> int:
         if len(vector) != 1024:
             raise RuntimeError(f"Expected 1024 embedding dimensions, received {len(vector)}")
         print(f"RAG_EMBEDDING: PASS | model={embeddings.model} | dimensions={len(vector)}")
-    except (httpx.HTTPError, RuntimeError, ValueError, OSError, TimeoutError) as exc:
+    except (APIError, httpx.HTTPError, RuntimeError, ValueError, OSError, TimeoutError) as exc:
         overall = False
         report("RAG_EMBEDDING", "gemini-embedding-2", exc)
 
-    # Check 3: API-key-only TTS. No Vertex/ADC fallback.
     audio_client = None
     try:
         audio_client = GeminiDeveloperAPI(
             api_key=KEY, stt_model=STT_MODEL, tts_model=TTS_MODEL
         )
-        result = await audio_client.synthesize(
-            SpeechSynthesisRequest(
-                text="سلام، به دستیار دنگ خوش آمدید.",
-                language="fa-IR",
-                voice_name="Kore",
-                model_id=TTS_MODEL,
-                audio_encoding="LINEAR16",
-            )
-        )
-        if not result.audio:
-            raise RuntimeError("Empty audio bytes")
-        generated_audio, generated_mime = result.audio, result.mime_type
-        print(
-            f"TTS: PASS | model={TTS_MODEL} | bytes={len(generated_audio)} "
-            f"| format={generated_mime}"
-        )
     except (APIError, httpx.HTTPError, RuntimeError, ValueError, OSError, TimeoutError) as exc:
         overall = False
-        report("TTS", TTS_MODEL, exc)
+        report("AUDIO_CLIENT", f"{STT_MODEL}/{TTS_MODEL}", exc)
 
-    # Check 4: STT only runs when TTS yielded audio; never substitutes another source.
-    try:
-        if generated_audio is None:
-            raise RuntimeError("Skipped: TTS did not produce audio")
-        if generated_mime != "audio/wav":
-            raise ValueError(f"Expected WAV from TTS, received {generated_mime}")
-        audio = AudioInput(data=generated_audio, mime_type="audio/wav", language="fa-IR")
-        transcript_result = await audio_client.transcribe(audio)
-        transcript = transcript_result.text.strip()
-        if not transcript:
-            raise RuntimeError("Empty transcript")
-        print(f"STT: PASS | model={STT_MODEL} | transcript={transcript[:40]}")
-    except (APIError, httpx.HTTPError, RuntimeError, ValueError, OSError, TimeoutError) as exc:
+    # Check 3: STT is independent from TTS and uses a real prerecorded speech sample.
+    if not STT_SAMPLE_PATH:
+        print("STT: SKIP | set DANG_STT_SAMPLE_PATH to a prerecorded speech sample")
+    elif audio_client is None:
         overall = False
-        report("STT", STT_MODEL, exc)
+        print(f"STT: FAIL | model={STT_MODEL} | audio client initialization failed")
+    else:
+        try:
+            sample = Path(STT_SAMPLE_PATH).read_bytes()
+            if not sample:
+                raise ValueError("STT sample file is empty")
+            audio = AudioInput(
+                data=sample,
+                mime_type=STT_SAMPLE_MIME,
+                language=STT_SAMPLE_LANGUAGE,
+            )
+            transcript_result = await audio_client.transcribe(audio)
+            transcript = transcript_result.text.strip()
+            if not transcript:
+                raise RuntimeError("Empty transcript")
+            print(
+                f"STT: PASS | model={STT_MODEL} | "
+                f"transcript_chars={len(transcript)} | language={transcript_result.language}"
+            )
+        except (APIError, httpx.HTTPError, RuntimeError, ValueError, OSError, TimeoutError) as exc:
+            overall = False
+            report("STT", STT_MODEL, exc)
+
+    # Check 4: API-key-only Gemini TTS.
+    if audio_client is None:
+        overall = False
+        print(f"TTS: FAIL | model={TTS_MODEL} | audio client initialization failed")
+    else:
+        try:
+            result = await audio_client.synthesize(
+                SpeechSynthesisRequest(
+                    text="سلام، به دستیار دنگ خوش آمدید.",
+                    language="fa-IR",
+                    voice_name="Kore",
+                    model_id=TTS_MODEL,
+                    audio_encoding="LINEAR16",
+                )
+            )
+            if not result.audio:
+                raise RuntimeError("Empty audio bytes")
+            if result.mime_type != "audio/wav":
+                raise ValueError(f"Expected WAV, received {result.mime_type}")
+            print(
+                f"TTS: PASS | model={TTS_MODEL} | bytes={len(result.audio)} "
+                f"| format={result.mime_type}"
+            )
+        except (APIError, httpx.HTTPError, RuntimeError, ValueError, OSError, TimeoutError) as exc:
+            overall = False
+            report("TTS", TTS_MODEL, exc)
     finally:
         if audio_client is not None:
             await audio_client.close()
