@@ -45,10 +45,10 @@ The final successful run confirms that the fixture no longer exposes those helpe
 
 | Workflow | Run | Result |
 |---|---:|---|
-| Python Quality | `47126598223` | Success |
-| Durable Run PostgreSQL Contract | `47126598376` | Success |
-| Squid Egress Proxy Runtime | `47126598481` | Success |
-| Google Play RTDN Ordering SQL | `47126583472` | Success |
+| Python Quality | `47127644938` | Success |
+| Durable Run PostgreSQL Contract | `47127645916` | Success |
+| Squid Egress Proxy Runtime | `47127644953` | Success |
+| Google Play RTDN Ordering SQL | `47127631156` | Success |
 
 Python Quality evidence:
 - 1,160 Python tests passed.
@@ -59,6 +59,16 @@ Python Quality evidence:
 - 56 final catalog SECURITY DEFINER functions passed owner, search_path, anon and PUBLIC ACL checks.
 
 The separate RTDN workflow also verifies `resolve_google_play_subscription_binding(text,text)` has the expected SECURITY DEFINER owner, exact fixed search_path, service-role-only execution, and correct tenant binding behavior.
+
+## Feature-table RLS catalog audit
+
+The same successful Python Quality run also executes `supabase/tests/tenant_rls_catalog_contract.sql`. It verified all **20 feature-owned tables** created by the active migration chain:
+- RLS is enabled on each table.
+- No `PUBLIC` or `anon` policy is attached.
+- `anon` has no direct SELECT, INSERT, UPDATE or DELETE privilege.
+- No `PUBLIC` table grant is present.
+
+This test deliberately excludes the baseline-owned core relations (`organizations`, `organization_members`, `profiles`, `agents`, `agent_runs`, `tool_registry`, `user_settings`, `audit_events`, `knowledge_documents`, `knowledge_chunks`, `conversations`, and `messages`). Their authoritative schema and policy contracts remain part of the unfinished baseline matrix.
 
 ## Important limits
 
