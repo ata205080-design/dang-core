@@ -104,3 +104,23 @@ async def test_delete_auth_user_does_not_treat_unstructured_404_as_success():
     )
     with pytest.raises(httpx.HTTPStatusError):
         await client.delete_auth_user(USER_ID)
+
+
+@pytest.mark.asyncio
+async def test_new_supabase_secret_key_is_sent_only_as_apikey():
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(204, request=request)
+
+    client = SupabaseRestClient(
+        project_url="https://example.supabase.co",
+        secret_key="sb_secret_test_only_key",
+        transport=httpx.MockTransport(handler),
+    )
+    await client.delete_auth_user(USER_ID)
+
+    assert len(seen) == 1
+    assert seen[0].headers["apikey"] == "sb_secret_test_only_key"
+    assert "authorization" not in seen[0].headers
