@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from uuid import uuid4
 
 import httpx
@@ -165,15 +164,13 @@ def create_app(
     chat_router = None
     if settings.dang_firebase_project_id and chat_api_key:
         try:
-            memberships_config = json.loads(settings.dang_chat_memberships_json or "{}")
-        except json.JSONDecodeError as exc:
-            raise RuntimeError("DANG_CHAT_MEMBERSHIPS_JSON must be valid JSON") from exc
-        if not isinstance(memberships_config, dict):
-            raise RuntimeError("DANG_CHAT_MEMBERSHIPS_JSON must be a JSON object")
+            memberships = EnvironmentMembershipStub.from_json(settings.dang_chat_memberships_json or "{}")
+        except ValueError as exc:
+            raise RuntimeError("DANG_CHAT_MEMBERSHIPS_JSON is invalid") from exc
         chat_http_client = httpx.AsyncClient(timeout=60.0)
         chat_router = build_chat_router(
             verifier=FirebaseTokenVerifier(settings.dang_firebase_project_id),
-            memberships=EnvironmentMembershipStub(memberships_config),
+            memberships=memberships,
             quota=InMemoryChatQuota(),
             gemini=GeminiSSEClient(
                 chat_http_client,
