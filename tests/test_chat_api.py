@@ -116,3 +116,29 @@ async def test_chat_does_not_accept_client_supplied_tenant_or_role():
         )
     assert response.status_code == 422
     assert gemini.calls == []
+
+
+@pytest.mark.parametrize(
+    "memberships",
+    [
+        {1: {"organization_id": "org-alpha", "role": "operator"}},
+        {" ": {"organization_id": "org-alpha", "role": "operator"}},
+        {"firebase-uid": {"organization_id": "", "role": "operator"}},
+        {"firebase-uid": {"organization_id": "org-alpha", "role": "superadmin"}},
+        {"firebase-uid": {"organization_id": "org-alpha", "role": "operator", "tenant": "spoof"}},
+    ],
+)
+def test_membership_allowlist_rejects_malformed_entries(memberships):
+    with pytest.raises((TypeError, ValueError)):
+        EnvironmentMembershipStub(memberships)
+
+
+def test_membership_allowlist_copies_validated_entries():
+    memberships = {
+        "firebase-uid-123": {"organization_id": "org-alpha", "role": "operator"}
+    }
+    stub = EnvironmentMembershipStub(memberships)
+    memberships["firebase-uid-123"]["role"] = "owner"
+
+    principal = __import__("asyncio").run(stub.resolve("firebase-uid-123"))
+    assert principal.role == "operator"
