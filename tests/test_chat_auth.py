@@ -1,36 +1,54 @@
 from __future__ import annotations
 
 import pytest
+from firebase_admin import auth as firebase_auth
 
-from dang.chat.auth import ChatAuthenticationError, FirebaseTokenVerifier
+from dang.chat.auth import (
+    ChatAuthenticationError,
+    ChatAuthenticationUnavailableError,
+    FirebaseTokenVerifier,
+)
+
+
+def make_verifier(monkeypatch, verify):
+    captured = {}
+
+    def app_factory(project_id):
+        captured["project_id"] = project_id
+        return object()
+
+    monkeypatch.setattr("dang.chat.auth.firebase_auth.verify_id_token", verify)
+    return FirebaseTokenVerifier(
+        "dang-firebase-project",
+        app_factory=app_factory,
+    ), captured
 
 
 @pytest.mark.asyncio
-async def test_firebase_verifier_checks_token_with_configured_project(monkeypatch):
+async def test_firebase_verifier_checks_revocation_with_configured_project(monkeypatch):
     captured = {}
 
-    def verify(token, request, *, audience):
+    def verify(token, *, app, check_revoked):
         captured["token"] = token
-        captured["audience"] = audience
+        captured["app"] = app
+        captured["check_revoked"] = check_revoked
         return {"uid": "firebase-user-123"}
 
-    monkeypatch.setattr("dang.chat.auth.id_token.verify_firebase_token", verify)
-    verifier = FirebaseTokenVerifier("dang-firebase-project")
+    verifier, app_info = make_verifier(monkeypatch, verify)
 
     assert await verifier.verify("signed-id-token") == "firebase-user-123"
-    assert captured == {
-        "token": "signed-id-token",
-        "audience": "dang-firebase-project",
-    }
+    assert app_info["project_id"] == "dang-firebase-project"
+    assert captured["token"] == "signed-id-token"
+    assert captured["check_revoked"] is True
+    assert captured["app"] is not None
 
 
 @pytest.mark.asyncio
 async def test_firebase_verifier_accepts_subject_claim_fallback(monkeypatch):
-    monkeypatch.setattr(
-        "dang.chat.auth.id_token.verify_firebase_token",
+    verifier, _ = make_verifier(
+        monkeypatch,
         lambda *_args, **_kwargs: {"sub": "firebase-subject"},
     )
-    verifier = FirebaseTokenVerifier("dang-firebase-project")
 
     assert await verifier.verify("signed-id-token") == "firebase-subject"
 
@@ -49,20 +67,44 @@ async def test_firebase_verifier_accepts_subject_claim_fallback(monkeypatch):
     ],
 )
 async def test_firebase_verifier_rejects_invalid_uid_claims(monkeypatch, claims):
-    monkeypatch.setattr(
-        "dang.chat.auth.id_token.verify_firebase_token",
+    verifier, _ = make_verifier(
+        monkeypatch,
         lambda *_args, **_kwargs: claims,
     )
-    verifier = FirebaseTokenVerifier("dang-firebase-project")
 
     with pytest.raises(ChatAuthenticationError, match="UID|claims"):
         await verifier.verify("signed-id-token")
 
 
 @pytest.mark.asyncio
+async def test_firebase_verifier_rejects_revoked_tokens(monkeypatch):
+    def verify(*_args, **_kwargs):
+        raise firebase_auth.RevokedIdTokenError("revoked")
+
+    verifier, _ = make_verifier(monkeypatch, verify)
+
+    with pytest.raises(ChatAuthenticationError, match="revoked"):
+        await verifier.verify("signed-id-token")
+
+
+@pytest.mark.asyncio
+async def test_firebase_verifier_fails_closed_when_revocation_check_unavailable(monkeypatch):
+    def verify(*_args, **_kwargs):
+        raise RuntimeError("Firebase Auth unavailable")
+
+    verifier, _ = make_verifier(monkeypatch, verify)
+
+    with pytest.raises(ChatAuthenticationUnavailableError, match="temporarily unavailable"):
+        await verifier.verify("signed-id-token")
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("token", ["", "x" * 16_385])
 async def test_firebase_verifier_rejects_empty_or_oversized_tokens(token):
-    verifier = FirebaseTokenVerifier("dang-firebase-project")
+    verifier = FirebaseTokenVerifier(
+        "dang-firebase-project",
+        app_factory=lambda _project_id: object(),
+    )
 
     with pytest.raises(ChatAuthenticationError, match="token is invalid"):
         await verifier.verify(token)
