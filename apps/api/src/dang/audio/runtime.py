@@ -23,6 +23,7 @@ from dang.audio.google import (
     GoogleGeminiEnterpriseTTS,
     GoogleGeminiTextToSpeech,
 )
+from dang.audio.developer_api import GeminiDeveloperAPI
 from dang.core.config import Settings, get_settings
 from dang.models.execution import ModelExecutionRegistry, ModelExecutionRoute
 
@@ -37,6 +38,7 @@ class AudioRuntime:
     understanding: AudioUnderstandingProvider | None
     tts_model_id: str
     max_upload_bytes: int = 14 * 1024 * 1024
+    developer_api: GeminiDeveloperAPI | None = None
 
     def __post_init__(self) -> None:
         if not 1024 <= self.max_upload_bytes <= 14 * 1024 * 1024:
@@ -98,6 +100,7 @@ class AudioRuntime:
             self.enterprise_tts,
             self.legacy_tts,
             self.understanding,
+            self.developer_api,
         ):
             if provider is None or id(provider) in closed:
                 continue
@@ -113,6 +116,8 @@ class AudioRuntime:
         self,
         request: SpeechSynthesisRequest,
     ) -> SpeechSynthesisResult:
+        if self.developer_api is not None and request.model_id == self.tts_model_id:
+            return await self.developer_api.synthesize(request)
         if request.model_id in {
             "gemini-3.8-flash-tts",
             "gemini-3.8-flash-lite-tts",
@@ -144,8 +149,23 @@ def build_audio_runtime(settings: Settings | None = None) -> AudioRuntime:
         raise RuntimeError("GOOGLE_CLOUD_REGION must be configured when DANG_AUDIO_ENABLED is true")
     token_source: GoogleAccessTokenSource = GoogleADCAuthTokenSource()
 
+    gemini_api_key = (
+        settings.gemini_api_key.get_secret_value().strip()
+        or settings.dang_llm_gemini_api_key.get_secret_value().strip()
+    )
+    developer_api = (
+        GeminiDeveloperAPI(
+            api_key=gemini_api_key,
+            stt_model=settings.dang_audio_stt_model.strip(),
+            tts_model=settings.dang_audio_tts_model.strip(),
+        )
+        if gemini_api_key
+        else None
+    )
     stt_model = settings.dang_audio_stt_model.strip()
-    if stt_model == "gemini-3.5-transcribe":
+    if developer_api is not None and stt_model == "gemini-3.8-flash":
+        transcriber: SpeechToTextProvider = developer_api
+    elif stt_model == "gemini-3.5-transcribe":
         transcriber: SpeechToTextProvider = GoogleGemini35Transcribe(
             project_id=project_id,
             region=region,
@@ -207,4 +227,5 @@ def build_audio_runtime(settings: Settings | None = None) -> AudioRuntime:
         understanding=understanding,
         tts_model_id=tts_model_id,
         max_upload_bytes=settings.dang_audio_max_upload_bytes,
+        developer_api=developer_api,
     )
