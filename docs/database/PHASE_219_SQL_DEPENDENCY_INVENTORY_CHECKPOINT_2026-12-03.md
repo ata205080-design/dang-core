@@ -49,17 +49,26 @@ The baseline must not create or replace these platform-managed schemas, roles, t
 
 ## Feature-owned table families introduced or extended by the 53 migrations
 
-The migration sequence introduces or extends the following feature data families. The list is a dependency inventory, not an instruction to create these objects in a baseline; their authoritative definitions remain in their timestamped feature migrations.
+The CREATE-vs-ALTER pass across all 53 files identified 20 feature-owned tables. The migration that first creates each table is:
 
-- **Approvals and execution safety:** `approval_requests`, `approval_execution_payloads`, `execution_idempotency`, `agent_run_steps`, `agent_run_leases`.
-- **Knowledge ingestion:** `knowledge_ingestion_jobs`; existing `knowledge_documents` and `knowledge_chunks` are extended/used by the feature sequence.
-- **Conversation integrity:** `conversation_memory`, `agent_message_receipts`, `agent_conversation_receipts`.
-- **Billing and Google Play:** `billing_plans`, `organization_subscriptions`, `billing_usage_records`, `billing_ledger_entries`, `billing_provider_events`, `billing_usage_rates`.
-- **Account deletion:** `account_deletion_requests`.
-- **Transactional operations:** `agent_operations`, `agent_outbox`.
-- **Durable-run recovery:** `agent_run_checkpoints`, `agent_run_resume_requests`.
+| First CREATE TABLE migration | Feature-owned tables |
+|---|---|
+| `20261126180000_dang_tool_execution_persistence.sql` | `approval_requests`, `agent_run_steps`, `execution_idempotency` |
+| `20261126210000_dang_private_approval_execution_payloads.sql` | `approval_execution_payloads` |
+| `20261126240000_dang_atomic_run_leases.sql` | `agent_run_leases` |
+| `20261126266000_dang_knowledge_ingestion_queue.sql` | `knowledge_ingestion_jobs` |
+| `20261126280000_dang_conversation_memory.sql` | `conversation_memory`, `agent_message_receipts` |
+| `20261126290000_dang_conversation_create_idempotency.sql` | `agent_conversation_receipts` |
+| `20261127090000_dang_billing_foundation.sql` | `billing_plans`, `organization_subscriptions`, `billing_usage_records`, `billing_ledger_entries`, `billing_provider_events` |
+| `20261127093000_dang_billing_usage_metering.sql` | `billing_usage_rates` |
+| `20261127170000_dang_account_deletion_requests.sql` | `account_deletion_requests` |
+| `20261129100000_dang_operation_ledger_transactional_outbox.sql` | `agent_operations`, `agent_outbox` |
+| `20261130140000_dang_durable_run_atomic_suspension.sql` | `agent_run_checkpoints` |
+| `20261130150000_dang_durable_run_atomic_resume.sql` | `agent_run_resume_requests` |
 
-A separate CREATE-vs-ALTER pass is still required before treating this list as the final ownership matrix. In particular, some migrations alter baseline tables while others create new feature tables.
+The CREATE-vs-ALTER scan also confirms that `agent_runs` is a pre-existing baseline table: the first feature migration alters it and adds run-step/approval/idempotency structures. Later migrations alter existing feature tables to add fencing, lease, integrity, lifecycle and status fields. The scan found no feature migration creating a replacement `organizations` or `organization_members` table.
+
+Knowledge document and chunk persistence relies on the existing baseline `knowledge_documents` and `knowledge_chunks` objects; the feature migrations add RPCs, policies, storage integration and ingestion queue behavior around them.
 
 ## Dependency and RPC families found in SQL
 
