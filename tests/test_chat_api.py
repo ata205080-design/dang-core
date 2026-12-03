@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from dang.chat.api import InMemoryChatQuota, build_chat_router
 from dang.chat.auth import (
     ChatAuthenticationError,
+    ChatAuthenticationUnavailableError,
     ChatQuotaExceededError,
     ChatQuotaUnavailableError,
     EnvironmentMembershipStub,
@@ -230,3 +231,31 @@ async def test_chat_quota_keys_are_collision_safe_across_tenant_and_user_ids():
     await quota.check("a:b", "org")
     with pytest.raises(ChatQuotaExceededError, match="quota exceeded"):
         await quota.check("b", "org:a")
+
+
+@pytest.mark.asyncio
+async def test_chat_returns_503_when_firebase_revocation_check_is_unavailable():
+    class UnavailableVerifier:
+        async def verify(self, _token: str) -> str:
+            raise ChatAuthenticationUnavailableError("Firebase Auth unavailable")
+
+    app = FastAPI()
+    app.include_router(
+        build_chat_router(
+            verifier=UnavailableVerifier(),
+            memberships=EnvironmentMembershipStub(
+                {"firebase-uid-123": {"organization_id": "org-alpha", "role": "operator"}}
+            ),
+            quota=InMemoryChatQuota(),
+            gemini=GeminiFake(),
+        )
+    )
+    async with await client_for(app) as client:
+        response = await client.post(
+            "/v1/chat",
+            headers={"Authorization": "Bearer valid-firebase-token"},
+            json={"message": "hello"},
+        )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Firebase token verification is temporarily unavailable"
