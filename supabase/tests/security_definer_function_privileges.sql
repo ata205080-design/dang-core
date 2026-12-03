@@ -65,6 +65,13 @@ begin
             raise exception 'PUBLIC has EXECUTE on SECURITY DEFINER function: %.%(%)',
                 v_function.nspname, v_function.proname, v_function.identity_arguments;
         end if;
+
+        raise notice 'FUNCTION_ACL: %.%(%) authenticated=% service_role=%',
+            v_function.nspname,
+            v_function.proname,
+            v_function.identity_arguments,
+            has_function_privilege('authenticated', v_function.oid, 'EXECUTE'),
+            has_function_privilege('service_role', v_function.oid, 'EXECUTE');
     end loop;
 
     if v_count = 0 then
