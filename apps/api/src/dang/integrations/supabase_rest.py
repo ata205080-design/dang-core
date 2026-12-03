@@ -30,9 +30,13 @@ class SupabaseRestClient:
         self._base_url = project_url.rstrip("/") + "/"
         self._headers = {
             "apikey": secret_key,
-            "Authorization": f"Bearer {secret_key}",
             "Accept": "application/json",
         }
+        # New Supabase secret API keys are opaque, not JWTs. They must be sent
+        # only as apikey; the gateway maps them to service_role. Legacy JWT
+        # service_role keys still require the Authorization bearer header.
+        if not secret_key.startswith(("sb_secret_", "sb_publishable_")):
+            self._headers["Authorization"] = f"Bearer {secret_key}"
         self._timeout = httpx.Timeout(timeout_seconds, connect=min(timeout_seconds, 5.0))
         self._storage_timeout = httpx.Timeout(120.0, connect=5.0)
         self._transport = transport
