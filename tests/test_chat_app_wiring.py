@@ -4,8 +4,8 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from dang.chat.auth import SupabaseFirebaseMembershipResolver
 from dang.app import create_app
+from dang.chat.auth import SupabaseFirebaseMembershipResolver
 from dang.core.config import Settings
 
 
