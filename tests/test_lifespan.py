@@ -63,3 +63,20 @@ async def test_lifespan_supports_disabled_optional_services() -> None:
 
     async with lifespan(object()):
         pass
+
+
+
+@pytest.mark.asyncio
+async def test_lifespan_closes_managed_redis_client() -> None:
+    events: list[str] = []
+
+    class RedisClientFake:
+        async def aclose(self) -> None:
+            events.append("redis.close")
+
+    lifespan = build_lifespan(managed_redis_client=RedisClientFake())
+
+    async with lifespan(object()):
+        events.append("application.running")
+
+    assert events == ["application.running", "redis.close"]
