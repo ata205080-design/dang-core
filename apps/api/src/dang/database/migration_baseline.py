@@ -209,8 +209,11 @@ def deployment_baseline_content_contract_error(repo_root: Path, manifest: dict) 
         ),
         "functions": re.compile(
             r"alter default privileges for role postgres in schema public "
-            r"revoke execute on functions from [^;]*\bpublic\b[^;]*"
-            r"\banon\b[^;]*\bauthenticated\b[^;]*\bservice_role\b[^;]*;"
+            r"revoke execute on functions from [^;]*\banon\b[^;]*\bauthenticated\b[^;]*\bservice_role\b[^;]*;"
+        ),
+        "global_functions": re.compile(
+            r"alter default privileges for role postgres "
+            r"revoke execute on functions from \bpublic\b[^;]*;"
         ),
         "sequences": re.compile(
             r"alter default privileges for role postgres in schema public "
