@@ -168,8 +168,8 @@ def deployment_baseline_content_contract_error(repo_root: Path, manifest: dict) 
         table
         for table in required_tables
         if not re.search(
-            rf"\\bcreate\\s+table\\s+(?:if\\s+not\\s+exists\\s+)?"
-            rf'(?:"?public"?\\s*\\.\\s*)?"?{re.escape(table)}"?\\s*\\(',
+            rf"\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?"
+            rf'(?:"?public"?\s*\.\s*)?"?{re.escape(table)}"?\s*\(',
             normalized,
         )
     ]
@@ -177,9 +177,9 @@ def deployment_baseline_content_contract_error(repo_root: Path, manifest: dict) 
         table
         for table in required_tables
         if not re.search(
-            rf"\\balter\\s+table\\s+(?:if\\s+exists\\s+)?"
-            rf'(?:"?public"?\\s*\\.\\s*)?"?{re.escape(table)}"?'
-            rf"\\s+enable\\s+row\\s+level\\s+security\\b",
+            rf"\balter\s+table\s+(?:if\s+exists\s+)?"
+            rf'(?:"?public"?\s*\.\s*)?"?{re.escape(table)}"?'
+            rf"\s+enable\s+row\s+level\s+security\b",
             normalized,
         )
     ]
@@ -187,8 +187,8 @@ def deployment_baseline_content_contract_error(repo_root: Path, manifest: dict) 
         extension
         for extension in ("pgcrypto", "vector")
         if not re.search(
-            rf"\\bcreate\\s+extension\\s+(?:if\\s+not\\s+exists\\s+)?"
-            rf"""["']?{extension}["']?\\b""",
+            rf"\bcreate\s+extension\s+(?:if\s+not\s+exists\s+)?"
+            rf"""["']?{extension}["']?\b""",
             normalized,
         )
     ]
