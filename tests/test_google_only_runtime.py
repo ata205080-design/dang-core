@@ -40,6 +40,18 @@ def test_agent_runtime_uses_only_the_allowed_gemini_provider(monkeypatch):
     assert router.eligible_provider_ids(request=_request("fa"), policy=policy) == ("gemini",)
     assert router.eligible_provider_ids(request=_request("en"), policy=policy) == ("gemini",)
     assert router.eligible_provider_ids(request=_request("ar"), policy=policy) == ("gemini",)
+    # Gemini must not be restricted to the optional non-Gemini provider allowlist.
+    assert router.eligible_provider_ids(request=_request("de"), policy=policy) == ("gemini",)
+    assert router.eligible_provider_ids(request=_request("ja-JP"), policy=policy) == ("gemini",)
+
+
+def test_gemini_only_runtime_does_not_require_language_allowlist(monkeypatch):
+    _configure_gemini(monkeypatch)
+    monkeypatch.delenv("DANG_LLM_LANGUAGES", raising=False)
+
+    router, policy = build_model_router_from_environment()
+
+    assert router.eligible_provider_ids(request=_request("zh-Hans"), policy=policy) == ("gemini",)
 
 
 def test_agent_runtime_requires_google_key(monkeypatch):
