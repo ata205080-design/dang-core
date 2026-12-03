@@ -544,6 +544,7 @@ ALTER SEQUENCE public.audit_events_id_seq OWNED BY public."audit_events"."id";
 
 -- Remove broad catalog-snapshot table privileges, then restore only reviewed access.
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, anon, authenticated, service_role;
+GRANT USAGE ON SCHEMA private TO authenticated;
 GRANT SELECT ON TABLE public.agent_runs TO authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.agents TO authenticated;
 GRANT SELECT ON TABLE public.audit_events TO authenticated;
