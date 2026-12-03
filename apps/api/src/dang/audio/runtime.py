@@ -13,6 +13,7 @@ from dang.audio.contracts import (
     SpeechToTextProvider,
     TextToSpeechProvider,
 )
+from dang.audio.developer_api import GeminiDeveloperAPI
 from dang.audio.google import (
     GoogleADCAuthTokenSource,
     GoogleChirp3SpeechToText,
@@ -23,7 +24,6 @@ from dang.audio.google import (
     GoogleGeminiEnterpriseTTS,
     GoogleGeminiTextToSpeech,
 )
-from dang.audio.developer_api import GeminiDeveloperAPI
 from dang.core.config import Settings, get_settings
 from dang.models.execution import ModelExecutionRegistry, ModelExecutionRoute
 
@@ -57,7 +57,13 @@ class AudioRuntime:
                 adapter_id="google-gemini-transcribe",
             ))
 
-        for model_id in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
+        registry.register(ModelExecutionRoute(
+            model_id=self.tts_model_id,
+            surface="gemini_developer_api",
+            task="text_to_speech",
+            adapter_id="google-genai-tts",
+        ))
+        for model_id in ("gemini-3.8-flash-lite-tts",):
             registry.register(ModelExecutionRoute(
                 model_id=model_id,
                 surface="agent_platform_model_garden",
@@ -180,7 +186,10 @@ def build_audio_runtime(settings: Settings | None = None) -> AudioRuntime:
             token_source=token_source,
         )
     else:
-        raise RuntimeError("DANG_AUDIO_STT_MODEL must be gemini-3.5-transcribe or chirp_3")
+        raise RuntimeError(
+            "DANG_AUDIO_STT_MODEL requires GEMINI_API_KEY for gemini-3.8-flash, "
+            "or a configured Google Cloud provider model"
+        )
 
     tts_model_id = settings.dang_audio_tts_model.strip()
     if tts_model_id not in {
