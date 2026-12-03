@@ -69,5 +69,12 @@ The fixture test now asserts that `auth.users` is a platform-managed prerequisit
 - No baseline SQL was authored or marked authoritative.
 - No deployment or PR merge occurred.
 
-**Phase 231 source classification: implemented; CI verification pending on the current head.**
+## CI evidence
+
+All three required workflows passed on commit `e51b32512e61d1b82150f692ec37102274d15223`:
+- Python Quality: 1,187 tests passed; Ruff passed; 85 SQL contract tests passed.
+- Google Play RTDN Ordering SQL: success.
+- Squid Egress Proxy Runtime: success.
+
+**Phase 231 source classification and CI gate: PASS.**
 **Authoritative clean-install baseline: NOT READY.**
