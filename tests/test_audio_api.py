@@ -99,8 +99,9 @@ def build_audio_client(*, identity=None, understanding=True, max_upload_bytes=10
         enterprise_tts=tts,
         legacy_tts=tts,
         understanding=audio_understanding,
-        tts_model_id="gemini-3.8-flash-lite-tts",
+        tts_model_id="gemini-3.8-flash-tts",
         max_upload_bytes=max_upload_bytes,
+        developer_api=tts,
     )
     identity_provider = identity or IdentityFake()
     client = TestClient(
@@ -193,7 +194,7 @@ def test_speech_endpoint_returns_binary_audio_and_provider_metadata():
     assert response.content == b"RIFF-audio"
     assert response.headers["content-type"] == "audio/wav"
     assert response.headers["cache-control"] == "no-store"
-    assert response.headers["x-dang-audio-model"] == "gemini-3.8-flash-lite-tts"
+    assert response.headers["x-dang-audio-model"] == "gemini-3.8-flash-tts"
     assert tts.calls[0].language == "de-DE"
     assert identity.calls == [("verified-token", organization_id)]
 
