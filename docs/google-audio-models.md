@@ -71,6 +71,18 @@ Set server-side configuration:
 
 The Cloud adapters obtain short-lived OAuth access tokens through ADC. No static access token is stored in the repository.
 
+## Live Gemini smoke test
+
+The repository includes a manual GitHub Actions workflow named `gemini-smoke-test`. Add the Gemini API key as the repository Actions secret `GEMINI_API_KEY`, then open **Actions → gemini-smoke-test → Run workflow** and select the feature branch.
+
+- The workflow checks LLM, embedding and TTS independently.
+- STT is reported as `SKIP` unless a prerecorded speech fixture is supplied.
+- To include STT, add a short test WAV under `tests/fixtures/audio/` and provide its repository path, MIME type and language in the workflow inputs.
+- The workflow validates that the fixture resolves to a file inside that directory. Do not commit private or customer recordings.
+- The TTS check verifies a non-empty mono, 16-bit, 24 kHz WAV container, not merely a successful HTTP response.
+
+Do not paste API keys into chat, commit them, or place them in workflow inputs.
+
 ## Limits and safety
 
 - Gemini inline audio analysis is limited to 14 MiB by this adapter to stay below the documented 20 MB total request limit after Base64 and prompt overhead. Larger files need a Google Files API upload adapter, which is not yet included.
