@@ -18,9 +18,15 @@ class GeminiDeveloperAPI:
             raise ValueError("GEMINI_API_KEY is required")
         try:
             from google import genai
+            from google.genai import types
         except ImportError as exc:
             raise RuntimeError("Install the google_genai dependency") from exc
-        self._client = genai.Client(api_key=api_key)
+        self._client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                retry_options=types.HttpRetryOptions(attempts=1)
+            ),
+        )
         self.stt_model = stt_model
         self.tts_model = tts_model
 
