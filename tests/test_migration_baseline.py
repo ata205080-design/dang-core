@@ -195,3 +195,19 @@ def test_default_acl_contract_in_comments_does_not_satisfy_gate(tmp_path):
     assert "least-privilege default ACL revokes" in deployment_baseline_content_contract_error(
         tmp_path, manifest
     )
+
+
+def test_strict_gate_rejects_baseline_missing_a_canonical_core_table(
+    tmp_path, monkeypatch, capsys
+):
+    from dang.database.migration_baseline import main
+
+    _write_manifest(tmp_path, deployment_status="ready")
+    _write_baseline_sql(tmp_path, exclude_tables={"workflow_registry"})
+    monkeypatch.setattr(
+        sys, "argv", ["check_migration_baseline.py", "--strict", "--repo-root", str(tmp_path)]
+    )
+
+    assert main() == 1
+    output = capsys.readouterr().out
+    assert "missing public tables: workflow_registry" in output
