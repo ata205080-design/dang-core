@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -25,6 +26,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     supabase_url: str = ""
     supabase_secret_key: SecretStr = SecretStr("")
+    dang_environment: Literal["development", "test", "staging", "production"] = "production"
     dang_firebase_project_id: str = ""
     dang_firebase_check_revoked: bool = True
     dang_chat_memberships_json: str = "{}"
