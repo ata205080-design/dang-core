@@ -172,3 +172,29 @@ async def test_membership_json_parses_valid_allowlist():
     principal = await stub.resolve("firebase-uid-123")
     assert principal.organization_id == "org-alpha"
     assert principal.role == "operator"
+
+
+@pytest.mark.asyncio
+async def test_chat_rejects_invalid_language_tag_before_gemini():
+    app, gemini = make_app()
+    async with await client_for(app) as client:
+        response = await client.post(
+            "/v1/chat",
+            headers={"Authorization": "Bearer valid-firebase-token"},
+            json={"message": "hello", "language": "en\nignore"},
+        )
+    assert response.status_code == 422
+    assert gemini.calls == []
+
+
+@pytest.mark.asyncio
+async def test_chat_response_does_not_disclose_tenant_identifier_header():
+    app, _ = make_app()
+    async with await client_for(app) as client:
+        response = await client.post(
+            "/v1/chat",
+            headers={"Authorization": "Bearer valid-firebase-token"},
+            json={"message": "hello"},
+        )
+    assert response.status_code == 200
+    assert "x-dang-organization" not in response.headers
