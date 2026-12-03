@@ -96,7 +96,7 @@ begin
         select *
           from (values
             ('public.record_billing_usage(uuid, text, text, numeric, text, text, text, jsonb)', true, false),
-            ('public.apply_google_play_rtdn(text, text, text, text, timestamptz, boolean, text)', true, false),
+            ('public.apply_google_play_rtdn(text, text, text, text, timestamptz, boolean, text, timestamptz)', true, false),
             ('public.inventory_account_deletion_resource(uuid, text)', true, false),
             ('public.mutate_account_deletion_resource(uuid, text, integer, text)', false, false),
             ('public.verify_account_deletion_resource(uuid, text)', true, false),
