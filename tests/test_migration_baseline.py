@@ -62,12 +62,18 @@ def _write_baseline_sql(
     if include_default_acls:
         statements.extend(
             [
-                "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
-                "REVOKE ALL ON TABLES FROM anon, authenticated, service_role;",
-                "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
-                "REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated, service_role;",
-                "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
-                "REVOKE ALL ON SEQUENCES FROM anon, authenticated, service_role;",
+                (
+                    "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
+                    "REVOKE ALL ON TABLES FROM anon, authenticated, service_role;"
+                ),
+                (
+                    "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
+                    "REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC, anon, authenticated, service_role;"
+                ),
+                (
+                    "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
+                    "REVOKE ALL ON SEQUENCES FROM anon, authenticated, service_role;"
+                ),
             ]
         )
     if extra:
