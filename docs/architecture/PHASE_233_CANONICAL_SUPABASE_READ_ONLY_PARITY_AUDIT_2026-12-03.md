@@ -61,7 +61,7 @@ The four legacy-table `anon` grants do not by themselves prove row disclosure: R
 
 ## 4. Default privileges — important baseline blocker
 
-The live catalog contains schema-level default ACL entries for `public` with broad privileges for `anon` and `authenticated` under both `postgres` and `supabase_admin` ownership contexts:
+The live catalog contains schema-level default ACL entries for `public` with broad privileges for `anon`, `authenticated`, and `service_role` under both `postgres` and `supabase_admin` ownership contexts:
 - Table defaults include all ordinary table privileges (SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES and TRIGGER).
 - Function defaults include EXECUTE.
 - Sequence defaults include usage/select/update privileges.
@@ -69,9 +69,9 @@ The live catalog contains schema-level default ACL entries for `public` with bro
 The active 53 feature migration files contain zero `ALTER DEFAULT PRIVILEGES` statements according to the source scanner. This does not mean default privileges are absent: the live project catalog proves default ACLs already exist.
 
 The authoritative clean-install baseline must explicitly set least-privilege default ACLs for every relevant object owner and schema. In particular:
-- Revoke default table privileges from `anon` and `authenticated` unless an explicitly reviewed table contract requires them.
-- Revoke default function EXECUTE from `PUBLIC`, `anon`, and `authenticated`; grant execution narrowly by function and role.
-- Define sequence privileges narrowly.
+- Revoke default table privileges from `anon`, `authenticated`, and `service_role`; then grant only the exact table privileges required by backend components.
+- Revoke default function EXECUTE from `PUBLIC`, `anon`, `authenticated`, and `service_role`; grant execution narrowly by function and role.
+- Revoke default sequence privileges from `anon`, `authenticated`, and `service_role`; define sequence privileges narrowly.
 - Reapply explicit grants only after RLS, RPC and role-specific tests are in place.
 - Verify effective ACLs after replay, not merely the text of GRANT/REVOKE statements.
 
