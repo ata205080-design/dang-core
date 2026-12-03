@@ -94,7 +94,18 @@ Selected application adapters were also inspected. The following field-level con
 | Billing usage service | Invokes `record_billing_usage` with organization, idempotency key, category, quantity, unit, provider, model and metadata |
 | Account deletion | The explicit manifest enumerates `profiles`, `user_settings`, `conversations`, `messages`, `organization_members`, `organizations`, `storage.objects`, `storage.buckets`, `agent_runs`, `audit_events`, `agents`, `knowledge_documents`, `approval_execution_payloads`, `approval_requests` and `agent_operations` |
 
-The reconstructed catalog candidate contains matching column names for the identity and tool-registry reads, but it remains a non-authoritative snapshot. This is a consistency clue only, not approval of any column, constraint, grant or policy. Application contract mapping is still incomplete for the other baseline objects and must be reconciled against trusted source provenance and feature SQL.
+The reconstructed catalog candidate contains matching column names for the identity and tool-registry reads, but it remains a non-authoritative snapshot. This is a consistency clue only, not approval of any column, constraint, grant or policy.
+
+### Additional API adapter contracts verified at the current branch head
+
+- **Organization identity:** `organization_members` is queried by both `organization_id` and authenticated `user_id`, with `status='active'`; the API reads `role` and accepts only `owner, admin, manager, operator, viewer`. The user-token route and server-side worker route are separate; the worker route reads the membership row using the server-held client.
+- **Tool registry:** `tool_registry` list query reads `tool_key`; detail query reads `organization_id, tool_key, description, is_enabled, risk_level, required_roles, config`. The JSON config contract includes `execution_provider`, `input_schema`, optional `output_schema`, `version`, `approval_required`, `execution_target_ref`, and `timeout_seconds`. The current adapter sets `workflow_id=None`; it does not read `workflow_registry`.
+- **Conversation persistence:** the application uses RPCs `create_agent_conversation`, `append_agent_message`, `append_agent_assistant_message`, `get_agent_conversation_context`, and `save_agent_conversation_memory`, rather than direct PostgREST table writes from this adapter. Both user-scoped and service-side assistant append paths exist and need to retain their separate trust boundaries.
+- **Knowledge persistence:** document create/begin/fail/status, chunk replacement and dense/lexical retrieval are RPC-backed. User operations carry the caller access token; worker chunk replacement uses a lease-token RPC without a user token. Storage access is restricted to the fixed `dang-knowledge` bucket.
+- **Billing usage:** `record_billing_usage` is called without a user token from trusted server-side code; the SQL function owns pricing, idempotency and ledger writes. Google Play subscription lookup and RTDN state application are service-role-only RPC paths.
+- **Departments and workflow registry:** no current Python API adapter read/write contract was found for either candidate table in the inspected source paths. They remain unconfirmed baseline objects; do not create them in a baseline solely because they appear in the reconstructed catalog candidate. Revisit only if an active UI/API or migration dependency is located.
+
+This narrows the current application contract map, but it does not complete the full 14-object matrix. In particular, exact columns, keys, FKs, RLS and grants for the remaining tables still require source-provenance review.
 
 ## SQL security-object lexical tally
 
