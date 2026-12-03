@@ -27,7 +27,7 @@ alter table public.organization_members
     add constraint organization_members_firebase_uid_fkey
         foreign key (firebase_uid)
         references public.firebase_users(firebase_uid)
-        on delete cascade;
+        on delete restrict;
 
 alter table public.organization_members
     add constraint organization_members_firebase_uid_format
@@ -105,6 +105,9 @@ as $function$
         and exists (
             select 1
             from public.organization_members m
+            join public.organizations o
+              on o.id = m.organization_id
+             and o.status = 'active'
             where m.firebase_uid = p_firebase_uid
               and m.organization_id = p_organization_id
               and m.status = 'active'
@@ -155,6 +158,11 @@ security definer
 set search_path = ''
 as $function$
 begin
+    if auth.role() is distinct from 'service_role' then
+        raise exception 'Service role is required for Firebase membership lookup'
+            using errcode = '42501';
+    end if;
+
     if p_firebase_uid is null
        or pg_catalog.char_length(p_firebase_uid) not between 1 and 128
        or p_firebase_uid <> pg_catalog.btrim(p_firebase_uid)
@@ -164,13 +172,12 @@ begin
             using errcode = '22023';
     end if;
 
-    insert into public.firebase_users (firebase_uid)
-    values (p_firebase_uid)
-    on conflict (firebase_uid) do nothing;
-
     return query
     select m.organization_id, m.role
       from public.organization_members m
+      join public.organizations o
+        on o.id = m.organization_id
+       and o.status = 'active'
      where m.firebase_uid = p_firebase_uid
        and m.organization_id = p_organization_id
        and m.status = 'active';
@@ -178,7 +185,7 @@ end;
 $function$;
 
 revoke all on function public.resolve_firebase_chat_membership(text, uuid)
-    from public, anon, authenticated;
+    from public, anon, authenticated, service_role;
 grant execute on function public.resolve_firebase_chat_membership(text, uuid)
     to service_role;
 
