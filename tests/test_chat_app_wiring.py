@@ -178,3 +178,18 @@ def test_firebase_gemini_chat_uses_database_membership_resolver_by_default(monke
             },
         )
     assert response.status_code == 401
+
+
+def test_firebase_membership_lifecycle_routes_mount_without_gemini_chat_key(monkeypatch):
+    settings = Settings()
+    settings.dang_firebase_project_id = "dang-test-firebase"
+    monkeypatch.setattr("dang.app.get_settings", lambda: settings)
+
+    application = create_app(supabase_client=object())
+    route_paths = {route.path for route in application.routes}
+
+    assert "/v1/identity/link/challenges" in route_paths
+    assert "/v1/identity/link/complete" in route_paths
+    assert "/v1/organizations/{organization_id}/members" in route_paths
+    assert "/v1/organizations/{organization_id}/invites" in route_paths
+    assert "/v1/chat" not in route_paths
