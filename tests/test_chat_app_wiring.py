@@ -186,6 +186,10 @@ def test_firebase_membership_lifecycle_routes_mount_without_gemini_chat_key(monk
     monkeypatch.setattr("dang.app.get_settings", lambda: settings)
 
     application = create_app(supabase_client=object())
+    assert any(
+        middleware.cls.__name__ == "FirebaseLinkedSessionMiddleware"
+        for middleware in application.user_middleware
+    )
     with TestClient(application) as client:
         challenge_response = client.post("/v1/identity/link/challenges")
         member_response = client.post(
