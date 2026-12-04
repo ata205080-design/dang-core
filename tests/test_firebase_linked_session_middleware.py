@@ -3,7 +3,6 @@ from __future__ import annotations
 from uuid import UUID
 
 import httpx
-import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
