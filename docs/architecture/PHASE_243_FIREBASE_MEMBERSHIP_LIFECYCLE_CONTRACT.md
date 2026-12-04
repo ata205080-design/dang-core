@@ -9,7 +9,7 @@ Implementation scope: Firebase membership provisioning, invitation lifecycle, ro
 
 ### Database boundary
 
-Migration: `supabase/migrations/20261204100000_dang_firebase_membership_lifecycle.sql`
+ Migrations: `supabase/migrations/20261204100000_dang_firebase_membership_lifecycle.sql` and `supabase/migrations/20261204170000_dang_firebase_membership_audit_read.sql`
 
 - Adds the optional one-to-one `firebase_users.supabase_user_id` mapping while preserving existing Supabase UUID references.
 - Adds private challenge storage for five-minute, single-use identity-link ceremonies. Only SHA-256 hashes of random challenge tokens are stored.
@@ -52,6 +52,7 @@ Module: `apps/api/src/dang/chat/membership_api.py`
 - `DELETE /v1/organizations/{organization_id}/invites/{invite_id}`
 - `POST /v1/identity/link/challenges` — Firebase bearer plus `X-Supabase-Access-Token`
 - `POST /v1/identity/link/complete` — Firebase bearer plus one-time challenge
+- `GET /v1/organizations/{organization_id}/membership-audit` — owner/admin-only, bounded pagination (1–100 rows, offset capped at 10,000)
 
 The lifecycle routes mount when the Firebase project is configured; they do not depend on the Gemini chat API key.
 
@@ -60,7 +61,10 @@ The lifecycle routes mount when the Firebase project is configured; they do not 
 - `supabase/tests/firebase_membership_lifecycle.sql`: provisioning idempotency, role hierarchy, last-owner protection, suspension/reactivation/revocation, invitation expiry/revocation/replay, dual-proof identity-link mapping, challenge expiry/replay, audit linkage, and RPC grants.
 - `scripts/test_firebase_membership_concurrency.py`: two concurrent invitation acceptors; exactly one Firebase UID can win.
 - `tests/test_firebase_membership_api.py`: Firebase/Supabase proof handling, verified actor binding, role/status/invite routes, and error mapping.
-- `tests/test_chat_app_wiring.py`: lifecycle routes mount independently of Gemini chat credentials.
+- `tests/test_chat_app_wiring.py`: lifecycle and membership-audit routes mount independently of Gemini chat credentials.
+- `tests/test_firebase_membership_api.py`: audit endpoint authorization, pagination bounds, and invalid database response handling.
+- `tests/test_firebase_linked_session_middleware.py`: optional dual-token legacy session verification, Firebase-native route exemptions, and fail-closed behavior.
+- `supabase/tests/firebase_membership_lifecycle.sql`: owner/admin audit access, non-admin denial, pagination bounds, and service-role-only grants.
 - Python Quality run `47387470624` on code commit `bdb5f5343269b8e33ab4268878433517ee813374`: 1,234 Python tests passed, Ruff passed, SQL migration contracts passed, Firebase lifecycle and concurrency tests passed, SECURITY DEFINER ownership/search_path/ACL audit passed, and feature-table RLS/anon/PUBLIC privilege audit passed.
 - Clean Install Baseline Candidate run `47387470768` on the same code commit: candidate replay, schema parity, Firebase expansion/lifecycle migrations, lifecycle SQL tests, and concurrent invite redemption passed.
 
