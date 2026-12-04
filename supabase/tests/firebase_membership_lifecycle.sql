@@ -152,6 +152,95 @@ begin
 end
 $firebase_lifecycle$;
 
+do $firebase_invites$
+declare
+    v_org uuid;
+    v_invite uuid;
+    v_member uuid;
+    v_replayed uuid;
+    v_count integer;
+begin
+    select id into v_org
+      from public.organizations
+     where slug = 'phase-243-lifecycle-test';
+
+    v_invite := public.create_firebase_org_invite(
+        'phase243-owner', v_org, repeat('a', 64), 'operator', now() + interval '1 day'
+    );
+    v_member := public.accept_firebase_org_invite(repeat('a', 64), 'phase243-invitee');
+    v_replayed := public.accept_firebase_org_invite(repeat('a', 64), 'phase243-invitee');
+    if v_member is distinct from v_replayed then
+        raise exception 'Invite acceptance replay did not return the same membership';
+    end if;
+    if not exists (
+        select 1 from public.organization_members
+         where id = v_member and organization_id = v_org
+           and firebase_uid = 'phase243-invitee'
+           and role = 'operator' and status = 'active'
+    ) then
+        raise exception 'Invite acceptance did not provision the invited role';
+    end if;
+
+    begin
+        perform public.accept_firebase_org_invite(repeat('a', 64), 'phase243-other-user');
+        raise exception 'A consumed invite was accepted by another Firebase UID';
+    exception when unique_violation then
+        null;
+    end;
+
+    v_invite := public.create_firebase_org_invite(
+        'phase243-owner', v_org, repeat('b', 64), 'viewer', now() + interval '1 day'
+    );
+    if not public.revoke_firebase_org_invite('phase243-owner', v_org, v_invite) then
+        raise exception 'Invite revocation did not report success';
+    end if;
+    begin
+        perform public.accept_firebase_org_invite(repeat('b', 64), 'phase243-revoked-invitee');
+        raise exception 'A revoked invitation was accepted';
+    exception when check_violation then
+        null;
+    end;
+
+    v_invite := public.create_firebase_org_invite(
+        'phase243-owner', v_org, repeat('c', 64), 'viewer', now() + interval '1 day'
+    );
+    update public.firebase_membership_invites
+       set expires_at = now() - interval '1 minute'
+     where id = v_invite;
+    begin
+        perform public.accept_firebase_org_invite(repeat('c', 64), 'phase243-expired-invitee');
+        raise exception 'An expired invitation was accepted';
+    exception when check_violation then
+        null;
+    end;
+
+    begin
+        perform public.create_firebase_org_invite(
+            'phase243-admin', v_org, repeat('d', 64), 'admin', now() + interval '1 day'
+        );
+        raise exception 'Admin created an admin invitation';
+    exception when insufficient_privilege then
+        null;
+    end;
+
+    select count(*) into v_count
+      from public.firebase_membership_events
+     where organization_id = v_org and action = 'invited'
+       and target_firebase_uid = 'phase243-invitee';
+    if v_count <> 1 then
+        raise exception 'Invitation acceptance audit event is missing or duplicated';
+    end if;
+
+    if has_function_privilege(
+        'anon', 'public.accept_firebase_org_invite(text,text)', 'EXECUTE'
+    ) or has_function_privilege(
+        'authenticated', 'public.accept_firebase_org_invite(text,text)', 'EXECUTE'
+    ) then
+        raise exception 'Untrusted role can execute invite acceptance RPC';
+    end if;
+end
+$firebase_invites$;
+
 rollback;
 
 select 'Firebase membership lifecycle contract passed' as result;
