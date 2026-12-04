@@ -241,6 +241,118 @@ begin
 end
 $firebase_invites$;
 
+do $firebase_identity_link$
+declare
+    v_org uuid;
+    v_supabase_user uuid := 'a2430000-0000-4000-8000-000000000001';
+    v_challenge uuid;
+    v_linked_count integer;
+begin
+    select id into v_org
+      from public.organizations
+     where slug = 'phase-243-lifecycle-test';
+
+    insert into public.organization_members(
+        organization_id, user_id, role, status
+    ) values (
+        v_org, v_supabase_user, 'viewer', 'active'
+    );
+
+    v_challenge := public.create_firebase_identity_link_challenge(
+        'phase243-linked-firebase-uid',
+        v_supabase_user,
+        repeat('e', 64),
+        now() + interval '5 minutes'
+    );
+    v_linked_count := public.complete_firebase_identity_link(
+        'phase243-linked-firebase-uid', repeat('e', 64)
+    );
+    if v_linked_count <> 1 then
+        raise exception 'Identity link did not preserve and bind the legacy membership';
+    end if;
+    if not exists (
+        select 1 from public.firebase_users
+         where firebase_uid = 'phase243-linked-firebase-uid'
+           and supabase_user_id = v_supabase_user
+    ) then
+        raise exception 'Firebase-to-Supabase identity anchor was not persisted';
+    end if;
+    if not exists (
+        select 1 from public.organization_members
+         where organization_id = v_org
+           and user_id = v_supabase_user
+           and firebase_uid = 'phase243-linked-firebase-uid'
+           and role = 'viewer' and status = 'active'
+    ) then
+        raise exception 'Legacy UUID membership was not preserved during identity linking';
+    end if;
+
+    begin
+        perform public.complete_firebase_identity_link(
+            'phase243-linked-firebase-uid', repeat('e', 64)
+        );
+        raise exception 'Consumed identity-link challenge was replayed';
+    exception when check_violation then
+        null;
+    end;
+
+    begin
+        perform public.create_firebase_identity_link_challenge(
+            'phase243-second-firebase-uid',
+            v_supabase_user,
+            repeat('f', 64),
+            now() + interval '5 minutes'
+        );
+        raise exception 'One Supabase UUID was linked to multiple Firebase UIDs';
+    exception when unique_violation then
+        null;
+    end;
+
+    v_challenge := public.create_firebase_identity_link_challenge(
+        'phase243-expired-link-uid',
+        v_supabase_user,
+        repeat('1', 64),
+        now() + interval '5 minutes'
+    );
+    update public.firebase_identity_link_challenges
+       set expires_at = now() - interval '1 minute'
+     where id = v_challenge;
+    begin
+        perform public.complete_firebase_identity_link(
+            'phase243-expired-link-uid', repeat('1', 64)
+        );
+        raise exception 'Expired identity-link challenge was accepted';
+    exception when check_violation then
+        null;
+    end;
+
+    select count(*) into v_linked_count
+      from public.firebase_membership_events
+     where organization_id = v_org
+       and action = 'identity_linked'
+       and target_firebase_uid = 'phase243-linked-firebase-uid';
+    if v_linked_count <> 1 then
+        raise exception 'Identity-link audit event is missing or duplicated';
+    end if;
+
+    if has_function_privilege(
+        'anon',
+        'public.complete_firebase_identity_link(text,text)',
+        'EXECUTE'
+    ) or has_function_privilege(
+        'authenticated',
+        'public.complete_firebase_identity_link(text,text)',
+        'EXECUTE'
+    ) or not has_function_privilege(
+        'service_role',
+        'public.complete_firebase_identity_link(text,text)',
+        'EXECUTE'
+    ) then
+        raise exception 'Identity-link RPC grants are not service_role-only';
+    end if;
+end
+$firebase_identity_link$;
+
 rollback;
 
 select 'Firebase membership lifecycle contract passed' as result;
