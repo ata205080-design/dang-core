@@ -310,3 +310,28 @@ async def test_identity_link_completion_hashes_challenge_and_uses_verified_fireb
             },
         )
     ]
+
+
+@pytest.mark.asyncio
+async def test_role_update_uses_verified_actor_and_transactional_rpc():
+    client, supabase = make_client()
+    async with client:
+        response = await client.patch(
+            f"/v1/organizations/{ORG}/members/target-uid/role",
+            headers={"Authorization": "Bearer valid-token"},
+            json={"role": "manager"},
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {"membership_id": str(MEMBER), "role": "manager"}
+    assert supabase.calls == [
+        (
+            "set_firebase_org_member_role",
+            {
+                "p_actor_firebase_uid": "verified-actor-uid",
+                "p_organization_id": str(ORG),
+                "p_target_firebase_uid": "target-uid",
+                "p_new_role": "manager",
+            },
+        )
+    ]
