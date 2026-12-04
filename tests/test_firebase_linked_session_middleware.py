@@ -78,6 +78,10 @@ def make_client(*, verifier=None, identity_provider=None, supabase=None):
             ),
         }
 
+    @app.get("/v1/chat")
+    async def firebase_native_chat():
+        return {"ok": True}
+
     return TestClient(app)
 
 
@@ -242,3 +246,20 @@ def test_linked_session_rejects_invalid_supabase_token():
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Supabase access token is invalid"
+
+
+def test_firebase_native_routes_bypass_optional_dual_token_middleware():
+    identity = IdentityProvider()
+    client = make_client(identity_provider=identity)
+
+    response = client.get(
+        "/v1/chat",
+        headers={
+            "Authorization": "Bearer valid-firebase-token",
+            "X-Firebase-ID-Token": "valid-firebase-token",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True}
+    assert identity.calls == []
