@@ -63,7 +63,8 @@ The lifecycle routes mount when the Firebase project is configured; they do not 
 - `tests/test_firebase_membership_api.py`: Firebase/Supabase proof handling, verified actor binding, role/status/invite routes, and error mapping.
 - `tests/test_chat_app_wiring.py`: lifecycle and membership-audit routes mount independently of Gemini chat credentials.
 - `tests/test_firebase_membership_api.py`: audit endpoint authorization, pagination bounds, and invalid database response handling.
-- `tests/test_firebase_linked_session_middleware.py`: optional dual-token legacy session verification, Firebase-native route exemptions, and fail-closed behavior.
+- `tests/test_firebase_linked_session_middleware.py`: optional/required dual-token legacy session verification, narrow Firebase-native and liveness route exemptions, and fail-closed behavior.
+- `tests/test_core_config.py`: strict parsing and startup preconditions for `DANG_FIREBASE_LINKED_SESSION_REQUIRED`.
 - `supabase/tests/firebase_membership_lifecycle.sql`: owner/admin audit access, non-admin denial, pagination bounds, and service-role-only grants.
 - Python Quality run `47389872193` on code commit `ebcf47f8fbab6b63b1566a22303e9f008890ffb5`: 1,250 Python tests passed, Ruff passed, Firebase expansion/lifecycle/audit-read migrations and SQL contracts passed, invitation concurrency passed, all 69 SECURITY DEFINER ownership/search_path/ACL checks passed, and feature-table RLS/anon/PUBLIC privilege audit passed.
 - Clean Install Baseline Candidate run `47389873535` on the same code commit: disposable candidate replay, schema parity, all three Firebase migrations, membership lifecycle/audit SQL tests, and concurrent invite redemption passed.
