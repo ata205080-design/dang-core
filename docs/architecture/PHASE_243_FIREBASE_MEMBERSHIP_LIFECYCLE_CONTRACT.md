@@ -9,7 +9,7 @@ Implementation scope: Firebase membership provisioning, invitation lifecycle, ro
 
 ### Database boundary
 
-Migrations: `supabase/migrations/20261204100000_dang_firebase_membership_lifecycle.sql`, `supabase/migrations/20261204170000_dang_firebase_membership_audit_read.sql`, and `supabase/migrations/20261204190000_dang_firebase_org_member_directory.sql`, and `supabase/migrations/20261204200000_dang_firebase_org_invite_directory.sql`
+Migrations: `supabase/migrations/20261204100000_dang_firebase_membership_lifecycle.sql`, `supabase/migrations/20261204170000_dang_firebase_membership_audit_read.sql`, , `supabase/migrations/20261204190000_dang_firebase_org_member_directory.sql`, and `supabase/migrations/20261204200000_dang_firebase_org_invite_directory.sql`
 
 - Adds the optional one-to-one `firebase_users.supabase_user_id` mapping while preserving existing Supabase UUID references.
 - Adds private challenge storage for five-minute, single-use identity-link ceremonies. Only SHA-256 hashes of random challenge tokens are stored.
@@ -63,7 +63,7 @@ The lifecycle routes mount when the Firebase project is configured; they do not 
 
 - `supabase/tests/firebase_membership_lifecycle.sql`: provisioning idempotency, role hierarchy, last-owner protection, suspension/reactivation/revocation, invitation expiry/revocation/replay, dual-proof identity-link mapping, challenge expiry/replay, audit linkage, and RPC grants.
 - `scripts/test_firebase_membership_concurrency.py`: two concurrent invitation acceptors; exactly one Firebase UID can win.
-- `tests/test_firebase_membership_api.py`: Firebase/Supabase proof handling, verified actor binding, role/status/invite routes, and error mapping.
+- `tests/test_firebase_membership_api.py`: Firebase/Supabase proof handling, identity-link status, verified actor binding, role/status/invite routes, directory APIs, oversized token rejection, and error mapping.
 - `tests/test_chat_app_wiring.py`: lifecycle and membership-audit routes mount independently of Gemini chat credentials.
 - `tests/test_firebase_membership_api.py`: member-directory, invitation-directory, and audit endpoint authorization, pagination bounds, and invalid database response handling.
 - `tests/test_firebase_linked_session_middleware.py`: optional/required dual-token legacy session verification, narrow Firebase-native and liveness route exemptions, and fail-closed behavior.
