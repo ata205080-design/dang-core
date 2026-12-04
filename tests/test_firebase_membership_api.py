@@ -539,3 +539,76 @@ async def test_identity_link_challenge_rejects_oversized_supabase_bearer_token()
 
     assert response.status_code == 401
     assert supabase.auth_tokens == []
+
+
+@pytest.mark.asyncio
+async def test_identity_link_status_requires_and_verifies_both_identity_proofs():
+    client, supabase = make_client(result=str(MEMBER))
+    async with client:
+        response = await client.get(
+            "/v1/identity/link/status",
+            headers={
+                "Authorization": "Bearer valid-token",
+                "X-Supabase-Access-Token": "valid-supabase-token",
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {"linked": True}
+    assert supabase.auth_tokens == ["valid-supabase-token"]
+    assert supabase.calls == [
+        (
+            "resolve_firebase_supabase_user_id",
+            {"p_firebase_uid": "verified-actor-uid"},
+        )
+    ]
+
+
+@pytest.mark.asyncio
+async def test_identity_link_status_returns_false_for_unlinked_or_mismatched_accounts():
+    unlinked_client, unlinked_supabase = make_client(result=None)
+    mismatched_client, _mismatched_supabase = make_client(
+        result="a2430000-0000-4000-8000-000000000099"
+    )
+    async with unlinked_client, mismatched_client:
+        unlinked = await unlinked_client.get(
+            "/v1/identity/link/status",
+            headers={
+                "Authorization": "Bearer valid-token",
+                "X-Supabase-Access-Token": "valid-supabase-token",
+            },
+        )
+        mismatched = await mismatched_client.get(
+            "/v1/identity/link/status",
+            headers={
+                "Authorization": "Bearer valid-token",
+                "X-Supabase-Access-Token": "valid-supabase-token",
+            },
+        )
+
+    assert unlinked.status_code == 200
+    assert unlinked.json() == {"linked": False}
+    assert mismatched.status_code == 200
+    assert mismatched.json() == {"linked": False}
+    assert unlinked_supabase.calls[0][0] == "resolve_firebase_supabase_user_id"
+
+
+@pytest.mark.asyncio
+async def test_identity_link_status_rejects_missing_or_invalid_supabase_proof():
+    client, supabase = make_client()
+    async with client:
+        missing = await client.get(
+            "/v1/identity/link/status",
+            headers={"Authorization": "Bearer valid-token"},
+        )
+        invalid = await client.get(
+            "/v1/identity/link/status",
+            headers={
+                "Authorization": "Bearer valid-token",
+                "X-Supabase-Access-Token": "invalid-supabase-token",
+            },
+        )
+
+    assert missing.status_code == 401
+    assert invalid.status_code == 401
+    assert supabase.calls == []
