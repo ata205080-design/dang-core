@@ -245,6 +245,7 @@ do $firebase_identity_link$
 declare
     v_org uuid;
     v_supabase_user uuid := 'a2430000-0000-4000-8000-000000000001';
+    v_expired_user uuid := 'a2430000-0000-4000-8000-000000000002';
     v_challenge uuid;
     v_linked_count integer;
 begin
@@ -252,6 +253,7 @@ begin
       from public.organizations
      where slug = 'phase-243-lifecycle-test';
 
+    insert into auth.users(id) values (v_expired_user) on conflict do nothing;
     insert into public.organization_members(
         organization_id, user_id, role, status
     ) values (
