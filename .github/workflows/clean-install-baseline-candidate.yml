@@ -52,6 +52,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261203180000_dang_firebase_uid_membership_expansion.sql
       - name: Apply Firebase membership lifecycle migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261204100000_dang_firebase_membership_lifecycle.sql
+      - name: Apply Firebase membership audit read migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261204170000_dang_firebase_membership_audit_read.sql
       - name: Test Firebase membership provisioning, invitation and lifecycle contracts
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/firebase_membership_lifecycle.sql
       - name: Test concurrent Firebase invitation redemption
