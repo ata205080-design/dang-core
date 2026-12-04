@@ -220,10 +220,6 @@ begin
        or p_new_role is null or p_new_role not in ('admin', 'manager', 'operator', 'viewer') then
         raise exception 'Invalid Firebase role-change input' using errcode = '22023';
     end if;
-    if p_actor_firebase_uid = p_target_firebase_uid then
-        raise exception 'Self role changes are not permitted' using errcode = '42501';
-    end if;
-
     perform 1 from public.organizations
      where id = p_organization_id and status = 'active'
      for update;
@@ -239,6 +235,9 @@ begin
      for update;
     if v_actor_role is null or v_actor_role not in ('owner', 'admin') then
         raise exception 'Active owner or admin membership is required' using errcode = '42501';
+    end if;
+    if p_actor_firebase_uid = p_target_firebase_uid and v_actor_role <> 'owner' then
+        raise exception 'Admin self role changes are not permitted' using errcode = '42501';
     end if;
 
     select id, role, status
