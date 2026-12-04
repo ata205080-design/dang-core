@@ -157,6 +157,7 @@ do $firebase_invites$
 declare
     v_org uuid;
     v_invite uuid;
+    v_accepted_invite uuid;
     v_member uuid;
     v_replayed uuid;
     v_count integer;
@@ -168,6 +169,7 @@ begin
     v_invite := public.create_firebase_org_invite(
         'phase243-owner', v_org, repeat('a', 64), 'operator', now() + interval '1 day'
     );
+    v_accepted_invite := v_invite;
     v_member := public.accept_firebase_org_invite(repeat('a', 64), 'phase243-invitee');
     v_replayed := public.accept_firebase_org_invite(repeat('a', 64), 'phase243-invitee');
     if v_member is distinct from v_replayed then
@@ -244,7 +246,7 @@ begin
     end if;
     if not exists (
         select 1 from public.firebase_membership_events
-         where invite_id = v_invite and action = 'invited'
+         where invite_id = v_accepted_invite and action = 'invited'
            and previous_status = 'pending' and new_status = 'active'
     ) then
         raise exception 'Invitation acceptance is not bound to its audit event';
