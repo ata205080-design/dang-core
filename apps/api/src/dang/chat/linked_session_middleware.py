@@ -33,11 +33,13 @@ class FirebaseLinkedSessionMiddleware(BaseHTTPMiddleware):
         verifier,
         identity_provider,
         supabase_client,
+        require_linked_session: bool = False,
     ) -> None:
         super().__init__(app)
         self._verifier = verifier
         self._identity_provider = identity_provider
         self._supabase_client = supabase_client
+        self._require_linked_session = require_linked_session
 
     async def dispatch(
         self,
@@ -58,6 +60,11 @@ class FirebaseLinkedSessionMiddleware(BaseHTTPMiddleware):
 
         firebase_token = request.headers.get("x-firebase-id-token")
         if firebase_token is None:
+            if self._require_linked_session:
+                return JSONResponse(
+                    status_code=401,
+                    content={"detail": "A linked Firebase ID token is required"},
+                )
             return await call_next(request)
         if not firebase_token or len(firebase_token) > 16_384 or not firebase_token.strip():
             return JSONResponse(
