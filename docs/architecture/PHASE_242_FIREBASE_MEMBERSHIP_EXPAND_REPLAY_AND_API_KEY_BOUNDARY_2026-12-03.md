@@ -3,7 +3,7 @@
 Date: 2026-12-03
 Repository: `ata205080-design/dang-core`
 Branch: `feature/firebase-gemini-chat-first`
-Verified head: `086dd38028c0c72861e97dc9dd87c15f198d6051`
+Verified head: `28efb6ce6f9a2c715885453f93b3d08b6bca5dc2`
 
 ## Implemented
 
@@ -39,22 +39,29 @@ The new `Clean Install Baseline Candidate` workflow:
 
 All five stages passed on the verified head.
 
-## CI evidence on `086dd38028c0c72861e97dc9dd87c15f198d6051`
+## CI evidence on exact current head `28efb6ce6f9a2c715885453f93b3d08b6bca5dc2`
 
-| Workflow | Run ID | Result |
-|---|---:|---|
-| Python Quality | 47169632662 | success |
-| Clean Install Baseline Candidate | 47169632660 | success |
-| Google Play RTDN Ordering SQL | 47169617796 | success |
-| Squid Egress Proxy Runtime | 47169617848 | success |
-| Durable Run PostgreSQL Contract | 47169632735 | success |
+All listed runs completed successfully on the exact current head. Runs are separated by GitHub event because some workflows run on push and others on pull request.
 
-Python Quality reported:
-- 1,220 tests passed.
+| Workflow | Event | Run ID | Result |
+|---|---|---:|---|
+| Python Quality | push | 47170212359 | success |
+| Python Quality | pull_request | 47170229294 | success |
+| Clean Install Baseline Candidate | push | 47170212201 | success |
+| Clean Install Baseline Candidate | pull_request | 47170228731 | success |
+| Squid Egress Proxy Runtime | push | 47170212199 | success |
+| Squid Egress Proxy Runtime | pull_request | 47170228727 | success |
+| Google Play RTDN Ordering SQL | push | 47170212187 | success |
+| Durable Run PostgreSQL Contract | pull_request | 47170228723 | success |
+
+Python Quality push run reported:
+- 1,220 tests passed in 15.88s.
 - Ruff: all checks passed.
 - 85 SQL contract tests passed.
-- 59 application SECURITY DEFINER functions passed owner, fixed-search_path, anon/PUBLIC and effective-grant checks.
-- 54 active timestamped feature SQL sources were inventoried.
+- RPC callsite literal gate: 62 callsites and 62 unique RPC names; no dynamic RPC dispatch.
+- Redis chat quota integration passed atomic concurrent limit, tenant/user isolation, hashed keys and expiry checks.
+
+The older run IDs on `086dd380...` are historical evidence and are not used as proof for the current head.
 
 ## Remaining blockers — do not mark 80% or production-ready yet
 
