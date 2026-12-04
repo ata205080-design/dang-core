@@ -1,95 +1,81 @@
-# Phase 243 — Firebase Membership Lifecycle Implementation Contract
+# Phase 243 — Firebase Membership Lifecycle: Implementation and Acceptance Record
 
-Status: implementation contract only; no runtime behavior or database has been changed by this document.
+Date: 2026-12-04
+Repository: `ata205080-design/dang-core`
+Branch: `feature/firebase-gemini-chat-first`
+Implementation scope: Firebase membership provisioning, invitation lifecycle, role/status administration, and dual-proof legacy identity linking.
 
-## Objective
+## Implemented
 
-Replace the development/test-only `DANG_CHAT_MEMBERSHIPS_JSON` membership stub with a complete, database-backed lifecycle for Firebase-authenticated organization members. The Firebase UID is an external identity principal; it is not an organization membership by itself.
+### Database boundary
 
-## Current verified foundation
+Migration: `supabase/migrations/20261204100000_dang_firebase_membership_lifecycle.sql`
 
-- Firebase ID tokens are verified server-side with revocation checks.
-- Chat authorization resolves the active membership for the selected organization through `public.resolve_firebase_chat_membership(text, uuid)`.
-- The resolver is granted to `service_role` only and returns only active membership in an active organization.
-- `public.firebase_users` anchors Firebase UIDs.
-- `public.organization_members.firebase_uid` is nullable for legacy Supabase-authenticated rows, with a partial unique index on (organization_id, firebase_uid).
-- Authenticated clients are explicitly prevented by the current membership RLS policies from creating or changing Firebase UID bindings.
-- No automatic link between Firebase UID and a Supabase Auth UUID is performed.
+- Adds the optional one-to-one `firebase_users.supabase_user_id` mapping while preserving existing Supabase UUID references.
+- Adds private challenge storage for five-minute, single-use identity-link ceremonies. Only SHA-256 hashes of random challenge tokens are stored.
+- Adds private invitation storage. Only SHA-256 hashes of random invitation tokens are stored; invitation lifetime is capped at seven days.
+- Adds an append-only membership event table for provisioning, invitation creation/acceptance/revocation, role changes, identity linking, suspension, reactivation, and revocation.
+- Enables RLS and revokes direct table access for the membership audit, invitation, and identity-link challenge tables.
 
-## Required lifecycle operations
+### Trusted RPCs
 
-### 1. Provision an invitation-backed member
+All lifecycle RPCs are `SECURITY DEFINER`, use a fixed empty search path, revoke execution from PUBLIC/anon/authenticated, and grant execution only to `service_role`.
 
-Input: verified Firebase UID, organization selector, invitation credential, and any permitted profile fields.
+- `provision_firebase_org_member`
+- `set_firebase_org_member_role`
+- `set_firebase_org_member_status`
+- `create_firebase_org_invite`
+- `accept_firebase_org_invite`
+- `revoke_firebase_org_invite`
+- `create_firebase_identity_link_challenge`
+- `complete_firebase_identity_link`
 
-Server requirements:
-- Verify Firebase ID token and reject revoked/disabled users.
-- Validate and consume the invitation through the authoritative server-side invitation workflow.
-- Derive organization and permitted role from the invitation; never accept a client-selected role.
-- Require the organization to be active.
-- Insert the UID anchor and membership in one database transaction.
-- Enforce unique (organization_id, firebase_uid) and return the existing membership on a safe idempotent retry only when all immutable invitation constraints still match.
-- Never grant owner through an ordinary invite.
+Database invariants include:
 
-### 2. Administrator-managed provisioning
+- Actor UID is supplied only from a server-verified Firebase token and actor role is re-read inside each transaction.
+- Organization rows are locked before membership mutation to serialize tenant-level administration.
+- Admins cannot grant or administer owner/admin privileges; owners can manage admin roles.
+- The last active owner cannot be suspended, revoked, or demoted.
+- Revocation is terminal; a revoked UID cannot be reactivated.
+- Invitation redemption is atomic and single-use; the invitation creator must still be an active authorized owner/admin at redemption.
+- Identity linking requires proof of both identities in one short-lived ceremony, rejects conflicting one-to-one mappings and duplicate tenant memberships, and preserves legacy UUID references. Email is never used as identity-link proof.
 
-- Require a verified caller and resolve the caller's active membership in the target organization.
-- Permit only owner/admin to invite or provision roles allowed by the role hierarchy.
-- Prevent an administrator from creating an owner or escalating their own role.
-- Record actor, target, organization, reason, timestamp, and correlation/idempotency key in a trusted audit event.
-- Do not expose service-role credentials or direct table writes to clients.
+### API routes
 
-### 3. Suspend / reactivate / revoke
+Module: `apps/api/src/dang/chat/membership_api.py`
 
-- Only an authorized active organization owner/admin may perform permitted membership state transitions.
-- Prevent self-escalation and prevent removal/demotion of the last active owner.
-- Suspension/revocation must immediately make the chat membership resolver deny access.
-- Preserve audit history; do not hard-delete the Firebase identity anchor when membership history references it.
-- Revoke active sessions/tokens only through supported Firebase Admin operations where policy requires it; database membership revocation remains the authorization source of truth.
+- `POST /v1/organizations/{organization_id}/members`
+- `PATCH /v1/organizations/{organization_id}/members/{firebase_uid}` — status
+- `PATCH /v1/organizations/{organization_id}/members/{firebase_uid}/role`
+- `POST /v1/organizations/{organization_id}/invites`
+- `POST /v1/organizations/invitations/accept`
+- `DELETE /v1/organizations/{organization_id}/invites/{invite_id}`
+- `POST /v1/identity/link/challenges` — Firebase bearer plus `X-Supabase-Access-Token`
+- `POST /v1/identity/link/complete` — Firebase bearer plus one-time challenge
 
-### 4. Link a legacy Supabase account
+The lifecycle routes mount when the Firebase project is configured; they do not depend on the Gemini chat API key.
 
-- Require proof of control of both identities in one short-lived, single-use linking ceremony.
-- Do not link based only on matching email addresses.
-- Enforce uniqueness and transactionality; reject if either identity is already linked incompatibly.
-- Preserve the existing UUID identity and historical ownership references.
-- Log the actor, both identity references (without tokens), outcome, and timestamp.
+## Verification
 
-## API and database boundaries
+- `supabase/tests/firebase_membership_lifecycle.sql`: provisioning idempotency, role hierarchy, last-owner protection, suspension/reactivation/revocation, invitation expiry/revocation/replay, dual-proof identity-link mapping, challenge expiry/replay, audit linkage, and RPC grants.
+- `scripts/test_firebase_membership_concurrency.py`: two concurrent invitation acceptors; exactly one Firebase UID can win.
+- `tests/test_firebase_membership_api.py`: Firebase/Supabase proof handling, verified actor binding, role/status/invite routes, and error mapping.
+- `tests/test_chat_app_wiring.py`: lifecycle routes mount independently of Gemini chat credentials.
+- Python Quality run `47387470624` on code commit `bdb5f5343269b8e33ab4268878433517ee813374`: 1,234 Python tests passed, Ruff passed, SQL migration contracts passed, Firebase lifecycle and concurrency tests passed, SECURITY DEFINER ownership/search_path/ACL audit passed, and feature-table RLS/anon/PUBLIC privilege audit passed.
+- Clean Install Baseline Candidate run `47387470768` on the same code commit: candidate replay, schema parity, Firebase expansion/lifecycle migrations, lifecycle SQL tests, and concurrent invite redemption passed.
 
-- Client may send an organization selector and invitation/linking proof; it may never submit an authoritative role, membership status, owner UID, or arbitrary Firebase UID for another person.
-- Every mutation must be a narrowly scoped server endpoint calling a dedicated database RPC.
-- Mutation RPCs must be `SECURITY DEFINER` only where necessary, use an empty or fixed safe search_path, validate all inputs, and be executable only by `service_role`.
-- The server must authorize the acting principal before calling a mutation RPC. The RPC must independently enforce invariants that can be checked transactionally (active organization, allowed state transition, uniqueness, last-owner protection).
-- All multi-row operations must be atomic.
-- Use explicit idempotency keys for invitation redemption and administrator mutations.
-- Never apply this contract directly to the canonical/production database as part of implementation or tests.
+## Explicit non-goals and remaining gates
 
-## Required tests before considering the lifecycle complete
+- No migration was applied to the canonical Supabase project.
+- No PR merge or deployment was performed.
+- The reconstructed catalog candidate remains disposable-only; the authoritative deployment baseline is still **NOT READY**.
+- This phase links Firebase UID to the legacy Supabase UUID and binds organization memberships. It does **not** make every existing DANG API Firebase-token-only. Existing Agent, Conversation, Knowledge, Billing, Audio, Privacy, and Approval paths still use Supabase access tokens for their RLS-bound RPCs. No custom Supabase JWT is minted.
+- Invitation email delivery and client UI are not included; the API returns the raw one-time invitation token once.
+- Real Firebase Auth emulator and production-credential smoke tests remain separate acceptance gates.
 
-1. Valid invite creates exactly one active membership and Firebase UID anchor.
-2. Replaying the same invite/request is safe and does not create duplicates.
-3. Expired, revoked, malformed, or wrong-organization invite is denied.
-4. Client-supplied role escalation and owner assignment are denied.
-5. Non-admin, inactive admin, and cross-tenant administrator requests are denied.
-6. Suspend/revoke immediately causes chat membership resolution to deny.
-7. Reactivation follows explicit policy and cannot bypass invite or admin checks.
-8. Last active owner cannot be removed, suspended, or demoted.
-9. Duplicate Firebase UID membership in one organization is rejected.
-10. Linking requires proof of both identities; email equality alone is insufficient.
-11. Concurrent redemption/provisioning remains atomic and idempotent.
-12. Audit events cannot be forged or edited by ordinary clients.
-13. All cases run against disposable PostgreSQL and Firebase Auth emulator/fakes; no live project credentials or production data.
+## Status
 
-## Exit criteria
-
-- Provision, invite redemption, linking, suspension, reactivation, and revocation are implemented.
-- API and RPC tests cover all cases above, including concurrency.
-- Clean-install migration replay and security/grant checks pass on a disposable database.
-- Production configuration rejects the environment membership stub and requires the shared quota backend.
-- Documentation and CI evidence point to the exact tested commit.
-- No merge, deploy, or canonical database migration occurs without explicit approval.
-
-## Explicit non-goals
-
-This phase does not change Firebase Authentication providers, Firestore rules, App Check, Storage, the chat streaming contract, or the existing legacy Supabase identity model. It does not activate Firebase Storage or any paid Google service.
+**Phase 243 implementation and disposable-database verification: PASS.**
+**Canonical database migration, merge, and deployment: NOT APPROVED.**
+**Global Firebase-only adoption across existing APIs: FOLLOW-UP PHASE.**
+**Authoritative clean-install deployment baseline: NOT READY.**
