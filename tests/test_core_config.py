@@ -13,6 +13,7 @@ def test_settings_can_be_constructed_without_loading_process_environment() -> No
     )
 
     assert settings.dang_audio_enabled is False
+    assert settings.dang_firebase_linked_session_required is False
     assert settings.dang_operation_worker_enabled is False
     assert settings.dang_operation_worker_id == "dang-operation-worker"
     assert settings.dang_operation_scheduler_enabled is False
@@ -454,3 +455,21 @@ def test_core_recovery_does_not_require_external_automation_provider_settings() 
     )
 
     settings.validate_runtime_requirements()
+
+
+def test_firebase_linked_session_rollout_gate_uses_strict_boolean_parsing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DANG_FIREBASE_LINKED_SESSION_REQUIRED", "true")
+    settings = get_settings()
+    assert settings.dang_firebase_linked_session_required is True
+
+
+@pytest.mark.parametrize("value", ["yes", "1", "enabled", ""])
+def test_firebase_linked_session_rollout_gate_rejects_ambiguous_values(
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+) -> None:
+    monkeypatch.setenv("DANG_FIREBASE_LINKED_SESSION_REQUIRED", value)
+    with pytest.raises(ValueError):
+        get_settings()
