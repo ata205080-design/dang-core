@@ -870,6 +870,21 @@ begin
 end;
 $function$;
 
+
+create or replace function public.resolve_firebase_supabase_user_id(
+    p_firebase_uid text
+)
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $function$
+    select supabase_user_id
+      from public.firebase_users
+     where firebase_uid = p_firebase_uid
+$function$;
+
 revoke all on function public.provision_firebase_org_member(text, uuid, text, text)
     from public, anon, authenticated, service_role;
 revoke all on function public.create_firebase_identity_link_challenge(text, uuid, text, timestamptz)
@@ -877,6 +892,8 @@ revoke all on function public.create_firebase_identity_link_challenge(text, uuid
 revoke all on function public.complete_firebase_identity_link(text, text)
     from public, anon, authenticated, service_role;
 revoke all on function public.set_firebase_org_member_role(text, uuid, text, text)
+    from public, anon, authenticated, service_role;
+revoke all on function public.resolve_firebase_supabase_user_id(text)
     from public, anon, authenticated, service_role;
 revoke all on function public.set_firebase_org_member_status(text, uuid, text, text)
     from public, anon, authenticated, service_role;
@@ -889,6 +906,8 @@ revoke all on function public.revoke_firebase_org_invite(text, uuid, uuid)
 grant execute on function public.create_firebase_identity_link_challenge(text, uuid, text, timestamptz)
     to service_role;
 grant execute on function public.complete_firebase_identity_link(text, text)
+    to service_role;
+grant execute on function public.resolve_firebase_supabase_user_id(text)
     to service_role;
 grant execute on function public.provision_firebase_org_member(text, uuid, text, text)
     to service_role;
