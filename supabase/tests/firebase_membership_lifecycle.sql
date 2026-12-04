@@ -312,7 +312,7 @@ begin
 
     v_challenge := public.create_firebase_identity_link_challenge(
         'phase243-expired-link-uid',
-        v_supabase_user,
+        v_expired_user,
         repeat('1', 64),
         now() + interval '5 minutes'
     );
