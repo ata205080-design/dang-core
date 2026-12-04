@@ -300,6 +300,13 @@ begin
     ) then
         raise exception 'Firebase-to-Supabase identity anchor was not persisted';
     end if;
+    if public.resolve_firebase_supabase_user_id('phase243-linked-firebase-uid')
+       is distinct from v_supabase_user then
+        raise exception 'Service-side Firebase identity resolver returned the wrong UUID';
+    end if;
+    if public.resolve_firebase_supabase_user_id('phase243-expired-link-uid') is not null then
+        raise exception 'Unlinked Firebase identity unexpectedly resolved to a Supabase UUID';
+    end if;
     if not exists (
         select 1 from public.organization_members
          where organization_id = v_org
@@ -412,6 +419,21 @@ begin
         'EXECUTE'
     ) then
         raise exception 'Identity-link RPC grants are not service_role-only';
+    end if;
+    if has_function_privilege(
+        'anon',
+        'public.resolve_firebase_supabase_user_id(text)',
+        'EXECUTE'
+    ) or has_function_privilege(
+        'authenticated',
+        'public.resolve_firebase_supabase_user_id(text)',
+        'EXECUTE'
+    ) or not has_function_privilege(
+        'service_role',
+        'public.resolve_firebase_supabase_user_id(text)',
+        'EXECUTE'
+    ) then
+        raise exception 'Linked identity resolver grants are not service_role-only';
     end if;
 end
 $firebase_identity_link$;
