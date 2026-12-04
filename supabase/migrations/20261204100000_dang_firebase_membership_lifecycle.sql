@@ -4,6 +4,12 @@
 
 begin;
 
+alter table public.firebase_users
+    add column supabase_user_id uuid references auth.users(id) on delete set null;
+create unique index firebase_users_supabase_user_id_key
+    on public.firebase_users (supabase_user_id)
+    where supabase_user_id is not null;
+
 alter table public.organization_members
     drop constraint if exists organization_members_status_check;
 alter table public.organization_members
@@ -22,7 +28,7 @@ create table public.firebase_membership_events (
                char_length(target_firebase_uid) between 1 and 128
                and target_firebase_uid = btrim(target_firebase_uid)
                and target_firebase_uid !~ '[[:cntrl:]]')),
-    action text not null check (action in ('provisioned', 'invited', 'invite_revoked', 'suspended', 'reactivated', 'revoked')),
+    action text not null check (action in ('provisioned', 'invited', 'invite_revoked', 'identity_linked', 'suspended', 'reactivated', 'revoked')),
     previous_status text,
     new_status text not null check (new_status in ('active', 'suspended', 'revoked')),
     assigned_role text not null
@@ -61,6 +67,22 @@ alter table public.firebase_membership_invites enable row level security;
 revoke all on public.firebase_membership_invites from public, anon, authenticated, service_role;
 create index firebase_membership_invites_org_created_idx
     on public.firebase_membership_invites (organization_id, created_at desc);
+
+
+create table public.firebase_identity_link_challenges (
+    id uuid primary key default gen_random_uuid(),
+    firebase_uid text not null references public.firebase_users(firebase_uid) on delete restrict,
+    supabase_user_id uuid not null references auth.users(id) on delete cascade,
+    token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
+    expires_at timestamptz not null,
+    consumed_at timestamptz,
+    created_at timestamptz not null default now()
+);
+alter table public.firebase_identity_link_challenges enable row level security;
+revoke all on public.firebase_identity_link_challenges from public, anon, authenticated, service_role;
+create index firebase_identity_link_challenges_expiry_idx
+    on public.firebase_identity_link_challenges (expires_at)
+    where consumed_at is null;
 
 create or replace function public.provision_firebase_org_member(
     p_actor_firebase_uid text,
@@ -522,7 +544,222 @@ begin
 end;
 $function$;
 
+
+create or replace function public.create_firebase_identity_link_challenge(
+    p_firebase_uid text,
+    p_supabase_user_id uuid,
+    p_token_hash text,
+    p_expires_at timestamptz
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+    v_linked_supabase_user_id uuid;
+    v_other_firebase_uid text;
+    v_challenge_id uuid;
+begin
+    if auth.role() is distinct from 'service_role' then
+        raise exception 'Service role is required' using errcode = '42501';
+    end if;
+    if p_firebase_uid is null or p_firebase_uid = ''
+       or char_length(p_firebase_uid) > 128
+       or p_firebase_uid <> btrim(p_firebase_uid)
+       or p_firebase_uid ~ '[[:cntrl:]]'
+       or p_supabase_user_id is null
+       or p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$'
+       or p_expires_at is null
+       or p_expires_at <= now()
+       or p_expires_at > now() + interval '10 minutes' then
+        raise exception 'Invalid identity-link challenge input' using errcode = '22023';
+    end if;
+    if not exists (select 1 from auth.users where id = p_supabase_user_id) then
+        raise exception 'Legacy Supabase identity was not found' using errcode = 'P0002';
+    end if;
+
+    insert into public.firebase_users(firebase_uid)
+    values (p_firebase_uid)
+    on conflict (firebase_uid) do nothing;
+
+    select supabase_user_id into v_linked_supabase_user_id
+      from public.firebase_users
+     where firebase_uid = p_firebase_uid
+     for update;
+    if v_linked_supabase_user_id is not null
+       and v_linked_supabase_user_id <> p_supabase_user_id then
+        raise exception 'Firebase identity is already linked to another account'
+            using errcode = '23505';
+    end if;
+
+    select firebase_uid into v_other_firebase_uid
+      from public.firebase_users
+     where supabase_user_id = p_supabase_user_id
+       and firebase_uid <> p_firebase_uid
+     limit 1;
+    if v_other_firebase_uid is not null then
+        raise exception 'Supabase identity is already linked to another Firebase account'
+            using errcode = '23505';
+    end if;
+
+    insert into public.firebase_identity_link_challenges (
+        firebase_uid, supabase_user_id, token_hash, expires_at
+    ) values (
+        p_firebase_uid, p_supabase_user_id, p_token_hash, p_expires_at
+    )
+    returning id into v_challenge_id;
+    return v_challenge_id;
+end;
+$function$;
+
+create or replace function public.complete_firebase_identity_link(
+    p_firebase_uid text,
+    p_token_hash text
+)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+    v_challenge public.firebase_identity_link_challenges%rowtype;
+    v_linked_supabase_user_id uuid;
+    v_other_firebase_uid text;
+    v_membership_count integer;
+begin
+    if auth.role() is distinct from 'service_role' then
+        raise exception 'Service role is required' using errcode = '42501';
+    end if;
+    if p_firebase_uid is null or p_firebase_uid = ''
+       or char_length(p_firebase_uid) > 128
+       or p_firebase_uid <> btrim(p_firebase_uid)
+       or p_firebase_uid ~ '[[:cntrl:]]'
+       or p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$' then
+        raise exception 'Invalid identity-link completion input' using errcode = '22023';
+    end if;
+
+    select * into v_challenge
+      from public.firebase_identity_link_challenges
+     where token_hash = p_token_hash;
+    if not found or v_challenge.firebase_uid <> p_firebase_uid then
+        raise exception 'Identity-link challenge was not found' using errcode = 'P0002';
+    end if;
+
+    -- Lock all affected tenants in deterministic order before locking identity anchors.
+    perform 1
+      from public.organizations o
+     where o.id in (
+         select m.organization_id
+           from public.organization_members m
+          where m.user_id = v_challenge.supabase_user_id
+             or m.firebase_uid = p_firebase_uid
+     )
+     order by o.id
+     for update;
+
+    perform 1
+      from public.firebase_users
+     where firebase_uid = p_firebase_uid
+     for update;
+
+    select * into v_challenge
+      from public.firebase_identity_link_challenges
+     where id = v_challenge.id
+     for update;
+    if not found or v_challenge.consumed_at is not null
+       or v_challenge.expires_at <= now() then
+        raise exception 'Identity-link challenge is expired or already consumed'
+            using errcode = '23514';
+    end if;
+
+    select supabase_user_id into v_linked_supabase_user_id
+      from public.firebase_users
+     where firebase_uid = p_firebase_uid;
+    if v_linked_supabase_user_id is not null
+       and v_linked_supabase_user_id <> v_challenge.supabase_user_id then
+        raise exception 'Firebase identity is already linked to another account'
+            using errcode = '23505';
+    end if;
+
+    select firebase_uid into v_other_firebase_uid
+      from public.firebase_users
+     where supabase_user_id = v_challenge.supabase_user_id
+       and firebase_uid <> p_firebase_uid
+     limit 1;
+    if v_other_firebase_uid is not null then
+        raise exception 'Supabase identity is already linked to another Firebase account'
+            using errcode = '23505';
+    end if;
+
+    if exists (
+        select 1
+          from public.organization_members legacy
+          join public.organization_members firebase
+            on firebase.organization_id = legacy.organization_id
+         where legacy.user_id = v_challenge.supabase_user_id
+           and firebase.firebase_uid = p_firebase_uid
+           and firebase.user_id is distinct from v_challenge.supabase_user_id
+    ) then
+        raise exception 'Duplicate tenant memberships require explicit reconciliation'
+            using errcode = '23505';
+    end if;
+    if exists (
+        select 1 from public.organization_members
+         where user_id = v_challenge.supabase_user_id
+           and firebase_uid is not null
+           and firebase_uid <> p_firebase_uid
+    ) or exists (
+        select 1 from public.organization_members
+         where firebase_uid = p_firebase_uid
+           and user_id is not null
+           and user_id <> v_challenge.supabase_user_id
+    ) then
+        raise exception 'Conflicting membership identity bindings were found'
+            using errcode = '23505';
+    end if;
+
+    update public.organization_members
+       set firebase_uid = p_firebase_uid
+     where user_id = v_challenge.supabase_user_id
+       and firebase_uid is null;
+
+    update public.organization_members
+       set user_id = v_challenge.supabase_user_id
+     where firebase_uid = p_firebase_uid
+       and user_id is null;
+
+    update public.firebase_users
+       set supabase_user_id = v_challenge.supabase_user_id
+     where firebase_uid = p_firebase_uid;
+
+    update public.firebase_identity_link_challenges
+       set consumed_at = now()
+     where id = v_challenge.id;
+
+    insert into public.firebase_membership_events (
+        organization_id, actor_firebase_uid, target_firebase_uid,
+        action, previous_status, new_status, assigned_role
+    )
+    select organization_id, p_firebase_uid, p_firebase_uid,
+           'identity_linked', null, status, role
+      from public.organization_members
+     where user_id = v_challenge.supabase_user_id
+       and firebase_uid = p_firebase_uid;
+
+    select count(*) into v_membership_count
+      from public.organization_members
+     where user_id = v_challenge.supabase_user_id
+       and firebase_uid = p_firebase_uid;
+    return v_membership_count;
+end;
+$function$;
+
 revoke all on function public.provision_firebase_org_member(text, uuid, text, text)
+    from public, anon, authenticated, service_role;
+revoke all on function public.create_firebase_identity_link_challenge(text, uuid, text, timestamptz)
+    from public, anon, authenticated, service_role;
+revoke all on function public.complete_firebase_identity_link(text, text)
     from public, anon, authenticated, service_role;
 revoke all on function public.set_firebase_org_member_status(text, uuid, text, text)
     from public, anon, authenticated, service_role;
@@ -532,6 +769,10 @@ revoke all on function public.accept_firebase_org_invite(text, text)
     from public, anon, authenticated, service_role;
 revoke all on function public.revoke_firebase_org_invite(text, uuid, uuid)
     from public, anon, authenticated, service_role;
+grant execute on function public.create_firebase_identity_link_challenge(text, uuid, text, timestamptz)
+    to service_role;
+grant execute on function public.complete_firebase_identity_link(text, text)
+    to service_role;
 grant execute on function public.provision_firebase_org_member(text, uuid, text, text)
     to service_role;
 grant execute on function public.set_firebase_org_member_status(text, uuid, text, text)
@@ -543,6 +784,10 @@ grant execute on function public.accept_firebase_org_invite(text, text)
 grant execute on function public.revoke_firebase_org_invite(text, uuid, uuid)
     to service_role;
 
+comment on table public.firebase_identity_link_challenges is
+    'Short-lived, single-use challenge proving a verified Firebase UID and Supabase Auth UUID in one server-mediated ceremony.';
+comment on function public.complete_firebase_identity_link(text, text) is
+    'Completes dual-verified identity linking, preserves UUID references, rejects conflicting tenant memberships, and consumes the challenge atomically.';
 comment on function public.provision_firebase_org_member(text, uuid, text, text) is
     'Service-only Firebase member provisioning. Caller UID must come from verified Firebase token; actor role is revalidated in the transaction.';
 comment on function public.set_firebase_org_member_status(text, uuid, text, text) is
