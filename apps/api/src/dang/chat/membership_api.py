@@ -50,9 +50,15 @@ class AcceptFirebaseInviteRequest(BaseModel):
 def _bearer_token(request: Request) -> str:
     authorization = request.headers.get("authorization", "")
     scheme, separator, token = authorization.partition(" ")
-    if not separator or scheme.lower() != "bearer" or not token.strip():
+    token = token.strip()
+    if (
+        not separator
+        or scheme.lower() != "bearer"
+        or not token
+        or len(token) > 16_384
+    ):
         raise HTTPException(status_code=401, detail="Bearer Firebase ID token required")
-    return token.strip()
+    return token
 
 
 def _raise_database_error(exc: httpx.HTTPStatusError) -> None:
@@ -398,7 +404,7 @@ def build_firebase_membership_router(*, verifier, memberships, supabase_client) 
             raise HTTPException(status_code=503, detail="Firebase Auth is temporarily unavailable") from exc
 
         supabase_token = request.headers.get("x-supabase-access-token", "").strip()
-        if not supabase_token:
+        if not supabase_token or len(supabase_token) > 16_384:
             raise HTTPException(status_code=401, detail="Supabase access token is required")
         try:
             legacy_user = await supabase_client.get_auth_user(supabase_token)
