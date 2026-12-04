@@ -1,0 +1,157 @@
+-- Disposable-database contract tests for the Firebase membership lifecycle RPCs.
+-- Requires the clean-install candidate plus the Firebase UID expansion and lifecycle migrations.
+
+begin;
+
+do $firebase_lifecycle$
+declare
+    v_org uuid;
+    v_owner_uid text := 'phase243-owner';
+    v_target_uid text := 'phase243-target';
+    v_admin_uid text := 'phase243-admin';
+    v_member_id uuid;
+    v_replayed_id uuid;
+    v_count integer;
+begin
+    insert into auth.users(id)
+    values ('a2430000-0000-4000-8000-000000000001')
+    on conflict do nothing;
+
+    insert into public.organizations(name, slug, status, created_by)
+    values ('Phase 243 Lifecycle Test', 'phase-243-lifecycle-test', 'active',
+            'a2430000-0000-4000-8000-000000000001')
+    returning id into v_org;
+
+    insert into public.firebase_users(firebase_uid)
+    values (v_owner_uid), (v_admin_uid)
+    on conflict do nothing;
+
+    insert into public.organization_members(
+        organization_id, user_id, firebase_uid, role, status
+    ) values (
+        v_org, null, v_owner_uid, 'owner', 'active'
+    );
+
+    perform set_config('request.jwt.claim.role', 'service_role', true);
+
+    v_member_id := public.provision_firebase_org_member(
+        v_owner_uid, v_org, v_target_uid, 'operator'
+    );
+    v_replayed_id := public.provision_firebase_org_member(
+        v_owner_uid, v_org, v_target_uid, 'operator'
+    );
+    if v_member_id is distinct from v_replayed_id then
+        raise exception 'Idempotent provisioning returned a different membership ID';
+    end if;
+
+    select count(*) into v_count
+      from public.firebase_membership_events
+     where organization_id = v_org
+       and target_firebase_uid = v_target_uid
+       and action = 'provisioned';
+    if v_count <> 1 then
+        raise exception 'Provisioning replay wrote duplicate audit events';
+    end if;
+
+    perform public.set_firebase_org_member_status(
+        v_owner_uid, v_org, v_target_uid, 'suspended'
+    );
+    if exists (
+        select 1 from public.resolve_firebase_chat_membership(v_target_uid, v_org)
+    ) then
+        raise exception 'Suspended member remained authorized';
+    end if;
+
+    perform public.set_firebase_org_member_status(
+        v_owner_uid, v_org, v_target_uid, 'active'
+    );
+    if not exists (
+        select 1 from public.resolve_firebase_chat_membership(v_target_uid, v_org)
+    ) then
+        raise exception 'Reactivated member was not authorized';
+    end if;
+
+    perform public.set_firebase_org_member_status(
+        v_owner_uid, v_org, v_target_uid, 'revoked'
+    );
+    if exists (
+        select 1 from public.resolve_firebase_chat_membership(v_target_uid, v_org)
+    ) then
+        raise exception 'Revoked member remained authorized';
+    end if;
+
+    begin
+        perform public.set_firebase_org_member_status(
+            v_owner_uid, v_org, v_target_uid, 'active'
+        );
+        raise exception 'Revoked membership was unexpectedly reactivated';
+    exception when check_violation then
+        null;
+    end;
+
+    begin
+        perform public.set_firebase_org_member_status(
+            v_owner_uid, v_org, v_owner_uid, 'suspended'
+        );
+        raise exception 'Last active owner was unexpectedly suspended';
+    exception when check_violation then
+        null;
+    end;
+
+    perform public.provision_firebase_org_member(
+        v_owner_uid, v_org, v_admin_uid, 'admin'
+    );
+    begin
+        perform public.provision_firebase_org_member(
+            v_admin_uid, v_org, 'phase243-admin-created', 'admin'
+        );
+        raise exception 'Admin provisioned another admin';
+    exception when insufficient_privilege then
+        null;
+    end;
+
+    begin
+        perform public.provision_firebase_org_member(
+            v_target_uid, v_org, 'phase243-escalation', 'manager'
+        );
+        raise exception 'Non-admin member provisioned another member';
+    exception when insufficient_privilege then
+        null;
+    end;
+
+    select count(*) into v_count
+      from public.firebase_membership_events
+     where organization_id = v_org
+       and target_firebase_uid = v_target_uid
+       and action in ('suspended', 'reactivated', 'revoked');
+    if v_count <> 3 then
+        raise exception 'Lifecycle audit events are missing or duplicated';
+    end if;
+
+    if has_function_privilege(
+        'anon',
+        'public.provision_firebase_org_member(text,uuid,text,text)',
+        'EXECUTE'
+    ) or has_function_privilege(
+        'authenticated',
+        'public.provision_firebase_org_member(text,uuid,text,text)',
+        'EXECUTE'
+    ) or not has_function_privilege(
+        'service_role',
+        'public.provision_firebase_org_member(text,uuid,text,text)',
+        'EXECUTE'
+    ) then
+        raise exception 'Provisioning RPC grants are not service_role-only';
+    end if;
+
+    if has_table_privilege('service_role', 'public.firebase_membership_events', 'SELECT')
+       or has_table_privilege('service_role', 'public.firebase_membership_events', 'INSERT')
+       or has_table_privilege('authenticated', 'public.firebase_membership_events', 'SELECT') then
+        raise exception 'Membership audit table must have no direct grants';
+    end if;
+end
+$firebase_lifecycle$;
+
+rollback;
+
+select 'Firebase membership lifecycle contract passed' as result;
