@@ -17,10 +17,11 @@ begin
     values ('a2430000-0000-4000-8000-000000000001')
     on conflict do nothing;
 
-    insert into public.organizations(name, slug, status, created_by)
-    values ('Phase 243 Lifecycle Test', 'phase-243-lifecycle-test', 'active',
+    v_org := 'a2430000-0000-4000-8000-000000000100';
+    insert into public.organizations(id, name, slug, status, created_by)
+    values (v_org, 'Phase 243 Lifecycle Test', 'phase-243-lifecycle-test', 'active',
             'a2430000-0000-4000-8000-000000000001')
-    returning id into v_org;
+    on conflict (id) do nothing;
 
     insert into public.firebase_users(firebase_uid)
     values (v_owner_uid), (v_admin_uid)
