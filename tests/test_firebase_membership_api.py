@@ -453,3 +453,60 @@ async def test_member_directory_rejects_out_of_range_pagination():
 
     assert response.status_code == 422
     assert supabase.calls == []
+
+
+@pytest.mark.asyncio
+async def test_invitation_directory_requires_admin_and_uses_bounded_pagination():
+    invite = {
+        "id": str(MEMBER),
+        "role": "operator",
+        "created_by_firebase_uid": "verified-actor-uid",
+        "accepted_at": None,
+        "revoked_at": None,
+    }
+    client, supabase = make_client(result=[invite])
+    async with client:
+        response = await client.get(
+            f"/v1/organizations/{ORG}/invites?limit=15&offset=5",
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+    assert response.status_code == 200
+    assert response.json() == [invite]
+    assert supabase.calls == [
+        (
+            "list_firebase_org_invites",
+            {
+                "p_actor_firebase_uid": "verified-actor-uid",
+                "p_organization_id": str(ORG),
+                "p_limit": 15,
+                "p_offset": 5,
+            },
+        )
+    ]
+
+
+@pytest.mark.asyncio
+async def test_invitation_directory_rejects_non_admin_before_database_read():
+    client, supabase = make_client(role="operator")
+    async with client:
+        response = await client.get(
+            f"/v1/organizations/{ORG}/invites",
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+    assert response.status_code == 403
+    assert supabase.calls == []
+
+
+@pytest.mark.asyncio
+async def test_invitation_directory_rejects_out_of_range_pagination():
+    client, supabase = make_client(result=[{"id": str(MEMBER)}])
+    async with client:
+        response = await client.get(
+            f"/v1/organizations/{ORG}/invites?limit=0",
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+    assert response.status_code == 422
+    assert supabase.calls == []
