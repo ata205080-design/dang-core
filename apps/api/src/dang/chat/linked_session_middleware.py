@@ -51,6 +51,7 @@ class FirebaseLinkedSessionMiddleware(BaseHTTPMiddleware):
             or path == "/v1/organizations/invitations/accept"
             or "/members" in path
             or "/invites" in path
+            or path.endswith("/membership-audit")
         )
         if firebase_native_route:
             return await call_next(request)
