@@ -74,8 +74,8 @@ begin
             has_function_privilege('service_role', v_function.oid, 'EXECUTE');
     end loop;
 
-    if v_count <> 67 then
-        raise exception 'Expected 67 application SECURITY DEFINER functions, found %', v_count;
+    if v_count <> 68 then
+        raise exception 'Expected 68 application SECURITY DEFINER functions, found %', v_count;
     end if;
 
     raise notice 'Verified % application SECURITY DEFINER functions: owner, search_path, anon and PUBLIC ACLs.',
@@ -101,6 +101,7 @@ begin
             ('private.has_firebase_org_role(text, uuid, text[])', false, false),
             ('private.is_firebase_org_member(text, uuid)', false, false),
             ('public.resolve_firebase_chat_membership(text, uuid)', true, false),
+            ('public.resolve_firebase_supabase_user_id(text)', true, false),
             ('public.provision_firebase_org_member(text, uuid, text, text)', true, false),
             ('public.set_firebase_org_member_role(text, uuid, text, text)', true, false),
             ('public.set_firebase_org_member_status(text, uuid, text, text)', true, false),
@@ -186,7 +187,7 @@ begin
         end if;
     end loop;
 
-    raise notice 'Verified effective service_role/authenticated grants for all 67 SECURITY DEFINER functions.';
+    raise notice 'Verified effective service_role/authenticated grants for all 68 SECURITY DEFINER functions.';
 end;
 $trusted_rpc_acl$;
 
