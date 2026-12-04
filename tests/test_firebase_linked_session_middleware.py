@@ -87,6 +87,10 @@ def make_client(*, verifier=None, identity_provider=None, supabase=None, require
     async def firebase_native_membership_audit(organization_id: str):
         return {"organization_id": organization_id}
 
+    @app.get("/v1/other/members-secret")
+    async def non_firebase_members_route():
+        return {"ok": True}
+
     return TestClient(app)
 
 
@@ -318,3 +322,15 @@ def test_linked_session_rollout_gate_accepts_matching_dual_identity():
 
     assert response.status_code == 200
     assert response.json()["firebase_uid"] == "linked-firebase-uid"
+
+
+def test_linked_session_rollout_gate_does_not_exempt_unrelated_members_substrings():
+    client = make_client(require_linked_session=True)
+
+    response = client.get(
+        "/v1/other/members-secret",
+        headers={"Authorization": "Bearer valid-supabase-token"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "A linked Firebase ID token is required"
