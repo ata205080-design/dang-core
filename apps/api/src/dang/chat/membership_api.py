@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
 import hashlib
 import secrets
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 from uuid import UUID
 
@@ -171,7 +171,7 @@ def build_firebase_membership_router(*, verifier, memberships, supabase_client) 
         actor_uid = await authorize_admin(request, organization_id)
         token = secrets.token_urlsafe(32)
         token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
-        expires_at = datetime.now(timezone.utc) + timedelta(days=7)
+        expires_at = datetime.now(UTC) + timedelta(days=7)
         try:
             invite_id = await supabase_client.rpc(
                 "create_firebase_org_invite",
