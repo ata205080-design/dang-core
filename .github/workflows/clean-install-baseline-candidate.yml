@@ -50,5 +50,9 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/verify_clean_install_candidate.sql
       - name: Apply Firebase UID membership expansion migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261203180000_dang_firebase_uid_membership_expansion.sql
+      - name: Apply Firebase membership lifecycle migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261204100000_dang_firebase_membership_lifecycle.sql
+      - name: Test Firebase membership provisioning, invitation and lifecycle contracts
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/firebase_membership_lifecycle.sql
       - name: Verify Firebase UID membership expansion contract
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/firebase_uid_membership_expansion.sql
