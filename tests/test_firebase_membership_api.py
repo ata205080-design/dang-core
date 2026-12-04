@@ -157,7 +157,7 @@ async def test_membership_admin_api_maps_last_owner_conflict():
         json={"code": "23514", "message": "last owner"},
     )
     error = httpx.HTTPStatusError("conflict", request=request, response=response)
-    client, supabase = make_client(error=error)
+    client, _supabase = make_client(error=error)
     async with client:
         result = await client.patch(
             f"/v1/organizations/{ORG}/members/owner-uid",
