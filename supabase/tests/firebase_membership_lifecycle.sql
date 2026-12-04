@@ -438,6 +438,58 @@ begin
 end
 $firebase_identity_link$;
 
+
+do $firebase_membership_audit$
+declare
+    v_org uuid := 'a2430000-0000-4000-8000-000000000100';
+    v_rows integer;
+begin
+    perform set_config('request.jwt.claim.role', 'service_role', true);
+
+    select count(*) into v_rows
+      from public.list_firebase_membership_events(
+          'phase243-owner', v_org, 100, 0
+      );
+    if v_rows < 5 then
+        raise exception 'Owner audit read did not return expected lifecycle events';
+    end if;
+
+    begin
+        perform * from public.list_firebase_membership_events(
+            'phase243-target', v_org, 50, 0
+        );
+        raise exception 'Non-admin member read organization membership audit';
+    exception when insufficient_privilege then
+        null;
+    end;
+
+    begin
+        perform * from public.list_firebase_membership_events(
+            'phase243-owner', v_org, 101, 0
+        );
+        raise exception 'Audit read accepted a page size above 100';
+    exception when invalid_parameter_value then
+        null;
+    end;
+
+    if has_function_privilege(
+        'anon',
+        'public.list_firebase_membership_events(text,uuid,integer,integer)',
+        'EXECUTE'
+    ) or has_function_privilege(
+        'authenticated',
+        'public.list_firebase_membership_events(text,uuid,integer,integer)',
+        'EXECUTE'
+    ) or not has_function_privilege(
+        'service_role',
+        'public.list_firebase_membership_events(text,uuid,integer,integer)',
+        'EXECUTE'
+    ) then
+        raise exception 'Membership audit RPC grants are not service_role-only';
+    end if;
+end
+$firebase_membership_audit$;
+
 rollback;
 
 select 'Firebase membership lifecycle contract passed' as result;
