@@ -250,4 +250,88 @@ def build_firebase_membership_router(*, verifier, memberships, supabase_client) 
             raise HTTPException(status_code=503, detail="Invitation service returned an invalid response")
         return {"revoked": True}
 
+
+    @router.post("/v1/identity/link/challenges", status_code=201)
+    async def create_identity_link_challenge(request: Request) -> dict[str, str]:
+        try:
+            firebase_uid = await verifier.verify(_bearer_token(request))
+        except ChatAuthenticationError as exc:
+            raise HTTPException(status_code=401, detail="Firebase ID token is invalid") from exc
+        except ChatAuthenticationUnavailableError as exc:
+            raise HTTPException(status_code=503, detail="Firebase Auth is temporarily unavailable") from exc
+
+        supabase_token = request.headers.get("x-supabase-access-token", "").strip()
+        if not supabase_token:
+            raise HTTPException(status_code=401, detail="Supabase access token is required")
+        try:
+            legacy_user = await supabase_client.get_auth_user(supabase_token)
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in {401, 403}:
+                raise HTTPException(status_code=401, detail="Supabase identity proof is invalid") from exc
+            raise HTTPException(status_code=503, detail="Supabase Auth is temporarily unavailable") from exc
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            raise HTTPException(status_code=503, detail="Supabase Auth is temporarily unavailable") from exc
+
+        try:
+            supabase_user_id = str(UUID(legacy_user["id"]))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise HTTPException(status_code=503, detail="Supabase Auth returned an invalid identity") from exc
+
+        challenge = secrets.token_urlsafe(32)
+        challenge_hash = hashlib.sha256(challenge.encode("utf-8")).hexdigest()
+        expires_at = datetime.now(UTC) + timedelta(minutes=5)
+        try:
+            challenge_id = await supabase_client.rpc(
+                "create_firebase_identity_link_challenge",
+                {
+                    "p_firebase_uid": firebase_uid,
+                    "p_supabase_user_id": supabase_user_id,
+                    "p_token_hash": challenge_hash,
+                    "p_expires_at": expires_at.isoformat(),
+                },
+            )
+        except httpx.HTTPStatusError as exc:
+            _raise_database_error(exc)
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            raise HTTPException(status_code=503, detail="Identity-link service is temporarily unavailable") from exc
+        try:
+            normalized_id = str(UUID(challenge_id))
+        except (TypeError, ValueError, AttributeError) as exc:
+            raise HTTPException(status_code=503, detail="Identity-link service returned an invalid response") from exc
+        return {
+            "challenge_id": normalized_id,
+            "challenge": challenge,
+            "expires_at": expires_at.isoformat(),
+        }
+
+    @router.post("/v1/identity/link/complete")
+    async def complete_identity_link(
+        body: AcceptFirebaseInviteRequest,
+        request: Request,
+    ) -> dict[str, int | str]:
+        try:
+            firebase_uid = await verifier.verify(_bearer_token(request))
+        except ChatAuthenticationError as exc:
+            raise HTTPException(status_code=401, detail="Firebase ID token is invalid") from exc
+        except ChatAuthenticationUnavailableError as exc:
+            raise HTTPException(status_code=503, detail="Firebase Auth is temporarily unavailable") from exc
+
+        challenge_hash = hashlib.sha256(body.token.encode("utf-8")).hexdigest()
+        try:
+            linked_memberships = await supabase_client.rpc(
+                "complete_firebase_identity_link",
+                {"p_firebase_uid": firebase_uid, "p_token_hash": challenge_hash},
+            )
+        except httpx.HTTPStatusError as exc:
+            _raise_database_error(exc)
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            raise HTTPException(status_code=503, detail="Identity-link service is temporarily unavailable") from exc
+        if (
+            not isinstance(linked_memberships, int)
+            or isinstance(linked_memberships, bool)
+            or linked_memberships < 0
+        ):
+            raise HTTPException(status_code=503, detail="Identity-link service returned an invalid response")
+        return {"linked_memberships": linked_memberships, "status": "linked"}
+
     return router
