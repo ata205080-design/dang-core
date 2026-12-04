@@ -28,11 +28,11 @@ create table public.firebase_membership_events (
                char_length(target_firebase_uid) between 1 and 128
                and target_firebase_uid = btrim(target_firebase_uid)
                and target_firebase_uid !~ '[[:cntrl:]]')),
-    action text not null check (action in ('provisioned', 'invited', 'invite_revoked', 'identity_linked', 'role_changed', 'suspended', 'reactivated', 'revoked')),
+    action text not null check (action in ('provisioned', 'invite_created', 'invited', 'invite_revoked', 'identity_linked', 'role_changed', 'suspended', 'reactivated', 'revoked')),
     previous_status text,
     previous_role text,
     new_role text,
-    new_status text not null check (new_status in ('active', 'suspended', 'revoked')),
+    new_status text not null check (new_status in ('pending', 'active', 'suspended', 'revoked')),
     assigned_role text not null
         check (assigned_role = any (array['owner'::text, 'admin'::text, 'manager'::text, 'operator'::text, 'viewer'::text])),
     created_at timestamptz not null default now()
@@ -69,6 +69,9 @@ alter table public.firebase_membership_invites enable row level security;
 revoke all on public.firebase_membership_invites from public, anon, authenticated, service_role;
 create index firebase_membership_invites_org_created_idx
     on public.firebase_membership_invites (organization_id, created_at desc);
+
+alter table public.firebase_membership_events
+    add column invite_id uuid references public.firebase_membership_invites(id) on delete set null;
 
 
 create table public.firebase_identity_link_challenges (
@@ -456,6 +459,14 @@ begin
         p_organization_id, p_actor_firebase_uid, p_role, p_token_hash, p_expires_at
     )
     returning id into v_invite_id;
+
+    insert into public.firebase_membership_events (
+        organization_id, actor_firebase_uid, target_firebase_uid,
+        action, previous_status, new_status, assigned_role, invite_id
+    ) values (
+        p_organization_id, p_actor_firebase_uid, null,
+        'invite_created', null, 'pending', p_role, v_invite_id
+    );
     return v_invite_id;
 end;
 $function$;
@@ -570,8 +581,15 @@ begin
         action, previous_status, new_status, assigned_role
     ) values (
         v_invite.organization_id, v_invite.created_by_firebase_uid, p_firebase_uid,
-        'invited', null, 'active', v_invite.role
+        'invited', 'pending', 'active', v_invite.role
     );
+    update public.firebase_membership_events
+       set invite_id = v_invite.id
+     where organization_id = v_invite.organization_id
+       and actor_firebase_uid = v_invite.created_by_firebase_uid
+       and target_firebase_uid = p_firebase_uid
+       and action = 'invited'
+       and created_at >= v_invite.accepted_at;
 
     return v_member_id;
 end;
@@ -641,7 +659,7 @@ begin
             action, previous_status, new_status, assigned_role
         ) values (
             p_organization_id, p_actor_firebase_uid, null,
-            'invite_revoked', null, 'revoked', v_invite.role
+            'invite_revoked', 'pending', 'revoked', v_invite.role, p_invite_id
         );
     end if;
     return true;
