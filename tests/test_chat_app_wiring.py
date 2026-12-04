@@ -186,10 +186,20 @@ def test_firebase_membership_lifecycle_routes_mount_without_gemini_chat_key(monk
     monkeypatch.setattr("dang.app.get_settings", lambda: settings)
 
     application = create_app(supabase_client=object())
-    route_paths = set(application.openapi()["paths"])
+    with TestClient(application) as client:
+        challenge_response = client.post("/v1/identity/link/challenges")
+        member_response = client.post(
+            "/v1/organizations/a1000000-0000-4000-8000-000000000001/members",
+            json={"firebase_uid": "target-uid", "role": "viewer"},
+        )
+        chat_response = client.post(
+            "/v1/chat",
+            json={
+                "message": "hello",
+                "organization_id": "a1000000-0000-4000-8000-000000000001",
+            },
+        )
 
-    assert "/v1/identity/link/challenges" in route_paths
-    assert "/v1/identity/link/complete" in route_paths
-    assert "/v1/organizations/{organization_id}/members" in route_paths
-    assert "/v1/organizations/{organization_id}/invites" in route_paths
-    assert "/v1/chat" not in route_paths
+    assert challenge_response.status_code == 401
+    assert member_response.status_code == 401
+    assert chat_response.status_code == 404
