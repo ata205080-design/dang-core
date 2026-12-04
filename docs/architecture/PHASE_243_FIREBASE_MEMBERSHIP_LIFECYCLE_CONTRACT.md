@@ -9,7 +9,7 @@ Implementation scope: Firebase membership provisioning, invitation lifecycle, ro
 
 ### Database boundary
 
-Migrations: `supabase/migrations/20261204100000_dang_firebase_membership_lifecycle.sql`, `supabase/migrations/20261204170000_dang_firebase_membership_audit_read.sql`, and `supabase/migrations/20261204190000_dang_firebase_org_member_directory.sql`
+Migrations: `supabase/migrations/20261204100000_dang_firebase_membership_lifecycle.sql`, `supabase/migrations/20261204170000_dang_firebase_membership_audit_read.sql`, and `supabase/migrations/20261204190000_dang_firebase_org_member_directory.sql`, and `supabase/migrations/20261204200000_dang_firebase_org_invite_directory.sql`
 
 - Adds the optional one-to-one `firebase_users.supabase_user_id` mapping while preserving existing Supabase UUID references.
 - Adds private challenge storage for five-minute, single-use identity-link ceremonies. Only SHA-256 hashes of random challenge tokens are stored.
@@ -53,6 +53,7 @@ Module: `apps/api/src/dang/chat/membership_api.py`
 - `POST /v1/identity/link/challenges` — Firebase bearer plus `X-Supabase-Access-Token`
 - `POST /v1/identity/link/complete` — Firebase bearer plus one-time challenge
 - `GET /v1/organizations/{organization_id}/members` — owner/admin-only Firebase member directory, bounded pagination (1–100 rows, offset capped at 10,000); unlinked legacy UUID rows are not exposed
+- `GET /v1/organizations/{organization_id}/invites` — owner/admin-only invitation directory, bounded pagination; raw tokens and token hashes are never returned
 - `GET /v1/organizations/{organization_id}/membership-audit` — owner/admin-only, bounded pagination (1–100 rows, offset capped at 10,000)
 
 The lifecycle routes mount when the Firebase project is configured; they do not depend on the Gemini chat API key.
@@ -63,10 +64,10 @@ The lifecycle routes mount when the Firebase project is configured; they do not 
 - `scripts/test_firebase_membership_concurrency.py`: two concurrent invitation acceptors; exactly one Firebase UID can win.
 - `tests/test_firebase_membership_api.py`: Firebase/Supabase proof handling, verified actor binding, role/status/invite routes, and error mapping.
 - `tests/test_chat_app_wiring.py`: lifecycle and membership-audit routes mount independently of Gemini chat credentials.
-- `tests/test_firebase_membership_api.py`: member-directory and audit endpoint authorization, pagination bounds, and invalid database response handling.
+- `tests/test_firebase_membership_api.py`: member-directory, invitation-directory, and audit endpoint authorization, pagination bounds, and invalid database response handling.
 - `tests/test_firebase_linked_session_middleware.py`: optional/required dual-token legacy session verification, narrow Firebase-native and liveness route exemptions, and fail-closed behavior.
 - `tests/test_core_config.py`: strict parsing and startup preconditions for `DANG_FIREBASE_LINKED_SESSION_REQUIRED`.
-- `supabase/tests/firebase_membership_lifecycle.sql`: owner/admin member-directory and audit access, non-admin denial, pagination bounds, and service-role-only grants.
+- `supabase/tests/firebase_membership_lifecycle.sql`: owner/admin member-directory, invitation-directory, and audit access, non-admin denial, token-hash secrecy, pagination bounds, and service-role-only grants.
 - Python Quality run `47391100414` on code commit `d31b0cea828aec89ab3c9f98233bdd7d3cff2497`: 1,261 Python tests passed, Ruff passed, 85 SQL contract tests passed, Firebase expansion/lifecycle/audit-read migrations and lifecycle contracts passed, invitation concurrency passed, all 69 SECURITY DEFINER ownership/search_path/ACL checks passed, and feature-table RLS/anon/PUBLIC privilege audit passed.
 - Clean Install Baseline Candidate run `47391355822` on branch head `22b5901f03b212f7c84e1abafe103f042622461b` (documentation-only commit after the verified code): disposable candidate replay, schema parity, all three Firebase migrations, membership lifecycle/audit SQL tests, and concurrent invite redemption passed.
 
