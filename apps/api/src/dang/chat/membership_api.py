@@ -7,7 +7,7 @@ from typing import Literal
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from dang.chat.auth import (
@@ -95,6 +95,38 @@ def build_firebase_membership_router(*, verifier, memberships, supabase_client) 
         if principal.role not in {"owner", "admin"}:
             raise HTTPException(status_code=403, detail="Owner or admin role is required")
         return firebase_uid
+
+    @router.get("/v1/organizations/{organization_id}/membership-audit")
+    async def list_membership_audit(
+        organization_id: UUID,
+        request: Request,
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0, le=10000),
+    ) -> list[dict[str, object]]:
+        actor_uid = await authorize_admin(request, organization_id)
+        try:
+            rows = await supabase_client.rpc(
+                "list_firebase_membership_events",
+                {
+                    "p_actor_firebase_uid": actor_uid,
+                    "p_organization_id": str(organization_id),
+                    "p_limit": limit,
+                    "p_offset": offset,
+                },
+            )
+        except httpx.HTTPStatusError as exc:
+            _raise_database_error(exc)
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Membership audit service is temporarily unavailable",
+            ) from exc
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise HTTPException(
+                status_code=503,
+                detail="Membership audit service returned an invalid response",
+            )
+        return rows
 
     @router.post("/v1/organizations/{organization_id}/members", status_code=201)
     async def provision_member(
