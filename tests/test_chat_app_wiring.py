@@ -186,6 +186,7 @@ def test_firebase_membership_lifecycle_routes_mount_without_gemini_chat_key(monk
     monkeypatch.setattr("dang.app.get_settings", lambda: settings)
 
     application = create_app(supabase_client=object())
+    assert "/v1/identity/link/status" in application.openapi()["paths"]
     assert "/v1/organizations/{organization_id}/membership-audit" in application.openapi()["paths"]
     assert "/v1/organizations/{organization_id}/members" in application.openapi()["paths"]
     assert "get" in application.openapi()["paths"]["/v1/organizations/{organization_id}/invites"]
