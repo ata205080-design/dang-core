@@ -578,18 +578,11 @@ begin
 
     insert into public.firebase_membership_events (
         organization_id, actor_firebase_uid, target_firebase_uid,
-        action, previous_status, new_status, assigned_role
+        action, previous_status, new_status, assigned_role, invite_id
     ) values (
         v_invite.organization_id, v_invite.created_by_firebase_uid, p_firebase_uid,
-        'invited', 'pending', 'active', v_invite.role
+        'invited', 'pending', 'active', v_invite.role, v_invite.id
     );
-    update public.firebase_membership_events
-       set invite_id = v_invite.id
-     where organization_id = v_invite.organization_id
-       and actor_firebase_uid = v_invite.created_by_firebase_uid
-       and target_firebase_uid = p_firebase_uid
-       and action = 'invited'
-       and created_at >= v_invite.accepted_at;
 
     return v_member_id;
 end;
@@ -656,7 +649,7 @@ begin
          where id = p_invite_id;
         insert into public.firebase_membership_events (
             organization_id, actor_firebase_uid, target_firebase_uid,
-            action, previous_status, new_status, assigned_role
+            action, previous_status, new_status, assigned_role, invite_id
         ) values (
             p_organization_id, p_actor_firebase_uid, null,
             'invite_revoked', 'pending', 'revoked', v_invite.role, p_invite_id
