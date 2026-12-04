@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+import hashlib
+import secrets
 from typing import Literal
 from uuid import UUID
 
@@ -27,6 +30,11 @@ class ProvisionFirebaseMemberRequest(BaseModel):
 class FirebaseMemberStatusRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     status: FirebaseMemberStatus
+
+
+class AcceptFirebaseInviteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(min_length=32, max_length=128)
 
 
 def _bearer_token(request: Request) -> str:
@@ -147,5 +155,94 @@ def build_firebase_membership_router(*, verifier, memberships, supabase_client) 
         except ValueError as exc:
             raise HTTPException(status_code=503, detail="Membership service returned an invalid response") from exc
         return {"membership_id": normalized_id, "status": body.status}
+
+
+    @router.post("/v1/organizations/{organization_id}/invites", status_code=201)
+    async def create_invite(
+        organization_id: UUID,
+        body: ProvisionFirebaseMemberRequest,
+        request: Request,
+    ) -> dict[str, str]:
+        actor_uid = await authorize_admin(request, organization_id)
+        token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        expires_at = datetime.now(timezone.utc) + timedelta(days=7)
+        try:
+            invite_id = await supabase_client.rpc(
+                "create_firebase_org_invite",
+                {
+                    "p_actor_firebase_uid": actor_uid,
+                    "p_organization_id": str(organization_id),
+                    "p_token_hash": token_hash,
+                    "p_role": body.role,
+                    "p_expires_at": expires_at.isoformat(),
+                },
+            )
+        except httpx.HTTPStatusError as exc:
+            _raise_database_error(exc)
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            raise HTTPException(status_code=503, detail="Invitation service is temporarily unavailable") from exc
+        try:
+            normalized_id = str(UUID(invite_id))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise HTTPException(status_code=503, detail="Invitation service returned an invalid response") from exc
+        # The raw invitation token is returned once; only its SHA-256 hash is persisted.
+        return {
+            "invite_id": normalized_id,
+            "token": token,
+            "role": body.role,
+            "expires_at": expires_at.isoformat(),
+        }
+
+    @router.post("/v1/organizations/invitations/accept", status_code=201)
+    async def accept_invite(
+        body: AcceptFirebaseInviteRequest,
+        request: Request,
+    ) -> dict[str, str]:
+        try:
+            firebase_uid = await verifier.verify(_bearer_token(request))
+        except ChatAuthenticationError as exc:
+            raise HTTPException(status_code=401, detail="Firebase ID token is invalid") from exc
+        except ChatAuthenticationUnavailableError as exc:
+            raise HTTPException(status_code=503, detail="Firebase Auth is temporarily unavailable") from exc
+        token_hash = hashlib.sha256(body.token.encode("utf-8")).hexdigest()
+        try:
+            member_id = await supabase_client.rpc(
+                "accept_firebase_org_invite",
+                {"p_token_hash": token_hash, "p_firebase_uid": firebase_uid},
+            )
+        except httpx.HTTPStatusError as exc:
+            _raise_database_error(exc)
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            raise HTTPException(status_code=503, detail="Invitation service is temporarily unavailable") from exc
+        try:
+            normalized_id = str(UUID(member_id))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise HTTPException(status_code=503, detail="Invitation service returned an invalid response") from exc
+        return {"membership_id": normalized_id, "status": "active"}
+
+    @router.delete("/v1/organizations/{organization_id}/invites/{invite_id}")
+    async def revoke_invite(
+        organization_id: UUID,
+        invite_id: UUID,
+        request: Request,
+    ) -> dict[str, bool]:
+        actor_uid = await authorize_admin(request, organization_id)
+        try:
+            result = await supabase_client.rpc(
+                "revoke_firebase_org_invite",
+                {
+                    "p_actor_firebase_uid": actor_uid,
+                    "p_organization_id": str(organization_id),
+                    "p_invite_id": str(invite_id),
+                },
+            )
+        except httpx.HTTPStatusError as exc:
+            _raise_database_error(exc)
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            raise HTTPException(status_code=503, detail="Invitation service is temporarily unavailable") from exc
+        if result is not True:
+            raise HTTPException(status_code=503, detail="Invitation service returned an invalid response")
+        return {"revoked": True}
 
     return router
