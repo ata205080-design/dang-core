@@ -394,6 +394,52 @@ def build_firebase_membership_router(*, verifier, memberships, supabase_client) 
         return {"revoked": True}
 
 
+    @router.get("/v1/identity/link/status")
+    async def identity_link_status(request: Request) -> dict[str, bool]:
+        try:
+            firebase_uid = await verifier.verify(_bearer_token(request))
+        except ChatAuthenticationError as exc:
+            raise HTTPException(status_code=401, detail="Firebase ID token is invalid") from exc
+        except ChatAuthenticationUnavailableError as exc:
+            raise HTTPException(status_code=503, detail="Firebase Auth is temporarily unavailable") from exc
+
+        supabase_token = request.headers.get("x-supabase-access-token", "").strip()
+        if not supabase_token or len(supabase_token) > 16_384:
+            raise HTTPException(status_code=401, detail="Supabase access token is required")
+        try:
+            legacy_user = await supabase_client.get_auth_user(supabase_token)
+            supabase_user_id = UUID(legacy_user["id"])
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code in {400, 401, 403}:
+                raise HTTPException(status_code=401, detail="Supabase access token is invalid") from exc
+            raise HTTPException(status_code=503, detail="Supabase Auth is temporarily unavailable") from exc
+        except (httpx.HTTPError, ValueError, TypeError, KeyError) as exc:
+            raise HTTPException(status_code=503, detail="Supabase Auth is temporarily unavailable") from exc
+
+        try:
+            mapped_user_id = await supabase_client.rpc(
+                "resolve_firebase_supabase_user_id",
+                {"p_firebase_uid": firebase_uid},
+            )
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Identity-link status service is temporarily unavailable",
+            ) from exc
+        if mapped_user_id is None:
+            return {"linked": False}
+        try:
+            if isinstance(mapped_user_id, list) and len(mapped_user_id) == 1:
+                row = mapped_user_id[0]
+                mapped_user_id = next(iter(row.values()), None) if isinstance(row, dict) else row
+            mapped_uuid = UUID(str(mapped_user_id))
+        except (TypeError, ValueError, AttributeError) as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Identity-link status service returned an invalid response",
+            ) from exc
+        return {"linked": mapped_uuid == supabase_user_id}
+
     @router.post("/v1/identity/link/challenges", status_code=201)
     async def create_identity_link_challenge(request: Request) -> dict[str, str]:
         try:
