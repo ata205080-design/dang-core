@@ -566,7 +566,8 @@ async def test_identity_link_status_requires_and_verifies_both_identity_proofs()
 
 @pytest.mark.asyncio
 async def test_identity_link_status_returns_false_for_unlinked_or_mismatched_accounts():
-    unlinked_client, unlinked_supabase = make_client(result=None)
+    unlinked_client, unlinked_supabase = make_client()
+    unlinked_supabase.result = None
     mismatched_client, _mismatched_supabase = make_client(
         result="a2430000-0000-4000-8000-000000000099"
     )
