@@ -32,6 +32,11 @@ class FirebaseMemberStatusRequest(BaseModel):
     status: FirebaseMemberStatus
 
 
+class CreateFirebaseInviteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: FirebaseMemberRole
+
+
 class AcceptFirebaseInviteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     token: str = Field(min_length=32, max_length=128)
@@ -160,7 +165,7 @@ def build_firebase_membership_router(*, verifier, memberships, supabase_client) 
     @router.post("/v1/organizations/{organization_id}/invites", status_code=201)
     async def create_invite(
         organization_id: UUID,
-        body: ProvisionFirebaseMemberRequest,
+        body: CreateFirebaseInviteRequest,
         request: Request,
     ) -> dict[str, str]:
         actor_uid = await authorize_admin(request, organization_id)
