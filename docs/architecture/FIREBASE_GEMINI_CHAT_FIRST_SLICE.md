@@ -10,10 +10,10 @@ This slice is intentionally first: Firebase ID-token verification, server-side o
 - `DANG_LLM_GEMINI_API_KEY` (or `GEMINI_API_KEY`): server-side Gemini API key.
 - `DANG_CHAT_GEMINI_MODEL`: Gemini model ID (defaults to `gemini-3.1-flash-lite`).
 
-The client sends only `message` and optional `language`; it cannot choose organization or role. The membership stub is explicitly temporary and process configuration is the source of membership until the new TEXT Firebase UID membership schema is delivered.
+The client sends `message`, optional `language`, and `organization_id` as an organization selector. The selector is not proof of membership and cannot set a role. The server verifies the Firebase ID token, resolves the caller's active membership and role for that selected organization, and rejects requests without an active membership. The temporary membership stub is explicitly development/test-only; production must use the database-backed resolver.
 
 ## Endpoint
-`POST /v1/chat` with `Authorization: Bearer <Firebase ID token>` returns Server-Sent Events:
+`POST /v1/chat` with `Authorization: Bearer <Firebase ID token>` and a JSON body containing `message`, `organization_id`, and optional `language` returns Server-Sent Events:
 - `event: delta` for generated text chunks
 - `event: done` after completion
 - `event: error` for a provider failure after the stream starts
