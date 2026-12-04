@@ -82,6 +82,10 @@ def make_client(*, verifier=None, identity_provider=None, supabase=None):
     async def firebase_native_chat():
         return {"ok": True}
 
+    @app.get("/v1/organizations/{organization_id}/membership-audit")
+    async def firebase_native_membership_audit(organization_id: str):
+        return {"organization_id": organization_id}
+
     return TestClient(app)
 
 
@@ -262,4 +266,22 @@ def test_firebase_native_routes_bypass_optional_dual_token_middleware():
 
     assert response.status_code == 200
     assert response.json() == {"ok": True}
+    assert identity.calls == []
+
+
+def test_firebase_membership_audit_route_bypasses_legacy_dual_token_bridge():
+    identity = IdentityProvider()
+    client = make_client(identity_provider=identity)
+    organization_id = "a1000000-0000-4000-8000-000000000001"
+
+    response = client.get(
+        f"/v1/organizations/{organization_id}/membership-audit",
+        headers={
+            "Authorization": "Bearer valid-firebase-token",
+            "X-Firebase-ID-Token": "valid-firebase-token",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"organization_id": organization_id}
     assert identity.calls == []
