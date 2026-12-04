@@ -9,7 +9,7 @@ Implementation scope: Firebase membership provisioning, invitation lifecycle, ro
 
 ### Database boundary
 
- Migrations: `supabase/migrations/20261204100000_dang_firebase_membership_lifecycle.sql` and `supabase/migrations/20261204170000_dang_firebase_membership_audit_read.sql`
+Migrations: `supabase/migrations/20261204100000_dang_firebase_membership_lifecycle.sql` and `supabase/migrations/20261204170000_dang_firebase_membership_audit_read.sql`
 
 - Adds the optional one-to-one `firebase_users.supabase_user_id` mapping while preserving existing Supabase UUID references.
 - Adds private challenge storage for five-minute, single-use identity-link ceremonies. Only SHA-256 hashes of random challenge tokens are stored.
