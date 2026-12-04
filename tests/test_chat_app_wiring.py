@@ -187,6 +187,7 @@ def test_firebase_membership_lifecycle_routes_mount_without_gemini_chat_key(monk
 
     application = create_app(supabase_client=object())
     assert "/v1/organizations/{organization_id}/membership-audit" in application.openapi()["paths"]
+    assert "/v1/organizations/{organization_id}/members" in application.openapi()["paths"]
     assert any(
         middleware.cls.__name__ == "FirebaseLinkedSessionMiddleware"
         for middleware in application.user_middleware
