@@ -73,7 +73,7 @@ The lifecycle routes mount when the Firebase project is configured; they do not 
 - No migration was applied to the canonical Supabase project.
 - No PR merge or deployment was performed.
 - The reconstructed catalog candidate remains disposable-only; the authoritative deployment baseline is still **NOT READY**.
-- This phase links Firebase UID to the legacy Supabase UUID and binds organization memberships. It does **not** make every existing DANG API Firebase-token-only. Existing Agent, Conversation, Knowledge, Billing, Audio, Privacy, and Approval paths still use Supabase access tokens for their RLS-bound RPCs. No custom Supabase JWT is minted.
+- This phase links Firebase UID to the legacy Supabase UUID and binds organization memberships. An optional `X-Firebase-ID-Token` bridge verifies that the Firebase identity matches the Supabase bearer identity on legacy RLS-bound routes. `DANG_FIREBASE_LINKED_SESSION_REQUIRED=true` enables controlled enforcement after client rollout; it defaults to `false` and uses strict boolean parsing. Firebase-native chat, membership, invitation, identity-link, and audit routes are exempt. Existing Agent, Conversation, Knowledge, Billing, Audio, Privacy, and Approval paths still use Supabase access tokens for their RLS-bound RPCs; no custom Supabase JWT is minted.
 - Invitation email delivery and client UI are not included; the API returns the raw one-time invitation token once.
 - Real Firebase Auth emulator and production-credential smoke tests remain separate acceptance gates.
 
