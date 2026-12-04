@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     dang_environment: Literal["development", "test", "staging", "production"] = "production"
     dang_firebase_project_id: str = ""
     dang_firebase_check_revoked: bool = True
+    dang_firebase_linked_session_required: bool = False
     dang_chat_memberships_json: str = "{}"
     dang_chat_allow_environment_memberships: bool = False
     dang_chat_gemini_model: str = "gemini-3.8-flash"
@@ -284,6 +285,7 @@ class Settings(BaseSettings):
         "dang_audio_enabled",
         "dang_chat_allow_in_memory_quota",
         "dang_firebase_check_revoked",
+        "dang_firebase_linked_session_required",
         "dang_celery_enabled",
         "dang_operation_worker_enabled",
         "dang_operation_scheduler_enabled",
