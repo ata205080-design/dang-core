@@ -227,3 +227,18 @@ def test_linked_session_fails_closed_when_supabase_auth_is_unavailable():
     )
 
     assert response.status_code == 503
+
+
+def test_linked_session_rejects_invalid_supabase_token():
+    client = make_client()
+
+    response = client.get(
+        "/protected",
+        headers={
+            "Authorization": "Bearer invalid-supabase-token",
+            "X-Firebase-ID-Token": "valid-firebase-token",
+        },
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Supabase access token is invalid"
