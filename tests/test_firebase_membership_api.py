@@ -376,7 +376,7 @@ async def test_membership_audit_rejects_out_of_range_pagination():
 
 @pytest.mark.asyncio
 async def test_membership_audit_rejects_invalid_database_shape():
-    client, supabase = make_client(result={"unexpected": "object"})
+    client, _supabase = make_client(result={"unexpected": "object"})
     async with client:
         response = await client.get(
             f"/v1/organizations/{ORG}/membership-audit",
