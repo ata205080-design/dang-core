@@ -542,6 +542,68 @@ begin
 end
 $firebase_member_directory$;
 
+
+do $firebase_invite_directory$
+declare
+    v_org uuid := 'a2430000-0000-4000-8000-000000000100';
+    v_rows integer;
+begin
+    perform set_config('request.jwt.claim.role', 'service_role', true);
+
+    select count(*) into v_rows
+      from public.list_firebase_org_invites(
+          'phase243-owner', v_org, 100, 0
+      );
+    if v_rows < 2 then
+        raise exception 'Owner invitation directory did not return expected invitations';
+    end if;
+
+    if exists (
+        select 1
+          from public.list_firebase_org_invites(
+              'phase243-owner', v_org, 100, 0
+          ) as invite_row
+         where to_jsonb(invite_row) ? 'token_hash'
+    ) then
+        raise exception 'Invitation directory exposed a token hash';
+    end if;
+
+    begin
+        perform * from public.list_firebase_org_invites(
+            'phase243-target', v_org, 50, 0
+        );
+        raise exception 'Non-admin member read the invitation directory';
+    exception when insufficient_privilege then
+        null;
+    end;
+
+    begin
+        perform * from public.list_firebase_org_invites(
+            'phase243-owner', v_org, 101, 0
+        );
+        raise exception 'Invitation directory accepted a page size above 100';
+    exception when invalid_parameter_value then
+        null;
+    end;
+
+    if has_function_privilege(
+        'anon',
+        'public.list_firebase_org_invites(text,uuid,integer,integer)',
+        'EXECUTE'
+    ) or has_function_privilege(
+        'authenticated',
+        'public.list_firebase_org_invites(text,uuid,integer,integer)',
+        'EXECUTE'
+    ) or not has_function_privilege(
+        'service_role',
+        'public.list_firebase_org_invites(text,uuid,integer,integer)',
+        'EXECUTE'
+    ) then
+        raise exception 'Firebase invitation directory RPC grants are not service_role-only';
+    end if;
+end
+$firebase_invite_directory$;
+
 rollback;
 
 select 'Firebase membership lifecycle contract passed' as result;
