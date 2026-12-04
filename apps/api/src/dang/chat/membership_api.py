@@ -267,6 +267,38 @@ def build_firebase_membership_router(*, verifier, memberships, supabase_client) 
             raise HTTPException(status_code=503, detail="Membership service returned an invalid response") from exc
         return {"membership_id": normalized_id, "role": body.role}
 
+    @router.get("/v1/organizations/{organization_id}/invites")
+    async def list_firebase_invites(
+        organization_id: UUID,
+        request: Request,
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0, le=10000),
+    ) -> list[dict[str, object]]:
+        actor_uid = await authorize_admin(request, organization_id)
+        try:
+            rows = await supabase_client.rpc(
+                "list_firebase_org_invites",
+                {
+                    "p_actor_firebase_uid": actor_uid,
+                    "p_organization_id": str(organization_id),
+                    "p_limit": limit,
+                    "p_offset": offset,
+                },
+            )
+        except httpx.HTTPStatusError as exc:
+            _raise_database_error(exc)
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            raise HTTPException(
+                status_code=503,
+                detail="Invitation directory service is temporarily unavailable",
+            ) from exc
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise HTTPException(
+                status_code=503,
+                detail="Invitation directory service returned an invalid response",
+            )
+        return rows
+
     @router.post("/v1/organizations/{organization_id}/invites", status_code=201)
     async def create_invite(
         organization_id: UUID,
