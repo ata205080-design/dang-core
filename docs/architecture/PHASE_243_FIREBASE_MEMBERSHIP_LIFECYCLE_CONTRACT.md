@@ -65,8 +65,8 @@ The lifecycle routes mount when the Firebase project is configured; they do not 
 - `tests/test_firebase_membership_api.py`: audit endpoint authorization, pagination bounds, and invalid database response handling.
 - `tests/test_firebase_linked_session_middleware.py`: optional dual-token legacy session verification, Firebase-native route exemptions, and fail-closed behavior.
 - `supabase/tests/firebase_membership_lifecycle.sql`: owner/admin audit access, non-admin denial, pagination bounds, and service-role-only grants.
-- Python Quality run `47387470624` on code commit `bdb5f5343269b8e33ab4268878433517ee813374`: 1,234 Python tests passed, Ruff passed, SQL migration contracts passed, Firebase lifecycle and concurrency tests passed, SECURITY DEFINER ownership/search_path/ACL audit passed, and feature-table RLS/anon/PUBLIC privilege audit passed.
-- Clean Install Baseline Candidate run `47387470768` on the same code commit: candidate replay, schema parity, Firebase expansion/lifecycle migrations, lifecycle SQL tests, and concurrent invite redemption passed.
+- Python Quality run `47389872193` on code commit `ebcf47f8fbab6b63b1566a22303e9f008890ffb5`: 1,250 Python tests passed, Ruff passed, Firebase expansion/lifecycle/audit-read migrations and SQL contracts passed, invitation concurrency passed, all 69 SECURITY DEFINER ownership/search_path/ACL checks passed, and feature-table RLS/anon/PUBLIC privilege audit passed.
+- Clean Install Baseline Candidate run `47389873535` on the same code commit: disposable candidate replay, schema parity, all three Firebase migrations, membership lifecycle/audit SQL tests, and concurrent invite redemption passed.
 
 ## Explicit non-goals and remaining gates
 
