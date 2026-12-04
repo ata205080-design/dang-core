@@ -473,3 +473,13 @@ def test_firebase_linked_session_rollout_gate_rejects_ambiguous_values(
     monkeypatch.setenv("DANG_FIREBASE_LINKED_SESSION_REQUIRED", value)
     with pytest.raises(ValueError):
         get_settings()
+
+
+def test_linked_session_enforcement_requires_firebase_project_id() -> None:
+    settings = Settings(dang_firebase_linked_session_required=True)
+
+    with pytest.raises(
+        ValueError,
+        match="DANG_FIREBASE_LINKED_SESSION_REQUIRED requires DANG_FIREBASE_PROJECT_ID",
+    ):
+        settings.validate_runtime_requirements(require_supabase=False)
