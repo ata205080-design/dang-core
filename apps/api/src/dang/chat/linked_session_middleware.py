@@ -49,7 +49,7 @@ class FirebaseLinkedSessionMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         path = request.url.path
         firebase_native_route = (
-            path == "/v1/chat"
+            path in {"/v1/chat", "/v1/health"}
             or path in {
                 "/v1/identity/link/challenges",
                 "/v1/identity/link/complete",
