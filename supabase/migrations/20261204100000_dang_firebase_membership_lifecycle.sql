@@ -17,10 +17,11 @@ create table public.firebase_membership_events (
         check (char_length(actor_firebase_uid) between 1 and 128
                and actor_firebase_uid = btrim(actor_firebase_uid)
                and actor_firebase_uid !~ '[[:cntrl:]]'),
-    target_firebase_uid text not null
-        check (char_length(target_firebase_uid) between 1 and 128
+    target_firebase_uid text
+        check (target_firebase_uid is null or (
+               char_length(target_firebase_uid) between 1 and 128
                and target_firebase_uid = btrim(target_firebase_uid)
-               and target_firebase_uid !~ '[[:cntrl:]]'),
+               and target_firebase_uid !~ '[[:cntrl:]]')),
     action text not null check (action in ('provisioned', 'suspended', 'reactivated', 'revoked')),
     previous_status text,
     new_status text not null check (new_status in ('active', 'suspended', 'revoked')),
@@ -40,7 +41,7 @@ alter table public.firebase_membership_events
     drop constraint if exists firebase_membership_events_action_check;
 alter table public.firebase_membership_events
     add constraint firebase_membership_events_action_check
-    check (action in ('provisioned', 'invited', 'suspended', 'reactivated', 'revoked'));
+    check (action in ('provisioned', 'invited', 'invite_revoked', 'suspended', 'reactivated', 'revoked'));
 
 create table public.firebase_membership_invites (
     id uuid primary key default gen_random_uuid(),
@@ -605,6 +606,7 @@ declare
     v_invite public.firebase_membership_invites%rowtype;
     v_creator_role text;
     v_member_id uuid;
+    v_member_status text;
     v_organization_id uuid;
 begin
     if auth.role() is distinct from 'service_role' then
@@ -896,13 +898,15 @@ commit;
 
     if v_invite.accepted_at is not null then
         if v_invite.accepted_by_firebase_uid = p_firebase_uid then
-            select id into v_member_id
+            select id, status into v_member_id, v_member_status
               from public.organization_members
              where organization_id = v_invite.organization_id
                and firebase_uid = p_firebase_uid;
-            if v_member_id is not null then
+            if v_member_id is not null and v_member_status = 'active' then
                 return v_member_id;
             end if;
+            raise exception 'Invitation was already accepted; membership is not active'
+                using errcode = '23514';
         end if;
         raise exception 'Invitation has already been consumed' using errcode = '23505';
     end if;
@@ -1018,6 +1022,13 @@ begin
         update public.firebase_membership_invites
            set revoked_at = now()
          where id = p_invite_id;
+        insert into public.firebase_membership_events (
+            organization_id, actor_firebase_uid, target_firebase_uid,
+            action, previous_status, new_status, assigned_role
+        ) values (
+            p_organization_id, p_actor_firebase_uid, null,
+            'invite_revoked', null, 'revoked', v_invite.role
+        );
     end if;
     return true;
 end;
