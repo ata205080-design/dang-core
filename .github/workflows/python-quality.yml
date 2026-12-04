@@ -240,6 +240,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202160000_dang_google_play_rtdn_binding_lookup.sql
       - name: Apply Firebase UID membership expansion migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261203180000_dang_firebase_uid_membership_expansion.sql
+      - name: Apply Firebase membership lifecycle migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261204100000_dang_firebase_membership_lifecycle.sql
+      - name: Test Firebase membership provisioning, invitation and lifecycle contracts
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/firebase_membership_lifecycle.sql
       - name: Test Firebase UID membership and RLS boundary
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/firebase_uid_membership.sql
       - name: Audit SECURITY DEFINER ownership and effective grants
