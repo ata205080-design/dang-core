@@ -28,8 +28,10 @@ create table public.firebase_membership_events (
                char_length(target_firebase_uid) between 1 and 128
                and target_firebase_uid = btrim(target_firebase_uid)
                and target_firebase_uid !~ '[[:cntrl:]]')),
-    action text not null check (action in ('provisioned', 'invited', 'invite_revoked', 'identity_linked', 'suspended', 'reactivated', 'revoked')),
+    action text not null check (action in ('provisioned', 'invited', 'invite_revoked', 'identity_linked', 'role_changed', 'suspended', 'reactivated', 'revoked')),
     previous_status text,
+    previous_role text,
+    new_role text,
     new_status text not null check (new_status in ('active', 'suspended', 'revoked')),
     assigned_role text not null
         check (assigned_role = any (array['owner'::text, 'admin'::text, 'manager'::text, 'operator'::text, 'viewer'::text])),
@@ -178,6 +180,109 @@ begin
     ) values (
         p_organization_id, p_actor_firebase_uid, p_target_firebase_uid,
         'provisioned', null, 'active', p_role
+    );
+
+    return v_member_id;
+end;
+$function$;
+
+
+create or replace function public.set_firebase_org_member_role(
+    p_actor_firebase_uid text,
+    p_organization_id uuid,
+    p_target_firebase_uid text,
+    p_new_role text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+    v_actor_role text;
+    v_member_id uuid;
+    v_target_role text;
+    v_target_status text;
+    v_active_owner_count bigint;
+begin
+    if auth.role() is distinct from 'service_role' then
+        raise exception 'Service role is required' using errcode = '42501';
+    end if;
+    if p_actor_firebase_uid is null or p_actor_firebase_uid = ''
+       or char_length(p_actor_firebase_uid) > 128
+       or p_actor_firebase_uid <> btrim(p_actor_firebase_uid)
+       or p_actor_firebase_uid ~ '[[:cntrl:]]'
+       or p_target_firebase_uid is null or p_target_firebase_uid = ''
+       or char_length(p_target_firebase_uid) > 128
+       or p_target_firebase_uid <> btrim(p_target_firebase_uid)
+       or p_target_firebase_uid ~ '[[:cntrl:]]'
+       or p_organization_id is null
+       or p_new_role is null or p_new_role not in ('admin', 'manager', 'operator', 'viewer') then
+        raise exception 'Invalid Firebase role-change input' using errcode = '22023';
+    end if;
+    if p_actor_firebase_uid = p_target_firebase_uid then
+        raise exception 'Self role changes are not permitted' using errcode = '42501';
+    end if;
+
+    perform 1 from public.organizations
+     where id = p_organization_id and status = 'active'
+     for update;
+    if not found then
+        raise exception 'Active organization not found' using errcode = 'P0002';
+    end if;
+
+    select role into v_actor_role
+      from public.organization_members
+     where organization_id = p_organization_id
+       and firebase_uid = p_actor_firebase_uid
+       and status = 'active'
+     for update;
+    if v_actor_role is null or v_actor_role not in ('owner', 'admin') then
+        raise exception 'Active owner or admin membership is required' using errcode = '42501';
+    end if;
+
+    select id, role, status
+      into v_member_id, v_target_role, v_target_status
+      from public.organization_members
+     where organization_id = p_organization_id
+       and firebase_uid = p_target_firebase_uid
+     for update;
+    if v_member_id is null then
+        raise exception 'Firebase membership not found' using errcode = 'P0002';
+    end if;
+    if v_target_status = 'revoked' then
+        raise exception 'Revoked membership role is immutable' using errcode = '23514';
+    end if;
+    if v_actor_role = 'admin'
+       and (v_target_role in ('owner', 'admin') or p_new_role = 'admin') then
+        raise exception 'Admins cannot modify owner/admin roles or grant admin'
+            using errcode = '42501';
+    end if;
+    if v_target_role = p_new_role then
+        return v_member_id;
+    end if;
+    if v_target_role = 'owner' then
+        select count(*) into v_active_owner_count
+          from public.organization_members
+         where organization_id = p_organization_id
+           and role = 'owner'
+           and status = 'active';
+        if v_active_owner_count <= 1 then
+            raise exception 'The last active owner cannot be demoted'
+                using errcode = '23514';
+        end if;
+    end if;
+
+    update public.organization_members
+       set role = p_new_role
+     where id = v_member_id;
+
+    insert into public.firebase_membership_events (
+        organization_id, actor_firebase_uid, target_firebase_uid,
+        action, previous_status, new_status, previous_role, new_role, assigned_role
+    ) values (
+        p_organization_id, p_actor_firebase_uid, p_target_firebase_uid,
+        'role_changed', v_target_status, v_target_status, v_target_role, p_new_role, p_new_role
     );
 
     return v_member_id;
@@ -761,6 +866,8 @@ revoke all on function public.create_firebase_identity_link_challenge(text, uuid
     from public, anon, authenticated, service_role;
 revoke all on function public.complete_firebase_identity_link(text, text)
     from public, anon, authenticated, service_role;
+revoke all on function public.set_firebase_org_member_role(text, uuid, text, text)
+    from public, anon, authenticated, service_role;
 revoke all on function public.set_firebase_org_member_status(text, uuid, text, text)
     from public, anon, authenticated, service_role;
 revoke all on function public.create_firebase_org_invite(text, uuid, text, text, timestamptz)
@@ -774,6 +881,8 @@ grant execute on function public.create_firebase_identity_link_challenge(text, u
 grant execute on function public.complete_firebase_identity_link(text, text)
     to service_role;
 grant execute on function public.provision_firebase_org_member(text, uuid, text, text)
+    to service_role;
+grant execute on function public.set_firebase_org_member_role(text, uuid, text, text)
     to service_role;
 grant execute on function public.set_firebase_org_member_status(text, uuid, text, text)
     to service_role;
