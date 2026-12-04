@@ -208,3 +208,19 @@ def test_firebase_membership_lifecycle_routes_mount_without_gemini_chat_key(monk
     assert challenge_response.status_code == 401
     assert member_response.status_code == 401
     assert chat_response.status_code == 404
+
+
+def test_firebase_linked_session_rollout_setting_is_wired_to_middleware(monkeypatch):
+    settings = Settings()
+    settings.dang_firebase_project_id = "dang-test-firebase"
+    settings.dang_firebase_linked_session_required = True
+    monkeypatch.setattr("dang.app.get_settings", lambda: settings)
+
+    application = create_app(supabase_client=object())
+
+    middleware = next(
+        item
+        for item in application.user_middleware
+        if item.cls.__name__ == "FirebaseLinkedSessionMiddleware"
+    )
+    assert middleware.options["require_linked_session"] is True
