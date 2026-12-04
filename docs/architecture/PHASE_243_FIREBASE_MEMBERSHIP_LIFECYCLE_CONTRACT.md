@@ -50,6 +50,7 @@ Module: `apps/api/src/dang/chat/membership_api.py`
 - `POST /v1/organizations/{organization_id}/invites`
 - `POST /v1/organizations/invitations/accept`
 - `DELETE /v1/organizations/{organization_id}/invites/{invite_id}`
+- `GET /v1/identity/link/status` — dual-proof check returning only whether the Firebase and Supabase identities are linked
 - `POST /v1/identity/link/challenges` — Firebase bearer plus `X-Supabase-Access-Token`
 - `POST /v1/identity/link/complete` — Firebase bearer plus one-time challenge
 - `GET /v1/organizations/{organization_id}/members` — owner/admin-only Firebase member directory, bounded pagination (1–100 rows, offset capped at 10,000); unlinked legacy UUID rows are not exposed
