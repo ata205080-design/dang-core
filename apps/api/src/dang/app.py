@@ -17,6 +17,7 @@ from dang.chat.auth import (
 )
 from dang.chat.gemini_stream import GeminiSSEClient
 from dang.chat.membership_api import build_firebase_membership_router
+from dang.chat.linked_session_middleware import FirebaseLinkedSessionMiddleware
 from dang.chat.quota import RedisChatQuota
 from dang.conversations.runtime_factory import build_conversation_memory_service
 from dang.conversations.service import ConversationMemoryService
@@ -251,6 +252,13 @@ def create_app(
         redoc_url=None,
         lifespan=lifespan,
     )
+    if firebase_verifier is not None:
+        application.add_middleware(
+            FirebaseLinkedSessionMiddleware,
+            verifier=firebase_verifier,
+            identity_provider=identity_provider,
+            supabase_client=supabase_client,
+        )
     application.add_middleware(RequestContextMiddleware)
     application.state.settings = settings
     application.state.supabase_rest = supabase_client
