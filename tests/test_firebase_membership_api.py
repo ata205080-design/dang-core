@@ -37,6 +37,15 @@ class Supabase:
         self.result = result or str(MEMBER)
         self.error = error
         self.calls = []
+        self.auth_tokens = []
+
+    async def get_auth_user(self, access_token):
+        self.auth_tokens.append(access_token)
+        if access_token != "valid-supabase-token":
+            request = httpx.Request("GET", "https://example.supabase.co/auth/v1/user")
+            response = httpx.Response(401, request=request)
+            raise httpx.HTTPStatusError("invalid token", request=request, response=response)
+        return {"id": "a2430000-0000-4000-8000-000000000001"}
 
     async def rpc(self, name, payload):
         self.calls.append((name, payload))
@@ -231,3 +240,73 @@ async def test_revoke_invite_requires_admin_and_calls_transactional_rpc():
     assert response.json() == {"revoked": True}
     assert supabase.calls[0][0] == "revoke_firebase_org_invite"
     assert supabase.calls[0][1]["p_actor_firebase_uid"] == "verified-actor-uid"
+
+
+@pytest.mark.asyncio
+async def test_identity_link_challenge_requires_and_verifies_both_identity_tokens():
+    client, supabase = make_client()
+    async with client:
+        response = await client.post(
+            "/v1/identity/link/challenges",
+            headers={
+                "Authorization": "Bearer valid-token",
+                "X-Supabase-Access-Token": "valid-supabase-token",
+            },
+        )
+
+    assert response.status_code == 201
+    payload = response.json()
+    assert len(payload["challenge"]) >= 32
+    assert supabase.auth_tokens == ["valid-supabase-token"]
+    assert supabase.calls[0][0] == "create_firebase_identity_link_challenge"
+    assert supabase.calls[0][1]["p_firebase_uid"] == "verified-actor-uid"
+    assert supabase.calls[0][1]["p_supabase_user_id"] == "a2430000-0000-4000-8000-000000000001"
+    assert "p_token_hash" in supabase.calls[0][1]
+    assert payload["challenge"] not in str(supabase.calls[0][1])
+
+
+@pytest.mark.asyncio
+async def test_identity_link_challenge_rejects_missing_or_invalid_supabase_proof():
+    client, supabase = make_client()
+    async with client:
+        missing = await client.post(
+            "/v1/identity/link/challenges",
+            headers={"Authorization": "Bearer valid-token"},
+        )
+        invalid = await client.post(
+            "/v1/identity/link/challenges",
+            headers={
+                "Authorization": "Bearer valid-token",
+                "X-Supabase-Access-Token": "invalid-supabase-token",
+            },
+        )
+
+    assert missing.status_code == 401
+    assert invalid.status_code == 401
+    assert supabase.calls == []
+
+
+@pytest.mark.asyncio
+async def test_identity_link_completion_hashes_challenge_and_uses_verified_firebase_uid():
+    import hashlib
+
+    client, supabase = make_client(result=2)
+    challenge = "single-use-link-challenge-code-123456"
+    async with client:
+        response = await client.post(
+            "/v1/identity/link/complete",
+            headers={"Authorization": "Bearer valid-token"},
+            json={"token": challenge},
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {"linked_memberships": 2, "status": "linked"}
+    assert supabase.calls == [
+        (
+            "complete_firebase_identity_link",
+            {
+                "p_firebase_uid": "verified-actor-uid",
+                "p_token_hash": hashlib.sha256(challenge.encode("utf-8")).hexdigest(),
+            },
+        )
+    ]
