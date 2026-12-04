@@ -384,3 +384,16 @@ async def test_membership_audit_rejects_invalid_database_shape():
         )
 
     assert response.status_code == 503
+
+
+@pytest.mark.asyncio
+async def test_membership_audit_rejects_non_admin_before_database_read():
+    client, supabase = make_client(role="operator", result=[])
+    async with client:
+        response = await client.get(
+            f"/v1/organizations/{ORG}/membership-audit",
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+    assert response.status_code == 403
+    assert supabase.calls == []
