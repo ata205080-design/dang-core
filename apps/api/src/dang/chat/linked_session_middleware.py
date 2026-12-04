@@ -44,6 +44,17 @@ class FirebaseLinkedSessionMiddleware(BaseHTTPMiddleware):
         request: Request,
         call_next: RequestResponseEndpoint,
     ) -> Response:
+        path = request.url.path
+        firebase_native_route = (
+            path == "/v1/chat"
+            or path.startswith("/v1/identity/link/")
+            or path == "/v1/organizations/invitations/accept"
+            or "/members" in path
+            or "/invites" in path
+        )
+        if firebase_native_route:
+            return await call_next(request)
+
         firebase_token = request.headers.get("x-firebase-id-token")
         if firebase_token is None:
             return await call_next(request)
