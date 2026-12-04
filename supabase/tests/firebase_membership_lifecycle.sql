@@ -195,6 +195,17 @@ begin
     if not public.revoke_firebase_org_invite('phase243-owner', v_org, v_invite) then
         raise exception 'Invite revocation did not report success';
     end if;
+    if not exists (
+        select 1 from public.firebase_membership_events
+         where invite_id = v_invite and action = 'invite_created'
+           and new_status = 'pending'
+    ) or not exists (
+        select 1 from public.firebase_membership_events
+         where invite_id = v_invite and action = 'invite_revoked'
+           and previous_status = 'pending' and new_status = 'revoked'
+    ) then
+        raise exception 'Invitation creation/revocation audit trail is incomplete';
+    end if;
     begin
         perform public.accept_firebase_org_invite(repeat('b', 64), 'phase243-revoked-invitee');
         raise exception 'A revoked invitation was accepted';
@@ -230,6 +241,13 @@ begin
        and target_firebase_uid = 'phase243-invitee';
     if v_count <> 1 then
         raise exception 'Invitation acceptance audit event is missing or duplicated';
+    end if;
+    if not exists (
+        select 1 from public.firebase_membership_events
+         where invite_id = v_invite and action = 'invited'
+           and previous_status = 'pending' and new_status = 'active'
+    ) then
+        raise exception 'Invitation acceptance is not bound to its audit event';
     end if;
 
     if has_function_privilege(
