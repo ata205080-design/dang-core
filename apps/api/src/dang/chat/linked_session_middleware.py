@@ -53,6 +53,7 @@ class FirebaseLinkedSessionMiddleware(BaseHTTPMiddleware):
             or path in {
                 "/v1/identity/link/challenges",
                 "/v1/identity/link/complete",
+                "/v1/identity/link/status",
                 "/v1/organizations/invitations/accept",
             }
             or re.fullmatch(
