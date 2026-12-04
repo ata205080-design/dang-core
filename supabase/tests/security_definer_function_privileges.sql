@@ -74,8 +74,8 @@ begin
             has_function_privilege('service_role', v_function.oid, 'EXECUTE');
     end loop;
 
-    if v_count <> 59 then
-        raise exception 'Expected 59 application SECURITY DEFINER functions, found %', v_count;
+    if v_count <> 67 then
+        raise exception 'Expected 67 application SECURITY DEFINER functions, found %', v_count;
     end if;
 
     raise notice 'Verified % application SECURITY DEFINER functions: owner, search_path, anon and PUBLIC ACLs.',
@@ -101,6 +101,14 @@ begin
             ('private.has_firebase_org_role(text, uuid, text[])', false, false),
             ('private.is_firebase_org_member(text, uuid)', false, false),
             ('public.resolve_firebase_chat_membership(text, uuid)', true, false),
+            ('public.provision_firebase_org_member(text, uuid, text, text)', true, false),
+            ('public.set_firebase_org_member_role(text, uuid, text, text)', true, false),
+            ('public.set_firebase_org_member_status(text, uuid, text, text)', true, false),
+            ('public.create_firebase_org_invite(text, uuid, text, text, timestamp with time zone)', true, false),
+            ('public.accept_firebase_org_invite(text, text)', true, false),
+            ('public.revoke_firebase_org_invite(text, uuid, uuid)', true, false),
+            ('public.create_firebase_identity_link_challenge(text, uuid, text, timestamp with time zone)', true, false),
+            ('public.complete_firebase_identity_link(text, text)', true, false),
             ('public.accept_agent_operation(uuid, uuid, text, text, smallint, text, text, jsonb, integer)', true, false),
             ('public.append_agent_assistant_message(uuid, uuid, uuid, uuid, text)', true, false),
             ('public.append_agent_message(uuid, uuid, uuid, text, text)', false, true),
@@ -178,7 +186,7 @@ begin
         end if;
     end loop;
 
-    raise notice 'Verified effective service_role/authenticated grants for all 59 SECURITY DEFINER functions.';
+    raise notice 'Verified effective service_role/authenticated grants for all 67 SECURITY DEFINER functions.';
 end;
 $trusted_rpc_acl$;
 
