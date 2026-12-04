@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from uuid import UUID
 
 import httpx
@@ -49,11 +50,20 @@ class FirebaseLinkedSessionMiddleware(BaseHTTPMiddleware):
         path = request.url.path
         firebase_native_route = (
             path == "/v1/chat"
-            or path.startswith("/v1/identity/link/")
-            or path == "/v1/organizations/invitations/accept"
-            or "/members" in path
-            or "/invites" in path
-            or path.endswith("/membership-audit")
+            or path in {
+                "/v1/identity/link/challenges",
+                "/v1/identity/link/complete",
+                "/v1/organizations/invitations/accept",
+            }
+            or re.fullmatch(
+                r"/v1/organizations/[^/]+/members(?:/[^/]+(?:/role)?)?",
+                path,
+            )
+            is not None
+            or re.fullmatch(r"/v1/organizations/[^/]+/invites(?:/[^/]+)?", path)
+            is not None
+            or re.fullmatch(r"/v1/organizations/[^/]+/membership-audit", path)
+            is not None
         )
         if firebase_native_route:
             return await call_next(request)
