@@ -58,13 +58,14 @@ class Supabase:
         return self.mapping
 
 
-def make_client(*, verifier=None, identity_provider=None, supabase=None):
+def make_client(*, verifier=None, identity_provider=None, supabase=None, require_linked_session=False):
     app = FastAPI()
     app.add_middleware(
         FirebaseLinkedSessionMiddleware,
         verifier=verifier or Verifier(),
         identity_provider=identity_provider or IdentityProvider(),
         supabase_client=supabase or Supabase(),
+        require_linked_session=require_linked_session,
     )
 
     @app.get("/protected")
@@ -285,3 +286,35 @@ def test_firebase_membership_audit_route_bypasses_legacy_dual_token_bridge():
     assert response.status_code == 200
     assert response.json() == {"organization_id": organization_id}
     assert identity.calls == []
+
+
+def test_linked_session_rollout_gate_rejects_legacy_only_requests():
+    identity = IdentityProvider()
+    client = make_client(
+        identity_provider=identity,
+        require_linked_session=True,
+    )
+
+    response = client.get(
+        "/protected",
+        headers={"Authorization": "Bearer valid-supabase-token"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "A linked Firebase ID token is required"
+    assert identity.calls == []
+
+
+def test_linked_session_rollout_gate_accepts_matching_dual_identity():
+    client = make_client(require_linked_session=True)
+
+    response = client.get(
+        "/protected",
+        headers={
+            "Authorization": "Bearer valid-supabase-token",
+            "X-Firebase-ID-Token": "valid-firebase-token",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["firebase_uid"] == "linked-firebase-uid"
