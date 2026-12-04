@@ -32,6 +32,11 @@ class FirebaseMemberStatusRequest(BaseModel):
     status: FirebaseMemberStatus
 
 
+class SetFirebaseMemberRoleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    role: FirebaseMemberRole
+
+
 class CreateFirebaseInviteRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     role: FirebaseMemberRole
@@ -161,6 +166,42 @@ def build_firebase_membership_router(*, verifier, memberships, supabase_client) 
             raise HTTPException(status_code=503, detail="Membership service returned an invalid response") from exc
         return {"membership_id": normalized_id, "status": body.status}
 
+
+
+    @router.patch("/v1/organizations/{organization_id}/members/{firebase_uid}/role")
+    async def update_member_role(
+        organization_id: UUID,
+        firebase_uid: str,
+        body: SetFirebaseMemberRoleRequest,
+        request: Request,
+    ) -> dict[str, str]:
+        actor_uid = await authorize_admin(request, organization_id)
+        if (
+            not firebase_uid
+            or firebase_uid.strip() != firebase_uid
+            or len(firebase_uid) > 128
+            or any(ord(char) < 32 or ord(char) == 127 for char in firebase_uid)
+        ):
+            raise HTTPException(status_code=422, detail="Firebase UID is invalid")
+        try:
+            member_id = await supabase_client.rpc(
+                "set_firebase_org_member_role",
+                {
+                    "p_actor_firebase_uid": actor_uid,
+                    "p_organization_id": str(organization_id),
+                    "p_target_firebase_uid": firebase_uid,
+                    "p_new_role": body.role,
+                },
+            )
+        except httpx.HTTPStatusError as exc:
+            _raise_database_error(exc)
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            raise HTTPException(status_code=503, detail="Membership service is temporarily unavailable") from exc
+        try:
+            normalized_id = str(UUID(member_id))
+        except (TypeError, ValueError, AttributeError) as exc:
+            raise HTTPException(status_code=503, detail="Membership service returned an invalid response") from exc
+        return {"membership_id": normalized_id, "role": body.role}
 
     @router.post("/v1/organizations/{organization_id}/invites", status_code=201)
     async def create_invite(
