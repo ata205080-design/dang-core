@@ -335,3 +335,52 @@ async def test_role_update_uses_verified_actor_and_transactional_rpc():
             },
         )
     ]
+
+
+@pytest.mark.asyncio
+async def test_membership_audit_requires_admin_and_uses_bounded_pagination():
+    client, supabase = make_client(result=[{"id": "event-1", "action": "provisioned"}])
+    async with client:
+        response = await client.get(
+            f"/v1/organizations/{ORG}/membership-audit?limit=25&offset=50",
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+    assert response.status_code == 200
+    assert response.json() == [{"id": "event-1", "action": "provisioned"}]
+    assert supabase.calls == [
+        (
+            "list_firebase_membership_events",
+            {
+                "p_actor_firebase_uid": "verified-actor-uid",
+                "p_organization_id": str(ORG),
+                "p_limit": 25,
+                "p_offset": 50,
+            },
+        )
+    ]
+
+
+@pytest.mark.asyncio
+async def test_membership_audit_rejects_out_of_range_pagination():
+    client, supabase = make_client(result=[])
+    async with client:
+        response = await client.get(
+            f"/v1/organizations/{ORG}/membership-audit?limit=101",
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+    assert response.status_code == 422
+    assert supabase.calls == []
+
+
+@pytest.mark.asyncio
+async def test_membership_audit_rejects_invalid_database_shape():
+    client, supabase = make_client(result={"unexpected": "object"})
+    async with client:
+        response = await client.get(
+            f"/v1/organizations/{ORG}/membership-audit",
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+    assert response.status_code == 503
