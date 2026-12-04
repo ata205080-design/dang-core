@@ -328,6 +328,46 @@ begin
         null;
     end;
 
+    perform public.set_firebase_org_member_role(
+        'phase243-owner', v_org, 'phase243-linked-firebase-uid', 'admin'
+    );
+    begin
+        perform public.set_firebase_org_member_role(
+            'phase243-admin', v_org, 'phase243-linked-firebase-uid', 'viewer'
+        );
+        raise exception 'Admin changed an admin membership';
+    exception when insufficient_privilege then
+        null;
+    end;
+    perform public.set_firebase_org_member_role(
+        'phase243-owner', v_org, 'phase243-linked-firebase-uid', 'viewer'
+    );
+    begin
+        perform public.set_firebase_org_member_role(
+            'phase243-admin', v_org, 'phase243-linked-firebase-uid', 'admin'
+        );
+        raise exception 'Admin promoted a member to admin';
+    exception when insufficient_privilege then
+        null;
+    end;
+    begin
+        perform public.set_firebase_org_member_role(
+            'phase243-owner', v_org, 'phase243-owner', 'viewer'
+        );
+        raise exception 'Last active owner was demoted';
+    exception when check_violation then
+        null;
+    end;
+
+    select count(*) into v_linked_count
+      from public.firebase_membership_events
+     where organization_id = v_org
+       and action = 'role_changed'
+       and target_firebase_uid = 'phase243-linked-firebase-uid';
+    if v_linked_count <> 2 then
+        raise exception 'Role-change audit events are missing or duplicated';
+    end if;
+
     select count(*) into v_linked_count
       from public.firebase_membership_events
      where organization_id = v_org
