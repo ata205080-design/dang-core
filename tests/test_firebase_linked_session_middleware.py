@@ -87,6 +87,10 @@ def make_client(*, verifier=None, identity_provider=None, supabase=None, require
     async def health():
         return {"status": "ok"}
 
+    @app.get("/v1/identity/link/status")
+    async def identity_link_status():
+        return {"linked": False}
+
     @app.get("/v1/organizations/{organization_id}/membership-audit")
     async def firebase_native_membership_audit(organization_id: str):
         return {"organization_id": organization_id}
@@ -347,3 +351,20 @@ def test_health_endpoint_remains_public_when_linked_session_enforcement_is_enabl
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_identity_link_status_route_is_exempt_from_legacy_session_gate():
+    identity = IdentityProvider()
+    client = make_client(
+        identity_provider=identity,
+        require_linked_session=True,
+    )
+
+    response = client.get(
+        "/v1/identity/link/status",
+        headers={"Authorization": "Bearer valid-firebase-token"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"linked": False}
+    assert identity.calls == []
