@@ -167,3 +167,67 @@ async def test_membership_admin_api_maps_last_owner_conflict():
 
     assert result.status_code == 409
     assert result.json()["detail"] == "Membership state conflicts with the requested change"
+
+
+@pytest.mark.asyncio
+async def test_create_invite_persists_only_token_hash_and_returns_one_time_token():
+    import hashlib
+
+    client, supabase = make_client()
+    async with client:
+        response = await client.post(
+            f"/v1/organizations/{ORG}/invites",
+            headers={"Authorization": "Bearer valid-token"},
+            json={"role": "operator"},
+        )
+
+    assert response.status_code == 201
+    payload = response.json()
+    assert payload["role"] == "operator"
+    assert len(payload["token"]) >= 32
+    assert supabase.calls[0][0] == "create_firebase_org_invite"
+    assert supabase.calls[0][1]["p_token_hash"] == hashlib.sha256(
+        payload["token"].encode("utf-8")
+    ).hexdigest()
+    assert "token" not in supabase.calls[0][1]
+
+
+@pytest.mark.asyncio
+async def test_accept_invite_hashes_code_and_uses_verified_firebase_uid():
+    import hashlib
+
+    client, supabase = make_client()
+    invite_token = "one-time-invitation-token-value-123456"
+    async with client:
+        response = await client.post(
+            "/v1/organizations/invitations/accept",
+            headers={"Authorization": "Bearer valid-token"},
+            json={"token": invite_token},
+        )
+
+    assert response.status_code == 201
+    assert supabase.calls == [
+        (
+            "accept_firebase_org_invite",
+            {
+                "p_token_hash": hashlib.sha256(invite_token.encode("utf-8")).hexdigest(),
+                "p_firebase_uid": "verified-actor-uid",
+            },
+        )
+    ]
+
+
+@pytest.mark.asyncio
+async def test_revoke_invite_requires_admin_and_calls_transactional_rpc():
+    client, supabase = make_client(result=True)
+    invite_id = UUID("a2430000-0000-4000-8000-000000000099")
+    async with client:
+        response = await client.delete(
+            f"/v1/organizations/{ORG}/invites/{invite_id}",
+            headers={"Authorization": "Bearer valid-token"},
+        )
+
+    assert response.status_code == 200
+    assert response.json() == {"revoked": True}
+    assert supabase.calls[0][0] == "revoke_firebase_org_invite"
+    assert supabase.calls[0][1]["p_actor_firebase_uid"] == "verified-actor-uid"
