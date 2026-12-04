@@ -17,6 +17,7 @@ from dang.chat.auth import (
 )
 from dang.chat.gemini_stream import GeminiSSEClient
 from dang.chat.quota import RedisChatQuota
+from dang.chat.membership_api import build_firebase_membership_router
 from dang.conversations.runtime_factory import build_conversation_memory_service
 from dang.conversations.service import ConversationMemoryService
 from dang.conversations.store import SupabaseConversationStore
@@ -169,6 +170,17 @@ def create_app(
         or settings.gemini_api_key.get_secret_value()
     )
     chat_router = None
+    membership_router = None
+    firebase_verifier = None
+    database_memberships = None
+    if settings.dang_firebase_project_id:
+        firebase_verifier = FirebaseTokenVerifier(settings.dang_firebase_project_id)
+        database_memberships = SupabaseFirebaseMembershipResolver(supabase_client)
+        membership_router = build_firebase_membership_router(
+            verifier=firebase_verifier,
+            memberships=database_memberships,
+            supabase_client=supabase_client,
+        )
     if settings.dang_firebase_project_id and chat_api_key:
         if settings.dang_chat_allow_environment_memberships:
             if settings.dang_environment not in {"development", "test"}:
@@ -183,7 +195,7 @@ def create_app(
             except (TypeError, ValueError) as exc:
                 raise RuntimeError("DANG_CHAT_MEMBERSHIPS_JSON is invalid") from exc
         else:
-            memberships = SupabaseFirebaseMembershipResolver(supabase_client)
+            memberships = database_memberships
 
         quota_redis_url = settings.dang_chat_quota_redis_url.get_secret_value()
         if not quota_redis_url:
@@ -215,7 +227,7 @@ def create_app(
 
         chat_http_client = httpx.AsyncClient(timeout=60.0)
         chat_router = build_chat_router(
-            verifier=FirebaseTokenVerifier(settings.dang_firebase_project_id),
+            verifier=firebase_verifier,
             memberships=memberships,
             quota=chat_quota,
             gemini=GeminiSSEClient(
@@ -275,6 +287,8 @@ def create_app(
             recovery_webhook_key=recovery_webhook_key,
         )
     )
+    if membership_router is not None:
+        application.include_router(membership_router)
     if chat_router is not None:
         application.include_router(chat_router)
 
