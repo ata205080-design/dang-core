@@ -258,6 +258,7 @@ def create_app(
             verifier=firebase_verifier,
             identity_provider=identity_provider,
             supabase_client=supabase_client,
+            require_linked_session=settings.dang_firebase_linked_session_required,
         )
     application.add_middleware(RequestContextMiddleware)
     application.state.settings = settings
