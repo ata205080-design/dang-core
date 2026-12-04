@@ -255,7 +255,7 @@ def test_linked_session_rejects_invalid_supabase_token():
 
 def test_firebase_native_routes_bypass_optional_dual_token_middleware():
     identity = IdentityProvider()
-    client = make_client(identity_provider=identity)
+    client = make_client(identity_provider=identity, require_linked_session=True)
 
     response = client.get(
         "/v1/chat",
@@ -272,7 +272,7 @@ def test_firebase_native_routes_bypass_optional_dual_token_middleware():
 
 def test_firebase_membership_audit_route_bypasses_legacy_dual_token_bridge():
     identity = IdentityProvider()
-    client = make_client(identity_provider=identity)
+    client = make_client(identity_provider=identity, require_linked_session=True)
     organization_id = "a1000000-0000-4000-8000-000000000001"
 
     response = client.get(
