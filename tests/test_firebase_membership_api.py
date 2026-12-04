@@ -510,3 +510,32 @@ async def test_invitation_directory_rejects_out_of_range_pagination():
 
     assert response.status_code == 422
     assert supabase.calls == []
+
+
+@pytest.mark.asyncio
+async def test_membership_api_rejects_oversized_firebase_bearer_token():
+    client, supabase = make_client()
+    async with client:
+        response = await client.get(
+            f"/v1/organizations/{ORG}/members",
+            headers={"Authorization": "Bearer " + ("x" * 16_385)},
+        )
+
+    assert response.status_code == 401
+    assert supabase.calls == []
+
+
+@pytest.mark.asyncio
+async def test_identity_link_challenge_rejects_oversized_supabase_bearer_token():
+    client, supabase = make_client()
+    async with client:
+        response = await client.post(
+            "/v1/identity/link/challenges",
+            headers={
+                "Authorization": "Bearer valid-token",
+                "X-Supabase-Access-Token": "x" * 16_385,
+            },
+        )
+
+    assert response.status_code == 401
+    assert supabase.auth_tokens == []
