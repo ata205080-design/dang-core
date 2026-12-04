@@ -218,9 +218,11 @@ def test_firebase_linked_session_rollout_setting_is_wired_to_middleware(monkeypa
 
     application = create_app(supabase_client=object())
 
-    middleware = next(
-        item
-        for item in application.user_middleware
-        if item.cls.__name__ == "FirebaseLinkedSessionMiddleware"
-    )
-    assert middleware.options["require_linked_session"] is True
+    with TestClient(application) as client:
+        response = client.get(
+            "/legacy-protected-test",
+            headers={"Authorization": "Bearer legacy-supabase-token"},
+        )
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "A linked Firebase ID token is required"
