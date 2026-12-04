@@ -25,7 +25,7 @@ create table public.firebase_membership_events (
     previous_status text,
     new_status text not null check (new_status in ('active', 'suspended', 'revoked')),
     assigned_role text not null
-        check (assigned_role = any (array['admin'::text, 'manager'::text, 'operator'::text, 'viewer'::text])),
+        check (assigned_role = any (array['owner'::text, 'admin'::text, 'manager'::text, 'operator'::text, 'viewer'::text])),
     created_at timestamptz not null default now()
 );
 
@@ -163,7 +163,6 @@ begin
        or p_actor_firebase_uid ~ '[[:cntrl:]]'
        or p_target_firebase_uid is null or p_target_firebase_uid = btrim('')
        or char_length(p_target_firebase_uid) > 128
-       or p_target_firebase_uid > repeat('z', 128)
        or p_target_firebase_uid <> btrim(p_target_firebase_uid)
        or p_target_firebase_uid ~ '[[:cntrl:]]'
        or p_organization_id is null
@@ -238,7 +237,7 @@ begin
     ) values (
         p_organization_id, p_actor_firebase_uid, p_target_firebase_uid,
         v_action, v_old_status, p_new_status,
-        case when v_target_role = 'owner' then 'admin' else v_target_role end
+        v_target_role
     );
 
     return v_member_id;
