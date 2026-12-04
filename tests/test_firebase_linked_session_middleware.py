@@ -83,6 +83,10 @@ def make_client(*, verifier=None, identity_provider=None, supabase=None, require
     async def firebase_native_chat():
         return {"ok": True}
 
+    @app.get("/v1/health")
+    async def health():
+        return {"status": "ok"}
+
     @app.get("/v1/organizations/{organization_id}/membership-audit")
     async def firebase_native_membership_audit(organization_id: str):
         return {"organization_id": organization_id}
@@ -334,3 +338,12 @@ def test_linked_session_rollout_gate_does_not_exempt_unrelated_members_substring
 
     assert response.status_code == 401
     assert response.json()["detail"] == "A linked Firebase ID token is required"
+
+
+def test_health_endpoint_remains_public_when_linked_session_enforcement_is_enabled():
+    client = make_client(require_linked_session=True)
+
+    response = client.get("/v1/health")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
