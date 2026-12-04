@@ -81,7 +81,7 @@ begin
        or p_target_firebase_uid <> btrim(p_target_firebase_uid)
        or p_target_firebase_uid ~ '[[:cntrl:]]'
        or p_organization_id is null
-       or p_role not in ('admin', 'manager', 'operator', 'viewer') then
+       or p_role is null or p_role not in ('admin', 'manager', 'operator', 'viewer') then
         raise exception 'Invalid Firebase membership provisioning input'
             using errcode = '22023';
     end if;
@@ -183,7 +183,7 @@ begin
        or p_target_firebase_uid <> btrim(p_target_firebase_uid)
        or p_target_firebase_uid ~ '[[:cntrl:]]'
        or p_organization_id is null
-       or p_new_status not in ('active', 'suspended', 'revoked') then
+       or p_new_status is null or p_new_status not in ('active', 'suspended', 'revoked') then
         raise exception 'Invalid Firebase membership lifecycle input'
             using errcode = '22023';
     end if;
@@ -605,6 +605,7 @@ declare
     v_invite public.firebase_membership_invites%rowtype;
     v_creator_role text;
     v_member_id uuid;
+    v_organization_id uuid;
 begin
     if auth.role() is distinct from 'service_role' then
         raise exception 'Service role is required' using errcode = '42501';
@@ -871,11 +872,25 @@ commit;
         raise exception 'Invalid Firebase invitation acceptance input' using errcode = '22023';
     end if;
 
+    select organization_id into v_organization_id
+      from public.firebase_membership_invites
+     where token_hash = p_token_hash;
+    if not found then
+        raise exception 'Invitation not found' using errcode = 'P0002';
+    end if;
+    -- Match the organization-before-invite lock order used by create/revoke.
+    perform 1 from public.organizations
+     where id = v_organization_id and status = 'active'
+     for update;
+    if not found then
+        raise exception 'Active organization not found' using errcode = 'P0002';
+    end if;
+
     select * into v_invite
       from public.firebase_membership_invites
      where token_hash = p_token_hash
      for update;
-    if not found then
+    if not found or v_invite.organization_id <> v_organization_id then
         raise exception 'Invitation not found' using errcode = 'P0002';
     end if;
 
@@ -893,13 +908,6 @@ commit;
     end if;
     if v_invite.revoked_at is not null or v_invite.expires_at <= now() then
         raise exception 'Invitation is expired or revoked' using errcode = '23514';
-    end if;
-
-    perform 1 from public.organizations
-     where id = v_invite.organization_id and status = 'active'
-     for update;
-    if not found then
-        raise exception 'Active organization not found' using errcode = 'P0002';
     end if;
 
     select role into v_creator_role
@@ -943,7 +951,7 @@ commit;
         organization_id, actor_firebase_uid, target_firebase_uid,
         action, previous_status, new_status, assigned_role
     ) values (
-        v_invite.organization_id, p_firebase_uid, p_firebase_uid,
+        v_invite.organization_id, v_invite.created_by_firebase_uid, p_firebase_uid,
         'invited', null, 'active', v_invite.role
     );
 
