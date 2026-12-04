@@ -2,11 +2,23 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+import httpx
 from fastapi import FastAPI
+from redis.asyncio import Redis
 
 from dang.api.v1.router import build_api_v1_router
 from dang.audio.runtime import AudioRuntime, build_audio_runtime
 from dang.billing.service import BillingService
+from dang.chat.api import InMemoryChatQuota, build_chat_router
+from dang.chat.auth import (
+    EnvironmentMembershipStub,
+    FirebaseTokenVerifier,
+    SupabaseFirebaseMembershipResolver,
+)
+from dang.chat.gemini_stream import GeminiSSEClient
+from dang.chat.linked_session_middleware import FirebaseLinkedSessionMiddleware
+from dang.chat.membership_api import build_firebase_membership_router
+from dang.chat.quota import RedisChatQuota
 from dang.conversations.runtime_factory import build_conversation_memory_service
 from dang.conversations.service import ConversationMemoryService
 from dang.conversations.store import SupabaseConversationStore
@@ -152,7 +164,83 @@ def create_app(
         batch_size=settings.dang_knowledge_worker_batch_size,
     )
 
+    chat_http_client = None
+    chat_redis_client = None
+    chat_api_key = (
+        settings.dang_llm_gemini_api_key.get_secret_value()
+        or settings.gemini_api_key.get_secret_value()
+    )
+    chat_router = None
+    membership_router = None
+    firebase_verifier = None
+    database_memberships = None
+    if settings.dang_firebase_project_id:
+        firebase_verifier = FirebaseTokenVerifier(settings.dang_firebase_project_id)
+        database_memberships = SupabaseFirebaseMembershipResolver(supabase_client)
+        membership_router = build_firebase_membership_router(
+            verifier=firebase_verifier,
+            memberships=database_memberships,
+            supabase_client=supabase_client,
+        )
+    if settings.dang_firebase_project_id and chat_api_key:
+        if settings.dang_chat_allow_environment_memberships:
+            if settings.dang_environment not in {"development", "test"}:
+                raise RuntimeError(
+                    "DANG_CHAT_ALLOW_ENVIRONMENT_MEMBERSHIPS is permitted only when "
+                    "DANG_ENVIRONMENT is development or test"
+                )
+            try:
+                memberships = EnvironmentMembershipStub.from_json(
+                    settings.dang_chat_memberships_json or "{}"
+                )
+            except (TypeError, ValueError) as exc:
+                raise RuntimeError("DANG_CHAT_MEMBERSHIPS_JSON is invalid") from exc
+        else:
+            memberships = database_memberships
+
+        quota_redis_url = settings.dang_chat_quota_redis_url.get_secret_value()
+        if not quota_redis_url:
+            broker_url = settings.dang_celery_broker_url.get_secret_value()
+            if broker_url.startswith(("redis://", "rediss://")):
+                quota_redis_url = broker_url
+
+        if quota_redis_url:
+            chat_redis_client = Redis.from_url(
+                quota_redis_url,
+                decode_responses=True,
+                socket_connect_timeout=2,
+                socket_timeout=2,
+                health_check_interval=30,
+            )
+            chat_quota = RedisChatQuota(
+                chat_redis_client,
+                requests_per_minute=settings.dang_chat_quota_requests_per_minute,
+            )
+        elif settings.dang_chat_allow_in_memory_quota:
+            chat_quota = InMemoryChatQuota(
+                requests_per_minute=settings.dang_chat_quota_requests_per_minute
+            )
+        else:
+            raise RuntimeError(
+                "DANG_CHAT_QUOTA_REDIS_URL must be configured; "
+                "in-memory quota requires DANG_CHAT_ALLOW_IN_MEMORY_QUOTA=true"
+            )
+
+        chat_http_client = httpx.AsyncClient(timeout=60.0)
+        chat_router = build_chat_router(
+            verifier=firebase_verifier,
+            memberships=memberships,
+            quota=chat_quota,
+            gemini=GeminiSSEClient(
+                chat_http_client,
+                api_key=chat_api_key,
+                model=settings.dang_chat_gemini_model,
+            ),
+        )
+
     lifespan = build_lifespan(
+        managed_http_client=chat_http_client,
+        managed_redis_client=chat_redis_client,
         operation_scheduler=operation_scheduler,
         knowledge_scheduler=knowledge_scheduler,
         audio_runtime=audio_runtime,
@@ -164,9 +252,20 @@ def create_app(
         redoc_url=None,
         lifespan=lifespan,
     )
+    if firebase_verifier is not None:
+        application.add_middleware(
+            FirebaseLinkedSessionMiddleware,
+            verifier=firebase_verifier,
+            identity_provider=identity_provider,
+            supabase_client=supabase_client,
+            require_linked_session=settings.dang_firebase_linked_session_required,
+        )
     application.add_middleware(RequestContextMiddleware)
     application.state.settings = settings
     application.state.supabase_rest = supabase_client
+    application.state.chat_membership_resolver = (
+        memberships if chat_router is not None else None
+    )
     application.state.identity_provider = identity_provider
     application.state.billing_service = BillingService(supabase_client)
     application.state.recovery_batch_runner = recovery_batch_runner
@@ -197,5 +296,9 @@ def create_app(
             recovery_webhook_key=recovery_webhook_key,
         )
     )
+    if membership_router is not None:
+        application.include_router(membership_router)
+    if chat_router is not None:
+        application.include_router(chat_router)
 
     return application

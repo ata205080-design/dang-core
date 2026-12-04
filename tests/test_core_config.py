@@ -13,6 +13,7 @@ def test_settings_can_be_constructed_without_loading_process_environment() -> No
     )
 
     assert settings.dang_audio_enabled is False
+    assert settings.dang_firebase_linked_session_required is False
     assert settings.dang_operation_worker_enabled is False
     assert settings.dang_operation_worker_id == "dang-operation-worker"
     assert settings.dang_operation_scheduler_enabled is False
@@ -34,8 +35,8 @@ def test_settings_can_be_constructed_without_loading_process_environment() -> No
     assert settings.dang_llm_preferred_providers == "gemini,ollama,openai"
     assert settings.dang_llm_allow_cloud is True
     assert settings.google_cloud_region == ""
-    assert settings.dang_audio_stt_model == "gemini-3.5-transcribe"
-    assert settings.dang_audio_tts_model == "gemini-3.8-flash-lite-tts"
+    assert settings.dang_audio_stt_model == "gemini-3.8-flash"
+    assert settings.dang_audio_tts_model == "gemini-3.8-flash-tts"
     assert settings.dang_audio_max_upload_bytes == 14 * 1024 * 1024
     assert settings.dang_embedding_device == "cpu"
     assert settings.dang_embedding_max_length == 1024
@@ -454,3 +455,31 @@ def test_core_recovery_does_not_require_external_automation_provider_settings() 
     )
 
     settings.validate_runtime_requirements()
+
+
+def test_firebase_linked_session_rollout_gate_uses_strict_boolean_parsing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DANG_FIREBASE_LINKED_SESSION_REQUIRED", "true")
+    settings = get_settings()
+    assert settings.dang_firebase_linked_session_required is True
+
+
+@pytest.mark.parametrize("value", ["yes", "1", "enabled", ""])
+def test_firebase_linked_session_rollout_gate_rejects_ambiguous_values(
+    monkeypatch: pytest.MonkeyPatch,
+    value: str,
+) -> None:
+    monkeypatch.setenv("DANG_FIREBASE_LINKED_SESSION_REQUIRED", value)
+    with pytest.raises(ValueError):
+        get_settings()
+
+
+def test_linked_session_enforcement_requires_firebase_project_id() -> None:
+    settings = Settings(dang_firebase_linked_session_required=True)
+
+    with pytest.raises(
+        ValueError,
+        match="DANG_FIREBASE_LINKED_SESSION_REQUIRED requires DANG_FIREBASE_PROJECT_ID",
+    ):
+        settings.validate_runtime_requirements(require_supabase=False)

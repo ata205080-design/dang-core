@@ -1,0 +1,66 @@
+name: Clean Install Baseline Candidate
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+      - "feature/**"
+
+permissions:
+  contents: read
+
+jobs:
+  replay-candidate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dang_baseline_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dang_baseline_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: dang_baseline_test
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Verify candidate content contract
+        run: PYTHONPATH=apps/api/src python scripts/check_clean_install_candidate.py
+      - name: Bootstrap disposable Supabase platform prerequisites
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_clean_install_candidate.sql
+      - name: Replay clean-install baseline candidate
+        run: psql -v ON_ERROR_STOP=1 -f supabase/baseline/clean_install_candidate_2026-12-03.sql
+      - name: Verify schema parity and effective ACLs
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/verify_clean_install_candidate.sql
+      - name: Apply Firebase UID membership expansion migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261203180000_dang_firebase_uid_membership_expansion.sql
+      - name: Apply Firebase membership lifecycle migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261204100000_dang_firebase_membership_lifecycle.sql
+      - name: Apply Firebase membership audit read migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261204170000_dang_firebase_membership_audit_read.sql
+      - name: Apply Firebase member directory migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261204190000_dang_firebase_org_member_directory.sql
+      - name: Apply Firebase invitation directory migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261204200000_dang_firebase_org_invite_directory.sql
+      - name: Test Firebase membership provisioning, invitation and lifecycle contracts
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/firebase_membership_lifecycle.sql
+      - name: Test concurrent Firebase invitation redemption
+        run: python scripts/test_firebase_membership_concurrency.py
+      - name: Verify Firebase UID membership expansion contract
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/firebase_uid_membership_expansion.sql

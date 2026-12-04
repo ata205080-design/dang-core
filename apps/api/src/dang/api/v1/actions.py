@@ -98,7 +98,7 @@ def build_actions_router(
         except (TypeError, ValueError, RuntimeError) as exc:
             logger.exception("Durable operation acceptance failed")
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Operation request could not be accepted",
             ) from exc
 
@@ -107,8 +107,8 @@ def build_actions_router(
                 "TOOL_NOT_FOUND": status.HTTP_404_NOT_FOUND,
                 "POLICY_DENIED": status.HTTP_403_FORBIDDEN,
                 "OPERATION_IDEMPOTENCY_CONFLICT": status.HTTP_409_CONFLICT,
-                "INVALID_TOOL_ARGUMENTS": status.HTTP_422_UNPROCESSABLE_ENTITY,
-                "TOOL_VERSION_MISMATCH": status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "INVALID_TOOL_ARGUMENTS": status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "TOOL_VERSION_MISMATCH": status.HTTP_422_UNPROCESSABLE_CONTENT,
             }.get(result.error_code)
             if error_status is not None:
                 raise HTTPException(
@@ -122,7 +122,7 @@ def build_actions_router(
                 )
         if result.status.value == "rejected":
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail={"code": result.error_code or "OPERATION_REJECTED"},
             )
         if result.status.value == "failed":
@@ -263,7 +263,7 @@ def build_actions_router(
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code in {400, 422}:
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail="Operation resolution request is invalid",
                 ) from exc
             if exc.response.status_code in {401, 403}:
@@ -289,7 +289,7 @@ def build_actions_router(
             ) from exc
         except (TypeError, ValueError) as exc:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Operation resolution request is invalid",
             ) from exc
         if not resolved:

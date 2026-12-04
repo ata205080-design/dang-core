@@ -2,6 +2,7 @@ import asyncio
 import base64
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
@@ -66,12 +67,20 @@ class TTSFake:
 
     async def synthesize(self, request):
         self.calls.append(request)
+        mime_type = {
+            "LINEAR16": "audio/wav",
+            "PCM": "audio/l16",
+            "ALAW": "audio/alaw",
+            "MULAW": "audio/mulaw",
+        }.get(request.audio_encoding)
+        if mime_type is None:
+            raise ValueError("Unsupported fake TTS encoding")
         return SpeechSynthesisResult(
-            audio=b"RIFF-audio",
-            mime_type="audio/wav",
+            audio=b"RIFF-audio" if mime_type == "audio/wav" else b"audio-data",
+            mime_type=mime_type,
             provider_id="google-agent-platform",
             model_id=request.model_id,
-            sample_rate_hz=24000,
+            sample_rate_hz=request.sample_rate_hz or 24000,
         )
 
 
@@ -99,8 +108,9 @@ def build_audio_client(*, identity=None, understanding=True, max_upload_bytes=10
         enterprise_tts=tts,
         legacy_tts=tts,
         understanding=audio_understanding,
-        tts_model_id="gemini-3.8-flash-lite-tts",
+        tts_model_id="gemini-3.8-flash-tts",
         max_upload_bytes=max_upload_bytes,
+        developer_api=tts,
     )
     identity_provider = identity or IdentityFake()
     client = TestClient(
@@ -193,9 +203,54 @@ def test_speech_endpoint_returns_binary_audio_and_provider_metadata():
     assert response.content == b"RIFF-audio"
     assert response.headers["content-type"] == "audio/wav"
     assert response.headers["cache-control"] == "no-store"
-    assert response.headers["x-dang-audio-model"] == "gemini-3.8-flash-lite-tts"
+    assert response.headers["x-dang-audio-model"] == "gemini-3.8-flash-tts"
     assert tts.calls[0].language == "de-DE"
     assert identity.calls == [("verified-token", organization_id)]
+
+
+@pytest.mark.parametrize(
+    ("encoding", "sample_rate", "expected_content_type"),
+    [
+        ("LINEAR16", 16000, "audio/wav"),
+        ("PCM", 24000, "audio/l16"),
+        ("ALAW", 8000, "audio/alaw"),
+        ("MULAW", 8000, "audio/mulaw"),
+    ],
+)
+def test_speech_endpoint_preserves_supported_output_encoding(
+    encoding, sample_rate, expected_content_type
+):
+    client, _, _, _, tts, _ = build_audio_client()
+    response = client.post(
+        "/v1/audio/speech",
+        headers={"Authorization": "Bearer verified-token"},
+        json={
+            "organization_id": str(uuid4()),
+            "text": "DANG audio format test",
+            "audio_encoding": encoding,
+            "sample_rate_hz": sample_rate,
+        },
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"] == expected_content_type
+    assert tts.calls[0].audio_encoding == encoding
+    assert tts.calls[0].sample_rate_hz == sample_rate
+
+
+def test_speech_endpoint_rejects_unsupported_gemini_output_encoding():
+    client, _, _, _, tts, _ = build_audio_client()
+    response = client.post(
+        "/v1/audio/speech",
+        headers={"Authorization": "Bearer verified-token"},
+        json={
+            "organization_id": str(uuid4()),
+            "text": "DANG audio format test",
+            "audio_encoding": "MP3",
+        },
+    )
+    assert response.status_code == 422
+    assert len(tts.calls) == 1
+    assert tts.calls[0].audio_encoding == "MP3"
 
 
 def test_speech_endpoint_rejects_non_google_or_unenabled_models():

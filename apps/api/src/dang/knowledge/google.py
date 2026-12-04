@@ -128,15 +128,15 @@ class GoogleGeminiLanguageDetector:
         self,
         *,
         api_key: str,
-        model: str = "gemini-3.1-flash-lite",
+        model: str = "gemini-3.8-flash",
         timeout_seconds: float = 45.0,
         max_input_chars: int = 48_000,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         if not api_key or any(char.isspace() for char in api_key):
             raise ValueError("A Google Gemini API key is required")
-        if model != "gemini-3.1-flash-lite":
-            raise ValueError("Language detection model must be an approved Google Gemini model")
+        if not re.fullmatch(r"gemini-[A-Za-z0-9][A-Za-z0-9._-]*", model):
+            raise ValueError("Language detection model must be a valid Google Gemini model name")
         if not 1_000 <= max_input_chars <= 100_000:
             raise ValueError("Language detection sample must be between 1000 and 100000 chars")
         self._api_key = api_key

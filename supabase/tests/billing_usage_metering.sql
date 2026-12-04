@@ -1,5 +1,29 @@
 begin;
 
+do $privileges$
+declare
+    v_function oid := 'public.record_billing_usage(uuid,text,text,numeric,text,text,text,jsonb)'::regprocedure;
+    v_public_execute boolean;
+begin
+    if not has_function_privilege('service_role', v_function, 'EXECUTE')
+       or has_function_privilege('anon', v_function, 'EXECUTE')
+       or has_function_privilege('authenticated', v_function, 'EXECUTE') then
+        raise exception 'Billing usage RPC must be service-role-only';
+    end if;
+    select exists (
+        select 1 from aclexplode(coalesce(
+            (select proacl from pg_proc where oid = v_function),
+            acldefault('f', (select proowner from pg_proc where oid = v_function))
+        )) acl
+        where acl.grantee = 0 and acl.privilege_type = 'EXECUTE'
+    ) into v_public_execute;
+    if v_public_execute then
+        raise exception 'PUBLIC must not execute billing usage RPC';
+    end if;
+end;
+$privileges$;
+
+
 insert into public.organizations (id)
 values ('33333333-3333-4333-8333-333333333333');
 

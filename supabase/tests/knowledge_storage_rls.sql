@@ -68,6 +68,7 @@ values (
 do $owner$
 declare
     v_visible integer;
+    v_updated integer;
 begin
     select count(*) into v_visible
       from storage.objects
@@ -75,6 +76,22 @@ begin
     if v_visible <> 1 then
         raise exception 'Owner must see only their own organization objects';
     end if;
+
+    update storage.objects
+       set metadata = jsonb_build_object('updated_by', 'owner')
+     where bucket_id = 'dang-knowledge' and name like '%/own.txt';
+    get diagnostics v_updated = row_count;
+    if v_updated <> 1 then
+        raise exception 'Operator-level member must update an organization knowledge object';
+    end if;
+
+    begin
+        update storage.objects
+           set name = '22222222-2222-4222-8222-222222222222/99999999-9999-4999-8999-999999999999/cross-tenant.txt'
+         where bucket_id = 'dang-knowledge' and name like '%/own.txt';
+        raise exception 'Cross-tenant object move unexpectedly succeeded';
+    exception when insufficient_privilege then null;
+    end;
 
     begin
         insert into storage.objects (bucket_id, name)
@@ -105,6 +122,7 @@ do $viewer$
 declare
     v_visible integer;
     v_deleted integer;
+    v_updated integer;
 begin
     select count(*) into v_visible
       from storage.objects

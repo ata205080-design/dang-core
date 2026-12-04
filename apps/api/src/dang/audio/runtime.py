@@ -13,6 +13,7 @@ from dang.audio.contracts import (
     SpeechToTextProvider,
     TextToSpeechProvider,
 )
+from dang.audio.developer_api import GeminiDeveloperAPI
 from dang.audio.google import (
     GoogleADCAuthTokenSource,
     GoogleChirp3SpeechToText,
@@ -37,6 +38,7 @@ class AudioRuntime:
     understanding: AudioUnderstandingProvider | None
     tts_model_id: str
     max_upload_bytes: int = 14 * 1024 * 1024
+    developer_api: GeminiDeveloperAPI | None = None
 
     def __post_init__(self) -> None:
         if not 1024 <= self.max_upload_bytes <= 14 * 1024 * 1024:
@@ -55,7 +57,13 @@ class AudioRuntime:
                 adapter_id="google-gemini-transcribe",
             ))
 
-        for model_id in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
+        registry.register(ModelExecutionRoute(
+            model_id=self.tts_model_id,
+            surface="gemini_developer_api",
+            task="text_to_speech",
+            adapter_id="google-genai-tts",
+        ))
+        for model_id in ("gemini-3.8-flash-lite-tts",):
             registry.register(ModelExecutionRoute(
                 model_id=model_id,
                 surface="agent_platform_model_garden",
@@ -98,6 +106,7 @@ class AudioRuntime:
             self.enterprise_tts,
             self.legacy_tts,
             self.understanding,
+            self.developer_api,
         ):
             if provider is None or id(provider) in closed:
                 continue
@@ -113,6 +122,10 @@ class AudioRuntime:
         self,
         request: SpeechSynthesisRequest,
     ) -> SpeechSynthesisResult:
+        if request.model_id == self.tts_model_id:
+            if self.developer_api is None:
+                raise RuntimeError("GEMINI_API_KEY is required for the default Gemini Developer API TTS provider")
+            return await self.developer_api.synthesize(request)
         if request.model_id in {
             "gemini-3.8-flash-tts",
             "gemini-3.8-flash-lite-tts",
@@ -144,8 +157,23 @@ def build_audio_runtime(settings: Settings | None = None) -> AudioRuntime:
         raise RuntimeError("GOOGLE_CLOUD_REGION must be configured when DANG_AUDIO_ENABLED is true")
     token_source: GoogleAccessTokenSource = GoogleADCAuthTokenSource()
 
+    gemini_api_key = (
+        settings.gemini_api_key.get_secret_value().strip()
+        or settings.dang_llm_gemini_api_key.get_secret_value().strip()
+    )
+    developer_api = (
+        GeminiDeveloperAPI(
+            api_key=gemini_api_key,
+            stt_model=settings.dang_audio_stt_model.strip(),
+            tts_model=settings.dang_audio_tts_model.strip(),
+        )
+        if gemini_api_key
+        else None
+    )
     stt_model = settings.dang_audio_stt_model.strip()
-    if stt_model == "gemini-3.5-transcribe":
+    if developer_api is not None and stt_model == "gemini-3.8-flash":
+        transcriber: SpeechToTextProvider = developer_api
+    elif stt_model == "gemini-3.5-transcribe":
         transcriber: SpeechToTextProvider = GoogleGemini35Transcribe(
             project_id=project_id,
             region=region,
@@ -158,7 +186,10 @@ def build_audio_runtime(settings: Settings | None = None) -> AudioRuntime:
             token_source=token_source,
         )
     else:
-        raise RuntimeError("DANG_AUDIO_STT_MODEL must be gemini-3.5-transcribe or chirp_3")
+        raise RuntimeError(
+            "DANG_AUDIO_STT_MODEL requires GEMINI_API_KEY for gemini-3.8-flash, "
+            "or a configured Google Cloud provider model"
+        )
 
     tts_model_id = settings.dang_audio_tts_model.strip()
     if tts_model_id not in {
@@ -207,4 +238,5 @@ def build_audio_runtime(settings: Settings | None = None) -> AudioRuntime:
         understanding=understanding,
         tts_model_id=tts_model_id,
         max_upload_bytes=settings.dang_audio_max_upload_bytes,
+        developer_api=developer_api,
     )

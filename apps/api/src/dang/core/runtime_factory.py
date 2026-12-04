@@ -370,8 +370,6 @@ def build_model_router_from_environment(
         for value in settings.dang_llm_languages.split(",")
         if value.strip()
     )
-    if not languages:
-        raise RuntimeError("DANG_LLM_LANGUAGES must list the enabled language codes")
     tasks = frozenset({"planning", "response", "summarization"})
     max_output_tokens = settings.dang_llm_max_output_tokens
 
@@ -414,7 +412,9 @@ def build_model_router_from_environment(
                 model_id=model,
                 local=False,
                 supported_tasks=tasks,
-                supported_languages=languages,
+                # Gemini handles its own multilingual capabilities; do not apply
+                # the optional language allowlist used by other providers.
+                supported_languages=frozenset(),
                 supports_json_schema=True,
                 max_output_tokens=max_output_tokens,
                 cost_rank=1,
@@ -438,6 +438,14 @@ def build_model_router_from_environment(
     openai_base = settings.dang_llm_openai_base_url.strip()
     openai_model = settings.dang_llm_openai_model.strip()
     openai_key = settings.dang_llm_openai_api_key.get_secret_value().strip() or None
+    ollama_base = settings.dang_llm_ollama_base_url.strip()
+    ollama_model = settings.dang_llm_ollama_model.strip()
+    if not languages and (
+        openai_base or openai_model or openai_key or ollama_base or ollama_model
+    ):
+        raise RuntimeError(
+            "DANG_LLM_LANGUAGES must list enabled language codes for non-Gemini providers"
+        )
     if openai_base or openai_model or openai_key:
         if not openai_base or not openai_model:
             raise RuntimeError("DANG_LLM_OPENAI_BASE_URL and DANG_LLM_OPENAI_MODEL are required")
@@ -468,8 +476,6 @@ def build_model_router_from_environment(
             capabilities=capabilities,
         )
 
-    ollama_base = settings.dang_llm_ollama_base_url.strip()
-    ollama_model = settings.dang_llm_ollama_model.strip()
     if ollama_base or ollama_model:
         if not ollama_base or not ollama_model:
             raise RuntimeError("DANG_LLM_OLLAMA_BASE_URL and DANG_LLM_OLLAMA_MODEL are required")

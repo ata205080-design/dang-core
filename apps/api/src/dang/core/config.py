@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -25,6 +26,16 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     supabase_url: str = ""
     supabase_secret_key: SecretStr = SecretStr("")
+    dang_environment: Literal["development", "test", "staging", "production"] = "production"
+    dang_firebase_project_id: str = ""
+    dang_firebase_check_revoked: bool = True
+    dang_firebase_linked_session_required: bool = False
+    dang_chat_memberships_json: str = "{}"
+    dang_chat_allow_environment_memberships: bool = False
+    dang_chat_gemini_model: str = "gemini-3.8-flash"
+    dang_chat_quota_redis_url: SecretStr = SecretStr("")
+    dang_chat_allow_in_memory_quota: bool = False
+    dang_chat_quota_requests_per_minute: int = 20
 
     dang_celery_enabled: bool = False
     dang_celery_broker_url: SecretStr = SecretStr("")
@@ -105,7 +116,7 @@ class Settings(BaseSettings):
     dang_ocrmypdf_bin: str = "ocrmypdf"
     dang_tesseract_bin: str = "tesseract"
     dang_gemini_embedding_model: str = "gemini-embedding-2"
-    dang_gemini_language_model: str = "gemini-3.1-flash-lite"
+    dang_gemini_language_model: str = "gemini-3.8-flash"
     dang_reranker_base_url: str = ""
     dang_reranker_api_key: SecretStr = SecretStr("")
     dang_reranker_allow_insecure_http: bool = False
@@ -131,8 +142,8 @@ class Settings(BaseSettings):
     google_cloud_region: str = ""
     dang_chirp3_region: str = ""
     dang_cloud_tts_region: str = ""
-    dang_audio_stt_model: str = "gemini-3.5-transcribe"
-    dang_audio_tts_model: str = "gemini-3.8-flash-lite-tts"
+    dang_audio_stt_model: str = "gemini-3.8-flash"
+    dang_audio_tts_model: str = "gemini-3.8-flash-tts"
     dang_audio_understanding_model: str = "gemini-3.8-flash"
     dang_audio_max_upload_bytes: int = 14 * 1024 * 1024
     dynamic_secrets: dict[str, SecretStr] = Field(default_factory=dict, exclude=True, repr=False)
@@ -198,6 +209,7 @@ class Settings(BaseSettings):
         "dang_embedding_server_batch_size",
         "dang_embedding_port",
         "dang_audio_max_upload_bytes",
+        "dang_chat_quota_requests_per_minute",
     )
     @classmethod
     def validate_bounded_runtime_limits(cls, value: int, info) -> int:
@@ -232,6 +244,7 @@ class Settings(BaseSettings):
             "dang_embedding_server_batch_size": (1, 32),
             "dang_embedding_port": (1, 65535),
             "dang_audio_max_upload_bytes": (1024, 14 * 1024 * 1024),
+            "dang_chat_quota_requests_per_minute": (1, 600),
         }
         minimum, maximum = bounds[info.field_name]
         if not minimum <= value <= maximum:
@@ -270,6 +283,9 @@ class Settings(BaseSettings):
 
     @field_validator(
         "dang_audio_enabled",
+        "dang_chat_allow_in_memory_quota",
+        "dang_firebase_check_revoked",
+        "dang_firebase_linked_session_required",
         "dang_celery_enabled",
         "dang_operation_worker_enabled",
         "dang_operation_scheduler_enabled",
@@ -307,6 +323,8 @@ class Settings(BaseSettings):
             not self.supabase_url or not self.supabase_secret_key.get_secret_value()
         ):
             raise ValueError("SUPABASE_URL and SUPABASE_SECRET_KEY must be configured")
+        if self.dang_firebase_linked_session_required and not self.dang_firebase_project_id.strip():
+            raise ValueError("DANG_FIREBASE_LINKED_SESSION_REQUIRED requires DANG_FIREBASE_PROJECT_ID")
         if self.dang_celery_enabled and not self.dang_celery_broker_url.get_secret_value():
             raise ValueError("DANG_CELERY_ENABLED requires DANG_CELERY_BROKER_URL")
         if self.dang_recovery_enabled and not self.dang_recovery_webhook_key.get_secret_value():
