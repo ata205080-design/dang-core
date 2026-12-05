@@ -106,7 +106,7 @@ class AppleStoreKitPurchaseVerifier:
 
         data = getattr(notification, "data", None)
         if data is None:
-            return notification, None
+            return notification, None, None
         bundle_id = getattr(data, "bundleId", None)
         notification_environment = getattr(data, "environment", None)
         environment = getattr(
@@ -117,9 +117,27 @@ class AppleStoreKitPurchaseVerifier:
             raise ApplePurchaseVerificationRejectedError(
                 "Apple notification application identity does not match server configuration"
             )
+        signed_renewal_info = getattr(data, "signedRenewalInfo", None)
+        renewal_info = None
+        if signed_renewal_info is not None:
+            try:
+                renewal_info = await asyncio.to_thread(
+                    self._signed_data_verifier.verify_and_decode_renewal_info,
+                    signed_renewal_info,
+                )
+            except Exception as exc:
+                status = getattr(getattr(exc, "status", None), "name", "")
+                if status == "RETRYABLE_VERIFICATION_FAILURE":
+                    raise ApplePurchaseVerificationUnavailableError(
+                        "Apple renewal information verification is temporarily unavailable"
+                    ) from exc
+                raise ApplePurchaseVerificationRejectedError(
+                    "Apple signed renewal information verification failed"
+                ) from exc
+
         signed_transaction = getattr(data, "signedTransactionInfo", None)
         if signed_transaction is None:
-            return notification, None
+            return notification, None, renewal_info
         try:
             transaction = await asyncio.to_thread(
                 self._signed_data_verifier.verify_and_decode_transaction,
@@ -134,7 +152,7 @@ class AppleStoreKitPurchaseVerifier:
             raise ApplePurchaseVerificationRejectedError(
                 "Apple notification transaction verification failed"
             ) from exc
-        return notification, (signed_transaction, transaction)
+        return notification, (signed_transaction, transaction), renewal_info
 
     async def verify_subscription(
         self,
@@ -181,6 +199,7 @@ class AppleStoreKitPurchaseVerifier:
         original_transaction_id = getattr(transaction, "originalTransactionId", None)
         expires_date_ms = getattr(transaction, "expiresDate", None)
         revocation_date_ms = getattr(transaction, "revocationDate", None)
+        signed_date_ms = getattr(transaction, "signedDate", None)
 
         if bundle_id != self._bundle_id:
             raise ApplePurchaseVerificationRejectedError("Apple transaction bundle ID does not match")
@@ -225,9 +244,18 @@ class AppleStoreKitPurchaseVerifier:
             or revocation_date_ms <= 0
         ):
             raise ApplePurchaseVerificationRejectedError("Apple transaction revocation date is invalid")
+        if (
+            isinstance(signed_date_ms, bool)
+            or not isinstance(signed_date_ms, int)
+            or signed_date_ms <= 0
+        ):
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple transaction does not contain a valid signed date"
+            )
 
         try:
             period_end = datetime.fromtimestamp(expires_date_ms / 1000, tz=UTC)
+            provider_event_at = datetime.fromtimestamp(signed_date_ms / 1000, tz=UTC)
         except (OverflowError, OSError, ValueError) as exc:
             raise ApplePurchaseVerificationRejectedError(
                 "Apple transaction expiry is outside the supported timestamp range"
@@ -250,4 +278,5 @@ class AppleStoreKitPurchaseVerifier:
             cancel_at_period_end=False,
             purchase_acknowledged=True,
             product_id=product_id,
+            provider_event_at=provider_event_at,
         )

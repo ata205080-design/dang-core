@@ -16,9 +16,16 @@ create unique index billing_plans_apple_product_id_uidx
     on public.billing_plans (apple_product_id)
     where apple_product_id is not null;
 
+alter table public.organization_subscriptions
+    add column apple_last_event_at timestamptz;
+
 -- The client submits a StoreKit 2 JWS. The API verifies Apple's certificate
 -- chain and organization appAccountToken before calling this authenticated RPC.
 -- Only a SHA-256 digest and provider identifiers are persisted, never the JWS.
+drop function if exists public.apply_apple_subscription(
+    uuid, text, text, text, text, timestamptz, boolean, text
+);
+
 create or replace function public.apply_apple_subscription(
     p_organization_id uuid,
     p_product_id text,
@@ -26,6 +33,7 @@ create or replace function public.apply_apple_subscription(
     p_provider_event_id text,
     p_subscription_status text,
     p_current_period_end timestamptz,
+    p_provider_event_at timestamptz,
     p_cancel_at_period_end boolean,
     p_payload_digest text
 )
@@ -65,6 +73,7 @@ begin
        or p_subscription_status is null
        or p_subscription_status not in ('active', 'canceled', 'expired')
        or p_current_period_end is null
+       or p_provider_event_at is null
        or p_cancel_at_period_end is null then
         raise exception 'Invalid Apple StoreKit subscription data'
             using errcode = '22023';
@@ -109,16 +118,32 @@ begin
         -- The same immutable transaction can be submitted after its expiry or
         -- revocation state changes. Refresh derived status only when this
         -- transaction is not older than the currently stored subscription.
-        if v_subscription.current_period_end <= p_current_period_end then
+        if v_subscription.apple_last_event_at is null
+           or p_provider_event_at > v_subscription.apple_last_event_at then
             update public.organization_subscriptions
                set status = p_subscription_status,
-                   current_period_end = p_current_period_end,
+                   current_period_end = greatest(v_subscription.current_period_end, p_current_period_end),
+                   cancel_at_period_end = p_cancel_at_period_end,
+                   apple_last_event_at = p_provider_event_at,
                    updated_at = now()
              where id = v_subscription.id;
-            select * into v_subscription
-              from public.organization_subscriptions
+        elsif p_provider_event_at = v_subscription.apple_last_event_at
+           and p_subscription_status = 'expired'
+           and v_subscription.status = 'active'
+           and p_current_period_end <= now() then
+            -- A transaction can naturally expire without a new Apple event.
+            -- Permit this derived status transition without changing renewal
+            -- preference or allowing an equal-timestamp event to rewrite it.
+            update public.organization_subscriptions
+               set status = 'expired',
+                   current_period_end = greatest(v_subscription.current_period_end, p_current_period_end),
+                   updated_at = now()
              where id = v_subscription.id;
         end if;
+
+        select * into v_subscription
+          from public.organization_subscriptions
+         where id = v_subscription.id;
 
         return query select
             v_subscription.id, v_subscription.plan_id, v_subscription.status,
@@ -138,21 +163,23 @@ begin
     insert into public.organization_subscriptions (
         organization_id, plan_id, provider, provider_subscription_id,
         status, currency, current_period_start, current_period_end,
-        cancel_at_period_end
+        cancel_at_period_end, apple_last_event_at
     ) values (
         p_organization_id, v_plan.id, 'apple_iap',
         p_provider_subscription_id, p_subscription_status,
         v_plan.currency, now(), p_current_period_end,
-        p_cancel_at_period_end
+        p_cancel_at_period_end, p_provider_event_at
     )
     on conflict (provider, provider_subscription_id) do update
        set plan_id = excluded.plan_id,
            status = excluded.status,
            current_period_end = excluded.current_period_end,
+           cancel_at_period_end = excluded.cancel_at_period_end,
+           apple_last_event_at = excluded.apple_last_event_at,
            updated_at = now()
      where public.organization_subscriptions.organization_id = excluded.organization_id
-       and excluded.current_period_end >=
-           coalesce(public.organization_subscriptions.current_period_end, '-infinity'::timestamptz)
+       and excluded.apple_last_event_at >
+           coalesce(public.organization_subscriptions.apple_last_event_at, '-infinity'::timestamptz)
     returning * into v_subscription;
 
     if not found then
@@ -182,10 +209,10 @@ end;
 $function$;
 
 revoke all on function public.apply_apple_subscription(
-    uuid, text, text, text, text, timestamptz, boolean, text
+    uuid, text, text, text, text, timestamptz, timestamptz, boolean, text
 ) from public, anon;
 grant execute on function public.apply_apple_subscription(
-    uuid, text, text, text, text, timestamptz, boolean, text
+    uuid, text, text, text, text, timestamptz, timestamptz, boolean, text
 ) to authenticated, service_role;
 
 create or replace function public.resolve_apple_subscription_binding(

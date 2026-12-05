@@ -60,9 +60,14 @@ class AppleStoreKitSubscriptionService:
             raise ApplePurchaseVerificationRejectedError(
                 "Apple verifier returned an invalid subscription event"
             )
-        if event.current_period_end is None or event.current_period_end.tzinfo is None:
+        if (
+            event.current_period_end is None
+            or event.current_period_end.tzinfo is None
+            or event.provider_event_at is None
+            or event.provider_event_at.tzinfo is None
+        ):
             raise ApplePurchaseVerificationRejectedError(
-                "Apple verifier did not return a timezone-aware subscription expiry"
+                "Apple verifier did not return timezone-aware signed event timestamps"
             )
 
         digest_material = "|".join((
@@ -71,6 +76,7 @@ class AppleStoreKitSubscriptionService:
             event.event_id,
             event.current_period_end.isoformat(),
             str(event.cancel_at_period_end),
+            event.provider_event_at.isoformat(),
         ))
         payload_digest = hashlib.sha256(digest_material.encode("utf-8")).hexdigest()
         try:
@@ -83,10 +89,12 @@ class AppleStoreKitSubscriptionService:
                     "p_provider_event_id": event.event_id,
                     "p_subscription_status": event.subscription_status.value,
                     "p_current_period_end": event.current_period_end.isoformat(),
+                    "p_provider_event_at": event.provider_event_at.isoformat(),
                     "p_cancel_at_period_end": event.cancel_at_period_end,
                     "p_payload_digest": payload_digest,
                 },
-                access_token=access_token,
+                # Persistence uses the trusted service-role client only after
+                # the API has authenticated the caller and verified Apple's JWS.
             )
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 409:
@@ -158,6 +166,8 @@ class AppleStoreKitSubscriptionService:
             or not event.provider_subscription_id
             or event.current_period_end is None
             or event.current_period_end.tzinfo is None
+            or event.provider_event_at is None
+            or event.provider_event_at.tzinfo is None
         ):
             raise ApplePurchaseVerificationRejectedError(
                 "Apple notification produced an incomplete subscription event"
@@ -168,6 +178,7 @@ class AppleStoreKitSubscriptionService:
             event.event_id,
             event.current_period_end.isoformat(),
             str(event.cancel_at_period_end),
+            event.provider_event_at.isoformat(),
         ))
         payload_digest = hashlib.sha256(digest_material.encode("utf-8")).hexdigest()
         try:
@@ -180,6 +191,7 @@ class AppleStoreKitSubscriptionService:
                     "p_provider_event_id": event.event_id,
                     "p_subscription_status": event.subscription_status.value,
                     "p_current_period_end": event.current_period_end.isoformat(),
+                    "p_provider_event_at": event.provider_event_at.isoformat(),
                     "p_cancel_at_period_end": event.cancel_at_period_end,
                     "p_payload_digest": payload_digest,
                 },

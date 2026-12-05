@@ -118,7 +118,7 @@ begin
             ('public.append_agent_message(uuid, uuid, uuid, text, text)', false, true),
             ('public.apply_google_play_rtdn(text, text, text, text, timestamp with time zone, boolean, text, timestamp with time zone)', true, false),
             ('public.apply_google_play_subscription(uuid, text, text, text, text, timestamp with time zone, boolean, text)', false, true),
-            ('public.apply_apple_subscription(uuid, text, text, text, text, timestamp with time zone, boolean, text)', true, true),
+            ('public.apply_apple_subscription(uuid, text, text, text, text, timestamp with time zone, timestamp with time zone, boolean, text)', true, false),
             ('public.resolve_apple_subscription_binding(text)', true, false),
             ('public.begin_account_deletion_finalization(uuid, uuid)', true, false),
             ('public.claim_account_deletion_request()', true, false),

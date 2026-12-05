@@ -6,10 +6,12 @@ on:
     branches:
       - main
       - "feature/**"
+      - "fix/**"
   pull_request:
     branches:
       - main
       - "feature/**"
+      - "fix/**"
 
 permissions:
   contents: read
@@ -252,6 +254,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261204200000_dang_firebase_org_invite_directory.sql
       - name: Apply Apple StoreKit 2 subscription lifecycle migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205100000_dang_apple_storekit_subscription_lifecycle.sql
+      - name: Apply Apple subscription service-role-only migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205180000_dang_apple_subscription_service_role_only.sql
       - name: Test Apple StoreKit 2 subscription schema and RPC privileges
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/apple_storekit_subscription.sql
       - name: Test Firebase membership provisioning, invitation and lifecycle contracts

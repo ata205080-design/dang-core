@@ -58,6 +58,16 @@ begin
     ) then
         raise exception 'billing_plans.apple_product_id is missing';
     end if;
+    if not exists (
+        select 1
+          from information_schema.columns
+         where table_schema = 'public'
+           and table_name = 'organization_subscriptions'
+           and column_name = 'apple_last_event_at'
+           and data_type = 'timestamp with time zone'
+    ) then
+        raise exception 'organization_subscriptions.apple_last_event_at is missing';
+    end if;
 
     select pg_get_constraintdef(c.oid)
       into v_provider_check
@@ -70,13 +80,16 @@ begin
     end if;
 
     v_function := to_regprocedure(
-        'public.apply_apple_subscription(uuid,text,text,text,text,timestamp with time zone,boolean,text)'
+        'public.apply_apple_subscription(uuid,text,text,text,text,timestamp with time zone,timestamp with time zone,boolean,text)'
     );
     if v_function is null then
         raise exception 'apply_apple_subscription RPC is missing';
     end if;
-    if not has_function_privilege('authenticated', v_function, 'EXECUTE') then
-        raise exception 'authenticated role cannot execute apply_apple_subscription';
+    if has_function_privilege('authenticated', v_function, 'EXECUTE') then
+        raise exception 'authenticated role can execute apply_apple_subscription';
+    end if;
+    if not has_function_privilege('service_role', v_function, 'EXECUTE') then
+        raise exception 'service_role cannot execute apply_apple_subscription';
     end if;
     if has_function_privilege('anon', v_function, 'EXECUTE') then
         raise exception 'anon role can execute apply_apple_subscription';
@@ -97,6 +110,31 @@ $schema_contract$;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', true);
 
+do $authenticated_denied$
+begin
+    begin
+        perform public.apply_apple_subscription(
+            '66666666-6666-4666-8666-666666666666',
+            'dang.apple.pro.monthly.test',
+            'apple-subscription:direct-call-attempt',
+            'apple-transaction:direct-call-attempt',
+            'active',
+            now() + interval '30 days',
+            now(),
+            false,
+            repeat('a', 64)
+        );
+        raise exception 'authenticated unexpectedly executed Apple subscription activation';
+    exception
+        when insufficient_privilege then null;
+    end;
+end;
+$authenticated_denied$;
+
+reset role;
+set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
+
 do $lifecycle$
 declare
     first_result record;
@@ -112,6 +150,7 @@ begin
         'apple-transaction:2000000123456789',
         'active',
         now() + interval '30 days',
+        now(),
         false,
         repeat('a', 64)
       );
@@ -123,9 +162,6 @@ begin
             row_to_json(first_result);
     end if;
 
-    -- The same immutable transaction may be replayed after its signed expiry
-    -- becomes effective. The database must refresh the derived status, not
-    -- reject the transaction as a conflicting event.
     select * into replay_result
       from public.apply_apple_subscription(
         '66666666-6666-4666-8666-666666666666',
@@ -134,32 +170,35 @@ begin
         'apple-transaction:2000000123456789',
         'expired',
         first_result.current_period_end,
-        false,
+        now() + interval '1 minute',
+        true,
         repeat('a', 64)
       );
 
     if not replay_result.was_replayed
        or replay_result.subscription_id <> first_result.subscription_id
-       or replay_result.subscription_status <> 'expired' then
-        raise exception 'Apple transaction replay did not refresh its derived status';
+       or replay_result.subscription_status <> 'expired'
+       or not replay_result.cancel_at_period_end then
+        raise exception 'Apple transaction replay did not refresh its derived status: %', row_to_json(replay_result);
     end if;
 
-    -- A delayed older transaction must not roll back a newer entitlement.
     select * into stale_result
       from public.apply_apple_subscription(
         '66666666-6666-4666-8666-666666666666',
         'dang.apple.pro.monthly.test',
         'apple-subscription:2000000123450000',
-        'apple-transaction:2000000123456000',
+        'apple-renewal-notification:older-event',
         'active',
-        first_result.current_period_end - interval '10 days',
+        first_result.current_period_end,
+        now() - interval '1 minute',
         false,
-        repeat('b', 64)
+        repeat('c', 64)
       );
 
     if not stale_result.was_replayed
        or stale_result.current_period_end <> first_result.current_period_end
-       or stale_result.subscription_status <> 'expired' then
+       or stale_result.subscription_status <> 'expired'
+       or not stale_result.cancel_at_period_end then
         raise exception 'Older Apple transaction rolled back the current subscription';
     end if;
 
@@ -171,8 +210,9 @@ begin
             'apple-transaction:cross-tenant',
             'active',
             now() + interval '30 days',
+            now() + interval '2 minutes',
             false,
-            repeat('c', 64)
+            repeat('d', 64)
         );
         raise exception 'An Apple subscription was unexpectedly reassigned across organizations';
     exception
@@ -188,32 +228,8 @@ begin
     if v_count <> 1 then
         raise exception 'Expected one tenant-bound Apple subscription, got %', v_count;
     end if;
-
-    perform set_config(
-        'request.jwt.claim.sub',
-        'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
-        true
-    );
-    begin
-        perform public.apply_apple_subscription(
-            '66666666-6666-4666-8666-666666666666',
-            'dang.apple.pro.monthly.test',
-            'apple-subscription:manager-attempt',
-            'apple-transaction:manager-attempt',
-            'active',
-            now() + interval '30 days',
-            false,
-            repeat('d', 64)
-        );
-        raise exception 'A manager unexpectedly activated an Apple subscription';
-    exception
-        when insufficient_privilege then null;
-    end;
 end;
 $lifecycle$;
-
-set local role service_role;
-select set_config('request.jwt.claim.role', 'service_role', true);
 
 do $service_role_notification$
 declare
@@ -253,7 +269,11 @@ begin
            from public.organization_subscriptions
           where provider = 'apple_iap'
             and provider_subscription_id = 'apple-subscription:2000000123450000'),
-        false,
+        (select apple_last_event_at
+           from public.organization_subscriptions
+          where provider = 'apple_iap'
+            and provider_subscription_id = 'apple-subscription:2000000123450000'),
+        true,
         repeat('a', 64)
       );
     if not v_result.was_replayed then

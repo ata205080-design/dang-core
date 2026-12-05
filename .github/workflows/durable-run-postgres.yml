@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "feature/**"
+      - "fix/**"
     paths:
       - "supabase/migrations/**"
       - "supabase/tests/durable_run_*.sql"
@@ -12,7 +13,7 @@ on:
       - "tests/sql/bootstrap_knowledge_schema.sql"
       - ".github/workflows/durable-run-postgres.yml"
   push:
-    branches: [feature/backend-architecture-alignment]
+    branches: [feature/backend-architecture-alignment, "fix/**"]
     paths:
       - "supabase/migrations/**"
       - "supabase/tests/durable_run_*.sql"

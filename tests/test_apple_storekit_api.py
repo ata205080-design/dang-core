@@ -52,6 +52,7 @@ class VerifierFake:
             organization_id=self.organization_id,
             subscription_status=SubscriptionStatus.ACTIVE,
             current_period_end=datetime.now(UTC) + timedelta(days=30),
+            provider_event_at=datetime.now(UTC),
             provider_subscription_id="apple-subscription:2000000123450000",
             product_id="dang.pro.monthly",
         )
@@ -125,7 +126,7 @@ async def test_apple_purchase_activation_persists_verified_transaction():
     assert response.json()["status"] == "active"
     assert identity.calls == [("user-token", organization_id)]
     assert database.calls[0][0] == "apply_apple_subscription"
-    assert database.calls[0][2] == "user-token"
+    assert database.calls[0][2] is None
     assert "header.payload.signature" not in repr(database.calls[0][1])
 
 
@@ -153,11 +154,16 @@ class NotificationVerifierFake:
         from types import SimpleNamespace
 
         return (
-            SimpleNamespace(rawNotificationType="DID_RENEW"),
+            SimpleNamespace(
+                rawNotificationType="DID_RENEW",
+                notificationUUID="A1B2C3D4-E5F6-4789-ABCD-0123456789AB",
+                signedDate=int(datetime(2026, 12, 5, tzinfo=UTC).timestamp() * 1000),
+            ),
             (
                 "nested.signed.transaction",
                 SimpleNamespace(originalTransactionId="2000000123450000"),
             ),
+            SimpleNamespace(autoRenewStatus=1),
         )
 
     async def verify_subscription(self, *, organization_id, signed_transaction_jws):
@@ -168,6 +174,7 @@ class NotificationVerifierFake:
             organization_id=organization_id,
             subscription_status=SubscriptionStatus.ACTIVE,
             current_period_end=datetime.now(UTC) + timedelta(days=30),
+            provider_event_at=datetime.now(UTC),
             provider_subscription_id="apple-subscription:2000000123450000",
             cancel_at_period_end=False,
             purchase_acknowledged=True,
