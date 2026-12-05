@@ -99,13 +99,24 @@ begin
         'active',
         '2026-12-27T00:00:00Z',
         false,
-        'payload-digest-active'
+        'payload-digest-active',
+        'play-token:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
       );
 
     if first_result.subscription_status <> 'active'
        or first_result.cancel_at_period_end
        or first_result.was_replayed then
         raise exception 'Unexpected first Google Play activation result: %', row_to_json(first_result);
+    end if;
+
+    if not exists (
+        select 1
+          from public.organization_subscriptions
+         where id = first_result.subscription_id
+           and provider_token_fingerprint =
+               'play-token:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    ) then
+        raise exception 'Verified Google Play token fingerprint was not persisted';
     end if;
 
     select * into replay_result
@@ -135,7 +146,8 @@ begin
         'active',
         '2026-12-27T00:00:00Z',
         true,
-        'payload-digest-canceled'
+        'payload-digest-canceled',
+        'play-token:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
       );
 
     if update_result.was_replayed
@@ -154,9 +166,27 @@ begin
             'active',
             '2026-12-27T00:00:00Z',
             false,
-            'payload-digest-cross-tenant'
+            'payload-digest-cross-tenant',
+            'play-token:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
         );
         raise exception 'A purchase was unexpectedly reassigned across organizations';
+    exception
+        when unique_violation then null;
+    end;
+
+    begin
+        perform * from public.apply_google_play_subscription(
+            '44444444-4444-4444-8444-444444444444',
+            'dingdang.monthly.test',
+            'play-subscription:different-token',
+            'purchase-event:duplicate-fingerprint',
+            'active',
+            '2026-12-27T00:00:00Z',
+            false,
+            'payload-digest-duplicate-fingerprint',
+            'play-token:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+        );
+        raise exception 'Duplicate Google Play token fingerprint was unexpectedly accepted';
     exception
         when unique_violation then null;
     end;
