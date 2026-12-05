@@ -154,7 +154,7 @@ begin
        or replay_result.subscription_id <> first_result.subscription_id
        or replay_result.subscription_status <> 'expired'
        or not replay_result.cancel_at_period_end then
-        raise exception 'Apple transaction replay did not refresh its derived status';
+        raise exception 'Apple transaction replay did not refresh its derived status: %', row_to_json(replay_result);
     end if;
 
     -- A delayed older transaction must not roll back a newer entitlement.
