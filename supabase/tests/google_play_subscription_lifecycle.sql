@@ -138,6 +138,23 @@ begin
         raise exception 'Google Play replay was not idempotent';
     end if;
 
+    begin
+        perform * from public.apply_google_play_subscription(
+            '44444444-4444-4444-8444-444444444444',
+            'dingdang.monthly.test',
+            'play-subscription:stable-token-digest',
+            'purchase-event:initial-active',
+            'active',
+            '2026-12-27T00:00:00Z',
+            false,
+            'payload-digest-active',
+            'play-token:v1:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+        );
+        raise exception 'A replay with a different token fingerprint was unexpectedly accepted';
+    exception
+        when unique_violation then null;
+    end;
+
     select * into update_result
       from public.apply_google_play_subscription(
         '44444444-4444-4444-8444-444444444444',
