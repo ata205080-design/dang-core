@@ -87,7 +87,7 @@ begin
 
     select * into v_result from public.apply_google_play_rtdn(
         'dingdang.rtdn.ordering.test', 'play-subscription:rtdn-ordering-test',
-        'rtdn:new-canceled', 'canceled', '2027-01-01T00:00:00Z', true,
+        'rtdn:new-canceled', 'canceled', '2027-01-01T00:00:00Z', false,
         'digest-new-canceled', '2026-12-30T10:00:00Z'
     );
     if v_result.was_replayed or v_result.subscription_status <> 'canceled' then
