@@ -5,7 +5,7 @@ begin;
 -- Google Play lifecycle SQL test after this migration is applied.
 do $privileges$
 declare
-    v_subscription oid := 'public.apply_google_play_subscription(uuid,text,text,text,text,timestamp with time zone,boolean,text)'::regprocedure;
+    v_subscription oid := 'public.apply_google_play_subscription(uuid,text,text,text,text,timestamp with time zone,boolean,text,text)'::regprocedure;
     v_helper oid := 'private.can_manage_org_billing(uuid)'::regprocedure;
     v_public_execute boolean;
 begin
@@ -39,7 +39,7 @@ declare
     v_definition text;
 begin
     v_signature := to_regprocedure(
-        'public.apply_google_play_subscription(uuid,text,text,text,text,timestamp with time zone,boolean,text)'
+        'public.apply_google_play_subscription(uuid,text,text,text,text,timestamp with time zone,boolean,text,text)'
     );
     if v_signature is null then
         raise exception 'Google Play subscription RPC with cancellation argument is missing';
