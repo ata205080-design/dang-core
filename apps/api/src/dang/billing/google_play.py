@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import re
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any, ClassVar
@@ -10,7 +11,7 @@ from uuid import UUID
 
 import httpx
 
-from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
+from dang.billing.contracts import GooglePlayLineItem, SubscriptionStatus, VerifiedProviderEvent
 
 
 class PurchaseVerificationRejectedError(ValueError):
@@ -53,6 +54,90 @@ def google_play_purchase_token_fingerprint(package_name: str, purchase_token: st
         + token_bytes
     )
     return f"play-token:v1:{hashlib.sha256(encoded).hexdigest()}"
+
+
+
+def _validated_play_token(value: Any, *, field_name: str) -> str | None:
+    if value is None:
+        return None
+    if (
+        not isinstance(value, str)
+        or not value
+        or len(value) > 4096
+        or any(char.isspace() for char in value)
+    ):
+        raise PurchaseVerificationRejectedError(f"Google Play returned invalid {field_name}")
+    return value
+
+
+def _obfuscated_account_id(container: Any, *, field_name: str) -> str | None:
+    if container is None:
+        return None
+    if not isinstance(container, dict):
+        raise PurchaseVerificationRejectedError(f"Google Play returned invalid {field_name}")
+    value = container.get("obfuscatedExternalAccountId")
+    if value is None:
+        return None
+    if not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None:
+        raise PurchaseVerificationRejectedError(f"Google Play returned invalid {field_name}")
+    return value
+
+
+def _parse_google_play_line_items(payload: Any) -> tuple[GooglePlayLineItem, ...]:
+    if not isinstance(payload, list) or not 1 <= len(payload) <= 20:
+        raise PurchaseVerificationRejectedError("Google Play returned an invalid subscription line-item set")
+    normalized: list[GooglePlayLineItem] = []
+    for item in payload:
+        if not isinstance(item, dict):
+            raise PurchaseVerificationRejectedError("Google Play returned an invalid subscription line item")
+        product_id = item.get("productId")
+        if not isinstance(product_id, str) or not product_id or len(product_id) > 200:
+            raise PurchaseVerificationRejectedError("Google Play returned an invalid line-item product ID")
+
+        expiry_time = None
+        raw_expiry = item.get("expiryTime")
+        if raw_expiry is not None:
+            try:
+                expiry_time = datetime.fromisoformat(str(raw_expiry))
+            except (TypeError, ValueError) as exc:
+                raise PurchaseVerificationRejectedError("Google Play returned an invalid line-item expiry") from exc
+            if expiry_time.tzinfo is None or expiry_time.utcoffset() is None:
+                raise PurchaseVerificationRejectedError("Google Play line-item expiry must include a timezone")
+
+        deferred = item.get("deferredItemReplacement")
+        deferred_product = None
+        if deferred is not None:
+            if not isinstance(deferred, dict):
+                raise PurchaseVerificationRejectedError("Google Play returned invalid deferred replacement metadata")
+            deferred_product = deferred.get("productId")
+            if not isinstance(deferred_product, str) or not deferred_product or len(deferred_product) > 200:
+                raise PurchaseVerificationRejectedError("Google Play returned invalid deferred replacement product")
+
+        replacement = item.get("itemReplacement")
+        replacement_product = None
+        replacement_mode = None
+        if replacement is not None:
+            if not isinstance(replacement, dict):
+                raise PurchaseVerificationRejectedError("Google Play returned invalid item replacement metadata")
+            replacement_product = replacement.get("productId")
+            if not isinstance(replacement_product, str) or not replacement_product or len(replacement_product) > 200:
+                raise PurchaseVerificationRejectedError("Google Play returned invalid replaced product")
+            replacement_mode = replacement.get("replacementMode")
+            if replacement_mode is not None and (
+                not isinstance(replacement_mode, str) or len(replacement_mode) > 64
+            ):
+                raise PurchaseVerificationRejectedError("Google Play returned invalid replacement mode")
+
+        normalized.append(
+            GooglePlayLineItem(
+                product_id=product_id,
+                expiry_time=expiry_time.astimezone(UTC) if expiry_time is not None else None,
+                deferred_replacement_product_id=deferred_product,
+                replacement_product_id=replacement_product,
+                replacement_mode=replacement_mode,
+            )
+        )
+    return tuple(normalized)
 
 
 def google_play_provider_subscription_id(
@@ -103,7 +188,7 @@ class GooglePlayPurchaseVerifier:
     async def verify_subscription(
         self,
         *,
-        organization_id: UUID,
+        organization_id: UUID | None,
         package_name: str,
         product_id: str,
         purchase_token: str,
@@ -150,31 +235,43 @@ class GooglePlayPurchaseVerifier:
         if not isinstance(payload, dict):
             raise PurchaseVerificationRejectedError("Google Play returned an invalid purchase")
         account_identifiers = payload.get("externalAccountIdentifiers")
-        if (
-            not isinstance(account_identifiers, dict)
-            or account_identifiers.get("obfuscatedExternalAccountId")
-            != google_play_obfuscated_account_id(organization_id)
-        ):
+        obfuscated_account_id = _obfuscated_account_id(
+            account_identifiers, field_name="external account identifier"
+        )
+        out_of_app = payload.get("outOfAppPurchaseContext")
+        if out_of_app is not None and not isinstance(out_of_app, dict):
+            raise PurchaseVerificationRejectedError("Google Play returned invalid out-of-app purchase context")
+        expired_purchase_token = _validated_play_token(
+            out_of_app.get("expiredPurchaseToken") if isinstance(out_of_app, dict) else None,
+            field_name="expired purchase token",
+        )
+        expired_account_id = _obfuscated_account_id(
+            out_of_app.get("expiredExternalAccountIdentifiers") if isinstance(out_of_app, dict) else None,
+            field_name="expired external account identifier",
+        )
+        linked_purchase_token = _validated_play_token(
+            payload.get("linkedPurchaseToken"), field_name="linked purchase token"
+        )
+        if linked_purchase_token == purchase_token or expired_purchase_token == purchase_token:
+            raise PurchaseVerificationRejectedError("Google Play returned a self-linked purchase token")
+
+        if organization_id is not None:
+            if obfuscated_account_id != google_play_obfuscated_account_id(organization_id):
+                raise PurchaseVerificationRejectedError(
+                    "Google Play purchase is not bound to this organization"
+                )
+        elif obfuscated_account_id is None and expired_account_id is None:
             raise PurchaseVerificationRejectedError(
-                "Google Play purchase is not bound to this organization"
+                "Google Play purchase has no verifiable organization account identifier"
             )
 
-        line_items = payload.get("lineItems")
-        if not isinstance(line_items, list):
-            raise PurchaseVerificationRejectedError("Google Play returned no subscription line items")
-        matching = [
-            item for item in line_items
-            if isinstance(item, dict) and item.get("productId") == product_id
-        ]
-        if len(matching) != 1:
-            raise PurchaseVerificationRejectedError("Purchased product does not match the requested product")
-
-        try:
-            expiry = datetime.fromisoformat(str(matching[0]["expiryTime"]))
-        except (KeyError, TypeError, ValueError) as exc:
-            raise PurchaseVerificationRejectedError("Google Play returned an invalid expiry time") from exc
-        if expiry.tzinfo is None:
-            raise PurchaseVerificationRejectedError("Google Play expiry time must include a timezone")
+        normalized_line_items = _parse_google_play_line_items(payload.get("lineItems"))
+        matching = [item for item in normalized_line_items if item.product_id == product_id]
+        if len(matching) != 1 or matching[0].expiry_time is None:
+            raise PurchaseVerificationRejectedError(
+                "Requested Google Play product has no unambiguous active expiry"
+            )
+        expiry = matching[0].expiry_time
 
         subscription_state = payload.get("subscriptionState")
         status = self._STATE_MAP.get(subscription_state)
@@ -204,6 +301,12 @@ class GooglePlayPurchaseVerifier:
                 payload.get("acknowledgementState")
                 == "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED"
             ),
+            product_id=matching[0].product_id,
+            linked_purchase_token=linked_purchase_token,
+            expired_purchase_token=expired_purchase_token,
+            obfuscated_external_account_id=obfuscated_account_id,
+            expired_obfuscated_external_account_id=expired_account_id,
+            line_items=normalized_line_items,
         )
 
 
