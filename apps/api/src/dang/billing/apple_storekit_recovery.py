@@ -35,11 +35,15 @@ class AppleSubscriptionRecoveryProcessor:
         verifier: AppleStoreKitPurchaseVerifier,
         subscriptions: AppleStoreKitSubscriptionService,
         client: SupabaseRestClient,
+        expected_bundle_id: str,
+        expected_environment: str,
     ) -> None:
         self._api_client = api_client
         self._verifier = verifier
         self._subscriptions = subscriptions
         self._client = client
+        self._expected_bundle_id = expected_bundle_id
+        self._expected_environment = expected_environment
 
     async def __call__(
         self, *, organization_id: UUID, original_transaction_id: str
@@ -76,6 +80,16 @@ class AppleSubscriptionRecoveryProcessor:
             raise AppleSubscriptionUnavailableError(
                 "Apple subscription status lookup is temporarily unavailable"
             ) from exc
+
+        response_environment = getattr(response, "environment", None)
+        response_environment = getattr(response_environment, "value", response_environment)
+        if (
+            getattr(response, "bundleId", None) != self._expected_bundle_id
+            or response_environment != self._expected_environment
+        ):
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple status response application identity does not match server configuration"
+            )
 
         groups = getattr(response, "data", None)
         if not isinstance(groups, list):
@@ -118,6 +132,16 @@ class AppleSubscriptionRecoveryProcessor:
             signed_transaction_jws=signed_transaction,
         )
         renewal = await self._verifier.verify_renewal_info(signed_renewal)
+        renewal_bundle_id = getattr(renewal, "bundleId", None)
+        renewal_environment = getattr(renewal, "environment", None)
+        renewal_environment = getattr(renewal_environment, "value", renewal_environment)
+        if (
+            renewal_bundle_id != self._expected_bundle_id
+            or renewal_environment != self._expected_environment
+        ):
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple signed renewal information application identity does not match"
+            )
         renewal_original_id = getattr(renewal, "originalTransactionId", None)
         if renewal_original_id != original_transaction_id:
             raise ApplePurchaseVerificationRejectedError(
