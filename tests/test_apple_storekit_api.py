@@ -157,12 +157,13 @@ class NotificationVerifierFake:
             SimpleNamespace(
                 rawNotificationType="DID_RENEW",
                 notificationUUID="A1B2C3D4-E5F6-4789-ABCD-0123456789AB",
+                signedDate=int(datetime(2026, 12, 5, tzinfo=UTC).timestamp() * 1000),
             ),
             (
                 "nested.signed.transaction",
                 SimpleNamespace(originalTransactionId="2000000123450000"),
             ),
-            None,
+            SimpleNamespace(autoRenewStatus=1),
         )
 
     async def verify_subscription(self, *, organization_id, signed_transaction_jws):
