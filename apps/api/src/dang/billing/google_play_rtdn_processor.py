@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import replace
+from collections.abc import Mapping
 from types import MappingProxyType
-from typing import ClassVar, Mapping
+from typing import ClassVar
 from uuid import UUID
 
 from dang.billing.contracts import SubscriptionStatus
