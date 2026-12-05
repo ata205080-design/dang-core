@@ -3,8 +3,12 @@ from uuid import uuid4
 
 import pytest
 
-from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
-from dang.billing.google_play import google_play_provider_subscription_id
+from dang.billing.contracts import GooglePlayLineItem, SubscriptionStatus, VerifiedProviderEvent
+from dang.billing.google_play import (
+    google_play_obfuscated_account_id,
+    google_play_provider_subscription_id,
+    google_play_purchase_token_fingerprint,
+)
 from dang.billing.google_play_rtdn import GooglePlayRtdnNotification
 from dang.billing.google_play_rtdn_processor import GooglePlayRtdnProcessor
 
@@ -167,3 +171,96 @@ async def test_rtdn_processor_rejects_unexpected_package_before_google_or_databa
         await processor(notification)
     assert verifier.calls == []
     assert database.calls == []
+
+
+
+@pytest.mark.asyncio
+async def test_rtdn_resolves_verified_predecessor_and_stages_deferred_successor_atomically():
+    organization_id = uuid4()
+    predecessor_token = "previous-sensitive-token"
+    successor_token = "new-sensitive-token"
+    expiry = datetime.now(UTC) + timedelta(days=14)
+    predecessor_fingerprint = google_play_purchase_token_fingerprint(
+        "com.example.dingdang", predecessor_token
+    )
+    successor_fingerprint = google_play_purchase_token_fingerprint(
+        "com.example.dingdang", successor_token
+    )
+    event = VerifiedProviderEvent(
+        provider="google_play",
+        event_id="verified-replacement-event",
+        event_type="subscription_active",
+        organization_id=None,
+        subscription_status=SubscriptionStatus.ACTIVE,
+        current_period_end=expiry,
+        provider_subscription_id=google_play_provider_subscription_id(
+            "com.example.dingdang", "dingdang.monthly", successor_token
+        ),
+        product_id="dingdang.monthly",
+        linked_purchase_token=predecessor_token,
+        obfuscated_external_account_id=google_play_obfuscated_account_id(organization_id),
+        line_items=(
+            GooglePlayLineItem(
+                product_id="dingdang.monthly",
+                expiry_time=expiry,
+                deferred_replacement_product_id="dingdang.pro",
+            ),
+            GooglePlayLineItem(
+                product_id="dingdang.pro",
+                expiry_time=None,
+                replacement_product_id="dingdang.monthly",
+                replacement_mode="DEFERRED",
+            ),
+        ),
+    )
+
+    class ReplacementDatabase(FakeDatabase):
+        async def rpc(self, name, payload, *, access_token=None):
+            self.calls.append((name, payload, access_token))
+            if name == "resolve_google_play_subscription_binding":
+                return None
+            if name == "resolve_google_play_token_predecessor":
+                assert payload["p_provider_token_fingerprint"] == predecessor_fingerprint
+                return [{
+                    "organization_id": str(organization_id),
+                    "subscription_id": str(uuid4()),
+                    "product_id": "dingdang.monthly",
+                    "subscription_status": "active",
+                    "current_period_end": expiry.isoformat(),
+                }]
+            if name == "apply_google_play_subscription_replacement":
+                return [{
+                    "subscription_id": str(uuid4()),
+                    "predecessor_subscription_id": str(uuid4()),
+                    "subscription_status": "pending",
+                    "was_replayed": False,
+                }]
+            raise AssertionError(f"Unexpected RPC: {name}")
+
+    verifier = FakeVerifier(event)
+    database = ReplacementDatabase()
+    processor = GooglePlayRtdnProcessor(
+        package_name="com.example.dingdang", verifier=verifier, client=database,
+    )
+
+    await processor(make_notification(
+        message_id="pubsub-deferred-replacement",
+        notification_type=4,
+    ))
+
+    assert verifier.calls == [{
+        "organization_id": None,
+        "package_name": "com.example.dingdang",
+        "product_id": "dingdang.monthly",
+        "purchase_token": successor_token,
+    }]
+    name, payload, access_token = database.calls[-1]
+    assert name == "apply_google_play_subscription_replacement"
+    assert payload["p_organization_id"] == str(organization_id)
+    assert payload["p_successor_product_id"] == "dingdang.pro"
+    assert payload["p_successor_status"] == "pending"
+    assert payload["p_is_deferred"] is True
+    assert payload["p_successor_token_fingerprint"] == successor_fingerprint
+    assert predecessor_token not in repr(payload)
+    assert successor_token not in repr(payload)
+    assert access_token is None
