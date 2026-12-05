@@ -165,6 +165,15 @@ class GooglePlayRtdnProcessor:
             raise ValueError("Google Play predecessor has an invalid organization binding")
 
         expected_account_id = google_play_obfuscated_account_id(organization_id)
+        predecessor_expiry_raw = predecessor.get("current_period_end")
+        if not isinstance(predecessor_expiry_raw, str):
+            raise ValueError("Google Play predecessor has no verified expiry")
+        try:
+            predecessor_expiry = datetime.fromisoformat(predecessor_expiry_raw.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("Google Play predecessor expiry is invalid") from exc
+        if predecessor_expiry.tzinfo is None:
+            raise ValueError("Google Play predecessor expiry must include a timezone")
         supplied_account_ids = [
             value for value in (
                 event.obfuscated_external_account_id,
@@ -223,7 +232,7 @@ class GooglePlayRtdnProcessor:
                 "p_successor_token_fingerprint": successor_fingerprint,
                 "p_event_published_at": published_at.isoformat(),
                 "p_is_deferred": deferred,
-                "p_predecessor_current_period_end": active_item.expiry_time.isoformat(),
+                "p_predecessor_current_period_end": predecessor_expiry.astimezone(UTC).isoformat(),
             },
         )
         row = result[0] if isinstance(result, list) and len(result) == 1 else result
