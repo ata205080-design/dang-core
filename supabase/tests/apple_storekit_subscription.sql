@@ -112,6 +112,8 @@ declare
     first_result record;
     replay_result record;
     stale_result record;
+    past_due_result record;
+    grace_result record;
     v_count integer;
 begin
     select * into first_result
@@ -176,6 +178,41 @@ begin
        or stale_result.subscription_status <> 'expired'
        or not stale_result.cancel_at_period_end then
         raise exception 'Older Apple transaction rolled back the current subscription';
+    end if;
+
+    select * into past_due_result
+      from public.apply_apple_subscription(
+        '66666666-6666-4666-8666-666666666666',
+        'dang.apple.pro.monthly.test',
+        'apple-subscription:2000000123450000',
+        'apple-notification:billing-retry',
+        'past_due',
+        first_result.current_period_end,
+        now() + interval '2 minutes',
+        true,
+        repeat('f', 64)
+      );
+
+    if past_due_result.subscription_status <> 'past_due' then
+        raise exception 'Apple billing-retry state was not persisted: %', row_to_json(past_due_result);
+    end if;
+
+    select * into grace_result
+      from public.apply_apple_subscription(
+        '66666666-6666-4666-8666-666666666666',
+        'dang.apple.pro.monthly.test',
+        'apple-subscription:2000000123450000',
+        'apple-notification:grace-period',
+        'grace_period',
+        now() + interval '7 days',
+        now() + interval '3 minutes',
+        true,
+        repeat('b', 64)
+      );
+
+    if grace_result.subscription_status <> 'grace_period'
+       or grace_result.current_period_end <= now() then
+        raise exception 'Apple grace-period state or expiry was not persisted: %', row_to_json(grace_result);
     end if;
 
     begin
