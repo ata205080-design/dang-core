@@ -1,0 +1,172 @@
+from __future__ import annotations
+
+import asyncio
+from datetime import UTC, datetime
+from uuid import UUID, uuid5
+
+from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
+
+
+# This namespace is a permanent DANG protocol constant. Do not rotate it after
+# purchases exist; StoreKit appAccountToken must remain stable for the org.
+_APP_ACCOUNT_NAMESPACE = UUID("b1c92f8d-4c0d-5b74-9b43-3e5b0d1b3d81")
+
+
+class ApplePurchaseVerificationRejectedError(ValueError):
+    """The signed transaction is invalid or does not belong to this DANG org."""
+
+
+class ApplePurchaseVerificationUnavailableError(RuntimeError):
+    """Apple transaction verification could not complete safely."""
+
+
+def apple_app_account_token(organization_id: UUID) -> str:
+    """Return a stable, non-PII UUID used as StoreKit appAccountToken."""
+    return str(uuid5(_APP_ACCOUNT_NAMESPACE, f"dang-organization:{organization_id}"))
+
+
+class AppleStoreKitPurchaseVerifier:
+    """Verify StoreKit 2 signed transactions with Apple's official server library.
+
+    The raw JWS is transient input only. It is never logged, returned, or persisted.
+    The official verifier checks Apple's certificate chain, signature, bundle ID,
+    and configured environment before this adapter checks tenant binding.
+    """
+
+    def __init__(
+        self,
+        *,
+        bundle_id: str,
+        environment: str,
+        root_certificates: list[bytes],
+        app_apple_id: int | None = None,
+        signed_data_verifier=None,
+    ) -> None:
+        if not bundle_id or bundle_id.strip() != bundle_id or "." not in bundle_id:
+            raise ValueError("A valid Apple bundle ID is required")
+        normalized_environment = environment.strip().lower()
+        if normalized_environment not in {"sandbox", "production"}:
+            raise ValueError("Apple environment must be Sandbox or Production")
+        if not root_certificates or any(not isinstance(cert, bytes) or not cert for cert in root_certificates):
+            raise ValueError("At least one Apple root certificate is required")
+        if normalized_environment == "production" and (
+            isinstance(app_apple_id, bool) or not isinstance(app_apple_id, int) or app_apple_id <= 0
+        ):
+            raise ValueError("A positive Apple app ID is required in Production")
+
+        self._bundle_id = bundle_id
+        self._environment = normalized_environment
+        if signed_data_verifier is None:
+            try:
+                from appstoreserverlibrary.models.Environment import Environment
+                from appstoreserverlibrary.signed_data_verifier import SignedDataVerifier
+            except ImportError as exc:
+                raise RuntimeError(
+                    "Install the apple_iap optional dependency to enable Apple billing"
+                ) from exc
+            apple_environment = (
+                Environment.PRODUCTION
+                if normalized_environment == "production"
+                else Environment.SANDBOX
+            )
+            signed_data_verifier = SignedDataVerifier(
+                root_certificates,
+                True,
+                apple_environment,
+                bundle_id,
+                app_apple_id,
+            )
+        self._signed_data_verifier = signed_data_verifier
+
+    async def verify_subscription(
+        self,
+        *,
+        organization_id: UUID,
+        signed_transaction_jws: str,
+    ) -> VerifiedProviderEvent:
+        if (
+            not isinstance(signed_transaction_jws, str)
+            or not signed_transaction_jws
+            or len(signed_transaction_jws) > 32_768
+            or len(signed_transaction_jws.split(".")) != 3
+            or any(char.isspace() for char in signed_transaction_jws)
+        ):
+            raise ApplePurchaseVerificationRejectedError("A valid signed StoreKit transaction is required")
+
+        try:
+            transaction = await asyncio.to_thread(
+                self._signed_data_verifier.verify_and_decode_transaction,
+                signed_transaction_jws,
+            )
+        except Exception as exc:
+            status = getattr(getattr(exc, "status", None), "name", "")
+            if status == "RETRYABLE_VERIFICATION_FAILURE":
+                raise ApplePurchaseVerificationUnavailableError(
+                    "Apple certificate revocation verification is temporarily unavailable"
+                ) from exc
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple signed transaction verification failed"
+            ) from exc
+
+        bundle_id = getattr(transaction, "bundleId", None)
+        product_id = getattr(transaction, "productId", None)
+        app_account_token = getattr(transaction, "appAccountToken", None)
+        transaction_id = getattr(transaction, "transactionId", None)
+        original_transaction_id = getattr(transaction, "originalTransactionId", None)
+        expires_date_ms = getattr(transaction, "expiresDate", None)
+        revocation_date_ms = getattr(transaction, "revocationDate", None)
+
+        if bundle_id != self._bundle_id:
+            raise ApplePurchaseVerificationRejectedError("Apple transaction bundle ID does not match")
+        if not isinstance(product_id, str) or not product_id or len(product_id) > 200:
+            raise ApplePurchaseVerificationRejectedError("Apple transaction product ID is invalid")
+        try:
+            received_account_token = str(UUID(str(app_account_token)))
+        except (TypeError, ValueError, AttributeError) as exc:
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple transaction has no valid organization account binding"
+            ) from exc
+        if received_account_token != apple_app_account_token(organization_id):
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple transaction is not bound to this organization"
+            )
+        if (
+            not isinstance(transaction_id, str)
+            or not transaction_id.isdigit()
+            or len(transaction_id) > 64
+            or not isinstance(original_transaction_id, str)
+            or not original_transaction_id.isdigit()
+            or len(original_transaction_id) > 64
+        ):
+            raise ApplePurchaseVerificationRejectedError("Apple transaction identifiers are invalid")
+        if isinstance(expires_date_ms, bool) or not isinstance(expires_date_ms, int) or expires_date_ms <= 0:
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple transaction does not contain a valid subscription expiry"
+            )
+        if revocation_date_ms is not None and (
+            isinstance(revocation_date_ms, bool)
+            or not isinstance(revocation_date_ms, int)
+            or revocation_date_ms <= 0
+        ):
+            raise ApplePurchaseVerificationRejectedError("Apple transaction revocation date is invalid")
+
+        period_end = datetime.fromtimestamp(expires_date_ms / 1000, tz=UTC)
+        if revocation_date_ms is not None:
+            subscription_status = SubscriptionStatus.CANCELED
+        elif period_end <= datetime.now(UTC):
+            subscription_status = SubscriptionStatus.EXPIRED
+        else:
+            subscription_status = SubscriptionStatus.ACTIVE
+
+        return VerifiedProviderEvent(
+            provider="apple_iap",
+            event_id=f"apple-transaction:{transaction_id}",
+            event_type=f"subscription_{subscription_status.value}",
+            organization_id=organization_id,
+            subscription_status=subscription_status,
+            current_period_end=period_end,
+            provider_subscription_id=f"apple-subscription:{original_transaction_id}",
+            cancel_at_period_end=False,
+            purchase_acknowledged=True,
+            product_id=product_id,
+        )
