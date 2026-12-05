@@ -52,14 +52,17 @@ The first reconciliation slice processes `SUBSCRIBED`, `DID_RENEW`, `EXPIRED`, `
 
 `POST /v1/billing/apple/recover`
 
-Requires an authenticated organization owner or admin. Request:
+Requires an authenticated organization owner or admin. Request defaults to a non-mutating dry run:
 
 ```json
 {
   "organization_id": "00000000-0000-4000-8000-000000000000",
-  "original_transaction_id": "2000000123450000"
+  "original_transaction_id": "2000000123450000",
+  "dry_run": true
 }
 ```
+
+The response reports the verified state without changing the subscription. After reviewing the result, an owner/admin can explicitly repeat the request with `dry_run: false` to persist the reconciliation through the idempotent billing RPC. There is no scheduled recovery worker in this change.
 
 The backend first resolves the original transaction ID through the service-role-only organization binding RPC. It rejects the request unless that exact subscription is already linked to the authenticated organization. It then calls Apple's `get_all_subscription_statuses` Server API, verifies the returned transaction JWS and renewal-info JWS independently, checks the original transaction ID, bundle ID and environment, and applies the verified state through the existing idempotent subscription RPC. It does not create a new organization binding or accept an unverified transaction ID as proof of ownership.
 
