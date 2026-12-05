@@ -199,6 +199,7 @@ class AppleStoreKitPurchaseVerifier:
         original_transaction_id = getattr(transaction, "originalTransactionId", None)
         expires_date_ms = getattr(transaction, "expiresDate", None)
         revocation_date_ms = getattr(transaction, "revocationDate", None)
+        signed_date_ms = getattr(transaction, "signedDate", None)
 
         if bundle_id != self._bundle_id:
             raise ApplePurchaseVerificationRejectedError("Apple transaction bundle ID does not match")
@@ -243,9 +244,18 @@ class AppleStoreKitPurchaseVerifier:
             or revocation_date_ms <= 0
         ):
             raise ApplePurchaseVerificationRejectedError("Apple transaction revocation date is invalid")
+        if (
+            isinstance(signed_date_ms, bool)
+            or not isinstance(signed_date_ms, int)
+            or signed_date_ms <= 0
+        ):
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple transaction does not contain a valid signed date"
+            )
 
         try:
             period_end = datetime.fromtimestamp(expires_date_ms / 1000, tz=UTC)
+            provider_event_at = datetime.fromtimestamp(signed_date_ms / 1000, tz=UTC)
         except (OverflowError, OSError, ValueError) as exc:
             raise ApplePurchaseVerificationRejectedError(
                 "Apple transaction expiry is outside the supported timestamp range"
@@ -268,4 +278,5 @@ class AppleStoreKitPurchaseVerifier:
             cancel_at_period_end=False,
             purchase_acknowledged=True,
             product_id=product_id,
+            provider_event_at=provider_event_at,
         )
