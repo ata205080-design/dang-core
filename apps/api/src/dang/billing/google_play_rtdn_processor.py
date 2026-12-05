@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import replace
 from collections.abc import Mapping
+from dataclasses import replace
 from types import MappingProxyType
 from typing import ClassVar
 from uuid import UUID
@@ -19,10 +19,14 @@ from dang.integrations.supabase_rest import SupabaseRestClient
 class GooglePlayRtdnProcessor:
     """Re-fetch authoritative Play state and apply it to an existing tenant binding."""
 
-    _TERMINAL_STATUS_BY_NOTIFICATION_TYPE: ClassVar[Mapping[int, SubscriptionStatus]] = MappingProxyType({
-        12: SubscriptionStatus.CANCELED,  # REVOKED
-        13: SubscriptionStatus.EXPIRED,   # EXPIRED
-    })
+    _TERMINAL_STATUS_BY_NOTIFICATION_TYPE: ClassVar[
+        Mapping[int, SubscriptionStatus]
+    ] = MappingProxyType(
+        {
+            12: SubscriptionStatus.CANCELED,  # REVOKED
+            13: SubscriptionStatus.EXPIRED,  # EXPIRED
+        }
+    )
 
     def __init__(
         self,
