@@ -126,7 +126,7 @@ async def test_apple_purchase_activation_persists_verified_transaction():
     assert response.json()["status"] == "active"
     assert identity.calls == [("user-token", organization_id)]
     assert database.calls[0][0] == "apply_apple_subscription"
-    assert database.calls[0][2] == "user-token"
+    assert database.calls[0][2] is None
     assert "header.payload.signature" not in repr(database.calls[0][1])
 
 
