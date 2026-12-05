@@ -132,13 +132,9 @@ class AppleSubscriptionRecoveryProcessor:
             signed_transaction_jws=signed_transaction,
         )
         renewal = await self._verifier.verify_renewal_info(signed_renewal)
-        renewal_bundle_id = getattr(renewal, "bundleId", None)
         renewal_environment = getattr(renewal, "environment", None)
         renewal_environment = getattr(renewal_environment, "value", renewal_environment)
-        if (
-            renewal_bundle_id != self._expected_bundle_id
-            or renewal_environment != self._expected_environment
-        ):
+        if renewal_environment != self._expected_environment:
             raise ApplePurchaseVerificationRejectedError(
                 "Apple signed renewal information application identity does not match"
             )
