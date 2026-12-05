@@ -9,6 +9,12 @@ declare
     v_helper oid := 'private.can_manage_org_billing(uuid)'::regprocedure;
     v_public_execute boolean;
 begin
+    if to_regprocedure(
+        'public.apply_google_play_subscription(uuid,text,text,text,text,timestamp with time zone,boolean,text)'
+    ) is not null then
+        raise exception 'Legacy 8-argument Google Play entitlement RPC must be removed';
+    end if;
+
     if has_function_privilege('authenticated', v_subscription, 'EXECUTE')
        or has_function_privilege('anon', v_subscription, 'EXECUTE')
        or not has_function_privilege('service_role', v_subscription, 'EXECUTE') then
