@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -337,3 +338,76 @@ async def test_rtdn_replacement_rejects_account_mismatch_and_ambiguous_predecess
         name == "apply_google_play_subscription_replacement"
         for name, _, _ in database.calls
     )
+
+
+@pytest.mark.asyncio
+async def test_rtdn_resolves_out_of_app_resubscribe_from_expired_purchase_token():
+    organization_id = uuid4()
+    expired_token = "expired-out-of-app-token"
+    successor_token = "new-out-of-app-token"
+    expiry = datetime.now(UTC) + timedelta(days=30)
+    expired_fingerprint = google_play_purchase_token_fingerprint(
+        "com.example.dingdang", expired_token
+    )
+    event = replace(
+        make_event(expiry),
+        organization_id=None,
+        linked_purchase_token=None,
+        expired_purchase_token=expired_token,
+        obfuscated_external_account_id=None,
+        expired_obfuscated_external_account_id=google_play_obfuscated_account_id(
+            organization_id
+        ),
+        line_items=(
+            GooglePlayLineItem(
+                product_id="dingdang.monthly",
+                expiry_time=expiry,
+            ),
+        ),
+    )
+
+    class OutOfAppDatabase(FakeDatabase):
+        async def rpc(self, name, payload, *, access_token=None):
+            self.calls.append((name, payload, access_token))
+            if name == "resolve_google_play_subscription_binding":
+                return None
+            if name == "resolve_google_play_token_predecessor":
+                assert payload["p_provider_token_fingerprint"] == expired_fingerprint
+                return [{
+                    "organization_id": str(organization_id),
+                    "current_period_end": (
+                        datetime.now(UTC) - timedelta(days=2)
+                    ).isoformat(),
+                }]
+            if name == "apply_google_play_subscription_replacement":
+                return [{
+                    "subscription_id": str(uuid4()),
+                    "predecessor_subscription_id": str(uuid4()),
+                    "subscription_status": "active",
+                    "was_replayed": False,
+                }]
+            raise AssertionError(f"Unexpected RPC: {name}")
+
+    verifier = FakeVerifier(event)
+    database = OutOfAppDatabase()
+    processor = GooglePlayRtdnProcessor(
+        package_name="com.example.dingdang", verifier=verifier, client=database,
+    )
+
+    await processor(make_notification(
+        message_id="pubsub-out-of-app-resubscribe",
+        purchase_token=successor_token,
+    ))
+
+    assert verifier.calls[0]["organization_id"] is None
+    replacement_name, replacement_payload, _ = database.calls[-1]
+    assert replacement_name == "apply_google_play_subscription_replacement"
+    assert replacement_payload["p_organization_id"] == str(organization_id)
+    assert replacement_payload["p_is_deferred"] is False
+    assert replacement_payload["p_successor_status"] == "active"
+    assert expired_token not in repr(replacement_payload)
+    assert successor_token not in repr(replacement_payload)
+    assert verifier.acknowledgements == [{
+        "product_id": "dingdang.monthly",
+        "purchase_token": successor_token,
+    }]
