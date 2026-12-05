@@ -61,6 +61,37 @@ class AppleStoreNotificationProcessor:
         elif notification_type not in self._SUPPORTED_TYPES:
             return {"result": "ignored_notification"}
 
+        # Apple defines the outer notification signedDate as the timestamp of
+        # the signed state snapshot and explicitly requires it for ordering
+        # multiple notifications for the same transaction. The nested
+        # transaction/renewal signedDate values are not notification ordering.
+        notification_uuid = getattr(notification, "notificationUUID", None)
+        notification_signed_date_ms = getattr(notification, "signedDate", None)
+        if (
+            not isinstance(notification_uuid, str)
+            or not notification_uuid
+            or len(notification_uuid) > 200
+        ):
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple notification has no valid notification identifier"
+            )
+        if (
+            isinstance(notification_signed_date_ms, bool)
+            or not isinstance(notification_signed_date_ms, int)
+            or notification_signed_date_ms <= 0
+        ):
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple notification has no valid signed date"
+            )
+        try:
+            provider_event_at = datetime.fromtimestamp(
+                notification_signed_date_ms / 1000, tz=UTC
+            )
+        except (OverflowError, OSError, ValueError) as exc:
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple notification signed date is outside the supported range"
+            ) from exc
+
         if signed_transaction is None:
             raise ApplePurchaseVerificationRejectedError(
                 "Apple subscription notification has no signed transaction"
@@ -120,38 +151,18 @@ class AppleStoreNotificationProcessor:
                 raise ApplePurchaseVerificationRejectedError(
                     "Apple verified renewal information has an invalid auto-renew status"
                 )
-            notification_uuid = getattr(notification, "notificationUUID", None)
-            renewal_signed_date_ms = getattr(renewal_info, "signedDate", None)
-            if (
-                not isinstance(notification_uuid, str)
-                or not notification_uuid
-                or len(notification_uuid) > 200
-            ):
-                raise ApplePurchaseVerificationRejectedError(
-                    "Apple renewal-status notification has no valid notification identifier"
-                )
-            if (
-                isinstance(renewal_signed_date_ms, bool)
-                or not isinstance(renewal_signed_date_ms, int)
-                or renewal_signed_date_ms <= 0
-            ):
-                raise ApplePurchaseVerificationRejectedError(
-                    "Apple renewal information has no valid signed date"
-                )
-            try:
-                provider_event_at = datetime.fromtimestamp(
-                    renewal_signed_date_ms / 1000, tz=UTC
-                )
-            except (OverflowError, OSError, ValueError) as exc:
-                raise ApplePurchaseVerificationRejectedError(
-                    "Apple renewal signed date is outside the supported range"
-                ) from exc
             event = replace(
                 event,
-                event_id=f"apple-renewal-notification:{notification_uuid}",
                 cancel_at_period_end=(auto_renew_status == 0),
-                provider_event_at=provider_event_at,
             )
+
+        # A unique notification UUID gives each signed provider event its own
+        # idempotency key; apple_last_event_at prevents older snapshots winning.
+        event = replace(
+            event,
+            event_id=f"apple-notification:{notification_uuid}",
+            provider_event_at=provider_event_at,
+        )
 
         await self._subscriptions.apply_verified_notification_event(event=event)
         return {"result": "processed"}
