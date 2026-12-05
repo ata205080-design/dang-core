@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from uuid import UUID
 
 from dang.billing.apple_storekit import (
@@ -37,9 +38,12 @@ class AppleStoreNotificationProcessor:
         self._client = client
 
     async def __call__(self, signed_payload: str) -> dict[str, str]:
-        notification, signed_transaction = await self._verifier.verify_notification(
-            signed_payload
-        )
+        verified = await self._verifier.verify_notification(signed_payload)
+        if not isinstance(verified, tuple) or len(verified) != 3:
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple verifier did not return authenticated renewal information"
+            )
+        notification, signed_transaction, renewal_info = verified
         notification_type = getattr(notification, "rawNotificationType", None)
         if not isinstance(notification_type, str) or not notification_type:
             raise ApplePurchaseVerificationRejectedError(
@@ -48,7 +52,12 @@ class AppleStoreNotificationProcessor:
 
         if notification_type == "TEST":
             return {"result": "test_notification"}
-        if notification_type not in self._SUPPORTED_TYPES:
+        if notification_type == "DID_CHANGE_RENEWAL_STATUS":
+            if renewal_info is None:
+                raise ApplePurchaseVerificationRejectedError(
+                    "Apple renewal-status notification has no verified renewal information"
+                )
+        elif notification_type not in self._SUPPORTED_TYPES:
             return {"result": "ignored_notification"}
 
         if signed_transaction is None:
@@ -97,11 +106,20 @@ class AppleStoreNotificationProcessor:
             "EXPIRED": SubscriptionStatus.EXPIRED,
             "REFUND": SubscriptionStatus.CANCELED,
             "REVOKE": SubscriptionStatus.CANCELED,
-        }[notification_type]
-        if event.subscription_status != expected_status:
+        }.get(notification_type)
+        if expected_status is not None and event.subscription_status != expected_status:
             raise ApplePurchaseVerificationRejectedError(
                 "Apple notification type conflicts with its signed transaction state"
             )
+
+        if notification_type == "DID_CHANGE_RENEWAL_STATUS":
+            auto_renew_status = getattr(renewal_info, "autoRenewStatus", None)
+            auto_renew_status = getattr(auto_renew_status, "value", auto_renew_status)
+            if isinstance(auto_renew_status, bool) or auto_renew_status not in (0, 1):
+                raise ApplePurchaseVerificationRejectedError(
+                    "Apple verified renewal information has an invalid auto-renew status"
+                )
+            event = replace(event, cancel_at_period_end=(auto_renew_status == 0))
 
         await self._subscriptions.apply_verified_notification_event(event=event)
         return {"result": "processed"}
