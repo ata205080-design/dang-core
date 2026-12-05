@@ -164,6 +164,34 @@ class AppleStoreKitPurchaseVerifier:
             ) from exc
         return notification, (signed_transaction, transaction), renewal_info, apple_subscription_status
 
+    async def verify_renewal_info(self, signed_renewal_info: str):
+        """Verify an App Store-signed renewal payload before reading its fields."""
+        if (
+            not isinstance(signed_renewal_info, str)
+            or not signed_renewal_info
+            or len(signed_renewal_info) > 32_768
+            or len(signed_renewal_info.split(".")) != 3
+            or any(char.isspace() for char in signed_renewal_info)
+        ):
+            raise ApplePurchaseVerificationRejectedError(
+                "A valid signed StoreKit renewal payload is required"
+            )
+        try:
+            renewal = await asyncio.to_thread(
+                self._signed_data_verifier.verify_and_decode_renewal_info,
+                signed_renewal_info,
+            )
+        except Exception as exc:
+            status = getattr(getattr(exc, "status", None), "name", "")
+            if status == "RETRYABLE_VERIFICATION_FAILURE":
+                raise ApplePurchaseVerificationUnavailableError(
+                    "Apple renewal information verification is temporarily unavailable"
+                ) from exc
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple signed renewal information verification failed"
+            ) from exc
+        return renewal
+
     async def verify_subscription(
         self,
         *,
