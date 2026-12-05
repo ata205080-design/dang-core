@@ -60,6 +60,42 @@ async def test_google_play_verifier_checks_package_product_and_maps_active_state
 
 
 @pytest.mark.asyncio
+async def test_google_play_auto_renew_cancellation_keeps_entitlement_until_period_end():
+    organization_id = uuid4()
+
+    async def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                "externalAccountIdentifiers": {
+                    "obfuscatedExternalAccountId": google_play_obfuscated_account_id(organization_id)
+                },
+                "subscriptionState": "SUBSCRIPTION_STATE_CANCELED",
+                "lineItems": [{
+                    "productId": "dingdang_pro_monthly",
+                    "expiryTime": (datetime.now(UTC) + timedelta(days=14)).isoformat(),
+                }],
+            },
+        )
+
+    verifier = GooglePlayPurchaseVerifier(
+        package_name="com.example.dang",
+        access_token_provider=_token,
+        transport=httpx.MockTransport(handler),
+    )
+    result = await verifier.verify_subscription(
+        organization_id=organization_id,
+        package_name="com.example.dang",
+        product_id="dingdang_pro_monthly",
+        purchase_token="opaque-purchase-token",
+    )
+
+    # Play's CANCELED state means auto-renew is off, not that access is revoked.
+    assert result.subscription_status == SubscriptionStatus.ACTIVE
+    assert result.cancel_at_period_end is True
+
+
+@pytest.mark.asyncio
 async def test_google_play_verifier_rejects_package_and_product_mismatch():
     async def handler(request):
         return httpx.Response(

@@ -6,10 +6,12 @@ on:
     branches:
       - main
       - "feature/**"
+      - "fix/**"
   pull_request:
     branches:
       - main
       - "feature/**"
+      - "fix/**"
 
 permissions:
   contents: read

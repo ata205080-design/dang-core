@@ -92,8 +92,13 @@ async def test_rtdn_reverifies_state_and_applies_without_persisting_raw_token():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("notification_type", [12, 13])
-async def test_rtdn_revoke_and_expire_force_terminal_entitlement_even_if_play_expiry_is_future(notification_type):
+@pytest.mark.parametrize(
+    ("notification_type", "expected_status"),
+    [(12, "canceled"), (13, "expired")],
+)
+async def test_rtdn_revoke_and_expire_force_distinct_terminal_states_even_if_play_expiry_is_future(
+    notification_type, expected_status
+):
     event = make_event(datetime.now(UTC) + timedelta(days=60))
     verifier = FakeVerifier(event)
     database = FakeDatabase(event.organization_id)
@@ -105,9 +110,29 @@ async def test_rtdn_revoke_and_expire_force_terminal_entitlement_even_if_play_ex
         notification_type=notification_type,
     ))
     _, payload, _ = database.calls[1]
-    assert payload["p_subscription_status"] == "expired"
+    assert payload["p_subscription_status"] == expected_status
     assert payload["p_cancel_at_period_end"] is False
     assert payload["p_provider_event_id"] == f"rtdn-message:pubsub-terminal-{notification_type}"
+
+
+@pytest.mark.asyncio
+async def test_subscription_restarted_notification_keeps_verified_active_state():
+    event = make_event(datetime.now(UTC) + timedelta(days=30))
+    verifier = FakeVerifier(event)
+    database = FakeDatabase(event.organization_id)
+    processor = GooglePlayRtdnProcessor(
+        package_name="com.example.dingdang", verifier=verifier, client=database,
+    )
+
+    await processor(make_notification(
+        message_id="pubsub-subscription-restarted",
+        notification_type=7,
+    ))
+
+    _, payload, _ = database.calls[1]
+    assert payload["p_subscription_status"] == "active"
+    assert payload["p_cancel_at_period_end"] is False
+    assert payload["p_provider_event_id"] == event.event_id
 
 
 
