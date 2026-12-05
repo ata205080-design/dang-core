@@ -78,7 +78,9 @@ async def test_apple_subscription_persists_verified_state_and_only_jws_digest():
     assert payload["p_payload_digest"] != jws
     assert len(payload["p_payload_digest"]) == 64
     assert jws not in repr(payload)
-    assert access_token == "verified-user-token"
+    # User credentials authenticate the API request; only the trusted
+    # service-role client may invoke the entitlement persistence RPC.
+    assert access_token is None
 
 
 @pytest.mark.asyncio
@@ -105,6 +107,7 @@ async def test_apple_subscription_requires_verified_user_token():
             signed_transaction_jws="header.payload.signature",
             access_token="",
         )
+
 
 @pytest.mark.asyncio
 async def test_same_apple_transaction_digest_does_not_change_when_time_derived_status_changes():
