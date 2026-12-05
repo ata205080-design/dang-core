@@ -46,7 +46,7 @@ class AppleSubscriptionRecoveryProcessor:
         self._expected_environment = expected_environment
 
     async def __call__(
-        self, *, organization_id: UUID, original_transaction_id: str
+        self, *, organization_id: UUID, original_transaction_id: str, dry_run: bool = True
     ) -> dict[str, object]:
         if (
             not isinstance(original_transaction_id, str)
@@ -209,6 +209,17 @@ class AppleSubscriptionRecoveryProcessor:
             cancel_at_period_end=(auto_renew_status == 0),
             provider_event_at=provider_event_at,
         )
+        if not isinstance(dry_run, bool):
+            raise ValueError("Recovery dry_run flag must be boolean")
+        if dry_run:
+            return {
+                "result": "dry_run",
+                "status": recovered_event.subscription_status.value,
+                "current_period_end": recovered_event.current_period_end.isoformat(),
+                "cancel_at_period_end": recovered_event.cancel_at_period_end,
+                "was_replayed": None,
+            }
+
         persisted = await self._subscriptions.apply_verified_notification_event(
             event=recovered_event
         )
