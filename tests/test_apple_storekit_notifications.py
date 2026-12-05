@@ -8,8 +8,8 @@ import pytest
 
 from dang.billing.apple_storekit import ApplePurchaseVerificationRejectedError
 from dang.billing.apple_storekit_notifications import AppleStoreNotificationProcessor
-from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
 from dang.billing.apple_storekit_service import AppleSubscriptionUnavailableError
+from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
 
 
 class VerifierFake:
