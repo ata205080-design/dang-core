@@ -19,8 +19,10 @@ class VerifierFake:
     def __init__(
         self, notification_type, event=None, transaction=None,
         renewal_info=_DEFAULT_RENEWAL_INFO,
+        apple_status=1,
     ):
         self.notification_type = notification_type
+        self.apple_status = apple_status
         self.event = event
         self.transaction = transaction or SimpleNamespace(originalTransactionId="2000000123450000")
         self.renewal_info = (
@@ -41,6 +43,7 @@ class VerifierFake:
             ),
             ("signed.transaction.jws", self.transaction),
             self.renewal_info,
+            self.apple_status,
         )
 
     async def verify_subscription(self, *, organization_id, signed_transaction_jws):
@@ -225,4 +228,79 @@ async def test_notification_processor_rejects_invalid_verified_auto_renew_status
         client=ClientFake(str(organization_id)),
     )
     with pytest.raises(ApplePurchaseVerificationRejectedError, match="auto-renew status"):
+        await processor("signed.notification.jws")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("notification_type", "apple_status", "expected_status"),
+    [
+        ("DID_FAIL_TO_RENEW", 3, SubscriptionStatus.PAST_DUE),
+        ("DID_RECOVER", 1, SubscriptionStatus.ACTIVE),
+        ("GRACE_PERIOD_EXPIRED", 3, SubscriptionStatus.PAST_DUE),
+        ("EXPIRED", 2, SubscriptionStatus.EXPIRED),
+        ("REFUND_REVERSED", 1, SubscriptionStatus.ACTIVE),
+    ],
+)
+async def test_notification_processor_maps_signed_apple_lifecycle_status(
+    notification_type, apple_status, expected_status
+):
+    organization_id = uuid4()
+    subscriptions = SubscriptionFake()
+    verifier = VerifierFake(
+        notification_type,
+        make_event(organization_id),
+        apple_status=apple_status,
+    )
+    processor = AppleStoreNotificationProcessor(
+        verifier=verifier,
+        subscriptions=subscriptions,
+        client=ClientFake(str(organization_id)),
+    )
+
+    assert await processor("signed.notification.jws") == {"result": "processed"}
+    assert subscriptions.events[0].subscription_status == expected_status
+
+
+@pytest.mark.asyncio
+async def test_notification_processor_grace_period_uses_signed_grace_expiry():
+    organization_id = uuid4()
+    grace_expiry = dt.datetime.now(dt.UTC) + dt.timedelta(days=7)
+    renewal_info = SimpleNamespace(
+        autoRenewStatus=1,
+        gracePeriodExpiresDate=int(grace_expiry.timestamp() * 1000),
+    )
+    subscriptions = SubscriptionFake()
+    verifier = VerifierFake(
+        "DID_FAIL_TO_RENEW",
+        make_event(organization_id),
+        renewal_info=renewal_info,
+        apple_status=4,
+    )
+    processor = AppleStoreNotificationProcessor(
+        verifier=verifier,
+        subscriptions=subscriptions,
+        client=ClientFake(str(organization_id)),
+    )
+
+    assert await processor("signed.notification.jws") == {"result": "processed"}
+    assert subscriptions.events[0].subscription_status == SubscriptionStatus.GRACE_PERIOD
+    assert abs((subscriptions.events[0].current_period_end - grace_expiry).total_seconds()) < 1
+
+
+@pytest.mark.asyncio
+async def test_notification_processor_rejects_mismatched_signed_apple_status():
+    organization_id = uuid4()
+    subscriptions = SubscriptionFake()
+    processor = AppleStoreNotificationProcessor(
+        verifier=VerifierFake(
+            "DID_RENEW",
+            make_event(organization_id),
+            apple_status=3,
+        ),
+        subscriptions=subscriptions,
+        client=ClientFake(str(organization_id)),
+    )
+
+    with pytest.raises(ApplePurchaseVerificationRejectedError, match="conflicts"):
         await processor("signed.notification.jws")
