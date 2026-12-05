@@ -54,7 +54,12 @@ def get_apple_storekit_subscription_service(
     bundle_id = settings.apple_bundle_id.strip()
     roots_json = settings.apple_root_certificates_base64_json
     environment = settings.apple_app_store_environment.strip()
-    app_apple_id = settings.apple_app_apple_id
+    raw_app_apple_id = settings.apple_app_apple_id.strip()
+    try:
+        app_apple_id = int(raw_app_apple_id) if raw_app_apple_id else None
+    except ValueError:
+        logger.error("APPLE_APP_APPLE_ID must be a positive integer")
+        return None
     supabase_client = getattr(request.app.state, "supabase_rest", None)
     if not bundle_id or not roots_json or supabase_client is None:
         return None
