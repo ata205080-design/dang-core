@@ -26,9 +26,18 @@ class VerifierFake:
         self.event = event
         self.transaction = transaction or SimpleNamespace(originalTransactionId="2000000123450000")
         self.renewal_info = (
-            SimpleNamespace(autoRenewStatus=1, signedDate=int(dt.datetime(2026, 12, 5, tzinfo=dt.UTC).timestamp() * 1000))
+            SimpleNamespace(
+                autoRenewStatus=1,
+                originalTransactionId="2000000123450000",
+                signedDate=int(dt.datetime(2026, 12, 5, tzinfo=dt.UTC).timestamp() * 1000),
+            )
             if renewal_info is _DEFAULT_RENEWAL_INFO
-            else renewal_info
+            else SimpleNamespace(
+                **vars(renewal_info),
+                originalTransactionId=getattr(
+                    renewal_info, "originalTransactionId", "2000000123450000"
+                ),
+            )
         )
         self.notification_calls = []
         self.transaction_calls = []
@@ -333,3 +342,31 @@ async def test_grace_period_expired_keeps_signed_grace_expiry_as_period_end():
     assert await processor("signed.notification.jws") == {"result": "processed"}
     assert subscriptions.events[0].subscription_status == SubscriptionStatus.PAST_DUE
     assert abs((subscriptions.events[0].current_period_end - grace_expiry).total_seconds()) < 1
+
+
+
+@pytest.mark.asyncio
+async def test_notification_processor_rejects_renewal_info_for_another_transaction():
+    organization_id = uuid4()
+    renewal_info = SimpleNamespace(
+        autoRenewStatus=1,
+        originalTransactionId="2000000999999999",
+    )
+    subscriptions = SubscriptionFake()
+    processor = AppleStoreNotificationProcessor(
+        verifier=VerifierFake(
+            "DID_RENEW",
+            make_event(organization_id),
+            renewal_info=renewal_info,
+        ),
+        subscriptions=subscriptions,
+        client=ClientFake(str(organization_id)),
+    )
+
+    with pytest.raises(
+        ApplePurchaseVerificationRejectedError,
+        match="does not match the signed transaction",
+    ):
+        await processor("signed.notification.jws")
+
+    assert subscriptions.events == []
