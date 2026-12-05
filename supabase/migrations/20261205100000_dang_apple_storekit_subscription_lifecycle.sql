@@ -71,7 +71,7 @@ begin
        or p_payload_digest is null
        or length(p_payload_digest) <> 64
        or p_subscription_status is null
-       or p_subscription_status not in ('active', 'canceled', 'expired')
+       or p_subscription_status not in ('active', 'past_due', 'grace_period', 'canceled', 'expired')
        or p_current_period_end is null
        or p_provider_event_at is null
        or p_cancel_at_period_end is null then
@@ -173,7 +173,7 @@ begin
     on conflict (provider, provider_subscription_id) do update
        set plan_id = excluded.plan_id,
            status = excluded.status,
-           current_period_end = excluded.current_period_end,
+           current_period_end = greatest(public.organization_subscriptions.current_period_end, excluded.current_period_end),
            cancel_at_period_end = excluded.cancel_at_period_end,
            apple_last_event_at = excluded.apple_last_event_at,
            updated_at = now()

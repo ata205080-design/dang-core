@@ -22,9 +22,14 @@ class AppleStoreNotificationProcessor:
     _SUPPORTED_TYPES = frozenset({
         "SUBSCRIBED",
         "DID_CHANGE_RENEWAL_STATUS",
+        "DID_CHANGE_RENEWAL_PREF",
+        "DID_FAIL_TO_RENEW",
+        "DID_RECOVER",
         "DID_RENEW",
+        "GRACE_PERIOD_EXPIRED",
         "EXPIRED",
         "REFUND",
+        "REFUND_REVERSED",
         "REVOKE",
     })
 
@@ -41,11 +46,11 @@ class AppleStoreNotificationProcessor:
 
     async def __call__(self, signed_payload: str) -> dict[str, str]:
         verified = await self._verifier.verify_notification(signed_payload)
-        if not isinstance(verified, tuple) or len(verified) != 3:
+        if not isinstance(verified, tuple) or len(verified) != 4:
             raise ApplePurchaseVerificationRejectedError(
-                "Apple verifier did not return authenticated renewal information"
+                "Apple verifier did not return authenticated subscription status"
             )
-        notification, signed_transaction, renewal_info = verified
+        notification, signed_transaction, renewal_info, apple_status = verified
         notification_type = getattr(notification, "rawNotificationType", None)
         if not isinstance(notification_type, str) or not notification_type:
             raise ApplePurchaseVerificationRejectedError(
@@ -56,13 +61,22 @@ class AppleStoreNotificationProcessor:
             return {"result": "test_notification"}
         if notification_type not in self._SUPPORTED_TYPES:
             return {"result": "ignored_notification"}
-        if renewal_info is None:
+        if (
+            renewal_info is None
+            or isinstance(apple_status, bool)
+            or not isinstance(apple_status, int)
+            or apple_status not in {1, 2, 3, 4, 5}
+        ):
             raise ApplePurchaseVerificationRejectedError(
-                "Apple subscription notification has no verified renewal information"
+                "Apple subscription notification is missing verified status or renewal information"
             )
         auto_renew_status = getattr(renewal_info, "autoRenewStatus", None)
         auto_renew_status = getattr(auto_renew_status, "value", auto_renew_status)
-        if isinstance(auto_renew_status, bool) or auto_renew_status not in (0, 1):
+        if (
+            isinstance(auto_renew_status, bool)
+            or not isinstance(auto_renew_status, int)
+            or auto_renew_status not in (0, 1)
+        ):
             raise ApplePurchaseVerificationRejectedError(
                 "Apple verified renewal information has an invalid auto-renew status"
             )
@@ -113,6 +127,12 @@ class AppleStoreNotificationProcessor:
                 "Apple notification original transaction ID is invalid"
             )
 
+        renewal_original_transaction_id = getattr(renewal_info, "originalTransactionId", None)
+        if renewal_original_transaction_id != original_transaction_id:
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple signed renewal information does not match the signed transaction"
+            )
+
         provider_subscription_id = f"apple-subscription:{original_transaction_id}"
         try:
             binding = await self._client.rpc(
@@ -138,23 +158,61 @@ class AppleStoreNotificationProcessor:
             organization_id=organization_id,
             signed_transaction_jws=signed_transaction_jws,
         )
-        expected_status = {
-            "SUBSCRIBED": SubscriptionStatus.ACTIVE,
-            "DID_RENEW": SubscriptionStatus.ACTIVE,
-            "EXPIRED": SubscriptionStatus.EXPIRED,
-            "REFUND": SubscriptionStatus.CANCELED,
-            "REVOKE": SubscriptionStatus.CANCELED,
-        }.get(notification_type)
-        if expected_status is not None and event.subscription_status != expected_status:
+        status_by_apple_value = {
+            1: SubscriptionStatus.ACTIVE,
+            2: SubscriptionStatus.EXPIRED,
+            3: SubscriptionStatus.PAST_DUE,
+            4: SubscriptionStatus.GRACE_PERIOD,
+            5: SubscriptionStatus.CANCELED,
+        }
+        allowed_apple_statuses = {
+            "SUBSCRIBED": {1},
+            "DID_CHANGE_RENEWAL_STATUS": {1, 2},
+            "DID_CHANGE_RENEWAL_PREF": {1},
+            "DID_FAIL_TO_RENEW": {3, 4},
+            "DID_RECOVER": {1},
+            "DID_RENEW": {1},
+            "GRACE_PERIOD_EXPIRED": {3},
+            "EXPIRED": {2},
+            "REFUND": {5},
+            "REFUND_REVERSED": {1, 2},
+            "REVOKE": {5},
+        }
+        if apple_status not in allowed_apple_statuses[notification_type]:
             raise ApplePurchaseVerificationRejectedError(
-                "Apple notification type conflicts with its signed transaction state"
+                "Apple notification type conflicts with its signed subscription status"
             )
 
-        # Every handled event belongs to an auto-renewable subscription.
-        # Reconcile the renewal preference from the authenticated renewal JWS,
-        # rather than the transaction verifier's default value (False).
+        current_period_end = event.current_period_end
+        grace_period_expires_ms = getattr(renewal_info, "gracePeriodExpiresDate", None)
+        if apple_status == 4 and grace_period_expires_ms is None:
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple grace-period status has no valid grace-period expiry"
+            )
+        if apple_status in {3, 4} and grace_period_expires_ms is not None:
+            if (
+                isinstance(grace_period_expires_ms, bool)
+                or not isinstance(grace_period_expires_ms, int)
+                or grace_period_expires_ms <= 0
+            ):
+                raise ApplePurchaseVerificationRejectedError(
+                    "Apple grace-period expiry is invalid"
+                )
+            try:
+                current_period_end = datetime.fromtimestamp(
+                    grace_period_expires_ms / 1000, tz=UTC
+                )
+            except (OverflowError, OSError, ValueError) as exc:
+                raise ApplePurchaseVerificationRejectedError(
+                    "Apple grace-period expiry is outside the supported timestamp range"
+                ) from exc
+
+        # Apple signed status is the entitlement authority; renewal preference
+        # remains a separate property and never grants or removes entitlement.
         event = replace(
             event,
+            subscription_status=status_by_apple_value[apple_status],
+            current_period_end=current_period_end,
             cancel_at_period_end=(auto_renew_status == 0),
         )
 

@@ -204,6 +204,7 @@ async def test_storekit_verifier_validates_signed_notification_and_nested_transa
             environment="Sandbox",
             signedTransactionInfo="nested.signed.transaction",
             signedRenewalInfo="nested.signed.renewal",
+            status=1,
         )
     )
     fake = SignedVerifierFake(
@@ -216,11 +217,12 @@ async def test_storekit_verifier_validates_signed_notification_and_nested_transa
         signed_data_verifier=fake,
     )
 
-    decoded, nested, verified_renewal = await instance.verify_notification("header.payload.signature")
+    decoded, nested, verified_renewal, verified_status = await instance.verify_notification("header.payload.signature")
 
     assert decoded is notification
     assert nested == ("nested.signed.transaction", transaction)
     assert verified_renewal is renewal_info
+    assert verified_status == 1
     assert fake.renewal_calls == ["nested.signed.renewal"]
     assert fake.notification_calls == ["header.payload.signature"]
     assert fake.calls == ["nested.signed.transaction"]

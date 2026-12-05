@@ -163,7 +163,8 @@ class NotificationVerifierFake:
                 "nested.signed.transaction",
                 SimpleNamespace(originalTransactionId="2000000123450000"),
             ),
-            SimpleNamespace(autoRenewStatus=1),
+            SimpleNamespace(autoRenewStatus=1, originalTransactionId="2000000123450000"),
+            1,
         )
 
     async def verify_subscription(self, *, organization_id, signed_transaction_jws):
