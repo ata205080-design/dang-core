@@ -56,7 +56,6 @@ def google_play_purchase_token_fingerprint(package_name: str, purchase_token: st
     return f"play-token:v1:{hashlib.sha256(encoded).hexdigest()}"
 
 
-
 def _validated_play_token(value: Any, *, field_name: str) -> str | None:
     if value is None:
         return None
