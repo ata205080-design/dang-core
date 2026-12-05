@@ -127,3 +127,78 @@ async def test_apple_purchase_activation_persists_verified_transaction():
     assert database.calls[0][0] == "apply_apple_subscription"
     assert database.calls[0][2] == "user-token"
     assert "header.payload.signature" not in repr(database.calls[0][1])
+
+
+class NotificationDatabaseFake:
+    def __init__(self, organization_id):
+        self.organization_id = organization_id
+        self.calls = []
+
+    async def rpc(self, function_name, payload, *, access_token=None):
+        self.calls.append((function_name, payload, access_token))
+        if function_name == "resolve_apple_subscription_binding":
+            return str(self.organization_id)
+        return [{
+            "subscription_id": str(uuid4()),
+            "subscription_status": "active",
+            "was_replayed": False,
+        }]
+
+
+class NotificationVerifierFake:
+    def __init__(self, organization_id):
+        self.organization_id = organization_id
+
+    async def verify_notification(self, signed_payload):
+        from types import SimpleNamespace
+
+        return (
+            SimpleNamespace(rawNotificationType="DID_RENEW"),
+            (
+                "nested.signed.transaction",
+                SimpleNamespace(originalTransactionId="2000000123450000"),
+            ),
+        )
+
+    async def verify_subscription(self, *, organization_id, signed_transaction_jws):
+        return VerifiedProviderEvent(
+            provider="apple_iap",
+            event_id="apple-transaction:2000000123456789",
+            event_type="storekit_transaction_verified",
+            organization_id=organization_id,
+            subscription_status=SubscriptionStatus.ACTIVE,
+            current_period_end=datetime.now(UTC) + timedelta(days=30),
+            provider_subscription_id="apple-subscription:2000000123450000",
+            cancel_at_period_end=False,
+            purchase_acknowledged=True,
+            product_id="dang.pro.monthly",
+        )
+
+
+@pytest.mark.asyncio
+async def test_apple_server_notification_endpoint_verifies_and_reconciles_without_user_bearer():
+    from dang.billing.apple_storekit_service import AppleStoreKitSubscriptionService
+
+    organization_id = uuid4()
+    database = NotificationDatabaseFake(organization_id)
+    app = create_app(supabase_client=database, identity_provider=IdentityFake(organization_id))
+    app.state.apple_storekit_subscription_service = AppleStoreKitSubscriptionService(
+        client=database,
+        verifier=NotificationVerifierFake(organization_id),
+    )
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/billing/apple/notifications",
+            json={"signedPayload": "header.payload.signature"},
+        )
+
+    assert response.status_code == 204
+    assert [call[0] for call in database.calls] == [
+        "resolve_apple_subscription_binding",
+        "apply_apple_subscription",
+    ]
+    assert all(call[2] is None for call in database.calls)
+    assert "nested.signed.transaction" not in repr(database.calls)
