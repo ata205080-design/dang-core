@@ -160,7 +160,7 @@ class AppleStoreNotificationProcessor:
             "GRACE_PERIOD_EXPIRED": {3},
             "EXPIRED": {2},
             "REFUND": {5},
-            "REFUND_REVERSED": {1},
+            "REFUND_REVERSED": {1, 2},
             "REVOKE": {5},
         }
         if apple_status not in allowed_apple_statuses[notification_type]:
