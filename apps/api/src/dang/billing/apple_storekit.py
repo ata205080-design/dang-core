@@ -106,7 +106,7 @@ class AppleStoreKitPurchaseVerifier:
 
         data = getattr(notification, "data", None)
         if data is None:
-            return notification, None, None
+            return notification, None, None, None
         bundle_id = getattr(data, "bundleId", None)
         notification_environment = getattr(data, "environment", None)
         environment = getattr(
@@ -116,6 +116,16 @@ class AppleStoreKitPurchaseVerifier:
         if bundle_id != self._bundle_id or environment != expected_environment:
             raise ApplePurchaseVerificationRejectedError(
                 "Apple notification application identity does not match server configuration"
+            )
+        apple_subscription_status = getattr(data, "status", None)
+        apple_subscription_status = getattr(apple_subscription_status, "value", apple_subscription_status)
+        if apple_subscription_status is not None and (
+            isinstance(apple_subscription_status, bool)
+            or not isinstance(apple_subscription_status, int)
+            or apple_subscription_status not in {1, 2, 3, 4, 5}
+        ):
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple notification contains an invalid subscription status"
             )
         signed_renewal_info = getattr(data, "signedRenewalInfo", None)
         renewal_info = None
@@ -137,7 +147,7 @@ class AppleStoreKitPurchaseVerifier:
 
         signed_transaction = getattr(data, "signedTransactionInfo", None)
         if signed_transaction is None:
-            return notification, None, renewal_info
+            return notification, None, renewal_info, apple_subscription_status
         try:
             transaction = await asyncio.to_thread(
                 self._signed_data_verifier.verify_and_decode_transaction,
@@ -152,7 +162,7 @@ class AppleStoreKitPurchaseVerifier:
             raise ApplePurchaseVerificationRejectedError(
                 "Apple notification transaction verification failed"
             ) from exc
-        return notification, (signed_transaction, transaction), renewal_info
+        return notification, (signed_transaction, transaction), renewal_info, apple_subscription_status
 
     async def verify_subscription(
         self,
