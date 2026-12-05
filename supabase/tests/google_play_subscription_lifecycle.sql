@@ -128,7 +128,8 @@ begin
         'active',
         '2026-12-27T00:00:00Z',
         false,
-        'payload-digest-active'
+        'payload-digest-active',
+        'play-token:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
       );
 
     if not replay_result.was_replayed
