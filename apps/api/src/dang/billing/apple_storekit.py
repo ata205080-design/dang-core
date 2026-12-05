@@ -108,7 +108,10 @@ class AppleStoreKitPurchaseVerifier:
         if data is None:
             return notification, None
         bundle_id = getattr(data, "bundleId", None)
-        environment = getattr(getattr(data, "environment", None), "value", None)
+        notification_environment = getattr(data, "environment", None)
+        environment = getattr(
+            notification_environment, "value", notification_environment
+        )
         expected_environment = "Production" if self._environment == "production" else "Sandbox"
         if bundle_id != self._bundle_id or environment != expected_environment:
             raise ApplePurchaseVerificationRejectedError(
