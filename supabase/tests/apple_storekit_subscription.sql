@@ -70,7 +70,7 @@ begin
     end if;
 
     v_function := to_regprocedure(
-        'public.apply_apple_subscription(uuid,text,text,text,text,timestamp with time zone,boolean,text)'
+        'public.apply_apple_subscription(uuid,text,text,text,text,timestamp with time zone,timestamp with time zone,boolean,text)'
     );
     if v_function is null then
         raise exception 'apply_apple_subscription RPC is missing';
@@ -112,6 +112,7 @@ begin
         'apple-transaction:2000000123456789',
         'active',
         now() + interval '30 days',
+        now(),
         false,
         repeat('a', 64)
       );
@@ -131,11 +132,12 @@ begin
         '66666666-6666-4666-8666-666666666666',
         'dang.apple.pro.monthly.test',
         'apple-subscription:2000000123450000',
-        'apple-transaction:2000000123456789',
+        'apple-renewal-notification:newer-event',
         'expired',
         first_result.current_period_end,
+        now() + interval '1 minute',
         true,
-        repeat('a', 64)
+        repeat('b', 64)
       );
 
     if not replay_result.was_replayed
@@ -151,11 +153,12 @@ begin
         '66666666-6666-4666-8666-666666666666',
         'dang.apple.pro.monthly.test',
         'apple-subscription:2000000123450000',
-        'apple-transaction:2000000123456000',
+        'apple-renewal-notification:older-event',
         'active',
         first_result.current_period_end - interval '10 days',
+        now() - interval '1 minute',
         false,
-        repeat('b', 64)
+        repeat('c', 64)
       );
 
     if not stale_result.was_replayed
@@ -173,8 +176,9 @@ begin
             'apple-transaction:cross-tenant',
             'active',
             now() + interval '30 days',
+            now() + interval '2 minutes',
             false,
-            repeat('c', 64)
+            repeat('d', 64)
         );
         raise exception 'An Apple subscription was unexpectedly reassigned across organizations';
     exception
@@ -204,8 +208,9 @@ begin
             'apple-transaction:manager-attempt',
             'active',
             now() + interval '30 days',
+            now() + interval '2 minutes',
             false,
-            repeat('d', 64)
+            repeat('e', 64)
         );
         raise exception 'A manager unexpectedly activated an Apple subscription';
     exception
@@ -255,7 +260,11 @@ begin
            from public.organization_subscriptions
           where provider = 'apple_iap'
             and provider_subscription_id = 'apple-subscription:2000000123450000'),
-        false,
+        (select apple_last_event_at
+           from public.organization_subscriptions
+          where provider = 'apple_iap'
+            and provider_subscription_id = 'apple-subscription:2000000123450000'),
+        true,
         repeat('a', 64)
       );
     if not v_result.was_replayed then
