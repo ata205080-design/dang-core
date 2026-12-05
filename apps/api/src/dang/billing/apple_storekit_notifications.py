@@ -61,13 +61,22 @@ class AppleStoreNotificationProcessor:
             return {"result": "test_notification"}
         if notification_type not in self._SUPPORTED_TYPES:
             return {"result": "ignored_notification"}
-        if renewal_info is None or apple_status not in {1, 2, 3, 4, 5}:
+        if (
+            renewal_info is None
+            or isinstance(apple_status, bool)
+            or not isinstance(apple_status, int)
+            or apple_status not in {1, 2, 3, 4, 5}
+        ):
             raise ApplePurchaseVerificationRejectedError(
                 "Apple subscription notification is missing verified status or renewal information"
             )
         auto_renew_status = getattr(renewal_info, "autoRenewStatus", None)
         auto_renew_status = getattr(auto_renew_status, "value", auto_renew_status)
-        if isinstance(auto_renew_status, bool) or auto_renew_status not in (0, 1):
+        if (
+            isinstance(auto_renew_status, bool)
+            or not isinstance(auto_renew_status, int)
+            or auto_renew_status not in (0, 1)
+        ):
             raise ApplePurchaseVerificationRejectedError(
                 "Apple verified renewal information has an invalid auto-renew status"
             )
