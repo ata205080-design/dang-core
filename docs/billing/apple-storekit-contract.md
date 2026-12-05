@@ -40,6 +40,14 @@ Request:
 
 The backend verifies the JWS and atomically maps the verified product ID to an active `billing_plans.apple_product_id` entry. The original transaction ID is stored as a non-secret provider reference; the transaction ID deduplicates the purchase event.
 
+### App Store Server Notifications V2
+
+`POST /v1/billing/apple/notifications`
+
+Configure this URL as the App Store Server Notifications V2 production and sandbox endpoint in App Store Connect. Apple sends a JSON envelope containing `signedPayload`; the backend verifies the outer notification JWS and its nested transaction JWS using Apple's certificate-chain verifier.
+
+The first reconciliation slice processes `SUBSCRIBED`, `DID_RENEW`, `EXPIRED`, `REFUND`, and `REVOKE`. `TEST` notifications are acknowledged. Other notification types are acknowledged but ignored until their entitlement semantics are implemented. The original transaction must already be linked to an organization by a verified purchase; otherwise processing returns a retryable service error. The resolver and persistence RPC are service-role-only. Raw notification and transaction JWS values are never stored or logged.
+
 ## Configuration
 
 - `APPLE_BUNDLE_ID`: exact App Store bundle identifier.
@@ -51,6 +59,6 @@ Install the optional dependency with `pip install '.[apple_iap]'`.
 
 ## Explicit release limitations
 
-This is the initial signed-transaction activation slice. It does not yet implement App Store Server Notifications V2, renewal/cancellation/refund reconciliation, transaction-history recovery, or App Store Connect product synchronization. Until those follow-up capabilities and real Sandbox end-to-end tests pass, do not claim complete production Apple subscription lifecycle support or enable paid iOS launch.
+This is an initial activation and limited notification-reconciliation slice. Full reconciliation of billing retry/grace periods, renewal preference and auto-renew status changes, transaction-history recovery, and App Store Connect product synchronization remain release gates. The notification endpoint must not be treated as complete lifecycle coverage until all Apple notification types that affect entitlement are implemented and real Sandbox end-to-end tests pass.
 
 No Apple production purchase, App Store Connect configuration, canonical database migration, merge, or deployment is performed by this code change.
