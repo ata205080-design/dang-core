@@ -134,13 +134,14 @@ begin
         'apple-transaction:2000000123456789',
         'expired',
         first_result.current_period_end,
-        false,
+        true,
         repeat('a', 64)
       );
 
     if not replay_result.was_replayed
        or replay_result.subscription_id <> first_result.subscription_id
-       or replay_result.subscription_status <> 'expired' then
+       or replay_result.subscription_status <> 'expired'
+       or not replay_result.cancel_at_period_end then
         raise exception 'Apple transaction replay did not refresh its derived status';
     end if;
 
@@ -159,7 +160,8 @@ begin
 
     if not stale_result.was_replayed
        or stale_result.current_period_end <> first_result.current_period_end
-       or stale_result.subscription_status <> 'expired' then
+       or stale_result.subscription_status <> 'expired'
+       or not stale_result.cancel_at_period_end then
         raise exception 'Older Apple transaction rolled back the current subscription';
     end if;
 
