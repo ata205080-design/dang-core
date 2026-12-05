@@ -19,12 +19,14 @@ class AppleTypeFake(str, Enum):
 
 
 class SignedVerifierFake:
-    def __init__(self, transaction=None, error=None, notification=None):
+    def __init__(self, transaction=None, error=None, notification=None, renewal_info=None):
         self.transaction = transaction
         self.error = error
         self.notification = notification
+        self.renewal_info = renewal_info
         self.calls = []
         self.notification_calls = []
+        self.renewal_calls = []
 
     def verify_and_decode_transaction(self, signed_transaction):
         self.calls.append(signed_transaction)
@@ -37,6 +39,12 @@ class SignedVerifierFake:
         if self.error:
             raise self.error
         return self.notification
+
+    def verify_and_decode_renewal_info(self, signed_renewal_info):
+        self.renewal_calls.append(signed_renewal_info)
+        if self.error:
+            raise self.error
+        return self.renewal_info
 
 
 def transaction_for(organization_id, **overrides):
@@ -188,14 +196,18 @@ def test_app_account_token_is_stable_and_organization_scoped():
 async def test_storekit_verifier_validates_signed_notification_and_nested_transaction():
     organization_id = uuid4()
     transaction = transaction_for(organization_id)
+    renewal_info = SimpleNamespace(autoRenewStatus=0)
     notification = SimpleNamespace(
         data=SimpleNamespace(
             bundleId="com.example.dang",
             environment="Sandbox",
             signedTransactionInfo="nested.signed.transaction",
+            signedRenewalInfo="nested.signed.renewal",
         )
     )
-    fake = SignedVerifierFake(transaction=transaction, notification=notification)
+    fake = SignedVerifierFake(
+        transaction=transaction, notification=notification, renewal_info=renewal_info
+    )
     instance = AppleStoreKitPurchaseVerifier(
         bundle_id="com.example.dang",
         environment="Sandbox",
@@ -203,10 +215,12 @@ async def test_storekit_verifier_validates_signed_notification_and_nested_transa
         signed_data_verifier=fake,
     )
 
-    decoded, nested = await instance.verify_notification("header.payload.signature")
+    decoded, nested, verified_renewal = await instance.verify_notification("header.payload.signature")
 
     assert decoded is notification
     assert nested == ("nested.signed.transaction", transaction)
+    assert verified_renewal is renewal_info
+    assert fake.renewal_calls == ["nested.signed.renewal"]
     assert fake.notification_calls == ["header.payload.signature"]
     assert fake.calls == ["nested.signed.transaction"]
 
