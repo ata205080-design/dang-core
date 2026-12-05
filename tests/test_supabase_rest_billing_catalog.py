@@ -18,7 +18,7 @@ async def test_active_billing_catalog_uses_fixed_table_and_user_rls_token():
         assert request.url.params["limit"] == "100"
         assert request.url.params["select"] == (
             "id,code,name,currency,interval,price_minor,"
-            "included_usage,features,google_play_product_id"
+            "included_usage,features,google_play_product_id,apple_product_id"
         )
         assert "organization_id" not in request.url.params
         assert request.headers["Authorization"] == "Bearer verified-user-token"
