@@ -109,6 +109,11 @@ class AppleStoreKitPurchaseVerifier:
             ) from exc
 
         bundle_id = getattr(transaction, "bundleId", None)
+        transaction_environment = getattr(transaction, "environment", None)
+        transaction_environment_value = getattr(
+            transaction_environment, "value", transaction_environment
+        )
+        expected_environment = "Production" if self._environment == "production" else "Sandbox"
         product_id = getattr(transaction, "productId", None)
         transaction_type = getattr(transaction, "type", None)
         transaction_type_value = getattr(transaction_type, "value", transaction_type)
@@ -121,6 +126,10 @@ class AppleStoreKitPurchaseVerifier:
 
         if bundle_id != self._bundle_id:
             raise ApplePurchaseVerificationRejectedError("Apple transaction bundle ID does not match")
+        if transaction_environment_value != expected_environment:
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple transaction environment does not match server configuration"
+            )
         if is_upgraded is not None and not isinstance(is_upgraded, bool):
             raise ApplePurchaseVerificationRejectedError("Apple transaction upgrade flag is invalid")
         if transaction_type_value != "Auto-Renewable Subscription" or is_upgraded is True:
