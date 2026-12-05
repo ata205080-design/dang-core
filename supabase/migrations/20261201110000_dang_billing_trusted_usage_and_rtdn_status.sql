@@ -226,6 +226,26 @@ begin
         return;
     end if;
 
+    -- A provider REVOKED notification is stored as canonical canceled.
+    -- Auto-renew cancellation remains active with cancel_at_period_end=true;
+    -- canonical canceled is therefore terminal and cannot be resurrected by
+    -- a later contradictory Developer API snapshot or delayed RTDN event.
+    if v_subscription.status = 'canceled'
+       and p_subscription_status <> 'canceled' then
+        insert into public.billing_provider_events (
+            provider, provider_event_id, event_type, organization_id,
+            payload_digest, processing_status, processed_at
+        ) values (
+            'google_play', p_provider_event_id,
+            'subscription_terminal_canceled_ignored_' || p_subscription_status,
+            v_subscription.organization_id, p_payload_digest,
+            'ignored', now()
+        );
+        return query select v_subscription.id, v_subscription.status,
+                            v_subscription.current_period_end, true;
+        return;
+    end if;
+
     if v_subscription.provider_state_event_at is not null
        and p_event_published_at <= v_subscription.provider_state_event_at then
         insert into public.billing_provider_events (
