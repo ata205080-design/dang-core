@@ -69,7 +69,6 @@ class AppleStoreKitSubscriptionService:
             event.product_id,
             event.provider_subscription_id,
             event.event_id,
-            event.subscription_status.value,
             event.current_period_end.isoformat(),
             str(event.cancel_at_period_end),
         ))
