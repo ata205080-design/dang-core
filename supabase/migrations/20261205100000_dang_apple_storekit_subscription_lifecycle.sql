@@ -46,8 +46,11 @@ declare
     v_existing_event public.billing_provider_events%rowtype;
     v_subscription public.organization_subscriptions%rowtype;
 begin
-    if auth.uid() is null
-       or not private.can_manage_org_billing(p_organization_id) then
+    if auth.role() is distinct from 'service_role'
+       and (
+           auth.uid() is null
+           or not private.can_manage_org_billing(p_organization_id)
+       ) then
         raise exception 'Active organization owner or admin role is required'
             using errcode = '42501';
     end if;
@@ -183,6 +186,43 @@ revoke all on function public.apply_apple_subscription(
 ) from public, anon;
 grant execute on function public.apply_apple_subscription(
     uuid, text, text, text, text, timestamptz, boolean, text
-) to authenticated;
+) to authenticated, service_role;
+
+create or replace function public.resolve_apple_subscription_binding(
+    p_provider_subscription_id text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = pg_catalog, public, auth
+as $function$
+declare
+    v_organization_id uuid;
+begin
+    if auth.role() is distinct from 'service_role' then
+        raise exception 'Service role is required'
+            using errcode = '42501';
+    end if;
+    if p_provider_subscription_id is null
+       or length(p_provider_subscription_id) not between 1 and 200 then
+        raise exception 'Invalid Apple subscription reference'
+            using errcode = '22023';
+    end if;
+
+    select organization_id
+      into v_organization_id
+      from public.organization_subscriptions
+     where provider = 'apple_iap'
+       and provider_subscription_id = p_provider_subscription_id
+     limit 1;
+
+    return v_organization_id;
+end;
+$function$;
+
+revoke all on function public.resolve_apple_subscription_binding(text)
+    from public, anon, authenticated;
+grant execute on function public.resolve_apple_subscription_binding(text)
+    to service_role;
 
 commit;
