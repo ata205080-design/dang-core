@@ -43,6 +43,26 @@ begin
         raise exception 'Expected first active event to be applied';
     end if;
 
+    -- Voluntary auto-renew cancellation is ACTIVE + cancel_at_period_end=true.
+    select * into v_result from public.apply_google_play_rtdn(
+        'dingdang.rtdn.ordering.test', 'play-subscription:rtdn-ordering-test',
+        'rtdn:auto-renew-disabled', 'active', '2027-01-01T00:00:00Z', true,
+        'digest-auto-renew-disabled', '2026-12-28T10:30:00Z'
+    );
+    if v_result.was_replayed or v_result.subscription_status <> 'active' then
+        raise exception 'Auto-renew cancellation removed the current entitlement';
+    end if;
+
+    -- SUBSCRIPTION_RESTARTED before expiry restores auto-renew on the same token.
+    select * into v_result from public.apply_google_play_rtdn(
+        'dingdang.rtdn.ordering.test', 'play-subscription:rtdn-ordering-test',
+        'rtdn:auto-renew-restarted', 'active', '2027-01-01T00:00:00Z', false,
+        'digest-auto-renew-restarted', '2026-12-28T10:40:00Z'
+    );
+    if v_result.was_replayed or v_result.subscription_status <> 'active' then
+        raise exception 'Subscription restart before expiry was incorrectly blocked';
+    end if;
+
     select * into v_result from public.apply_google_play_rtdn(
         'dingdang.rtdn.ordering.test', 'play-subscription:rtdn-ordering-test',
         'rtdn:stale-expired', 'expired', '2026-11-01T00:00:00Z', false,
