@@ -77,12 +77,6 @@ begin
             using errcode = '23514';
     end if;
 
-    if v_predecessor.provider_state_event_at is not null
-       and p_event_published_at <= v_predecessor.provider_state_event_at then
-        raise exception 'Google Play replacement event is stale'
-            using errcode = '22023';
-    end if;
-
     select * into v_plan
       from public.billing_plans
      where google_play_product_id = p_successor_product_id
@@ -119,6 +113,12 @@ begin
 
         return query select v_successor.id, v_predecessor.id, v_successor.status, true;
         return;
+    end if;
+
+    if v_predecessor.provider_state_event_at is not null
+       and p_event_published_at <= v_predecessor.provider_state_event_at then
+        raise exception 'Google Play replacement event is stale'
+            using errcode = '22023';
     end if;
 
     if exists (
