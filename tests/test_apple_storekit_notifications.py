@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+import datetime as dt
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -24,7 +24,7 @@ class VerifierFake:
         self.event = event
         self.transaction = transaction or SimpleNamespace(originalTransactionId="2000000123450000")
         self.renewal_info = (
-            SimpleNamespace(autoRenewStatus=1, signedDate=int(datetime(2026, 12, 5, tzinfo=UTC).timestamp() * 1000))
+            SimpleNamespace(autoRenewStatus=1, signedDate=int(dt.datetime(2026, 12, 5, tzinfo=dt.UTC).timestamp() * 1000))
             if renewal_info is _DEFAULT_RENEWAL_INFO
             else renewal_info
         )
@@ -37,7 +37,7 @@ class VerifierFake:
             SimpleNamespace(
                 rawNotificationType=self.notification_type,
                 notificationUUID="A1B2C3D4-E5F6-4789-ABCD-0123456789AB",
-                signedDate=int(datetime(2026, 12, 5, tzinfo=UTC).timestamp() * 1000),
+                signedDate=int(dt.datetime(2026, 12, 5, tzinfo=dt.UTC).timestamp() * 1000),
             ),
             ("signed.transaction.jws", self.transaction),
             self.renewal_info,
@@ -73,8 +73,8 @@ def make_event(organization_id, status=SubscriptionStatus.ACTIVE):
         event_type="storekit_transaction_verified",
         organization_id=organization_id,
         subscription_status=status,
-        current_period_end=datetime.now(UTC) + timedelta(days=30),
-        provider_event_at=datetime.now(UTC),
+        current_period_end=dt.datetime.now(dt.UTC) + dt.timedelta(days=30),
+        provider_event_at=dt.datetime.now(dt.UTC),
         provider_subscription_id="apple-subscription:2000000123450000",
         cancel_at_period_end=False,
         purchase_acknowledged=True,
@@ -105,7 +105,7 @@ async def test_notification_processor_verifies_binding_and_applies_renewal():
     )]
     assert subscriptions.events[0].organization_id == organization_id
     assert subscriptions.events[0].event_id == "apple-notification:A1B2C3D4-E5F6-4789-ABCD-0123456789AB"
-    assert subscriptions.events[0].provider_event_at == datetime(2026, 12, 5, tzinfo=UTC)
+    assert subscriptions.events[0].provider_event_at == dt.datetime(2026, 12, 5, tzinfo=dt.UTC)
 
 
 @pytest.mark.asyncio
@@ -167,7 +167,7 @@ async def test_notification_processor_persists_verified_auto_renew_preference(
     organization_id = uuid4()
     renewal_info = SimpleNamespace(
         autoRenewStatus=auto_renew_status,
-        signedDate=int(datetime.now(UTC).timestamp() * 1000),
+        signedDate=int(dt.datetime.now(dt.UTC).timestamp() * 1000),
     )
     verifier = VerifierFake(
         "DID_CHANGE_RENEWAL_STATUS",
@@ -184,7 +184,7 @@ async def test_notification_processor_persists_verified_auto_renew_preference(
     assert await processor("signed.notification.jws") == {"result": "processed"}
     assert subscriptions.events[0].cancel_at_period_end is expected_cancel
     assert subscriptions.events[0].event_id == "apple-notification:A1B2C3D4-E5F6-4789-ABCD-0123456789AB"
-    assert subscriptions.events[0].provider_event_at == datetime(2026, 12, 5, tzinfo=UTC)
+    assert subscriptions.events[0].provider_event_at == dt.datetime(2026, 12, 5, tzinfo=dt.UTC)
 
 
 @pytest.mark.asyncio
@@ -218,7 +218,7 @@ async def test_notification_processor_rejects_invalid_verified_auto_renew_status
             make_event(organization_id),
             renewal_info=SimpleNamespace(
                 autoRenewStatus=2,
-                signedDate=int(datetime.now(UTC).timestamp() * 1000),
+                signedDate=int(dt.datetime.now(dt.UTC).timestamp() * 1000),
             ),
         ),
         subscriptions=SubscriptionFake(),
