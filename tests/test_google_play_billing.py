@@ -260,6 +260,129 @@ async def test_google_play_acknowledgement_does_not_treat_persistent_409_as_succ
     assert len(requests) == 3
 
 
+@pytest.mark.asyncio
+async def test_google_play_verifier_normalizes_linked_token_and_deferred_line_items_without_exposing_tokens():
+    organization_id = uuid4()
+    linked_token = "old-linked-purchase-token"
+
+    async def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                "externalAccountIdentifiers": {
+                    "obfuscatedExternalAccountId": google_play_obfuscated_account_id(organization_id)
+                },
+                "linkedPurchaseToken": linked_token,
+                "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
+                "lineItems": [
+                    {
+                        "productId": "basic_monthly",
+                        "expiryTime": (datetime.now(UTC) + timedelta(days=12)).isoformat(),
+                        "deferredItemReplacement": {"productId": "pro_monthly"},
+                    },
+                    {
+                        "productId": "pro_monthly",
+                        "itemReplacement": {
+                            "productId": "basic_monthly",
+                            "replacementMode": "DEFERRED",
+                        },
+                    },
+                ],
+            },
+        )
+
+    verifier = GooglePlayPurchaseVerifier(
+        package_name="com.example.dang",
+        access_token_provider=_token,
+        transport=httpx.MockTransport(handler),
+    )
+    result = await verifier.verify_subscription(
+        organization_id=organization_id,
+        package_name="com.example.dang",
+        product_id="basic_monthly",
+        purchase_token="new-purchase-token",
+    )
+
+    assert result.linked_purchase_token == linked_token
+    assert result.product_id == "basic_monthly"
+    assert len(result.line_items) == 2
+    assert result.line_items[0].expiry_time is not None
+    assert result.line_items[0].deferred_replacement_product_id == "pro_monthly"
+    assert result.line_items[1].expiry_time is None
+    assert result.line_items[1].replacement_product_id == "basic_monthly"
+    assert result.line_items[1].replacement_mode == "DEFERRED"
+    assert linked_token not in repr(result)
+
+
+@pytest.mark.asyncio
+async def test_google_play_verifier_exposes_expired_token_context_for_trusted_resolution():
+    expired_token = "expired-old-purchase-token"
+    expired_account_id = "a" * 64
+
+    async def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                "outOfAppPurchaseContext": {
+                    "expiredPurchaseToken": expired_token,
+                    "expiredExternalAccountIdentifiers": {
+                        "obfuscatedExternalAccountId": expired_account_id,
+                    },
+                },
+                "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
+                "lineItems": [{
+                    "productId": "pro_monthly",
+                    "expiryTime": (datetime.now(UTC) + timedelta(days=30)).isoformat(),
+                }],
+            },
+        )
+
+    verifier = GooglePlayPurchaseVerifier(
+        package_name="com.example.dang",
+        access_token_provider=_token,
+        transport=httpx.MockTransport(handler),
+    )
+    result = await verifier.verify_subscription(
+        organization_id=None,
+        package_name="com.example.dang",
+        product_id="pro_monthly",
+        purchase_token="new-purchase-token",
+    )
+
+    assert result.organization_id is None
+    assert result.expired_purchase_token == expired_token
+    assert result.expired_obfuscated_external_account_id == expired_account_id
+    assert expired_token not in repr(result)
+
+
+@pytest.mark.asyncio
+async def test_google_play_verifier_rejects_unscoped_response_without_account_binding():
+    async def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                "subscriptionState": "SUBSCRIPTION_STATE_ACTIVE",
+                "lineItems": [{
+                    "productId": "pro_monthly",
+                    "expiryTime": (datetime.now(UTC) + timedelta(days=30)).isoformat(),
+                }],
+            },
+        )
+
+    verifier = GooglePlayPurchaseVerifier(
+        package_name="com.example.dang",
+        access_token_provider=_token,
+        transport=httpx.MockTransport(handler),
+    )
+    with pytest.raises(PurchaseVerificationRejectedError, match="account identifier"):
+        await verifier.verify_subscription(
+            organization_id=None,
+            package_name="com.example.dang",
+            product_id="pro_monthly",
+            purchase_token="new-purchase-token",
+        )
+
+
 def test_google_play_token_fingerprint_is_stable_and_product_independent():
     from dang.billing.google_play import google_play_purchase_token_fingerprint
 
