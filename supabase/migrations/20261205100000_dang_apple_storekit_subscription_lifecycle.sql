@@ -87,7 +87,7 @@ begin
     if found then
         if v_existing_event.organization_id is distinct from p_organization_id
            or v_existing_event.payload_digest <> p_payload_digest
-           or v_existing_event.event_type <> ('subscription_' || p_subscription_status) then
+           or v_existing_event.event_type <> 'storekit_transaction_verified' then
             raise exception 'Apple transaction replay conflicts with prior data'
                 using errcode = '23505';
         end if;
@@ -103,9 +103,18 @@ begin
                 using errcode = 'P0001';
         end if;
 
-        if v_subscription.cancel_at_period_end is distinct from p_cancel_at_period_end then
-            raise exception 'Apple transaction replay conflicts with cancellation state'
-                using errcode = '23505';
+        -- The same immutable transaction can be submitted after its expiry or
+        -- revocation state changes. Refresh derived status only when this
+        -- transaction is not older than the currently stored subscription.
+        if v_subscription.current_period_end <= p_current_period_end then
+            update public.organization_subscriptions
+               set status = p_subscription_status,
+                   current_period_end = p_current_period_end,
+                   updated_at = now()
+             where id = v_subscription.id;
+            select * into v_subscription
+              from public.organization_subscriptions
+             where id = v_subscription.id;
         end if;
 
         return query select
@@ -119,7 +128,7 @@ begin
         processing_status, processed_at
     ) values (
         'apple_iap', p_provider_event_id,
-        'subscription_' || p_subscription_status,
+        'storekit_transaction_verified',
         p_organization_id, p_payload_digest, 'processed', now()
     );
 
@@ -137,7 +146,6 @@ begin
        set plan_id = excluded.plan_id,
            status = excluded.status,
            current_period_end = excluded.current_period_end,
-           cancel_at_period_end = excluded.cancel_at_period_end,
            updated_at = now()
      where public.organization_subscriptions.organization_id = excluded.organization_id
        and excluded.current_period_end >=
