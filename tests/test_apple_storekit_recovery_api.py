@@ -120,6 +120,7 @@ async def test_recovery_endpoint_requires_owner_or_admin_and_reconciles_bound_su
             json={
                 "organization_id": str(organization_id),
                 "original_transaction_id": "2000000123450000",
+                "dry_run": False,
             },
         )
 
