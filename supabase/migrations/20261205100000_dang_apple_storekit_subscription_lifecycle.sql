@@ -113,6 +113,7 @@ begin
             update public.organization_subscriptions
                set status = p_subscription_status,
                    current_period_end = p_current_period_end,
+                   cancel_at_period_end = p_cancel_at_period_end,
                    updated_at = now()
              where id = v_subscription.id;
             select * into v_subscription
@@ -149,6 +150,7 @@ begin
        set plan_id = excluded.plan_id,
            status = excluded.status,
            current_period_end = excluded.current_period_end,
+           cancel_at_period_end = excluded.cancel_at_period_end,
            updated_at = now()
      where public.organization_subscriptions.organization_id = excluded.organization_id
        and excluded.current_period_end >=
