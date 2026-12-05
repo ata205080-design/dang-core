@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from enum import StrEnum
@@ -92,17 +92,35 @@ def subscription_entitled(status: SubscriptionStatus) -> bool:
 
 
 @dataclass(frozen=True, slots=True)
+class GooglePlayLineItem:
+    """Bounded, normalized fields needed to reason about Play plan transitions."""
+
+    product_id: str
+    expiry_time: datetime | None
+    deferred_replacement_product_id: str | None = None
+    replacement_product_id: str | None = None
+    replacement_mode: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class VerifiedProviderEvent:
     provider: str
     event_id: str
     event_type: str
-    organization_id: UUID
+    organization_id: UUID | None
     subscription_status: SubscriptionStatus | None = None
     current_period_end: datetime | None = None
     provider_subscription_id: str | None = None
     cancel_at_period_end: bool = False
     purchase_acknowledged: bool = False
     product_id: str | None = None
+    # Raw predecessor tokens are transient verifier output only. Hide them from
+    # repr to reduce accidental disclosure through diagnostics or assertions.
+    linked_purchase_token: str | None = field(default=None, repr=False)
+    expired_purchase_token: str | None = field(default=None, repr=False)
+    obfuscated_external_account_id: str | None = None
+    expired_obfuscated_external_account_id: str | None = None
+    line_items: tuple[GooglePlayLineItem, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.provider.strip() or not self.event_id.strip() or not self.event_type.strip():
