@@ -107,6 +107,31 @@ $schema_contract$;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', true);
 
+do $authenticated_denied$
+begin
+    begin
+        perform public.apply_apple_subscription(
+            '66666666-6666-4666-8666-666666666666',
+            'dang.apple.pro.monthly.test',
+            'apple-subscription:direct-call-attempt',
+            'apple-transaction:direct-call-attempt',
+            'active',
+            now() + interval '30 days',
+            now(),
+            false,
+            repeat('a', 64)
+        );
+        raise exception 'authenticated unexpectedly executed Apple subscription activation';
+    exception
+        when insufficient_privilege then null;
+    end;
+end;
+$authenticated_denied$;
+
+reset role;
+set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
+
 do $lifecycle$
 declare
     first_result record;
@@ -205,27 +230,6 @@ begin
         raise exception 'Expected one tenant-bound Apple subscription, got %', v_count;
     end if;
 
-    perform set_config(
-        'request.jwt.claim.sub',
-        'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
-        true
-    );
-    begin
-        perform public.apply_apple_subscription(
-            '66666666-6666-4666-8666-666666666666',
-            'dang.apple.pro.monthly.test',
-            'apple-subscription:manager-attempt',
-            'apple-transaction:manager-attempt',
-            'active',
-            now() + interval '30 days',
-            now() + interval '2 minutes',
-            false,
-            repeat('e', 64)
-        );
-        raise exception 'A manager unexpectedly activated an Apple subscription';
-    exception
-        when insufficient_privilege then null;
-    end;
 end;
 $lifecycle$;
 
