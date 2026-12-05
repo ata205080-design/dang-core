@@ -48,6 +48,34 @@ Configure this URL as the App Store Server Notifications V2 production and sandb
 
 The first reconciliation slice processes `SUBSCRIBED`, `DID_RENEW`, `EXPIRED`, `REFUND`, and `REVOKE`. `TEST` notifications are acknowledged. Other notification types are acknowledged but ignored until their entitlement semantics are implemented. The original transaction must already be linked to an organization by a verified purchase; otherwise processing returns a retryable service error. The resolver and persistence RPC are service-role-only. Raw notification and transaction JWS values are never stored or logged.
 
+### Recover a missed server notification
+
+`POST /v1/billing/apple/recover`
+
+Requires an authenticated organization owner or admin. Request:
+
+```json
+{
+  "organization_id": "00000000-0000-4000-8000-000000000000",
+  "original_transaction_id": "2000000123450000"
+}
+```
+
+The backend first resolves the original transaction ID through the service-role-only organization binding RPC. It rejects the request unless that exact subscription is already linked to the authenticated organization. It then calls Apple's `get_all_subscription_statuses` Server API, verifies the returned transaction JWS and renewal-info JWS independently, checks the original transaction ID, bundle ID and environment, and applies the verified state through the existing idempotent subscription RPC. It does not create a new organization binding or accept an unverified transaction ID as proof of ownership.
+
+The recovery endpoint maps Apple's status values to DANG states: active, expired, billing retry (`past_due`), billing grace period (`grace_period`), and revoked (`canceled`). It uses Apple's signed grace-period expiry when status is billing grace period. Renewal preference remains separate from entitlement status. Missing, duplicate, mismatched, or unverifiable data fails closed.
+
+### Server API credentials
+
+Recovery requires an App Store Connect **In-App Purchase** API key, in addition to the Apple root certificates used by the signed-data verifier:
+
+- `APPLE_API_KEY_ID`: App Store Connect key ID.
+- `APPLE_ISSUER_ID`: App Store Connect issuer ID.
+- `APPLE_API_PRIVATE_KEY`: the PEM contents of the private `.p8` key, stored only in the server's secret manager.
+- `APPLE_BUNDLE_ID`, `APPLE_APP_STORE_ENVIRONMENT`, and `APPLE_ROOT_CERTIFICATES_BASE64_JSON`: the same app identity and trust configuration used by StoreKit JWS verification.
+
+Use environment-matched Sandbox credentials and test subscriptions for Sandbox validation. Never commit the private key, return it to mobile clients, or include it in logs.
+
 ## Configuration
 
 - `APPLE_BUNDLE_ID`: exact App Store bundle identifier.
@@ -59,6 +87,6 @@ Install the optional dependency with `pip install '.[apple_iap]'`.
 
 ## Explicit release limitations
 
-This is an initial activation and limited notification-reconciliation slice. Full reconciliation of billing retry/grace periods, renewal preference and auto-renew status changes, transaction-history recovery, and App Store Connect product synchronization remain release gates. The notification endpoint must not be treated as complete lifecycle coverage until all Apple notification types that affect entitlement are implemented and real Sandbox end-to-end tests pass.
+This is an initial activation and limited notification-reconciliation slice. The notification processor covers the implemented lifecycle events, and the owner/admin recovery endpoint can reconcile a missed notification from Apple's signed subscription-status API. App Store Connect product synchronization and real Sandbox end-to-end tests remain release gates. The recovery endpoint must not be treated as production-verified until its credential setup and Sandbox scenarios pass.
 
 No Apple production purchase, App Store Connect configuration, canonical database migration, merge, or deployment is performed by this code change.
