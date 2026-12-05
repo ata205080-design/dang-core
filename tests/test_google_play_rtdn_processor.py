@@ -22,6 +22,10 @@ class FakeVerifier:
         self.calls.append(kwargs)
         return self.event
 
+    async def acknowledge_subscription(self, **kwargs):
+        self.acknowledgements = getattr(self, "acknowledgements", [])
+        self.acknowledgements.append(kwargs)
+
 
 class FakeDatabase:
     def __init__(self, organization_id=None):
@@ -268,3 +272,7 @@ async def test_rtdn_resolves_verified_predecessor_and_stages_deferred_successor_
     assert predecessor_token not in repr(payload)
     assert successor_token not in repr(payload)
     assert access_token is None
+    assert verifier.acknowledgements == [{
+        "product_id": "dingdang.pro",
+        "purchase_token": successor_token,
+    }]
