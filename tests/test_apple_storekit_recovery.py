@@ -69,7 +69,9 @@ class VerifierFake:
     async def verify_history_transaction(
         self, *, organization_id, original_transaction_id, signed_transaction_jws
     ):
-        self.history_calls.append((organization_id, original_transaction_id, signed_transaction_jws))
+        self.history_calls.append(
+            (organization_id, original_transaction_id, signed_transaction_jws)
+        )
         return SimpleNamespace(transactionId="2000000123456789")
 
     async def verify_subscription(self, *, organization_id, signed_transaction_jws):
