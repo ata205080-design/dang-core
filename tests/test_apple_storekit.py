@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from enum import Enum
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -10,6 +11,11 @@ from dang.billing.apple_storekit import (
     apple_app_account_token,
 )
 from dang.billing.contracts import SubscriptionStatus
+
+
+class AppleTypeFake(str, Enum):
+    AUTO_RENEWABLE_SUBSCRIPTION = "Auto-Renewable Subscription"
+    NON_CONSUMABLE = "Non-Consumable"
 
 
 class SignedVerifierFake:
@@ -29,7 +35,7 @@ def transaction_for(organization_id, **overrides):
     values = {
         "bundleId": "com.example.dang",
         "productId": "dang.pro.monthly",
-        "type": "Auto-Renewable Subscription",
+        "type": AppleTypeFake.AUTO_RENEWABLE_SUBSCRIPTION,
         "isUpgraded": False,
         "appAccountToken": apple_app_account_token(organization_id),
         "transactionId": "2000000123456789",
@@ -121,7 +127,7 @@ async def test_storekit_verifier_maps_expired_and_revoked_transactions():
 async def test_storekit_verifier_rejects_non_subscription_and_upgraded_transactions():
     organization_id = uuid4()
     for overrides in (
-        {"type": "Non-Consumable"},
+        {"type": AppleTypeFake.NON_CONSUMABLE},
         {"isUpgraded": True},
     ):
         instance, _ = verifier(organization_id, transaction_for(organization_id, **overrides))
