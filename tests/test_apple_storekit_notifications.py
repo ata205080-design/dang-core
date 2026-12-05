@@ -1,9 +1,8 @@
 from __future__ import annotations
 
+import datetime as dt
 from types import SimpleNamespace
 from uuid import uuid4
-
-import datetime as dt
 
 import pytest
 
