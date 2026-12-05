@@ -140,11 +140,28 @@ begin
            cancel_at_period_end = excluded.cancel_at_period_end,
            updated_at = now()
      where public.organization_subscriptions.organization_id = excluded.organization_id
+       and excluded.current_period_end >=
+           coalesce(public.organization_subscriptions.current_period_end, '-infinity'::timestamptz)
     returning * into v_subscription;
 
     if not found then
-        raise exception 'Apple subscription is already linked to another organization'
-            using errcode = '23505';
+        select * into v_subscription
+          from public.organization_subscriptions
+         where provider = 'apple_iap'
+           and provider_subscription_id = p_provider_subscription_id
+         for update;
+
+        if not found
+           or v_subscription.organization_id is distinct from p_organization_id then
+            raise exception 'Apple subscription is already linked to another organization'
+                using errcode = '23505';
+        end if;
+
+        -- A delayed older transaction must never roll back a newer entitlement.
+        return query select
+            v_subscription.id, v_subscription.plan_id, v_subscription.status,
+            v_subscription.current_period_end, v_subscription.cancel_at_period_end, true;
+        return;
     end if;
 
     return query select
