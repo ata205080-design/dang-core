@@ -7,6 +7,7 @@ import pytest
 
 from dang.billing.apple_storekit import ApplePurchaseVerificationRejectedError
 from dang.billing.apple_storekit_recovery import AppleSubscriptionRecoveryProcessor
+from dang.billing.apple_storekit_service import AppleSubscriptionUnavailableError
 from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
 
 
@@ -161,6 +162,7 @@ async def test_recovery_reconciles_verified_grace_period_and_preserves_renewal_p
     assert len(subscriptions.events) == 1
     assert subscriptions.events[0].subscription_status == SubscriptionStatus.GRACE_PERIOD
     assert subscriptions.events[0].event_id.startswith("apple-recovery:")
+    assert subscriptions.events[0].provider_event_at == datetime(2026, 12, 5, 1, tzinfo=UTC)
 
 
 @pytest.mark.asyncio
@@ -566,3 +568,60 @@ async def test_recovery_keeps_upgraded_history_rows_but_reconciles_current_repla
     assert result["verified_transaction_count"] == 2
     assert result["status"] == "active"
     assert subscriptions.events[0].product_id == "dang.pro.annual"
+
+
+@pytest.mark.asyncio
+async def test_recovery_does_not_persist_when_refund_history_pagination_is_incomplete():
+    organization_id = uuid4()
+
+    class IncompleteRefundApi(AppleApiFake):
+        def get_refund_history(self, original_transaction_id, revision):
+            return SimpleNamespace(
+                signedTransactions=[],
+                hasMore=True,
+                revision="same-refund-revision",
+            )
+
+    subscriptions = SubscriptionServiceFake()
+    processor = AppleSubscriptionRecoveryProcessor(
+        api_client=IncompleteRefundApi(make_item(status=1)),
+        verifier=VerifierFake(organization_id),
+        subscriptions=subscriptions,
+        client=DatabaseFake(organization_id),
+        expected_bundle_id="com.example.dang",
+        expected_environment="Sandbox",
+    )
+    processor._MAX_REFUND_PAGES = 1
+
+    with pytest.raises(ApplePurchaseVerificationRejectedError, match="pagination limit"):
+        await processor(
+            organization_id=organization_id,
+            original_transaction_id="2000000123450000",
+            dry_run=False,
+        )
+
+    assert subscriptions.events == []
+
+
+@pytest.mark.asyncio
+async def test_recovery_treats_apple_api_rate_limit_as_retryable_unavailability():
+    organization_id = uuid4()
+
+    class RateLimitedAppleApi(AppleApiFake):
+        def get_transaction_history(self, original_transaction_id, revision, request, version):
+            raise RuntimeError("HTTP 429 Too Many Requests")
+
+    processor = AppleSubscriptionRecoveryProcessor(
+        api_client=RateLimitedAppleApi(make_item(status=1)),
+        verifier=VerifierFake(organization_id),
+        subscriptions=SubscriptionServiceFake(),
+        client=DatabaseFake(organization_id),
+        expected_bundle_id="com.example.dang",
+        expected_environment="Sandbox",
+    )
+
+    with pytest.raises(AppleSubscriptionUnavailableError, match="temporarily unavailable"):
+        await processor(
+            organization_id=organization_id,
+            original_transaction_id="2000000123450000",
+        )
