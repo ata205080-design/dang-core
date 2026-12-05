@@ -77,6 +77,14 @@ begin
             using errcode = '23514';
     end if;
 
+    if p_is_deferred and (
+        v_predecessor.status not in ('trialing', 'active', 'grace_period')
+        or v_predecessor.current_period_end <= now()
+    ) then
+        raise exception 'Deferred replacement requires a currently entitled predecessor'
+            using errcode = '23514';
+    end if;
+
     select * into v_plan
       from public.billing_plans
      where google_play_product_id = p_successor_product_id
@@ -141,7 +149,10 @@ begin
     );
 
     update public.organization_subscriptions
-       set status = case when p_is_deferred then status else 'canceled' end,
+       set status = case
+               when p_is_deferred or status in ('canceled', 'expired') then status
+               else 'canceled'
+           end,
            cancel_at_period_end = p_is_deferred,
            provider_state_event_at = p_event_published_at,
            updated_at = now()
