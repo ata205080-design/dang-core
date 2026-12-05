@@ -141,17 +141,17 @@ async def test_subscription_restarted_notification_keeps_verified_active_state()
 
 
 @pytest.mark.asyncio
-async def test_rtdn_rejects_unlinked_subscription_before_google_verification():
-    verifier = FakeVerifier(None)
+async def test_rtdn_rejects_unlinked_purchase_without_verified_predecessor():
+    verifier = FakeVerifier(make_event(datetime.now(UTC) + timedelta(days=10)))
     database = FakeDatabase()
     processor = GooglePlayRtdnProcessor(
         package_name="com.example.dingdang", verifier=verifier, client=database,
     )
 
-    with pytest.raises(ValueError, match="not linked"):
+    with pytest.raises(ValueError, match="unique verified predecessor"):
         await processor(make_notification())
 
-    assert verifier.calls == []
+    assert verifier.calls[0]["organization_id"] is None
     assert len(database.calls) == 1
     assert database.calls[0][0] == "resolve_google_play_subscription_binding"
 
