@@ -1,0 +1,180 @@
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+import logging
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, ConfigDict, Field
+
+from dang.billing.apple_storekit import (
+    ApplePurchaseVerificationRejectedError,
+    ApplePurchaseVerificationUnavailableError,
+    AppleStoreKitPurchaseVerifier,
+    apple_app_account_token,
+)
+from dang.billing.apple_storekit_service import (
+    AppleStoreKitSubscriptionService,
+    AppleSubscriptionConflictError,
+    AppleSubscriptionUnavailableError,
+)
+from dang.integrations.supabase_identity import (
+    IdentityAuthenticationError,
+    IdentityAuthorizationError,
+    IdentityProviderUnavailableError,
+)
+
+logger = logging.getLogger(__name__)
+router = APIRouter(prefix="/v1/billing/apple", tags=["billing", "apple"])
+bearer = HTTPBearer(auto_error=True)
+
+
+class AppleStoreKitPurchaseBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    organization_id: UUID
+    signed_transaction_jws: str = Field(min_length=1, max_length=32_768)
+
+
+def get_apple_storekit_subscription_service(
+    request: Request,
+) -> AppleStoreKitSubscriptionService | None:
+    configured = getattr(request.app.state, "apple_storekit_subscription_service", None)
+    if isinstance(configured, AppleStoreKitSubscriptionService):
+        return configured
+
+    settings = getattr(request.app.state, "settings", None)
+    if settings is None:
+        from dang.core.config import get_settings
+
+        settings = get_settings()
+    bundle_id = settings.apple_bundle_id.strip()
+    roots_json = settings.apple_root_certificates_base64_json
+    environment = settings.apple_app_store_environment.strip()
+    app_apple_id = settings.apple_app_apple_id
+    supabase_client = getattr(request.app.state, "supabase_rest", None)
+    if not bundle_id or not roots_json or supabase_client is None:
+        return None
+
+    try:
+        encoded_roots = json.loads(roots_json)
+        if (
+            not isinstance(encoded_roots, list)
+            or not 1 <= len(encoded_roots) <= 8
+            or any(not isinstance(item, str) or not item for item in encoded_roots)
+        ):
+            return None
+        root_certificates = [
+            base64.b64decode(item, validate=True)
+            for item in encoded_roots
+        ]
+        if any(not cert or len(cert) > 32_768 for cert in root_certificates):
+            return None
+        verifier = AppleStoreKitPurchaseVerifier(
+            bundle_id=bundle_id,
+            environment=environment,
+            root_certificates=root_certificates,
+            app_apple_id=app_apple_id,
+        )
+        configured = AppleStoreKitSubscriptionService(
+            client=supabase_client,
+            verifier=verifier,
+        )
+    except (ValueError, TypeError, binascii.Error, RuntimeError, ImportError):
+        logger.exception("Apple StoreKit billing configuration could not be initialized")
+        return None
+
+    request.app.state.apple_storekit_subscription_service = configured
+    return configured
+
+
+async def _authenticate_billing_admin(request: Request, organization_id: UUID, token: str):
+    identity_provider = getattr(request.app.state, "identity_provider", None)
+    if identity_provider is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Billing identity provider is not configured",
+        )
+    try:
+        identity = await identity_provider.authenticate(
+            access_token=token,
+            organization_id=organization_id,
+        )
+    except IdentityAuthenticationError as exc:
+        raise HTTPException(status_code=401, detail="Invalid or expired access token") from exc
+    except IdentityAuthorizationError as exc:
+        raise HTTPException(status_code=403, detail="Active organization membership is required") from exc
+    except IdentityProviderUnavailableError as exc:
+        logger.exception("Apple billing identity verification failed")
+        raise HTTPException(status_code=502, detail="Identity verification service is unavailable") from exc
+    if identity.role not in {"owner", "admin"}:
+        raise HTTPException(
+            status_code=403,
+            detail="Organization owner or admin role is required to manage subscriptions",
+        )
+    return identity
+
+
+@router.get("/account-binding/{organization_id}")
+async def get_apple_account_binding(
+    organization_id: UUID,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
+) -> dict[str, str]:
+    identity = await _authenticate_billing_admin(
+        request, organization_id, credentials.credentials
+    )
+    return {
+        "organization_id": str(identity.organization_id),
+        "app_account_token": apple_app_account_token(identity.organization_id),
+    }
+
+
+@router.post("/purchases", status_code=status.HTTP_200_OK)
+async def activate_apple_purchase(
+    body: AppleStoreKitPurchaseBody,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
+) -> dict[str, object]:
+    identity = await _authenticate_billing_admin(
+        request, body.organization_id, credentials.credentials
+    )
+    service = get_apple_storekit_subscription_service(request)
+    if service is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Apple StoreKit billing is not configured",
+        )
+    try:
+        return await service.activate(
+            organization_id=identity.organization_id,
+            signed_transaction_jws=body.signed_transaction_jws,
+            access_token=credentials.credentials,
+        )
+    except ApplePurchaseVerificationRejectedError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Apple purchase could not be verified",
+        ) from exc
+    except ApplePurchaseVerificationUnavailableError as exc:
+        logger.exception("Apple transaction verification is unavailable")
+        raise HTTPException(
+            status_code=502,
+            detail="Apple transaction verification is temporarily unavailable",
+        ) from exc
+    except AppleSubscriptionConflictError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="Apple subscription is already linked to another organization",
+        ) from exc
+    except AppleSubscriptionUnavailableError as exc:
+        logger.exception("Apple subscription activation failed")
+        raise HTTPException(
+            status_code=502,
+            detail="Apple billing is temporarily unavailable",
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid Apple purchase request") from exc
