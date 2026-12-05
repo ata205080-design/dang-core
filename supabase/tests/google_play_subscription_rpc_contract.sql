@@ -9,10 +9,10 @@ declare
     v_helper oid := 'private.can_manage_org_billing(uuid)'::regprocedure;
     v_public_execute boolean;
 begin
-    if not has_function_privilege('authenticated', v_subscription, 'EXECUTE')
+    if has_function_privilege('authenticated', v_subscription, 'EXECUTE')
        or has_function_privilege('anon', v_subscription, 'EXECUTE')
-       or has_function_privilege('service_role', v_subscription, 'EXECUTE') then
-        raise exception 'Google Play subscription RPC effective role grants are incorrect';
+       or not has_function_privilege('service_role', v_subscription, 'EXECUTE') then
+        raise exception 'Google Play subscription RPC must be service_role-only';
     end if;
     select exists (
         select 1 from aclexplode(coalesce(
