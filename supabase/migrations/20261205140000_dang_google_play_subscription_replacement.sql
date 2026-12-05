@@ -39,6 +39,9 @@ begin
     end if;
 
     if p_organization_id is null
+       or p_predecessor_token_fingerprint is null
+       or p_successor_token_fingerprint is null
+       or p_successor_status is null
        or p_predecessor_token_fingerprint !~ '^play-token:v1:[0-9a-f]{64}$'
        or p_successor_token_fingerprint !~ '^play-token:v1:[0-9a-f]{64}$'
        or p_predecessor_token_fingerprint = p_successor_token_fingerprint
