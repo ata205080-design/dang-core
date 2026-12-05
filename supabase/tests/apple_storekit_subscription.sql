@@ -204,7 +204,7 @@ begin
         'apple-subscription:2000000123450000',
         'apple-notification:grace-period',
         'grace_period',
-        now() + interval '7 days',
+        now() + interval '40 days',
         now() + interval '3 minutes',
         true,
         repeat('b', 64)
