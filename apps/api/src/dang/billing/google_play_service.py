@@ -86,7 +86,7 @@ class GooglePlaySubscriptionService:
                     "p_cancel_at_period_end": cancel_at_period_end,
                     "p_payload_digest": payload_digest,
                 },
-                access_token=access_token,
+                access_token=None,
             )
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 409:
