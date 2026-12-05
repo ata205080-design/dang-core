@@ -52,6 +52,7 @@ class VerifierFake:
             organization_id=self.organization_id,
             subscription_status=SubscriptionStatus.ACTIVE,
             current_period_end=datetime.now(UTC) + timedelta(days=30),
+            provider_event_at=datetime.now(UTC),
             provider_subscription_id="apple-subscription:2000000123450000",
             product_id="dang.pro.monthly",
         )
@@ -153,11 +154,15 @@ class NotificationVerifierFake:
         from types import SimpleNamespace
 
         return (
-            SimpleNamespace(rawNotificationType="DID_RENEW"),
+            SimpleNamespace(
+                rawNotificationType="DID_RENEW",
+                notificationUUID="A1B2C3D4-E5F6-4789-ABCD-0123456789AB",
+            ),
             (
                 "nested.signed.transaction",
                 SimpleNamespace(originalTransactionId="2000000123450000"),
             ),
+            None,
         )
 
     async def verify_subscription(self, *, organization_id, signed_transaction_jws):
@@ -168,6 +173,7 @@ class NotificationVerifierFake:
             organization_id=organization_id,
             subscription_status=SubscriptionStatus.ACTIVE,
             current_period_end=datetime.now(UTC) + timedelta(days=30),
+            provider_event_at=datetime.now(UTC),
             provider_subscription_id="apple-subscription:2000000123450000",
             cancel_at_period_end=False,
             purchase_acknowledged=True,
