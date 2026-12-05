@@ -441,3 +441,64 @@ async def test_recovery_maps_all_apple_subscription_status_values(apple_status, 
 
     assert result["result"] == "dry_run"
     assert result["status"] == expected_status
+
+
+@pytest.mark.asyncio
+async def test_recovery_rejects_active_status_when_current_transaction_is_still_refunded():
+    organization_id = uuid4()
+
+    class RefundedAppleApi(AppleApiFake):
+        def get_refund_history(self, original_transaction_id, revision):
+            return SimpleNamespace(
+                signedTransactions=["refunded.current.transaction"],
+                hasMore=False,
+                revision="refund-page-1",
+            )
+
+    verifier = VerifierFake(organization_id)
+
+    async def verify_refunded_history(
+        *, organization_id, original_transaction_id, signed_transaction_jws
+    ):
+        assert signed_transaction_jws == "refunded.current.transaction"
+        return SimpleNamespace(
+            transactionId="2000000123456789",
+            revocationDate=int(datetime.now(UTC).timestamp() * 1000),
+        )
+
+    verifier.verify_history_transaction = verify_refunded_history
+    processor = AppleSubscriptionRecoveryProcessor(
+        api_client=RefundedAppleApi(make_item(status=1)),
+        verifier=verifier,
+        subscriptions=SubscriptionServiceFake(),
+        client=DatabaseFake(organization_id),
+        expected_bundle_id="com.example.dang",
+        expected_environment="Sandbox",
+    )
+
+    with pytest.raises(ApplePurchaseVerificationRejectedError, match="conflicts"):
+        await processor(
+            organization_id=organization_id,
+            original_transaction_id="2000000123450000",
+        )
+
+
+@pytest.mark.asyncio
+async def test_recovery_accepts_active_status_after_refund_is_reversed():
+    organization_id = uuid4()
+    processor = AppleSubscriptionRecoveryProcessor(
+        api_client=AppleApiFake(make_item(status=1)),
+        verifier=VerifierFake(organization_id),
+        subscriptions=SubscriptionServiceFake(),
+        client=DatabaseFake(organization_id),
+        expected_bundle_id="com.example.dang",
+        expected_environment="Sandbox",
+    )
+
+    result = await processor(
+        organization_id=organization_id,
+        original_transaction_id="2000000123450000",
+    )
+
+    assert result["status"] == "active"
+    assert result["verified_refund_count"] == 0
