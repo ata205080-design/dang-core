@@ -158,8 +158,8 @@ begin
     end if;
 
     if exists (
-        select 1 from public.google_play_subscription_replacements
-         where predecessor_subscription_id = v_predecessor.id
+        select 1 from public.google_play_subscription_replacements as replacement_link
+         where replacement_link.predecessor_subscription_id = v_predecessor.id
     ) then
         raise exception 'Google Play predecessor already has a successor'
             using errcode = '23505';
