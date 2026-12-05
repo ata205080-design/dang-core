@@ -152,6 +152,8 @@ async def test_recovery_rejects_ambiguous_matching_status_items():
     api = AppleApiFake(make_item())
     api.item2 = make_item()
     api.get_all_subscription_statuses = lambda transaction_id: SimpleNamespace(
+        bundleId="com.example.dang",
+        environment="Sandbox",
         data=[
             SimpleNamespace(lastTransactions=[api.item, api.item2])
         ]
@@ -192,6 +194,8 @@ async def test_recovery_rejects_mismatched_signed_renewal_transaction():
         verifier=verifier,
         subscriptions=SubscriptionServiceFake(),
         client=DatabaseFake(organization_id),
+        expected_bundle_id="com.example.dang",
+        expected_environment="Sandbox",
     )
 
     with pytest.raises(ApplePurchaseVerificationRejectedError, match="does not match"):
