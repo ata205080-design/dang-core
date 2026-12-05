@@ -110,6 +110,8 @@ class AppleStoreKitPurchaseVerifier:
 
         bundle_id = getattr(transaction, "bundleId", None)
         product_id = getattr(transaction, "productId", None)
+        transaction_type = getattr(transaction, "type", None)
+        is_upgraded = getattr(transaction, "isUpgraded", False)
         app_account_token = getattr(transaction, "appAccountToken", None)
         transaction_id = getattr(transaction, "transactionId", None)
         original_transaction_id = getattr(transaction, "originalTransactionId", None)
@@ -118,6 +120,10 @@ class AppleStoreKitPurchaseVerifier:
 
         if bundle_id != self._bundle_id:
             raise ApplePurchaseVerificationRejectedError("Apple transaction bundle ID does not match")
+        if transaction_type != "AUTO_RENEWABLE_SUBSCRIPTION" or is_upgraded is True:
+            raise ApplePurchaseVerificationRejectedError(
+                "Only current auto-renewable subscription transactions are supported"
+            )
         if not isinstance(product_id, str) or not product_id or len(product_id) > 200:
             raise ApplePurchaseVerificationRejectedError("Apple transaction product ID is invalid")
         try:
