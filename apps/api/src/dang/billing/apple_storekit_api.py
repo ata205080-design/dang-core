@@ -17,6 +17,7 @@ from dang.billing.apple_storekit import (
     apple_app_account_token,
 )
 from dang.billing.apple_storekit_notifications import AppleStoreNotificationProcessor
+from dang.billing.apple_storekit_recovery import AppleSubscriptionRecoveryProcessor
 from dang.billing.apple_storekit_service import (
     AppleStoreKitSubscriptionService,
     AppleSubscriptionConflictError,
@@ -44,6 +45,14 @@ class AppleStoreNotificationBody(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, populate_by_name=True)
 
     signed_payload: str = Field(alias="signedPayload", min_length=1, max_length=65_536)
+
+
+class AppleSubscriptionRecoveryBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    organization_id: UUID
+    original_transaction_id: str = Field(min_length=1, max_length=64, pattern=r"^[0-9]+$")
+    dry_run: bool = True
 
 
 def get_apple_storekit_subscription_service(
@@ -100,6 +109,47 @@ def get_apple_storekit_subscription_service(
         return None
 
     request.app.state.apple_storekit_subscription_service = configured
+    return configured
+
+
+def get_apple_store_server_api_client(request: Request):
+    """Build the official Apple Server API client only when server credentials are complete."""
+    configured = getattr(request.app.state, "apple_store_server_api_client", None)
+    if configured is not None:
+        return configured
+    settings = getattr(request.app.state, "settings", None)
+    if settings is None:
+        from dang.core.config import get_settings
+
+        settings = get_settings()
+    private_key = settings.apple_api_private_key.get_secret_value()
+    key_id = settings.apple_api_key_id.strip()
+    issuer_id = settings.apple_issuer_id.strip()
+    bundle_id = settings.apple_bundle_id.strip()
+    environment_name = settings.apple_app_store_environment.strip().lower()
+    if not all((private_key, key_id, issuer_id, bundle_id)):
+        return None
+    try:
+        from appstoreserverlibrary.api_client import AppStoreServerAPIClient
+        from appstoreserverlibrary.models.Environment import Environment
+
+        environment = {
+            "production": Environment.PRODUCTION,
+            "sandbox": Environment.SANDBOX,
+        }.get(environment_name)
+        if environment is None:
+            return None
+        configured = AppStoreServerAPIClient(
+            private_key.encode("utf-8"),
+            key_id,
+            issuer_id,
+            bundle_id,
+            environment,
+        )
+    except (ImportError, ValueError, TypeError):
+        logger.exception("Apple App Store Server API configuration could not be initialized")
+        return None
+    request.app.state.apple_store_server_api_client = configured
     return configured
 
 
@@ -245,3 +295,63 @@ async def receive_apple_store_notification(
         ) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
+
+@router.post("/recover", status_code=status.HTTP_200_OK)
+async def recover_apple_subscription(
+    body: AppleSubscriptionRecoveryBody,
+    request: Request,
+    credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
+) -> dict[str, object]:
+    """Reconcile a previously bound Apple subscription with Apple's signed status API."""
+    identity = await _authenticate_billing_admin(
+        request, body.organization_id, credentials.credentials
+    )
+    service = get_apple_storekit_subscription_service(request)
+    api_client = get_apple_store_server_api_client(request)
+    client = getattr(request.app.state, "supabase_rest", None)
+    if service is None or api_client is None or client is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Apple subscription recovery is not configured",
+        )
+    settings = getattr(request.app.state, "settings", None)
+    if settings is None:
+        from dang.core.config import get_settings
+
+        settings = get_settings()
+    expected_environment = (
+        "Production"
+        if settings.apple_app_store_environment.strip().lower() == "production"
+        else "Sandbox"
+    )
+    processor = AppleSubscriptionRecoveryProcessor(
+        api_client=api_client,
+        verifier=service.verifier,
+        subscriptions=service,
+        client=client,
+        expected_bundle_id=settings.apple_bundle_id.strip(),
+        expected_environment=expected_environment,
+    )
+    try:
+        return await processor(
+            organization_id=identity.organization_id,
+            original_transaction_id=body.original_transaction_id,
+            dry_run=body.dry_run,
+        )
+    except ApplePurchaseVerificationRejectedError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Apple subscription could not be safely reconciled",
+        ) from exc
+    except ApplePurchaseVerificationUnavailableError as exc:
+        logger.exception("Apple signed status verification is unavailable")
+        raise HTTPException(
+            status_code=502,
+            detail="Apple subscription recovery is temporarily unavailable",
+        ) from exc
+    except AppleSubscriptionUnavailableError as exc:
+        logger.exception("Apple subscription recovery failed")
+        raise HTTPException(
+            status_code=502,
+            detail="Apple subscription recovery is temporarily unavailable",
+        ) from exc

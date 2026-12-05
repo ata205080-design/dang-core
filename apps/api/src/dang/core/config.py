@@ -143,6 +143,9 @@ class Settings(BaseSettings):
     apple_app_apple_id: str = ""
     apple_app_store_environment: str = "Sandbox"
     apple_root_certificates_base64_json: str = ""
+    apple_api_key_id: str = ""
+    apple_issuer_id: str = ""
+    apple_api_private_key: SecretStr = SecretStr("")
     google_cloud_region: str = ""
     dang_chirp3_region: str = ""
     dang_cloud_tts_region: str = ""
