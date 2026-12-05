@@ -10,7 +10,7 @@ from dang.billing.apple_storekit import (
     ApplePurchaseVerificationRejectedError,
     AppleStoreKitPurchaseVerifier,
 )
-from dang.billing.contracts import SubscriptionStatus
+from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
 from dang.integrations.supabase_rest import SupabaseRestClient
 
 
@@ -147,7 +147,7 @@ class AppleStoreKitSubscriptionService:
     async def apply_verified_notification_event(
         self,
         *,
-        event,
+        event: VerifiedProviderEvent,
     ) -> dict[str, object]:
         """Persist a transaction verified from Apple's server notification using service role."""
         if (
@@ -189,12 +189,17 @@ class AppleStoreKitSubscriptionService:
                 "Apple notification persistence is unavailable"
             ) from exc
         row = result[0] if isinstance(result, list) and len(result) == 1 else result
-        if not isinstance(row, dict) or not row.get("subscription_id"):
+        if (
+            not isinstance(row, dict)
+            or not row.get("subscription_id")
+            or not isinstance(row.get("subscription_status"), str)
+            or not isinstance(row.get("was_replayed"), bool)
+        ):
             raise AppleSubscriptionUnavailableError(
                 "Apple notification RPC returned an invalid response"
             )
         return {
             "subscription_id": str(row["subscription_id"]),
-            "status": str(row.get("subscription_status", "")),
-            "was_replayed": bool(row.get("was_replayed", False)),
+            "status": row["subscription_status"],
+            "was_replayed": row["was_replayed"],
         }
