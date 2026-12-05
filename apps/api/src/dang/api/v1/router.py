@@ -15,6 +15,7 @@ from dang.api.v1.health import router as health_router
 from dang.api.v1.runs import build_runs_router
 from dang.audio.api import router as audio_router
 from dang.billing.api import router as billing_router
+from dang.billing.apple_storekit_api import router as apple_storekit_router
 from dang.conversations.service import ConversationMemoryService
 from dang.conversations.store import SupabaseConversationStore
 from dang.core.agent import AgentCore
@@ -35,6 +36,7 @@ router.include_router(health_router)
 router.include_router(audio_router)
 router.include_router(knowledge_router)
 router.include_router(billing_router)
+router.include_router(apple_storekit_router)
 router.include_router(models_router)
 router.include_router(privacy_router)
 router.include_router(approvals_router)
