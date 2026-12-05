@@ -64,9 +64,17 @@ Requires an authenticated organization owner or admin. Request defaults to a non
 
 The response reports the verified state without changing the subscription. After reviewing the result, an owner/admin can explicitly repeat the request with `dry_run: false` to persist the reconciliation through the idempotent billing RPC. There is no scheduled recovery worker in this change.
 
-The backend first resolves the original transaction ID through the service-role-only organization binding RPC. It rejects the request unless that exact subscription is already linked to the authenticated organization. It then calls Apple's `get_all_subscription_statuses` Server API, verifies the returned transaction JWS and renewal-info JWS independently, checks the original transaction ID, bundle ID and environment, and applies the verified state through the existing idempotent subscription RPC. It does not create a new organization binding or accept an unverified transaction ID as proof of ownership.
+The backend first resolves the original transaction ID through the service-role-only organization binding RPC. It rejects the request unless that exact subscription is already linked to the authenticated organization. It then:
 
-The recovery endpoint maps Apple's status values to DANG states: active, expired, billing retry (`past_due`), billing grace period (`grace_period`), and revoked (`canceled`). It uses Apple's signed grace-period expiry when status is billing grace period. Renewal preference remains separate from entitlement status. Missing, duplicate, mismatched, or unverifiable data fails closed.
+1. Fetches the complete App Store Server API transaction history using revision pagination (bounded to 20 pages), verifying every signed transaction JWS with the configured Apple verifier.
+2. Fetches refund history (also bounded to 20 pages), verifies every returned transaction JWS, and confirms that refund entries refer to transactions in the verified subscription history.
+3. Fetches the current subscription status snapshot, verifies its transaction JWS and renewal-info JWS independently, and requires the current transaction to appear in the verified history.
+4. Checks the original transaction ID, organization `appAccountToken`, bundle ID, environment, transaction identifiers, and signed provider timestamps before building the provider-neutral entitlement event.
+5. Applies the verified snapshot only when the caller explicitly sends `dry_run: false`, through the existing idempotent RPC and its monotonic `apple_last_event_at` guard.
+
+The recovery maps Apple's status values to DANG states: active, expired, billing retry (`past_due`), billing grace period (`grace_period`), and revoked (`canceled`). It uses Apple's signed grace-period expiry when applicable and preserves auto-renew preference separately from entitlement status. Upgraded history rows are verified and retained for chain validation, while the current signed transaction determines the active product/plan. A current transaction that conflicts with verified refund history fails closed; an active current snapshot with no current refund entry supports Apple's refund-reversed/current-active state. Missing, duplicate, mismatched, incomplete, cyclic, or over-limit pagination data fails closed.
+
+The history and refund page limits are safety bounds, not a substitute for a later scheduled reconciliation worker. This change adds only operator-triggered recovery; it does not create or activate a scheduled worker.
 
 ### Server API credentials
 
@@ -90,6 +98,6 @@ Install the optional dependency with `pip install '.[apple_iap]'`.
 
 ## Explicit release limitations
 
-This is an initial activation and limited notification-reconciliation slice. The notification processor covers the implemented lifecycle events, and the owner/admin recovery endpoint can reconcile a missed notification from Apple's signed subscription-status API. App Store Connect product synchronization and real Sandbox end-to-end tests remain release gates. The recovery endpoint must not be treated as production-verified until its credential setup and Sandbox scenarios pass.
+The implementation includes StoreKit activation, Notifications V2 lifecycle reconciliation, and an operator-triggered transaction-history/refund-history recovery report with explicit opt-in persistence. It does not include a scheduled recovery worker, App Store Connect product synchronization, or live Sandbox acceptance evidence. These remain release gates; do not treat Apple billing as production-verified until credentials, product mappings, and the full Sandbox scenarios pass.
 
 No Apple production purchase, App Store Connect configuration, canonical database migration, merge, or deployment is performed by this code change.
