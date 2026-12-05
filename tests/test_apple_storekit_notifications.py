@@ -308,3 +308,28 @@ async def test_notification_processor_rejects_mismatched_signed_apple_status():
 
     with pytest.raises(ApplePurchaseVerificationRejectedError, match="conflicts"):
         await processor("signed.notification.jws")
+
+
+@pytest.mark.asyncio
+async def test_grace_period_expired_keeps_signed_grace_expiry_as_period_end():
+    organization_id = uuid4()
+    grace_expiry = dt.datetime.now(dt.UTC) + dt.timedelta(days=40)
+    renewal_info = SimpleNamespace(
+        autoRenewStatus=1,
+        gracePeriodExpiresDate=int(grace_expiry.timestamp() * 1000),
+    )
+    subscriptions = SubscriptionFake()
+    processor = AppleStoreNotificationProcessor(
+        verifier=VerifierFake(
+            "GRACE_PERIOD_EXPIRED",
+            make_event(organization_id),
+            renewal_info=renewal_info,
+            apple_status=3,
+        ),
+        subscriptions=subscriptions,
+        client=ClientFake(str(organization_id)),
+    )
+
+    assert await processor("signed.notification.jws") == {"result": "processed"}
+    assert subscriptions.events[0].subscription_status == SubscriptionStatus.PAST_DUE
+    assert abs((subscriptions.events[0].current_period_end - grace_expiry).total_seconds()) < 1
