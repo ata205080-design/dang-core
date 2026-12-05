@@ -236,10 +236,15 @@ async def test_notification_processor_rejects_invalid_verified_auto_renew_status
     ("notification_type", "apple_status", "expected_status"),
     [
         ("DID_FAIL_TO_RENEW", 3, SubscriptionStatus.PAST_DUE),
+        ("DID_FAIL_TO_RENEW", 4, SubscriptionStatus.GRACE_PERIOD),
+        ("DID_CHANGE_RENEWAL_PREF", 1, SubscriptionStatus.ACTIVE),
         ("DID_RECOVER", 1, SubscriptionStatus.ACTIVE),
         ("GRACE_PERIOD_EXPIRED", 3, SubscriptionStatus.PAST_DUE),
         ("EXPIRED", 2, SubscriptionStatus.EXPIRED),
+        ("REFUND", 5, SubscriptionStatus.CANCELED),
+        ("REVOKE", 5, SubscriptionStatus.CANCELED),
         ("REFUND_REVERSED", 1, SubscriptionStatus.ACTIVE),
+        ("REFUND_REVERSED", 2, SubscriptionStatus.EXPIRED),
     ],
 )
 async def test_notification_processor_maps_signed_apple_lifecycle_status(
