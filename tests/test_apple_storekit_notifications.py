@@ -265,7 +265,7 @@ async def test_notification_processor_maps_signed_apple_lifecycle_status(
 @pytest.mark.asyncio
 async def test_notification_processor_grace_period_uses_signed_grace_expiry():
     organization_id = uuid4()
-    grace_expiry = dt.datetime.now(dt.UTC) + dt.timedelta(days=7)
+    grace_expiry = dt.datetime.now(dt.UTC) + dt.timedelta(days=40)
     renewal_info = SimpleNamespace(
         autoRenewStatus=1,
         gracePeriodExpiresDate=int(grace_expiry.timestamp() * 1000),
