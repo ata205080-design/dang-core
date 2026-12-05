@@ -12,12 +12,22 @@ from dang.billing.apple_storekit_service import AppleSubscriptionUnavailableErro
 from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
 
 
+_DEFAULT_RENEWAL_INFO = object()
+
+
 class VerifierFake:
-    def __init__(self, notification_type, event=None, transaction=None, renewal_info=None):
+    def __init__(
+        self, notification_type, event=None, transaction=None,
+        renewal_info=_DEFAULT_RENEWAL_INFO,
+    ):
         self.notification_type = notification_type
         self.event = event
         self.transaction = transaction or SimpleNamespace(originalTransactionId="2000000123450000")
-        self.renewal_info = renewal_info
+        self.renewal_info = (
+            SimpleNamespace(autoRenewStatus=1, signedDate=int(datetime(2026, 12, 5, tzinfo=UTC).timestamp() * 1000))
+            if renewal_info is _DEFAULT_RENEWAL_INFO
+            else renewal_info
+        )
         self.notification_calls = []
         self.transaction_calls = []
 
@@ -108,7 +118,10 @@ async def test_notification_processor_handles_test_and_ignores_non_entitlement_e
         ("DID_CHANGE_RENEWAL_STATUS", "rejected_without_renewal_info"),
     ):
         processor = AppleStoreNotificationProcessor(
-            verifier=VerifierFake(notification_type),
+            verifier=VerifierFake(
+                notification_type,
+                renewal_info=None if notification_type == "DID_CHANGE_RENEWAL_STATUS" else _DEFAULT_RENEWAL_INFO,
+            ),
             subscriptions=subscriptions,
             client=client,
         )
