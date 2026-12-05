@@ -25,6 +25,26 @@ class AppleApiFake:
         self.bundle_id = bundle_id
         self.environment = environment
         self.calls = []
+        self.history_calls = []
+        self.refund_calls = []
+
+    def get_transaction_history(self, original_transaction_id, revision, request, version):
+        self.history_calls.append((original_transaction_id, revision, version))
+        return SimpleNamespace(
+            bundleId=self.bundle_id,
+            environment=self.environment,
+            signedTransactions=["signed.history.transaction.jws"],
+            hasMore=False,
+            revision="history-page-1",
+        )
+
+    def get_refund_history(self, original_transaction_id, revision):
+        self.refund_calls.append((original_transaction_id, revision))
+        return SimpleNamespace(
+            signedTransactions=[],
+            hasMore=False,
+            revision="refund-page-1",
+        )
 
     def get_all_subscription_statuses(self, original_transaction_id):
         self.calls.append(original_transaction_id)
@@ -44,6 +64,13 @@ class VerifierFake:
         self.organization_id = organization_id
         self.transaction_calls = []
         self.renewal_calls = []
+        self.history_calls = []
+
+    async def verify_history_transaction(
+        self, *, organization_id, original_transaction_id, signed_transaction_jws
+    ):
+        self.history_calls.append((organization_id, original_transaction_id, signed_transaction_jws))
+        return SimpleNamespace(transactionId="2000000123456789")
 
     async def verify_subscription(self, *, organization_id, signed_transaction_jws):
         self.transaction_calls.append((organization_id, signed_transaction_jws))
@@ -125,6 +152,9 @@ async def test_recovery_reconciles_verified_grace_period_and_preserves_renewal_p
         (organization_id, "signed.transaction.jws")
     ]
     assert verifier.renewal_calls == ["signed.renewal.jws"]
+    assert len(verifier.history_calls) == 1
+    assert result["verified_transaction_count"] == 1
+    assert result["verified_refund_count"] == 0
     assert len(subscriptions.events) == 1
     assert subscriptions.events[0].subscription_status == SubscriptionStatus.GRACE_PERIOD
     assert subscriptions.events[0].event_id.startswith("apple-recovery:")
@@ -266,4 +296,5 @@ async def test_recovery_dry_run_does_not_persist_subscription_state():
     assert result["result"] == "dry_run"
     assert result["status"] == "active"
     assert result["was_replayed"] is None
+    assert result["verified_transaction_count"] == 1
     assert subscriptions.events == []
