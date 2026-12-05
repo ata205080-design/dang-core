@@ -276,3 +276,64 @@ async def test_rtdn_resolves_verified_predecessor_and_stages_deferred_successor_
         "product_id": "dingdang.pro",
         "purchase_token": successor_token,
     }]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("ambiguous", [False, True])
+async def test_rtdn_replacement_rejects_account_mismatch_and_ambiguous_predecessor(ambiguous):
+    organization_id = uuid4()
+    predecessor_token = "known-predecessor-token"
+    other_predecessor_token = "different-predecessor-token"
+    successor_token = "replacement-successor-token"
+    expiry = datetime.now(UTC) + timedelta(days=12)
+    predecessor_fingerprint = google_play_purchase_token_fingerprint(
+        "com.example.dingdang", predecessor_token
+    )
+    verified = make_event(expiry)
+    verified = __import__("dataclasses").replace(
+        verified,
+        organization_id=None,
+        linked_purchase_token=predecessor_token,
+        expired_purchase_token=other_predecessor_token if ambiguous else None,
+        obfuscated_external_account_id=(
+            "wrong-account-id" if not ambiguous
+            else google_play_obfuscated_account_id(organization_id)
+        ),
+        line_items=(
+            GooglePlayLineItem(
+                product_id="dingdang.monthly",
+                expiry_time=expiry,
+            ),
+        ),
+    )
+
+    class ReplacementDatabase(FakeDatabase):
+        async def rpc(self, name, payload, *, access_token=None):
+            self.calls.append((name, payload, access_token))
+            if name == "resolve_google_play_subscription_binding":
+                return None
+            if name == "resolve_google_play_token_predecessor":
+                assert payload["p_provider_token_fingerprint"] == predecessor_fingerprint
+                return [{
+                    "organization_id": str(organization_id),
+                    "current_period_end": expiry.isoformat(),
+                }]
+            raise AssertionError(f"Unexpected RPC: {name}")
+
+    verifier = FakeVerifier(verified)
+    database = ReplacementDatabase()
+    processor = GooglePlayRtdnProcessor(
+        package_name="com.example.dingdang", verifier=verifier, client=database,
+    )
+
+    expected_error = "unique verified predecessor" if ambiguous else "account does not match"
+    with pytest.raises(ValueError, match=expected_error):
+        await processor(make_notification(
+            message_id="pubsub-invalid-replacement",
+            purchase_token=successor_token,
+        ))
+
+    assert not any(
+        name == "apply_google_play_subscription_replacement"
+        for name, _, _ in database.calls
+    )
