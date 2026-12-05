@@ -450,6 +450,15 @@ async def test_recovery_rejects_active_status_when_current_transaction_is_still_
     organization_id = uuid4()
 
     class RefundedAppleApi(AppleApiFake):
+        def get_transaction_history(self, original_transaction_id, revision, request, version):
+            return SimpleNamespace(
+                bundleId=self.bundle_id,
+                environment=self.environment,
+                signedTransactions=["refunded.current.transaction"],
+                hasMore=False,
+                revision="history-page-1",
+            )
+
         def get_refund_history(self, original_transaction_id, revision):
             return SimpleNamespace(
                 signedTransactions=["refunded.current.transaction"],
