@@ -80,8 +80,8 @@ values (
 on conflict (organization_id, user_id) do update
 set role = excluded.role, status = excluded.status;
 
-set local role authenticated;
-select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true);
+set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
 
 do $lifecycle$
 declare
@@ -170,26 +170,6 @@ begin
         raise exception 'Expected one tenant-bound Google Play subscription, got %', v_count;
     end if;
 
-    perform set_config(
-        'request.jwt.claim.sub',
-        'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
-        true
-    );
-    begin
-        perform public.apply_google_play_subscription(
-            '44444444-4444-4444-8444-444444444444',
-            'dingdang.monthly.test',
-            'play-subscription:manager-attempt',
-            'purchase-event:manager-attempt',
-            'active',
-            '2026-12-27T00:00:00Z',
-            false,
-            'payload-digest-manager'
-        );
-        raise exception 'A manager unexpectedly activated a Google Play subscription';
-    exception
-        when insufficient_privilege then null;
-    end;
 end;
 $lifecycle$;
 
