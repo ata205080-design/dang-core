@@ -142,12 +142,12 @@ begin
         '66666666-6666-4666-8666-666666666666',
         'dang.apple.pro.monthly.test',
         'apple-subscription:2000000123450000',
-        'apple-renewal-notification:newer-event',
+        'apple-transaction:2000000123456789',
         'expired',
         first_result.current_period_end,
         now() + interval '1 minute',
         true,
-        repeat('b', 64)
+        repeat('a', 64)
       );
 
     if not replay_result.was_replayed
