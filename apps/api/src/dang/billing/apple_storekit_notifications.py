@@ -53,13 +53,18 @@ class AppleStoreNotificationProcessor:
 
         if notification_type == "TEST":
             return {"result": "test_notification"}
-        if notification_type == "DID_CHANGE_RENEWAL_STATUS":
-            if renewal_info is None:
-                raise ApplePurchaseVerificationRejectedError(
-                    "Apple renewal-status notification has no verified renewal information"
-                )
-        elif notification_type not in self._SUPPORTED_TYPES:
+        if notification_type not in self._SUPPORTED_TYPES:
             return {"result": "ignored_notification"}
+        if renewal_info is None:
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple subscription notification has no verified renewal information"
+            )
+        auto_renew_status = getattr(renewal_info, "autoRenewStatus", None)
+        auto_renew_status = getattr(auto_renew_status, "value", auto_renew_status)
+        if isinstance(auto_renew_status, bool) or auto_renew_status not in (0, 1):
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple verified renewal information has an invalid auto-renew status"
+            )
 
         # Apple defines the outer notification signedDate as the timestamp of
         # the signed state snapshot and explicitly requires it for ordering
@@ -144,17 +149,13 @@ class AppleStoreNotificationProcessor:
                 "Apple notification type conflicts with its signed transaction state"
             )
 
-        if notification_type == "DID_CHANGE_RENEWAL_STATUS":
-            auto_renew_status = getattr(renewal_info, "autoRenewStatus", None)
-            auto_renew_status = getattr(auto_renew_status, "value", auto_renew_status)
-            if isinstance(auto_renew_status, bool) or auto_renew_status not in (0, 1):
-                raise ApplePurchaseVerificationRejectedError(
-                    "Apple verified renewal information has an invalid auto-renew status"
-                )
-            event = replace(
-                event,
-                cancel_at_period_end=(auto_renew_status == 0),
-            )
+        # Every handled event belongs to an auto-renewable subscription.
+        # Reconcile the renewal preference from the authenticated renewal JWS,
+        # rather than the transaction verifier's default value (False).
+        event = replace(
+            event,
+            cancel_at_period_end=(auto_renew_status == 0),
+        )
 
         # A unique notification UUID gives each signed provider event its own
         # idempotency key; apple_last_event_at prevents older snapshots winning.
