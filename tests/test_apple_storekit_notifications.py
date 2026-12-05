@@ -25,20 +25,18 @@ class VerifierFake:
         self.apple_status = apple_status
         self.event = event
         self.transaction = transaction or SimpleNamespace(originalTransactionId="2000000123450000")
-        self.renewal_info = (
-            SimpleNamespace(
+        if renewal_info is _DEFAULT_RENEWAL_INFO:
+            self.renewal_info = SimpleNamespace(
                 autoRenewStatus=1,
                 originalTransactionId="2000000123450000",
                 signedDate=int(dt.datetime(2026, 12, 5, tzinfo=dt.UTC).timestamp() * 1000),
             )
-            if renewal_info is _DEFAULT_RENEWAL_INFO
-            else SimpleNamespace(
-                **vars(renewal_info),
-                originalTransactionId=getattr(
-                    renewal_info, "originalTransactionId", "2000000123450000"
-                ),
-            )
-        )
+        elif renewal_info is None:
+            self.renewal_info = None
+        else:
+            renewal_values = vars(renewal_info).copy()
+            renewal_values.setdefault("originalTransactionId", "2000000123450000")
+            self.renewal_info = SimpleNamespace(**renewal_values)
         self.notification_calls = []
         self.transaction_calls = []
 
