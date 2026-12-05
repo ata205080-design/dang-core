@@ -16,9 +16,14 @@ insert into public.organization_subscriptions (
 )
 select
     '77777777-7777-4777-8777-777777777777', id, 'google_play',
-    'play-subscription:rtdn-ordering-test', 'active', 'EUR', now(),
+    token.provider_subscription_id, 'active', 'EUR', now(),
     '2027-01-01T00:00:00Z'
-from public.billing_plans where code = 'rtdn-ordering-test';
+from public.billing_plans
+cross join (values
+    ('play-subscription:rtdn-ordering-test'),
+    ('play-subscription:rtdn-revocation-test')
+) as token(provider_subscription_id)
+where code = 'rtdn-ordering-test';
 
 set local role service_role;
 select set_config('request.jwt.claim.role', 'service_role', true);
@@ -28,6 +33,7 @@ declare
     v_result record;
     v_subscription public.organization_subscriptions%rowtype;
 begin
+    -- Normal lifecycle: apply ACTIVE, ignore stale EXPIRED, then apply EXPIRED.
     select * into v_result from public.apply_google_play_rtdn(
         'dingdang.rtdn.ordering.test', 'play-subscription:rtdn-ordering-test',
         'rtdn:new-active', 'active', '2027-01-01T00:00:00Z', false,
@@ -55,6 +61,17 @@ begin
         raise exception 'Expected newer terminal event to be applied';
     end if;
 
+    -- Even a newer contradictory ACTIVE snapshot cannot resurrect an expired token.
+    select * into v_result from public.apply_google_play_rtdn(
+        'dingdang.rtdn.ordering.test', 'play-subscription:rtdn-ordering-test',
+        'rtdn:active-after-expiry', 'active', '2027-02-01T00:00:00Z', false,
+        'digest-active-after-expiry', '2026-12-30T12:00:00Z'
+    );
+    if not v_result.was_replayed or v_result.subscription_status <> 'expired' then
+        raise exception 'A later ACTIVE event resurrected an expired subscription';
+    end if;
+
+    -- Older ACTIVE event is also rejected by the event ordering clock.
     select * into v_result from public.apply_google_play_rtdn(
         'dingdang.rtdn.ordering.test', 'play-subscription:rtdn-ordering-test',
         'rtdn:stale-active', 'active', '2027-02-01T00:00:00Z', false,
@@ -70,12 +87,13 @@ begin
        and provider_subscription_id = 'play-subscription:rtdn-ordering-test';
     if v_subscription.status <> 'expired'
        or v_subscription.provider_state_event_at <> '2026-12-29T10:00:00Z'::timestamptz then
-        raise exception 'Subscription state clock did not preserve the newest event';
+        raise exception 'Expired subscription state clock did not preserve the terminal event';
     end if;
 
+    -- Separate purchase token: canonical REVOKED maps to canceled and is terminal.
     begin
         perform * from public.apply_google_play_rtdn(
-            'dingdang.rtdn.ordering.test', 'play-subscription:rtdn-ordering-test',
+            'dingdang.rtdn.ordering.test', 'play-subscription:rtdn-revocation-test',
             'rtdn:legacy-cancelled-spelling', 'cancelled',
             '2027-01-01T00:00:00Z', false,
             'digest-legacy-cancelled', '2026-12-30T09:00:00Z'
@@ -86,7 +104,7 @@ begin
     end;
 
     select * into v_result from public.apply_google_play_rtdn(
-        'dingdang.rtdn.ordering.test', 'play-subscription:rtdn-ordering-test',
+        'dingdang.rtdn.ordering.test', 'play-subscription:rtdn-revocation-test',
         'rtdn:new-canceled', 'canceled', '2027-01-01T00:00:00Z', false,
         'digest-new-canceled', '2026-12-30T10:00:00Z'
     );
@@ -97,17 +115,15 @@ begin
     select * into v_subscription
       from public.organization_subscriptions
      where provider = 'google_play'
-       and provider_subscription_id = 'play-subscription:rtdn-ordering-test';
+       and provider_subscription_id = 'play-subscription:rtdn-revocation-test';
     if v_subscription.status <> 'canceled'
        or v_subscription.provider_state_event_at <> '2026-12-30T10:00:00Z'::timestamptz then
         raise exception 'Canonical canceled status or event clock was not persisted';
     end if;
 
-    -- A later contradictory ACTIVE snapshot must not resurrect a revoked
-    -- purchase token. Normal auto-renew cancellation is represented as
-    -- ACTIVE + cancel_at_period_end=true and is unaffected by this guard.
+    -- A later contradictory ACTIVE snapshot must not resurrect a revoked purchase token.
     select * into v_result from public.apply_google_play_rtdn(
-        'dingdang.rtdn.ordering.test', 'play-subscription:rtdn-ordering-test',
+        'dingdang.rtdn.ordering.test', 'play-subscription:rtdn-revocation-test',
         'rtdn:active-after-revocation', 'active',
         '2027-02-01T00:00:00Z', false,
         'digest-active-after-revocation', '2026-12-31T10:00:00Z'
@@ -119,7 +135,7 @@ begin
     select * into v_subscription
       from public.organization_subscriptions
      where provider = 'google_play'
-       and provider_subscription_id = 'play-subscription:rtdn-ordering-test';
+       and provider_subscription_id = 'play-subscription:rtdn-revocation-test';
     if v_subscription.status <> 'canceled'
        or v_subscription.cancel_at_period_end is not false then
         raise exception 'Revoked subscription did not remain terminal';
