@@ -19,16 +19,24 @@ class AppleTypeFake(str, Enum):
 
 
 class SignedVerifierFake:
-    def __init__(self, transaction=None, error=None):
+    def __init__(self, transaction=None, error=None, notification=None):
         self.transaction = transaction
         self.error = error
+        self.notification = notification
         self.calls = []
+        self.notification_calls = []
 
     def verify_and_decode_transaction(self, signed_transaction):
         self.calls.append(signed_transaction)
         if self.error:
             raise self.error
         return self.transaction
+
+    def verify_and_decode_notification(self, signed_payload):
+        self.notification_calls.append(signed_payload)
+        if self.error:
+            raise self.error
+        return self.notification
 
 
 def transaction_for(organization_id, **overrides):
@@ -175,3 +183,53 @@ def test_app_account_token_is_stable_and_organization_scoped():
     second = uuid4()
     assert apple_app_account_token(first) == apple_app_account_token(first)
     assert apple_app_account_token(first) != apple_app_account_token(second)
+
+@pytest.mark.asyncio
+async def test_storekit_verifier_validates_signed_notification_and_nested_transaction():
+    organization_id = uuid4()
+    transaction = transaction_for(organization_id)
+    notification = SimpleNamespace(
+        data=SimpleNamespace(
+            bundleId="com.example.dang",
+            environment="Sandbox",
+            signedTransactionInfo="nested.signed.transaction",
+        )
+    )
+    fake = SignedVerifierFake(transaction=transaction, notification=notification)
+    instance = AppleStoreKitPurchaseVerifier(
+        bundle_id="com.example.dang",
+        environment="Sandbox",
+        root_certificates=[b"test-root"],
+        signed_data_verifier=fake,
+    )
+
+    decoded, nested = await instance.verify_notification("header.payload.signature")
+
+    assert decoded is notification
+    assert nested == ("nested.signed.transaction", transaction)
+    assert fake.notification_calls == ["header.payload.signature"]
+    assert fake.calls == ["nested.signed.transaction"]
+
+
+@pytest.mark.asyncio
+async def test_storekit_verifier_rejects_notification_for_another_bundle_or_environment():
+    for bundle_id, environment in (
+        ("com.example.other", "Sandbox"),
+        ("com.example.dang", "Production"),
+    ):
+        notification = SimpleNamespace(
+            data=SimpleNamespace(
+                bundleId=bundle_id,
+                environment=environment,
+                signedTransactionInfo=None,
+            )
+        )
+        fake = SignedVerifierFake(notification=notification)
+        instance = AppleStoreKitPurchaseVerifier(
+            bundle_id="com.example.dang",
+            environment="Sandbox",
+            root_certificates=[b"test-root"],
+            signed_data_verifier=fake,
+        )
+        with pytest.raises(ApplePurchaseVerificationRejectedError, match="application identity"):
+            await instance.verify_notification("header.payload.signature")
