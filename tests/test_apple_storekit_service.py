@@ -103,3 +103,45 @@ async def test_apple_subscription_requires_verified_user_token():
             signed_transaction_jws="header.payload.signature",
             access_token="",
         )
+
+@pytest.mark.asyncio
+async def test_same_apple_transaction_digest_does_not_change_when_time_derived_status_changes():
+    organization_id = uuid4()
+    expiry = datetime.now(UTC) - timedelta(seconds=1)
+    common = {
+        "provider": "apple_iap",
+        "event_id": "apple-transaction:2000000123456789",
+        "event_type": "storekit_transaction_verified",
+        "organization_id": organization_id,
+        "current_period_end": expiry,
+        "provider_subscription_id": "apple-subscription:2000000123450000",
+        "product_id": "dang.pro.monthly",
+    }
+    active_event = VerifiedProviderEvent(
+        **common,
+        subscription_status=SubscriptionStatus.ACTIVE,
+    )
+    expired_event = VerifiedProviderEvent(
+        **common,
+        subscription_status=SubscriptionStatus.EXPIRED,
+    )
+    first_database = SupabaseFake()
+    second_database = SupabaseFake()
+    await AppleStoreKitSubscriptionService(
+        client=first_database,
+        verifier=VerifierFake(active_event),
+    ).activate(
+        organization_id=organization_id,
+        signed_transaction_jws="header.payload.signature",
+        access_token="verified-user-token",
+    )
+    await AppleStoreKitSubscriptionService(
+        client=second_database,
+        verifier=VerifierFake(expired_event),
+    ).activate(
+        organization_id=organization_id,
+        signed_transaction_jws="header.payload.signature",
+        access_token="verified-user-token",
+    )
+
+    assert first_database.calls[0][1]["p_payload_digest"] == second_database.calls[0][1]["p_payload_digest"]
