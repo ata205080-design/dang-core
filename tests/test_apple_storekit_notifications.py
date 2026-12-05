@@ -220,14 +220,15 @@ async def test_non_status_notification_keeps_verified_renewal_preference(
 
 
 @pytest.mark.asyncio
-async def test_notification_processor_rejects_invalid_verified_auto_renew_status():
+@pytest.mark.parametrize("invalid_status", [2, 0.0, "1", True])
+async def test_notification_processor_rejects_invalid_verified_auto_renew_status(invalid_status):
     organization_id = uuid4()
     processor = AppleStoreNotificationProcessor(
         verifier=VerifierFake(
             "DID_CHANGE_RENEWAL_STATUS",
             make_event(organization_id),
             renewal_info=SimpleNamespace(
-                autoRenewStatus=2,
+                autoRenewStatus=invalid_status,
                 signedDate=int(dt.datetime.now(dt.UTC).timestamp() * 1000),
             ),
         ),
@@ -236,6 +237,27 @@ async def test_notification_processor_rejects_invalid_verified_auto_renew_status
     )
     with pytest.raises(ApplePurchaseVerificationRejectedError, match="auto-renew status"):
         await processor("signed.notification.jws")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalid_status", [True, 1.0, "1", 6])
+async def test_notification_processor_rejects_invalid_verified_apple_subscription_status(invalid_status):
+    organization_id = uuid4()
+    subscriptions = SubscriptionFake()
+    processor = AppleStoreNotificationProcessor(
+        verifier=VerifierFake(
+            "DID_RENEW",
+            make_event(organization_id),
+            apple_status=invalid_status,
+        ),
+        subscriptions=subscriptions,
+        client=ClientFake(str(organization_id)),
+    )
+
+    with pytest.raises(ApplePurchaseVerificationRejectedError, match="missing verified status"):
+        await processor("signed.notification.jws")
+
+    assert subscriptions.events == []
 
 
 @pytest.mark.asyncio
