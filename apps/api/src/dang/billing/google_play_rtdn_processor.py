@@ -239,6 +239,15 @@ class GooglePlayRtdnProcessor:
         if not isinstance(row, dict) or not row.get("subscription_id"):
             raise RuntimeError("Google Play replacement persistence returned an invalid response")
 
+        # A replacement is a new Play purchase. Acknowledge only after the
+        # entitlement transaction commits; Pub/Sub retries can safely replay
+        # the transaction and retry acknowledgement if this outbound call fails.
+        if not event.purchase_acknowledged:
+            await self._verifier.acknowledge_subscription(
+                product_id=target_product,
+                purchase_token=notification.purchase_token,
+            )
+
     @staticmethod
     def _validate_verified_event(event) -> None:
         if event is None or (
