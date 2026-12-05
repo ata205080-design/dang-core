@@ -38,7 +38,8 @@ Example response:
         "rag": true,
         "tools": true
       },
-      "google_play_product_id": "configured-play-product-id"
+      "google_play_product_id": "configured-play-product-id",
+      "apple_product_id": "configured-app-store-product-id"
     }
   ]
 }
@@ -48,6 +49,7 @@ Example response:
 - `price_minor` is an integer in the currency's minor unit; use the returned currency for localized formatting.
 - `interval` is `month`, `year` or `one_time`.
 - `google_play_product_id` is deployment-configured and may be null until the Android Play product is created and mapped. The client must not invent or hard-code a product ID.
+- `apple_product_id` is deployment-configured and may be null until the App Store Connect product is created and mapped. The iOS client must not invent or hard-code a product ID.
 - `code` is the internal plan code; it is not a substitute for `google_play_product_id`.
 
 ## Read current subscription
