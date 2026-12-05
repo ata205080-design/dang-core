@@ -207,3 +207,38 @@ async def test_recovery_rejects_mismatched_signed_renewal_transaction():
             organization_id=organization_id,
             original_transaction_id="2000000123450000",
         )
+
+
+@pytest.mark.asyncio
+async def test_recovery_rejects_signed_transaction_for_different_original_id():
+    organization_id = uuid4()
+    verifier = VerifierFake(organization_id)
+    original_verify = verifier.verify_subscription
+
+    async def wrong_transaction(*, organization_id, signed_transaction_jws):
+        event = await original_verify(
+            organization_id=organization_id,
+            signed_transaction_jws=signed_transaction_jws,
+        )
+        from dataclasses import replace
+
+        return replace(
+            event,
+            provider_subscription_id="apple-subscription:2000000999999999",
+        )
+
+    verifier.verify_subscription = wrong_transaction
+    processor = AppleSubscriptionRecoveryProcessor(
+        api_client=AppleApiFake(make_item()),
+        verifier=verifier,
+        subscriptions=SubscriptionServiceFake(),
+        client=DatabaseFake(organization_id),
+        expected_bundle_id="com.example.dang",
+        expected_environment="Sandbox",
+    )
+
+    with pytest.raises(ApplePurchaseVerificationRejectedError, match="does not match"):
+        await processor(
+            organization_id=organization_id,
+            original_transaction_id="2000000123450000",
+        )
