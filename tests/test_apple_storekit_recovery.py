@@ -113,6 +113,7 @@ async def test_recovery_reconciles_verified_grace_period_and_preserves_renewal_p
     result = await processor(
         organization_id=organization_id,
         original_transaction_id="2000000123450000",
+        dry_run=False,
     )
 
     assert result["result"] == "reconciled"
@@ -242,3 +243,27 @@ async def test_recovery_rejects_signed_transaction_for_different_original_id():
             organization_id=organization_id,
             original_transaction_id="2000000123450000",
         )
+
+
+@pytest.mark.asyncio
+async def test_recovery_dry_run_does_not_persist_subscription_state():
+    organization_id = uuid4()
+    subscriptions = SubscriptionServiceFake()
+    processor = AppleSubscriptionRecoveryProcessor(
+        api_client=AppleApiFake(make_item(status=1)),
+        verifier=VerifierFake(organization_id),
+        subscriptions=subscriptions,
+        client=DatabaseFake(organization_id),
+        expected_bundle_id="com.example.dang",
+        expected_environment="Sandbox",
+    )
+
+    result = await processor(
+        organization_id=organization_id,
+        original_transaction_id="2000000123450000",
+    )
+
+    assert result["result"] == "dry_run"
+    assert result["status"] == "active"
+    assert result["was_replayed"] is None
+    assert subscriptions.events == []
