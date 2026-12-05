@@ -131,6 +131,15 @@ class AppleSubscriptionRecoveryProcessor:
             organization_id=organization_id,
             signed_transaction_jws=signed_transaction,
         )
+        if (
+            event.provider != "apple_iap"
+            or event.organization_id != organization_id
+            or event.provider_subscription_id
+            != f"apple-subscription:{original_transaction_id}"
+        ):
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple signed transaction does not match the requested subscription"
+            )
         renewal = await self._verifier.verify_renewal_info(signed_renewal)
         renewal_environment = getattr(renewal, "environment", None)
         renewal_environment = getattr(renewal_environment, "value", renewal_environment)
