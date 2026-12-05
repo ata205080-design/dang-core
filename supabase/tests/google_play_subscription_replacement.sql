@@ -39,6 +39,7 @@ select set_config('request.jwt.claim.role', 'service_role', true);
 do $replacement$
 declare
     immediate_result record;
+    replay_result record;
     deferred_result record;
     old_status text;
     old_cancel boolean;
@@ -76,6 +77,28 @@ begin
        or successor_status <> 'active' or successor_plan <> 'play.new'
        or immediate_result.was_replayed then
         raise exception 'Immediate replacement was not applied atomically';
+    end if;
+
+    select * into replay_result
+      from public.apply_google_play_subscription_replacement(
+        '77777777-7777-4777-8777-777777777777',
+        'play-token:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'play.new',
+        'play-subscription:new-immediate',
+        'rtdn-replacement:immediate',
+        'active',
+        '2027-01-20T00:00:00Z',
+        false,
+        'immediate-payload-digest',
+        'play-token:v1:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
+        '2026-12-05T12:00:00Z',
+        false,
+        '2026-12-20T00:00:00Z'
+      );
+
+    if not replay_result.was_replayed
+       or replay_result.subscription_id <> immediate_result.subscription_id then
+        raise exception 'Google Play replacement replay was not idempotent';
     end if;
 
     select * into deferred_result
