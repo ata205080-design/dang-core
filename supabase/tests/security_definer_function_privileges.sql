@@ -191,7 +191,7 @@ begin
         end if;
     end loop;
 
-    raise notice 'Verified effective service_role/authenticated grants for all 72 SECURITY DEFINER functions.';
+    raise notice 'Verified effective service_role/authenticated grants for all 73 SECURITY DEFINER functions.';
 end;
 $trusted_rpc_acl$;
 
