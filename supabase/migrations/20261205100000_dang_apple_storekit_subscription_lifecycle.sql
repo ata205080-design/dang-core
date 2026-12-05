@@ -71,7 +71,7 @@ begin
        or p_payload_digest is null
        or length(p_payload_digest) <> 64
        or p_subscription_status is null
-       or p_subscription_status not in ('active', 'canceled', 'expired')
+       or p_subscription_status not in ('active', 'past_due', 'grace_period', 'canceled', 'expired')
        or p_current_period_end is null
        or p_provider_event_at is null
        or p_cancel_at_period_end is null then
