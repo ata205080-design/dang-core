@@ -74,8 +74,8 @@ begin
             has_function_privilege('service_role', v_function.oid, 'EXECUTE');
     end loop;
 
-    if v_count <> 72 then
-        raise exception 'Expected 72 application SECURITY DEFINER functions, found %', v_count;
+    if v_count <> 73 then
+        raise exception 'Expected 73 application SECURITY DEFINER functions, found %', v_count;
     end if;
 
     raise notice 'Verified % application SECURITY DEFINER functions: owner, search_path, anon and PUBLIC ACLs.',
