@@ -169,15 +169,19 @@ class AppleStoreNotificationProcessor:
             )
 
         current_period_end = event.current_period_end
-        if apple_status == 4:
-            grace_period_expires_ms = getattr(renewal_info, "gracePeriodExpiresDate", None)
+        grace_period_expires_ms = getattr(renewal_info, "gracePeriodExpiresDate", None)
+        if apple_status == 4 and grace_period_expires_ms is None:
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple grace-period status has no valid grace-period expiry"
+            )
+        if apple_status in {3, 4} and grace_period_expires_ms is not None:
             if (
                 isinstance(grace_period_expires_ms, bool)
                 or not isinstance(grace_period_expires_ms, int)
                 or grace_period_expires_ms <= 0
             ):
                 raise ApplePurchaseVerificationRejectedError(
-                    "Apple grace-period status has no valid grace-period expiry"
+                    "Apple grace-period expiry is invalid"
                 )
             try:
                 current_period_end = datetime.fromtimestamp(
