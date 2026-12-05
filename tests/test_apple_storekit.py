@@ -29,6 +29,8 @@ def transaction_for(organization_id, **overrides):
     values = {
         "bundleId": "com.example.dang",
         "productId": "dang.pro.monthly",
+        "type": "AUTO_RENEWABLE_SUBSCRIPTION",
+        "isUpgraded": False,
         "appAccountToken": apple_app_account_token(organization_id),
         "transactionId": "2000000123456789",
         "originalTransactionId": "2000000123450000",
@@ -113,6 +115,21 @@ async def test_storekit_verifier_maps_expired_and_revoked_transactions():
         signed_transaction_jws="header.payload.signature",
     )
     assert event.subscription_status == SubscriptionStatus.CANCELED
+
+
+@pytest.mark.asyncio
+async def test_storekit_verifier_rejects_non_subscription_and_upgraded_transactions():
+    organization_id = uuid4()
+    for overrides in (
+        {"type": "NON_CONSUMABLE"},
+        {"isUpgraded": True},
+    ):
+        instance, _ = verifier(organization_id, transaction_for(organization_id, **overrides))
+        with pytest.raises(ApplePurchaseVerificationRejectedError, match="auto-renewable"):
+            await instance.verify_subscription(
+                organization_id=organization_id,
+                signed_transaction_jws="header.payload.signature",
+            )
 
 
 @pytest.mark.asyncio
