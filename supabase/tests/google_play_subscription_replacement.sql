@@ -45,6 +45,7 @@ declare
     old_cancel boolean;
     successor_status text;
     successor_plan text;
+    successor_count integer;
 begin
     select * into immediate_result
       from public.apply_google_play_subscription_replacement(
@@ -99,6 +100,49 @@ begin
     if not replay_result.was_replayed
        or replay_result.subscription_id <> immediate_result.subscription_id then
         raise exception 'Google Play replacement replay was not idempotent';
+    end if;
+
+    -- A distinct Pub/Sub message for the same predecessor must not create
+    -- a second successor. The failed RPC is isolated in a subtransaction.
+    begin
+        perform * from public.apply_google_play_subscription_replacement(
+            '77777777-7777-4777-8777-777777777777',
+            'play-token:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+            'play.new',
+            'play-subscription:second-successor',
+            'rtdn-replacement:immediate-second-message',
+            'active',
+            '2027-02-20T00:00:00Z',
+            false,
+            'immediate-second-payload-digest',
+            'play-token:v1:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+            '2026-12-05T12:02:00Z',
+            false,
+            '2026-12-20T00:00:00Z'
+        );
+        raise exception 'A second successor for one predecessor was accepted';
+    exception
+        when unique_violation then
+            null;
+        when others then
+            if sqlerrm = 'A second successor for one predecessor was accepted' then
+                raise;
+            end if;
+            if sqlerrm <> 'Google Play predecessor already has a successor' then
+                raise;
+            end if;
+    end;
+
+    select count(*) into successor_count
+      from public.organization_subscriptions
+     where provider = 'google_play'
+       and organization_id = '77777777-7777-4777-8777-777777777777'
+       and provider_token_fingerprint in (
+           'play-token:v1:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
+           'play-token:v1:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee'
+       );
+    if successor_count <> 1 then
+        raise exception 'Concurrent/distinct replacement created an unexpected successor count: %', successor_count;
     end if;
 
     select * into deferred_result
