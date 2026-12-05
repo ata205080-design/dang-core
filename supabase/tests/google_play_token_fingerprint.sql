@@ -64,7 +64,8 @@ begin
         raise exception 'PUBLIC must not execute token predecessor lookup';
     end if;
     if (select count(*) from public.organization_subscriptions
-         where provider = 'google_play'
+         where organization_id = '88888888-8888-4888-8888-888888888889'::uuid
+           and provider = 'google_play'
            and provider_token_fingerprint is null) <> 1 then
         raise exception 'Legacy rows must remain NULL and must not be backfilled';
     end if;
