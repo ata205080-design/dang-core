@@ -502,3 +502,67 @@ async def test_recovery_accepts_active_status_after_refund_is_reversed():
 
     assert result["status"] == "active"
     assert result["verified_refund_count"] == 0
+
+
+@pytest.mark.asyncio
+async def test_recovery_keeps_upgraded_history_rows_but_reconciles_current_replacement_product():
+    organization_id = uuid4()
+
+    class UpgradeAppleApi(AppleApiFake):
+        def get_transaction_history(self, original_transaction_id, revision, request, version):
+            return SimpleNamespace(
+                bundleId=self.bundle_id,
+                environment=self.environment,
+                signedTransactions=["old.upgraded.transaction", "new.current.transaction"],
+                hasMore=False,
+                revision="history-page-1",
+            )
+
+    verifier = VerifierFake(organization_id)
+
+    async def verify_upgrade_history(
+        *, organization_id, original_transaction_id, signed_transaction_jws
+    ):
+        return SimpleNamespace(
+            transactionId=(
+                "2000000123456788"
+                if signed_transaction_jws == "old.upgraded.transaction"
+                else "2000000123456789"
+            ),
+            isUpgraded=signed_transaction_jws == "old.upgraded.transaction",
+        )
+
+    original_verify = verifier.verify_subscription
+
+    async def verify_replacement(*, organization_id, signed_transaction_jws):
+        event = await original_verify(
+            organization_id=organization_id,
+            signed_transaction_jws=signed_transaction_jws,
+        )
+        return replace(
+            event,
+            event_id="apple-transaction:2000000123456789",
+            product_id="dang.pro.annual",
+        )
+
+    verifier.verify_history_transaction = verify_upgrade_history
+    verifier.verify_subscription = verify_replacement
+    subscriptions = SubscriptionServiceFake()
+    processor = AppleSubscriptionRecoveryProcessor(
+        api_client=UpgradeAppleApi(make_item(status=1)),
+        verifier=verifier,
+        subscriptions=subscriptions,
+        client=DatabaseFake(organization_id),
+        expected_bundle_id="com.example.dang",
+        expected_environment="Sandbox",
+    )
+
+    result = await processor(
+        organization_id=organization_id,
+        original_transaction_id="2000000123450000",
+        dry_run=False,
+    )
+
+    assert result["verified_transaction_count"] == 2
+    assert result["status"] == "active"
+    assert subscriptions.events[0].product_id == "dang.pro.annual"
