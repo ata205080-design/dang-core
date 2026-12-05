@@ -102,6 +102,28 @@ begin
        or v_subscription.provider_state_event_at <> '2026-12-30T10:00:00Z'::timestamptz then
         raise exception 'Canonical canceled status or event clock was not persisted';
     end if;
+
+    -- A later contradictory ACTIVE snapshot must not resurrect a revoked
+    -- purchase token. Normal auto-renew cancellation is represented as
+    -- ACTIVE + cancel_at_period_end=true and is unaffected by this guard.
+    select * into v_result from public.apply_google_play_rtdn(
+        'dingdang.rtdn.ordering.test', 'play-subscription:rtdn-ordering-test',
+        'rtdn:active-after-revocation', 'active',
+        '2027-02-01T00:00:00Z', false,
+        'digest-active-after-revocation', '2026-12-31T10:00:00Z'
+    );
+    if not v_result.was_replayed or v_result.subscription_status <> 'canceled' then
+        raise exception 'A later ACTIVE event resurrected a revoked subscription';
+    end if;
+
+    select * into v_subscription
+      from public.organization_subscriptions
+     where provider = 'google_play'
+       and provider_subscription_id = 'play-subscription:rtdn-ordering-test';
+    if v_subscription.status <> 'canceled'
+       or v_subscription.cancel_at_period_end is not false then
+        raise exception 'Revoked subscription did not remain terminal';
+    end if;
 end;
 $test$;
 
