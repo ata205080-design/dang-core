@@ -7,6 +7,7 @@ import pytest
 from dang.app import create_app
 from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
 from dang.billing.google_play import google_play_purchase_token_fingerprint
+from dang.billing.google_play import PurchaseVerificationRejectedError
 from dang.billing.google_play_service import GooglePlaySubscriptionService
 from dang.integrations.supabase_identity import (
     AuthenticatedOrganizationUser,
@@ -174,6 +175,38 @@ async def test_google_play_purchase_activation_allows_owner_and_admin(role):
         "com.example.dingdang", "opaque-token"
     )
     assert "opaque-token" not in repr(db.calls[0][1])
+
+
+@pytest.mark.asyncio
+async def test_google_play_verification_failure_never_calls_privileged_entitlement_rpc():
+    organization_id = uuid4()
+
+    class RejectingVerifier:
+        async def verify_subscription(self, **kwargs):
+            raise PurchaseVerificationRejectedError("invalid purchase proof")
+
+    app, identity, db = make_app(organization_id, role="owner")
+    app.state.google_play_subscription_service = GooglePlaySubscriptionService(
+        client=db,
+        verifier=RejectingVerifier(),
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/v1/billing/google-play/purchases",
+            headers={"Authorization": "Bearer user-token"},
+            json={
+                "organization_id": str(organization_id),
+                "package_name": "com.example.dingdang",
+                "product_id": "dingdang.monthly",
+                "purchase_token": "unverified-token",
+            },
+        )
+
+    assert response.status_code == 422
+    assert identity.calls == [("user-token", organization_id)]
+    assert db.calls == []
 
 
 @pytest.mark.asyncio
