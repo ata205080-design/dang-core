@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from uuid import UUID, uuid5
 
 from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
