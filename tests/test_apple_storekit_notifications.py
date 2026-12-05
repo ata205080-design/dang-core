@@ -13,10 +13,11 @@ from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
 
 
 class VerifierFake:
-    def __init__(self, notification_type, event=None, transaction=None):
+    def __init__(self, notification_type, event=None, transaction=None, renewal_info=None):
         self.notification_type = notification_type
         self.event = event
         self.transaction = transaction or SimpleNamespace(originalTransactionId="2000000123450000")
+        self.renewal_info = renewal_info
         self.notification_calls = []
         self.transaction_calls = []
 
@@ -25,6 +26,7 @@ class VerifierFake:
         return (
             SimpleNamespace(rawNotificationType=self.notification_type),
             ("signed.transaction.jws", self.transaction),
+            self.renewal_info,
         )
 
     async def verify_subscription(self, *, organization_id, signed_transaction_jws):
@@ -96,14 +98,18 @@ async def test_notification_processor_handles_test_and_ignores_non_entitlement_e
     subscriptions = SubscriptionFake()
     for notification_type, expected in (
         ("TEST", "test_notification"),
-        ("DID_CHANGE_RENEWAL_STATUS", "ignored_notification"),
+        ("DID_CHANGE_RENEWAL_STATUS", "rejected_without_renewal_info"),
     ):
         processor = AppleStoreNotificationProcessor(
             verifier=VerifierFake(notification_type),
             subscriptions=subscriptions,
             client=client,
         )
-        assert await processor("signed.notification.jws") == {"result": expected}
+        if expected == "rejected_without_renewal_info":
+            with pytest.raises(ApplePurchaseVerificationRejectedError, match="renewal information"):
+                await processor("signed.notification.jws")
+        else:
+            assert await processor("signed.notification.jws") == {"result": expected}
 
     assert client.calls == []
     assert subscriptions.events == []
@@ -130,4 +136,43 @@ async def test_notification_processor_retries_when_subscription_binding_is_missi
         client=ClientFake(None),
     )
     with pytest.raises(AppleSubscriptionUnavailableError, match="not linked"):
+        await processor("signed.notification.jws")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("auto_renew_status", "expected_cancel"), [(0, True), (1, False)])
+async def test_notification_processor_persists_verified_auto_renew_preference(
+    auto_renew_status, expected_cancel
+):
+    organization_id = uuid4()
+    renewal_info = SimpleNamespace(autoRenewStatus=auto_renew_status)
+    verifier = VerifierFake(
+        "DID_CHANGE_RENEWAL_STATUS",
+        make_event(organization_id),
+        renewal_info=renewal_info,
+    )
+    subscriptions = SubscriptionFake()
+    processor = AppleStoreNotificationProcessor(
+        verifier=verifier,
+        subscriptions=subscriptions,
+        client=ClientFake(str(organization_id)),
+    )
+
+    assert await processor("signed.notification.jws") == {"result": "processed"}
+    assert subscriptions.events[0].cancel_at_period_end is expected_cancel
+
+
+@pytest.mark.asyncio
+async def test_notification_processor_rejects_invalid_verified_auto_renew_status():
+    organization_id = uuid4()
+    processor = AppleStoreNotificationProcessor(
+        verifier=VerifierFake(
+            "DID_CHANGE_RENEWAL_STATUS",
+            make_event(organization_id),
+            renewal_info=SimpleNamespace(autoRenewStatus=2),
+        ),
+        subscriptions=SubscriptionFake(),
+        client=ClientFake(str(organization_id)),
+    )
+    with pytest.raises(ApplePurchaseVerificationRejectedError, match="auto-renew status"):
         await processor("signed.notification.jws")
