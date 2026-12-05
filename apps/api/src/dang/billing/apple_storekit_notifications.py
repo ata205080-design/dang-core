@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import UTC, datetime
 from uuid import UUID
 
 from dang.billing.apple_storekit import (
@@ -120,6 +121,7 @@ class AppleStoreNotificationProcessor:
                     "Apple verified renewal information has an invalid auto-renew status"
                 )
             notification_uuid = getattr(notification, "notificationUUID", None)
+            renewal_signed_date_ms = getattr(renewal_info, "signedDate", None)
             if (
                 not isinstance(notification_uuid, str)
                 or not notification_uuid
@@ -128,10 +130,27 @@ class AppleStoreNotificationProcessor:
                 raise ApplePurchaseVerificationRejectedError(
                     "Apple renewal-status notification has no valid notification identifier"
                 )
+            if (
+                isinstance(renewal_signed_date_ms, bool)
+                or not isinstance(renewal_signed_date_ms, int)
+                or renewal_signed_date_ms <= 0
+            ):
+                raise ApplePurchaseVerificationRejectedError(
+                    "Apple renewal information has no valid signed date"
+                )
+            try:
+                provider_event_at = datetime.fromtimestamp(
+                    renewal_signed_date_ms / 1000, tz=UTC
+                )
+            except (OverflowError, OSError, ValueError) as exc:
+                raise ApplePurchaseVerificationRejectedError(
+                    "Apple renewal signed date is outside the supported range"
+                ) from exc
             event = replace(
                 event,
                 event_id=f"apple-renewal-notification:{notification_uuid}",
                 cancel_at_period_end=(auto_renew_status == 0),
+                provider_event_at=provider_event_at,
             )
 
         await self._subscriptions.apply_verified_notification_event(event=event)
