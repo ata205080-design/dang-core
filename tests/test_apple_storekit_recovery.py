@@ -298,3 +298,114 @@ async def test_recovery_dry_run_does_not_persist_subscription_state():
     assert result["was_replayed"] is None
     assert result["verified_transaction_count"] == 1
     assert subscriptions.events == []
+
+
+@pytest.mark.asyncio
+async def test_recovery_verifies_all_history_and_refund_pages_before_persisting():
+    organization_id = uuid4()
+
+    class PagedAppleApi(AppleApiFake):
+        def get_transaction_history(self, original_transaction_id, revision, request, version):
+            if revision is None:
+                return SimpleNamespace(
+                    bundleId=self.bundle_id,
+                    environment=self.environment,
+                    signedTransactions=["history.page.one"],
+                    hasMore=True,
+                    revision="history-revision-one",
+                )
+            assert revision == "history-revision-one"
+            return SimpleNamespace(
+                bundleId=self.bundle_id,
+                environment=self.environment,
+                signedTransactions=["history.page.two"],
+                hasMore=False,
+                revision="history-revision-two",
+            )
+
+        def get_refund_history(self, original_transaction_id, revision):
+            if revision is None:
+                return SimpleNamespace(
+                    signedTransactions=["refund.page.one"],
+                    hasMore=True,
+                    revision="refund-revision-one",
+                )
+            assert revision == "refund-revision-one"
+            return SimpleNamespace(
+                signedTransactions=[],
+                hasMore=False,
+                revision="refund-revision-two",
+            )
+
+    verifier = VerifierFake(organization_id)
+
+    async def verify_history(*, organization_id, original_transaction_id, signed_transaction_jws):
+        transaction_id = {
+            "history.page.one": "2000000123456789",
+            "history.page.two": "2000000123456790",
+            "refund.page.one": "2000000123456790",
+        }[signed_transaction_jws]
+        return SimpleNamespace(
+            transactionId=transaction_id,
+            revocationDate=(
+                int(datetime.now(UTC).timestamp() * 1000)
+                if signed_transaction_jws == "refund.page.one"
+                else None
+            ),
+        )
+
+    verifier.verify_history_transaction = verify_history
+    subscriptions = SubscriptionServiceFake()
+    processor = AppleSubscriptionRecoveryProcessor(
+        api_client=PagedAppleApi(make_item(status=1)),
+        verifier=verifier,
+        subscriptions=subscriptions,
+        client=DatabaseFake(organization_id),
+        expected_bundle_id="com.example.dang",
+        expected_environment="Sandbox",
+    )
+
+    result = await processor(
+        organization_id=organization_id,
+        original_transaction_id="2000000123450000",
+        dry_run=False,
+    )
+
+    assert result["result"] == "reconciled"
+    assert result["transaction_history_pages"] == 2
+    assert result["verified_transaction_count"] == 2
+    assert result["refund_history_pages"] == 2
+    assert result["verified_refund_count"] == 1
+    assert len(subscriptions.events) == 1
+
+
+@pytest.mark.asyncio
+async def test_recovery_fails_closed_when_transaction_history_pagination_is_incomplete():
+    organization_id = uuid4()
+
+    class IncompleteHistoryApi(AppleApiFake):
+        def get_transaction_history(self, original_transaction_id, revision, request, version):
+            return SimpleNamespace(
+                bundleId=self.bundle_id,
+                environment=self.environment,
+                signedTransactions=["signed.history.transaction.jws"],
+                hasMore=True,
+                revision="same-revision",
+            )
+
+    processor = AppleSubscriptionRecoveryProcessor(
+        api_client=IncompleteHistoryApi(make_item()),
+        verifier=VerifierFake(organization_id),
+        subscriptions=SubscriptionServiceFake(),
+        client=DatabaseFake(organization_id),
+        expected_bundle_id="com.example.dang",
+        expected_environment="Sandbox",
+    )
+    processor._MAX_HISTORY_PAGES = 1
+
+    with pytest.raises(ApplePurchaseVerificationRejectedError, match="pagination limit"):
+        await processor(
+            organization_id=organization_id,
+            original_transaction_id="2000000123450000",
+            dry_run=False,
+        )
