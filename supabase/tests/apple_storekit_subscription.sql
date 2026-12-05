@@ -58,6 +58,16 @@ begin
     ) then
         raise exception 'billing_plans.apple_product_id is missing';
     end if;
+    if not exists (
+        select 1
+          from information_schema.columns
+         where table_schema = 'public'
+           and table_name = 'organization_subscriptions'
+           and column_name = 'apple_last_event_at'
+           and data_type = 'timestamp with time zone'
+    ) then
+        raise exception 'organization_subscriptions.apple_last_event_at is missing';
+    end if;
 
     select pg_get_constraintdef(c.oid)
       into v_provider_check
@@ -155,7 +165,7 @@ begin
         'apple-subscription:2000000123450000',
         'apple-renewal-notification:older-event',
         'active',
-        first_result.current_period_end - interval '10 days',
+        first_result.current_period_end,
         now() - interval '1 minute',
         false,
         repeat('c', 64)
