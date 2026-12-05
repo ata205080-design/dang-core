@@ -6,6 +6,7 @@ import pytest
 
 from dang.app import create_app
 from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
+from dang.billing.google_play import google_play_purchase_token_fingerprint
 from dang.billing.google_play_service import GooglePlaySubscriptionService
 from dang.integrations.supabase_identity import (
     AuthenticatedOrganizationUser,
@@ -167,7 +168,11 @@ async def test_google_play_purchase_activation_allows_owner_and_admin(role):
     assert response.json()["status"] == "active"
     assert identity.calls == [("user-token", organization_id)]
     assert db.calls[0][0] == "apply_google_play_subscription"
-    assert db.calls[0][2] == "user-token"
+    assert db.calls[0][2] is None
+    assert db.calls[0][1]["p_organization_id"] == str(organization_id)
+    assert db.calls[0][1]["p_provider_token_fingerprint"] == google_play_purchase_token_fingerprint(
+        "com.example.dingdang", "opaque-token"
+    )
     assert "opaque-token" not in repr(db.calls[0][1])
 
 
