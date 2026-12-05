@@ -316,6 +316,14 @@ class AppleSubscriptionRecoveryProcessor:
             raise ApplePurchaseVerificationRejectedError(
                 "Apple signed transaction does not match the requested subscription"
             )
+        current_transaction_id = event.event_id.removeprefix("apple-transaction:")
+        if (
+            current_transaction_id in refunded_transaction_ids
+            and status_value != 5
+        ):
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple current subscription status conflicts with verified refund history"
+            )
         renewal = await self._verifier.verify_renewal_info(signed_renewal)
         renewal_environment = getattr(renewal, "environment", None)
         renewal_environment = getattr(renewal_environment, "value", renewal_environment)
