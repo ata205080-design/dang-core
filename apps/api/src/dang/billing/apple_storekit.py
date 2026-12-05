@@ -120,6 +120,8 @@ class AppleStoreKitPurchaseVerifier:
 
         if bundle_id != self._bundle_id:
             raise ApplePurchaseVerificationRejectedError("Apple transaction bundle ID does not match")
+        if is_upgraded is not None and not isinstance(is_upgraded, bool):
+            raise ApplePurchaseVerificationRejectedError("Apple transaction upgrade flag is invalid")
         if transaction_type != "AUTO_RENEWABLE_SUBSCRIPTION" or is_upgraded is True:
             raise ApplePurchaseVerificationRejectedError(
                 "Only current auto-renewable subscription transactions are supported"
@@ -156,7 +158,12 @@ class AppleStoreKitPurchaseVerifier:
         ):
             raise ApplePurchaseVerificationRejectedError("Apple transaction revocation date is invalid")
 
-        period_end = datetime.fromtimestamp(expires_date_ms / 1000, tz=UTC)
+        try:
+            period_end = datetime.fromtimestamp(expires_date_ms / 1000, tz=UTC)
+        except (OverflowError, OSError, ValueError) as exc:
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple transaction expiry is outside the supported timestamp range"
+            ) from exc
         if revocation_date_ms is not None:
             subscription_status = SubscriptionStatus.CANCELED
         elif period_end <= datetime.now(UTC):
