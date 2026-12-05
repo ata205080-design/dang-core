@@ -65,7 +65,15 @@ class AppleStoreKitSubscriptionService:
                 "Apple verifier did not return a timezone-aware subscription expiry"
             )
 
-        payload_digest = hashlib.sha256(signed_transaction_jws.encode("utf-8")).hexdigest()
+        digest_material = "|".join((
+            event.product_id,
+            event.provider_subscription_id,
+            event.event_id,
+            event.subscription_status.value,
+            event.current_period_end.isoformat(),
+            str(event.cancel_at_period_end),
+        ))
+        payload_digest = hashlib.sha256(digest_material.encode("utf-8")).hexdigest()
         try:
             result = await self._client.rpc(
                 "apply_apple_subscription",
@@ -118,9 +126,7 @@ class AppleStoreKitSubscriptionService:
             period_end.tzinfo is None
             or not isinstance(cancel_at_period_end, bool)
             or not isinstance(replayed, bool)
-            or cancel_at_period_end != event.cancel_at_period_end
-            or status != event.subscription_status
-            or period_end > event.current_period_end
+            or period_end < event.current_period_end
         ):
             raise AppleSubscriptionUnavailableError(
                 "Persisted Apple subscription does not match verified transaction state"
