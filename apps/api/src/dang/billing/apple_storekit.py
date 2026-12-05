@@ -7,6 +7,7 @@ from uuid import UUID, uuid5
 from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
 
 
+
 # This namespace is a permanent DANG protocol constant. Do not rotate it after
 # purchases exist; StoreKit appAccountToken must remain stable for the org.
 _APP_ACCOUNT_NAMESPACE = UUID("b1c92f8d-4c0d-5b74-9b43-3e5b0d1b3d81")
