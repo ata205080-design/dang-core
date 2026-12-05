@@ -34,11 +34,14 @@ class FakeDatabase:
         return [{"subscription_id": str(uuid4())}]
 
 
-def make_notification(*, message_id="pubsub-1", notification_type=2):
+def make_notification(
+    *, message_id="pubsub-1", notification_type=2,
+    purchase_token="sensitive-purchase-token",
+):
     return GooglePlayRtdnNotification(
         message_id=message_id,
         package_name="com.example.dingdang",
-        purchase_token="sensitive-purchase-token",
+        purchase_token=purchase_token,
         subscription_id="dingdang.monthly",
         notification_type=notification_type,
         publish_time="2026-11-27T10:00:00Z",
@@ -246,6 +249,7 @@ async def test_rtdn_resolves_verified_predecessor_and_stages_deferred_successor_
     await processor(make_notification(
         message_id="pubsub-deferred-replacement",
         notification_type=4,
+        purchase_token=successor_token,
     ))
 
     assert verifier.calls == [{
