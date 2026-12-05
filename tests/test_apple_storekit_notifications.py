@@ -27,6 +27,7 @@ class VerifierFake:
             SimpleNamespace(
                 rawNotificationType=self.notification_type,
                 notificationUUID="A1B2C3D4-E5F6-4789-ABCD-0123456789AB",
+                signedDate=int(datetime(2026, 12, 5, tzinfo=UTC).timestamp() * 1000),
             ),
             ("signed.transaction.jws", self.transaction),
             self.renewal_info,
@@ -167,10 +168,8 @@ async def test_notification_processor_persists_verified_auto_renew_preference(
 
     assert await processor("signed.notification.jws") == {"result": "processed"}
     assert subscriptions.events[0].cancel_at_period_end is expected_cancel
-    assert subscriptions.events[0].event_id == "apple-renewal-notification:A1B2C3D4-E5F6-4789-ABCD-0123456789AB"
-    assert subscriptions.events[0].provider_event_at == datetime.fromtimestamp(
-        renewal_info.signedDate / 1000, tz=UTC
-    )
+    assert subscriptions.events[0].event_id == "apple-notification:A1B2C3D4-E5F6-4789-ABCD-0123456789AB"
+    assert subscriptions.events[0].provider_event_at == datetime(2026, 12, 5, tzinfo=UTC)
 
 
 @pytest.mark.asyncio
