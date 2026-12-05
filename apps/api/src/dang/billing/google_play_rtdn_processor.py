@@ -16,7 +16,10 @@ from dang.integrations.supabase_rest import SupabaseRestClient
 class GooglePlayRtdnProcessor:
     """Re-fetch authoritative Play state and apply it to an existing tenant binding."""
 
-    _IMMEDIATE_TERMINAL_NOTIFICATION_TYPES = frozenset({12, 13})
+    _TERMINAL_STATUS_BY_NOTIFICATION_TYPE = {
+        12: SubscriptionStatus.CANCELED,  # REVOKED
+        13: SubscriptionStatus.EXPIRED,   # EXPIRED
+    }
 
     def __init__(
         self,
@@ -72,15 +75,18 @@ class GooglePlayRtdnProcessor:
         ):
             raise ValueError("Google Play returned an incomplete RTDN subscription state")
 
-        # Google RTDN types 12 (REVOKED) and 13 (EXPIRED) are terminal
-        # entitlement events. The SQL function also orders them against
-        # every other event using Pub/Sub publishTime under a row lock.
-        if notification.notification_type in self._IMMEDIATE_TERMINAL_NOTIFICATION_TYPES:
+        # REVOKED and EXPIRED both terminate entitlement immediately, but
+        # retain distinct canonical states for audit and support workflows.
+        # SQL orders them against every other event using Pub/Sub publishTime.
+        terminal_status = self._TERMINAL_STATUS_BY_NOTIFICATION_TYPE.get(
+            notification.notification_type
+        )
+        if terminal_status is not None:
             event = replace(
                 event,
                 event_id=f"rtdn-message:{notification.message_id}",
-                event_type="subscription_expired",
-                subscription_status=SubscriptionStatus.EXPIRED,
+                event_type=f"subscription_{terminal_status.value}",
+                subscription_status=terminal_status,
                 cancel_at_period_end=False,
             )
 
