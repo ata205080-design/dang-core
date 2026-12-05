@@ -42,6 +42,14 @@ class VerifierFake:
     def __init__(self, organization_id):
         self.organization_id = organization_id
 
+    async def verify_history_transaction(
+        self, *, organization_id, original_transaction_id, signed_transaction_jws
+    ):
+        assert organization_id == self.organization_id
+        assert original_transaction_id == "2000000123450000"
+        assert signed_transaction_jws == "signed.history.transaction.jws"
+        return SimpleNamespace(transactionId="2000000123456789")
+
     async def verify_subscription(self, *, organization_id, signed_transaction_jws):
         assert organization_id == self.organization_id
         assert signed_transaction_jws == "signed.transaction.jws"
@@ -70,6 +78,22 @@ class VerifierFake:
 class AppleApiFake:
     def __init__(self):
         self.calls = []
+
+    def get_transaction_history(self, original_transaction_id, revision, request, version):
+        return SimpleNamespace(
+            bundleId="com.example.dang",
+            environment="Sandbox",
+            signedTransactions=["signed.history.transaction.jws"],
+            hasMore=False,
+            revision="history-page-1",
+        )
+
+    def get_refund_history(self, original_transaction_id, revision):
+        return SimpleNamespace(
+            signedTransactions=[],
+            hasMore=False,
+            revision="refund-page-1",
+        )
 
     def get_all_subscription_statuses(self, original_transaction_id):
         self.calls.append(original_transaction_id)
