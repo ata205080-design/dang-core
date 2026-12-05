@@ -241,7 +241,7 @@ class GooglePlayRtdnProcessor:
 
     @staticmethod
     def _validate_verified_event(event) -> None:
-        if (
+        if event is None or (
             event.provider != "google_play"
             or event.subscription_status is None
             or event.current_period_end is None
