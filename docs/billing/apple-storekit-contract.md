@@ -13,6 +13,7 @@ The client sends the StoreKit 2 transaction's signed JWS representation to DANG.
 - Production configuration also requires the numeric App Store app Apple ID.
 - The StoreKit transaction must contain the stable DANG organization `appAccountToken` returned by the authenticated account-binding endpoint.
 - Product ID, transaction ID, original transaction ID, expiry, and revocation state are read only after signature verification.
+- Only current `AUTO_RENEWABLE_SUBSCRIPTION` transactions are accepted; upgraded transactions are rejected.
 - The raw signed transaction is never logged, returned, or stored. Only its SHA-256 digest is persisted with the verified event.
 - Subscription activation requires an authenticated organization owner or admin. The database RPC repeats that role check.
 
