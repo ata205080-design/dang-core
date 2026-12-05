@@ -184,10 +184,6 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127150000_dang_google_play_billing_admin_guard.sql
       - name: Restrict internal billing role helper privileges
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127151000_dang_billing_admin_helper_privileges.sql
-      - name: Test Google Play subscription RPC contract
-        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_subscription_rpc_contract.sql
-      - name: Test Google Play subscription lifecycle, replay and tenant binding
-        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_subscription_lifecycle.sql
       - name: Apply Google Play RTDN processing migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127130000_dang_google_play_rtdn_processing.sql
       - name: Apply Google Play RTDN event ordering migration
@@ -242,6 +238,18 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_active_work_preflight.sql
       - name: Apply service-only RTDN subscription binding lookup migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261202160000_dang_google_play_rtdn_binding_lookup.sql
+      - name: Apply Google Play token fingerprint and predecessor lookup migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205110000_dang_google_play_token_fingerprint.sql
+      - name: Apply service-role-only Google Play entitlement activation
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205120000_dang_google_play_entitlement_service_role_only.sql
+      - name: Apply atomic Google Play token fingerprint activation migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205130000_dang_google_play_activation_token_fingerprint.sql
+      - name: Test Google Play subscription RPC service-role contract
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_subscription_rpc_contract.sql
+      - name: Test Google Play subscription lifecycle, replay and tenant binding
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_subscription_lifecycle.sql
+      - name: Test Google Play token fingerprint storage and service-only predecessor lookup
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_token_fingerprint.sql
       - name: Apply Firebase UID membership expansion migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261203180000_dang_firebase_uid_membership_expansion.sql
       - name: Apply Firebase membership lifecycle migration

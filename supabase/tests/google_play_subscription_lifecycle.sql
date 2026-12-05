@@ -80,8 +80,8 @@ values (
 on conflict (organization_id, user_id) do update
 set role = excluded.role, status = excluded.status;
 
-set local role authenticated;
-select set_config('request.jwt.claim.sub', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', true);
+set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
 
 do $lifecycle$
 declare
@@ -99,13 +99,24 @@ begin
         'active',
         '2026-12-27T00:00:00Z',
         false,
-        'payload-digest-active'
+        'payload-digest-active',
+        'play-token:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
       );
 
     if first_result.subscription_status <> 'active'
        or first_result.cancel_at_period_end
        or first_result.was_replayed then
         raise exception 'Unexpected first Google Play activation result: %', row_to_json(first_result);
+    end if;
+
+    if not exists (
+        select 1
+          from public.organization_subscriptions
+         where id = first_result.subscription_id
+           and provider_token_fingerprint =
+               'play-token:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    ) then
+        raise exception 'Verified Google Play token fingerprint was not persisted';
     end if;
 
     select * into replay_result
@@ -117,7 +128,8 @@ begin
         'active',
         '2026-12-27T00:00:00Z',
         false,
-        'payload-digest-active'
+        'payload-digest-active',
+        'play-token:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
       );
 
     if not replay_result.was_replayed
@@ -125,6 +137,23 @@ begin
        or replay_result.cancel_at_period_end then
         raise exception 'Google Play replay was not idempotent';
     end if;
+
+    begin
+        perform * from public.apply_google_play_subscription(
+            '44444444-4444-4444-8444-444444444444',
+            'dingdang.monthly.test',
+            'play-subscription:stable-token-digest',
+            'purchase-event:initial-active',
+            'active',
+            '2026-12-27T00:00:00Z',
+            false,
+            'payload-digest-active',
+            'play-token:v1:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+        );
+        raise exception 'A replay with a different token fingerprint was unexpectedly accepted';
+    exception
+        when unique_violation then null;
+    end;
 
     select * into update_result
       from public.apply_google_play_subscription(
@@ -135,7 +164,8 @@ begin
         'active',
         '2026-12-27T00:00:00Z',
         true,
-        'payload-digest-canceled'
+        'payload-digest-canceled',
+        'play-token:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
       );
 
     if update_result.was_replayed
@@ -154,9 +184,27 @@ begin
             'active',
             '2026-12-27T00:00:00Z',
             false,
-            'payload-digest-cross-tenant'
+            'payload-digest-cross-tenant',
+            'play-token:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
         );
         raise exception 'A purchase was unexpectedly reassigned across organizations';
+    exception
+        when unique_violation then null;
+    end;
+
+    begin
+        perform * from public.apply_google_play_subscription(
+            '44444444-4444-4444-8444-444444444444',
+            'dingdang.monthly.test',
+            'play-subscription:different-token',
+            'purchase-event:duplicate-fingerprint',
+            'active',
+            '2026-12-27T00:00:00Z',
+            false,
+            'payload-digest-duplicate-fingerprint',
+            'play-token:v1:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+        );
+        raise exception 'Duplicate Google Play token fingerprint was unexpectedly accepted';
     exception
         when unique_violation then null;
     end;
@@ -170,26 +218,6 @@ begin
         raise exception 'Expected one tenant-bound Google Play subscription, got %', v_count;
     end if;
 
-    perform set_config(
-        'request.jwt.claim.sub',
-        'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
-        true
-    );
-    begin
-        perform public.apply_google_play_subscription(
-            '44444444-4444-4444-8444-444444444444',
-            'dingdang.monthly.test',
-            'play-subscription:manager-attempt',
-            'purchase-event:manager-attempt',
-            'active',
-            '2026-12-27T00:00:00Z',
-            false,
-            'payload-digest-manager'
-        );
-        raise exception 'A manager unexpectedly activated a Google Play subscription';
-    exception
-        when insufficient_privilege then null;
-    end;
 end;
 $lifecycle$;
 

@@ -258,3 +258,44 @@ async def test_google_play_acknowledgement_does_not_treat_persistent_409_as_succ
         )
 
     assert len(requests) == 3
+
+
+def test_google_play_token_fingerprint_is_stable_and_product_independent():
+    from dang.billing.google_play import google_play_purchase_token_fingerprint
+
+    first = google_play_purchase_token_fingerprint(
+        "com.example.dang", "opaque-purchase-token"
+    )
+    second = google_play_purchase_token_fingerprint(
+        "com.example.dang", "opaque-purchase-token"
+    )
+
+    assert first == second
+    assert first.startswith("play-token:v1:")
+    assert "opaque-purchase-token" not in first
+    # Product ID is deliberately not an input: a Play replacement may change it.
+
+
+def test_google_play_token_fingerprint_separates_package_and_token_pairs():
+    from dang.billing.google_play import google_play_purchase_token_fingerprint
+
+    baseline = google_play_purchase_token_fingerprint("com.example.dang", "token")
+    assert baseline != google_play_purchase_token_fingerprint("com.other.dang", "token")
+    assert baseline != google_play_purchase_token_fingerprint("com.example.dang", "token2")
+
+
+@pytest.mark.parametrize(
+    ("package_name", "purchase_token"),
+    [
+        ("", "token"),
+        ("com.example.dang ", "token"),
+        ("com.example.dang", ""),
+        ("com.example.dang", "token with spaces"),
+        ("com.example.dang", "x" * 4097),
+    ],
+)
+def test_google_play_token_fingerprint_rejects_invalid_inputs(package_name, purchase_token):
+    from dang.billing.google_play import google_play_purchase_token_fingerprint
+
+    with pytest.raises(ValueError):
+        google_play_purchase_token_fingerprint(package_name, purchase_token)

@@ -74,8 +74,8 @@ begin
             has_function_privilege('service_role', v_function.oid, 'EXECUTE');
     end loop;
 
-    if v_count <> 73 then
-        raise exception 'Expected 73 application SECURITY DEFINER functions, found %', v_count;
+    if v_count <> 74 then
+        raise exception 'Expected 74 application SECURITY DEFINER functions, found %', v_count;
     end if;
 
     raise notice 'Verified % application SECURITY DEFINER functions: owner, search_path, anon and PUBLIC ACLs.',
@@ -117,7 +117,7 @@ begin
             ('public.append_agent_assistant_message(uuid, uuid, uuid, uuid, text)', true, false),
             ('public.append_agent_message(uuid, uuid, uuid, text, text)', false, true),
             ('public.apply_google_play_rtdn(text, text, text, text, timestamp with time zone, boolean, text, timestamp with time zone)', true, false),
-            ('public.apply_google_play_subscription(uuid, text, text, text, text, timestamp with time zone, boolean, text)', false, true),
+            ('public.apply_google_play_subscription(uuid, text, text, text, text, timestamp with time zone, boolean, text, text)', true, false),
             ('public.apply_apple_subscription(uuid, text, text, text, text, timestamp with time zone, boolean, text)', true, true),
             ('public.resolve_apple_subscription_binding(text)', true, false),
             ('public.begin_account_deletion_finalization(uuid, uuid)', true, false),
@@ -163,6 +163,7 @@ begin
             ('public.request_account_deletion()', false, true),
             ('public.reserve_execution_idempotency(uuid, text, text, text)', true, false),
             ('public.resolve_google_play_subscription_binding(text, text)', true, false),
+            ('public.resolve_google_play_token_predecessor(text)', true, false),
             ('public.resolve_unknown_agent_operation(uuid, uuid, uuid, text, jsonb, text)', true, false),
             ('public.resume_agent_run(uuid, uuid, uuid, uuid, text, integer, integer, integer, text)', true, false),
             ('public.retry_account_deletion_request(uuid, uuid, text, boolean)', true, false),
@@ -192,7 +193,7 @@ begin
         end if;
     end loop;
 
-    raise notice 'Verified effective service_role/authenticated grants for all 73 SECURITY DEFINER functions.';
+    raise notice 'Verified effective service_role/authenticated grants for all 74 SECURITY DEFINER functions.';
 end;
 $trusted_rpc_acl$;
 

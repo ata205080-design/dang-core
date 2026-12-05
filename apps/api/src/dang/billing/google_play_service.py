@@ -10,6 +10,7 @@ from dang.billing.contracts import SubscriptionStatus, subscription_entitled
 from dang.billing.google_play import (
     GooglePlayPurchaseVerifier,
     PurchaseVerificationRejectedError,
+    google_play_purchase_token_fingerprint,
 )
 from dang.integrations.supabase_rest import SupabaseRestClient
 
@@ -85,8 +86,11 @@ class GooglePlaySubscriptionService:
                     "p_current_period_end": event.current_period_end.isoformat(),
                     "p_cancel_at_period_end": cancel_at_period_end,
                     "p_payload_digest": payload_digest,
+                    "p_provider_token_fingerprint": google_play_purchase_token_fingerprint(
+                        package_name, purchase_token
+                    ),
                 },
-                access_token=access_token,
+                access_token=None,
             )
         except httpx.HTTPStatusError as exc:
             if exc.response.status_code == 409:

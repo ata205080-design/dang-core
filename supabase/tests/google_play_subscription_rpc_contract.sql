@@ -5,14 +5,20 @@ begin;
 -- Google Play lifecycle SQL test after this migration is applied.
 do $privileges$
 declare
-    v_subscription oid := 'public.apply_google_play_subscription(uuid,text,text,text,text,timestamp with time zone,boolean,text)'::regprocedure;
+    v_subscription oid := 'public.apply_google_play_subscription(uuid,text,text,text,text,timestamp with time zone,boolean,text,text)'::regprocedure;
     v_helper oid := 'private.can_manage_org_billing(uuid)'::regprocedure;
     v_public_execute boolean;
 begin
-    if not has_function_privilege('authenticated', v_subscription, 'EXECUTE')
+    if to_regprocedure(
+        'public.apply_google_play_subscription(uuid,text,text,text,text,timestamp with time zone,boolean,text)'
+    ) is not null then
+        raise exception 'Legacy 8-argument Google Play entitlement RPC must be removed';
+    end if;
+
+    if has_function_privilege('authenticated', v_subscription, 'EXECUTE')
        or has_function_privilege('anon', v_subscription, 'EXECUTE')
-       or has_function_privilege('service_role', v_subscription, 'EXECUTE') then
-        raise exception 'Google Play subscription RPC effective role grants are incorrect';
+       or not has_function_privilege('service_role', v_subscription, 'EXECUTE') then
+        raise exception 'Google Play subscription RPC must be service_role-only';
     end if;
     select exists (
         select 1 from aclexplode(coalesce(
@@ -39,7 +45,7 @@ declare
     v_definition text;
 begin
     v_signature := to_regprocedure(
-        'public.apply_google_play_subscription(uuid,text,text,text,text,timestamp with time zone,boolean,text)'
+        'public.apply_google_play_subscription(uuid,text,text,text,text,timestamp with time zone,boolean,text,text)'
     );
     if v_signature is null then
         raise exception 'Google Play subscription RPC with cancellation argument is missing';

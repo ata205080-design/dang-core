@@ -4,7 +4,10 @@ from uuid import uuid4
 import pytest
 
 from dang.billing.contracts import SubscriptionStatus, VerifiedProviderEvent
-from dang.billing.google_play import PurchaseVerificationRejectedError
+from dang.billing.google_play import (
+    PurchaseVerificationRejectedError,
+    google_play_purchase_token_fingerprint,
+)
 from dang.billing.google_play_service import (
     GooglePlaySubscriptionService,
     GooglePlaySubscriptionUnavailableError,
@@ -91,7 +94,10 @@ async def test_verified_purchase_is_atomically_attached_without_persisting_raw_t
     assert payload["p_product_id"] == "dingdang.monthly"
     assert payload["p_organization_id"] == str(organization_id)
     assert payload["p_cancel_at_period_end"] is True
-    assert access_token == "user-access-token"
+    assert payload["p_provider_token_fingerprint"] == google_play_purchase_token_fingerprint(
+        "com.example.dingdang", token
+    )
+    assert access_token is None
     assert token not in repr(payload)
     assert verifier.acknowledgements == [{
         "product_id": "dingdang.monthly",
