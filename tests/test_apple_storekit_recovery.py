@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import uuid4
@@ -253,8 +254,6 @@ async def test_recovery_rejects_signed_transaction_for_different_original_id():
             organization_id=organization_id,
             signed_transaction_jws=signed_transaction_jws,
         )
-        from dataclasses import replace
-
         return replace(
             event,
             provider_subscription_id="apple-subscription:2000000999999999",
