@@ -422,3 +422,52 @@ def test_google_play_token_fingerprint_rejects_invalid_inputs(package_name, purc
 
     with pytest.raises(ValueError):
         google_play_purchase_token_fingerprint(package_name, purchase_token)
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("play_state", "expected_status"),
+    [
+        ("SUBSCRIPTION_STATE_ACTIVE", SubscriptionStatus.ACTIVE),
+        ("SUBSCRIPTION_STATE_IN_GRACE_PERIOD", SubscriptionStatus.GRACE_PERIOD),
+        ("SUBSCRIPTION_STATE_ON_HOLD", SubscriptionStatus.PAST_DUE),
+        ("SUBSCRIPTION_STATE_PAUSED", SubscriptionStatus.SUSPENDED),
+        ("SUBSCRIPTION_STATE_PENDING", SubscriptionStatus.PENDING),
+        ("SUBSCRIPTION_STATE_EXPIRED", SubscriptionStatus.EXPIRED),
+    ],
+)
+async def test_google_play_verifier_maps_all_entitlement_lifecycle_states(
+    play_state, expected_status
+):
+    organization_id = uuid4()
+
+    async def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                "externalAccountIdentifiers": {
+                    "obfuscatedExternalAccountId": google_play_obfuscated_account_id(
+                        organization_id
+                    )
+                },
+                "subscriptionState": play_state,
+                "lineItems": [{
+                    "productId": "dingdang_pro_monthly",
+                    "expiryTime": (datetime.now(UTC) + timedelta(days=7)).isoformat(),
+                }],
+            },
+        )
+
+    verifier = GooglePlayPurchaseVerifier(
+        package_name="com.example.dang",
+        access_token_provider=_token,
+        transport=httpx.MockTransport(handler),
+    )
+    result = await verifier.verify_subscription(
+        organization_id=organization_id,
+        package_name="com.example.dang",
+        product_id="dingdang_pro_monthly",
+        purchase_token="opaque-purchase-token",
+    )
+
+    assert result.subscription_status == expected_status
+    assert result.cancel_at_period_end is False
