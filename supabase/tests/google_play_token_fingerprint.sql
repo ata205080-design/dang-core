@@ -72,6 +72,66 @@ begin
 end;
 $schema$;
 
+do $constraints$
+declare
+    v_plan uuid;
+begin
+    select id into v_plan from public.billing_plans
+     where code = 'token-fingerprint-contract';
+
+    begin
+        insert into public.organization_subscriptions (
+            organization_id, plan_id, provider, provider_subscription_id,
+            provider_token_fingerprint, status, currency
+        ) values (
+            '88888888-8888-4888-8888-888888888889',
+            v_plan,
+            'google_play',
+            'play-subscription:duplicate-fingerprint',
+            'play-token:v1:' || repeat('a', 64),
+            'active',
+            'EUR'
+        );
+        raise exception 'Duplicate Google Play fingerprint unexpectedly inserted';
+    exception when unique_violation then null;
+    end;
+
+    begin
+        insert into public.organization_subscriptions (
+            organization_id, plan_id, provider, provider_subscription_id,
+            provider_token_fingerprint, status, currency
+        ) values (
+            '88888888-8888-4888-8888-888888888889',
+            v_plan,
+            'google_play',
+            'play-subscription:invalid-fingerprint',
+            'not-a-fingerprint',
+            'active',
+            'EUR'
+        );
+        raise exception 'Malformed fingerprint unexpectedly inserted';
+    exception when check_violation then null;
+    end;
+
+    begin
+        insert into public.organization_subscriptions (
+            organization_id, plan_id, provider, provider_subscription_id,
+            provider_token_fingerprint, status, currency
+        ) values (
+            '88888888-8888-4888-8888-888888888889',
+            v_plan,
+            'manual',
+            'manual-subscription:fingerprint',
+            'play-token:v1:' || repeat('c', 64),
+            'active',
+            'EUR'
+        );
+        raise exception 'Non-Google provider unexpectedly accepted a Play fingerprint';
+    exception when check_violation then null;
+    end;
+end;
+$constraints$;
+
 set local role service_role;
 select set_config('request.jwt.claim.role', 'service_role', true);
 
