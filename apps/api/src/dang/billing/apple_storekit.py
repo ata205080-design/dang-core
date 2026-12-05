@@ -174,7 +174,7 @@ class AppleStoreKitPurchaseVerifier:
         return VerifiedProviderEvent(
             provider="apple_iap",
             event_id=f"apple-transaction:{transaction_id}",
-            event_type=f"subscription_{subscription_status.value}",
+            event_type="storekit_transaction_verified",
             organization_id=organization_id,
             subscription_status=subscription_status,
             current_period_end=period_end,
