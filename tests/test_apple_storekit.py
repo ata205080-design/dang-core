@@ -59,6 +59,7 @@ def transaction_for(organization_id, **overrides):
         "originalTransactionId": "2000000123450000",
         "expiresDate": int((datetime.now(UTC) + timedelta(days=30)).timestamp() * 1000),
         "revocationDate": None,
+        "signedDate": int(datetime.now(UTC).timestamp() * 1000),
     }
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -236,6 +237,7 @@ async def test_storekit_verifier_rejects_notification_for_another_bundle_or_envi
                 bundleId=bundle_id,
                 environment=environment,
                 signedTransactionInfo=None,
+            signedRenewalInfo=None,
             )
         )
         fake = SignedVerifierFake(notification=notification)
