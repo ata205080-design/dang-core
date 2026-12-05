@@ -139,6 +139,10 @@ class Settings(BaseSettings):
     google_play_service_account_json: SecretStr = SecretStr("")
     google_play_rtdn_audience: str = ""
     google_play_rtdn_service_account_email: str = ""
+    apple_bundle_id: str = ""
+    apple_app_apple_id: int | None = None
+    apple_app_store_environment: str = "Sandbox"
+    apple_root_certificates_base64_json: str = ""
     google_cloud_region: str = ""
     dang_chirp3_region: str = ""
     dang_cloud_tts_region: str = ""
