@@ -212,5 +212,55 @@ begin
 end;
 $lifecycle$;
 
+set local role service_role;
+select set_config('request.jwt.claim.role', 'service_role', true);
+
+do $service_role_notification$
+declare
+    v_binding uuid;
+    v_result record;
+begin
+    if not has_function_privilege(
+        'service_role',
+        'public.resolve_apple_subscription_binding(text)',
+        'EXECUTE'
+    ) then
+        raise exception 'service_role cannot execute Apple subscription binding resolver';
+    end if;
+    if has_function_privilege(
+        'authenticated',
+        'public.resolve_apple_subscription_binding(text)',
+        'EXECUTE'
+    ) then
+        raise exception 'authenticated role can execute Apple subscription binding resolver';
+    end if;
+
+    v_binding := public.resolve_apple_subscription_binding(
+        'apple-subscription:2000000123450000'
+    );
+    if v_binding <> '66666666-6666-4666-8666-666666666666'::uuid then
+        raise exception 'Apple service-role binding resolver returned an unexpected organization';
+    end if;
+
+    select * into v_result
+      from public.apply_apple_subscription(
+        '66666666-6666-4666-8666-666666666666',
+        'dang.apple.pro.monthly.test',
+        'apple-subscription:2000000123450000',
+        'apple-transaction:2000000123456789',
+        'expired',
+        (select current_period_end
+           from public.organization_subscriptions
+          where provider = 'apple_iap'
+            and provider_subscription_id = 'apple-subscription:2000000123450000'),
+        false,
+        repeat('a', 64)
+      );
+    if not v_result.was_replayed then
+        raise exception 'Apple service-role notification replay was not idempotent';
+    end if;
+end;
+$service_role_notification$;
+
 reset role;
 rollback;
