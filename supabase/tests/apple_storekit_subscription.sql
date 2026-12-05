@@ -85,8 +85,11 @@ begin
     if v_function is null then
         raise exception 'apply_apple_subscription RPC is missing';
     end if;
-    if not has_function_privilege('authenticated', v_function, 'EXECUTE') then
-        raise exception 'authenticated role cannot execute apply_apple_subscription';
+    if has_function_privilege('authenticated', v_function, 'EXECUTE') then
+        raise exception 'authenticated role can execute apply_apple_subscription';
+    end if;
+    if not has_function_privilege('service_role', v_function, 'EXECUTE') then
+        raise exception 'service_role cannot execute apply_apple_subscription';
     end if;
     if has_function_privilege('anon', v_function, 'EXECUTE') then
         raise exception 'anon role can execute apply_apple_subscription';
@@ -159,9 +162,6 @@ begin
             row_to_json(first_result);
     end if;
 
-    -- The same immutable transaction may be replayed after its signed expiry
-    -- becomes effective. The database must refresh the derived status, not
-    -- reject the transaction as a conflicting event.
     select * into replay_result
       from public.apply_apple_subscription(
         '66666666-6666-4666-8666-666666666666',
@@ -182,7 +182,6 @@ begin
         raise exception 'Apple transaction replay did not refresh its derived status: %', row_to_json(replay_result);
     end if;
 
-    -- A delayed older transaction must not roll back a newer entitlement.
     select * into stale_result
       from public.apply_apple_subscription(
         '66666666-6666-4666-8666-666666666666',
@@ -229,12 +228,8 @@ begin
     if v_count <> 1 then
         raise exception 'Expected one tenant-bound Apple subscription, got %', v_count;
     end if;
-
 end;
 $lifecycle$;
-
-set local role service_role;
-select set_config('request.jwt.claim.role', 'service_role', true);
 
 do $service_role_notification$
 declare
