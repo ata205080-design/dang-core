@@ -119,7 +119,20 @@ class AppleStoreNotificationProcessor:
                 raise ApplePurchaseVerificationRejectedError(
                     "Apple verified renewal information has an invalid auto-renew status"
                 )
-            event = replace(event, cancel_at_period_end=(auto_renew_status == 0))
+            notification_uuid = getattr(notification, "notificationUUID", None)
+            if (
+                not isinstance(notification_uuid, str)
+                or not notification_uuid
+                or len(notification_uuid) > 200
+            ):
+                raise ApplePurchaseVerificationRejectedError(
+                    "Apple renewal-status notification has no valid notification identifier"
+                )
+            event = replace(
+                event,
+                event_id=f"apple-renewal-notification:{notification_uuid}",
+                cancel_at_period_end=(auto_renew_status == 0),
+            )
 
         await self._subscriptions.apply_verified_notification_event(event=event)
         return {"result": "processed"}
