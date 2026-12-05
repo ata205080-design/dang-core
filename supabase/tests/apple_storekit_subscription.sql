@@ -38,7 +38,14 @@ begin
     if has_function_privilege('anon', v_function, 'EXECUTE') then
         raise exception 'anon role can execute apply_apple_subscription';
     end if;
-    if has_function_privilege('public', v_function, 'EXECUTE') then
+    if exists (
+        select 1
+          from pg_proc p,
+               lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) acl
+         where p.oid = v_function
+           and acl.grantee = 0
+           and acl.privilege_type = 'EXECUTE'
+    ) then
         raise exception 'PUBLIC can execute apply_apple_subscription';
     end if;
 end;
