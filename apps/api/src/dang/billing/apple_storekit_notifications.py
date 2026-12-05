@@ -118,6 +118,12 @@ class AppleStoreNotificationProcessor:
                 "Apple notification original transaction ID is invalid"
             )
 
+        renewal_original_transaction_id = getattr(renewal_info, "originalTransactionId", None)
+        if renewal_original_transaction_id != original_transaction_id:
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple signed renewal information does not match the signed transaction"
+            )
+
         provider_subscription_id = f"apple-subscription:{original_transaction_id}"
         try:
             binding = await self._client.rpc(
