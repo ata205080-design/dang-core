@@ -52,6 +52,7 @@ class AppleSubscriptionRecoveryBody(BaseModel):
 
     organization_id: UUID
     original_transaction_id: str = Field(min_length=1, max_length=64, pattern=r"^[0-9]+$")
+    dry_run: bool = True
 
 
 def get_apple_storekit_subscription_service(
@@ -335,6 +336,7 @@ async def recover_apple_subscription(
         return await processor(
             organization_id=identity.organization_id,
             original_transaction_id=body.original_transaction_id,
+            dry_run=body.dry_run,
         )
     except ApplePurchaseVerificationRejectedError as exc:
         raise HTTPException(
