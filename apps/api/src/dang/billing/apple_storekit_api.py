@@ -6,7 +6,7 @@ import json
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -16,6 +16,7 @@ from dang.billing.apple_storekit import (
     AppleStoreKitPurchaseVerifier,
     apple_app_account_token,
 )
+from dang.billing.apple_storekit_notifications import AppleStoreNotificationProcessor
 from dang.billing.apple_storekit_service import (
     AppleStoreKitSubscriptionService,
     AppleSubscriptionConflictError,
@@ -37,6 +38,12 @@ class AppleStoreKitPurchaseBody(BaseModel):
 
     organization_id: UUID
     signed_transaction_jws: str = Field(min_length=1, max_length=32_768)
+
+
+class AppleStoreNotificationBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, populate_by_name=True)
+
+    signed_payload: str = Field(alias="signedPayload", min_length=1, max_length=65_536)
 
 
 def get_apple_storekit_subscription_service(
@@ -183,3 +190,58 @@ async def activate_apple_purchase(
         ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="Invalid Apple purchase request") from exc
+
+@router.post("/notifications", status_code=status.HTTP_204_NO_CONTENT)
+async def receive_apple_store_notification(
+    request: Request,
+) -> Response:
+    """Verify and reconcile App Store Server Notifications V2."""
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            declared_size = int(content_length)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid request size") from exc
+        if declared_size < 1 or declared_size > 65_536:
+            raise HTTPException(status_code=413, detail="Apple notification is too large")
+
+    raw_body = bytearray()
+    async for chunk in request.stream():
+        if len(raw_body) + len(chunk) > 65_536:
+            raise HTTPException(status_code=413, detail="Apple notification is too large")
+        raw_body.extend(chunk)
+    if not raw_body:
+        raise HTTPException(status_code=400, detail="Apple notification is empty")
+    try:
+        body = AppleStoreNotificationBody.model_validate_json(bytes(raw_body))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid Apple notification envelope") from exc
+
+    service = get_apple_storekit_subscription_service(request)
+    client = getattr(request.app.state, "supabase_rest", None)
+    if service is None or client is None:
+        raise HTTPException(
+            status_code=503,
+            detail="Apple StoreKit notification processing is not configured",
+        )
+    processor = getattr(request.app.state, "apple_store_notification_processor", None)
+    if not isinstance(processor, AppleStoreNotificationProcessor):
+        processor = AppleStoreNotificationProcessor(
+            verifier=service.verifier,
+            subscriptions=service,
+            client=client,
+        )
+        request.app.state.apple_store_notification_processor = processor
+
+    try:
+        await processor(body.signed_payload)
+    except ApplePurchaseVerificationRejectedError as exc:
+        raise HTTPException(status_code=400, detail="Invalid Apple server notification") from exc
+    except (ApplePurchaseVerificationUnavailableError, AppleSubscriptionUnavailableError) as exc:
+        logger.exception("Apple server notification processing failed")
+        raise HTTPException(
+            status_code=503,
+            detail="Apple notification processing is temporarily unavailable",
+        ) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
