@@ -63,6 +63,7 @@ def make_event(organization_id, status=SubscriptionStatus.ACTIVE):
         organization_id=organization_id,
         subscription_status=status,
         current_period_end=datetime.now(UTC) + timedelta(days=30),
+        provider_event_at=datetime.now(UTC),
         provider_subscription_id="apple-subscription:2000000123450000",
         cancel_at_period_end=False,
         purchase_acknowledged=True,
@@ -148,7 +149,10 @@ async def test_notification_processor_persists_verified_auto_renew_preference(
     auto_renew_status, expected_cancel
 ):
     organization_id = uuid4()
-    renewal_info = SimpleNamespace(autoRenewStatus=auto_renew_status)
+    renewal_info = SimpleNamespace(
+        autoRenewStatus=auto_renew_status,
+        signedDate=int(datetime.now(UTC).timestamp() * 1000),
+    )
     verifier = VerifierFake(
         "DID_CHANGE_RENEWAL_STATUS",
         make_event(organization_id),
@@ -173,7 +177,10 @@ async def test_notification_processor_rejects_invalid_verified_auto_renew_status
         verifier=VerifierFake(
             "DID_CHANGE_RENEWAL_STATUS",
             make_event(organization_id),
-            renewal_info=SimpleNamespace(autoRenewStatus=2),
+            renewal_info=SimpleNamespace(
+                autoRenewStatus=2,
+                signedDate=int(datetime.now(UTC).timestamp() * 1000),
+            ),
         ),
         subscriptions=SubscriptionFake(),
         client=ClientFake(str(organization_id)),
