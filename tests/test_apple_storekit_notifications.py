@@ -188,6 +188,28 @@ async def test_notification_processor_persists_verified_auto_renew_preference(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(("auto_renew_status", "expected_cancel"), [(0, True), (1, False)])
+async def test_non_status_notification_keeps_verified_renewal_preference(
+    auto_renew_status, expected_cancel
+):
+    organization_id = uuid4()
+    verifier = VerifierFake(
+        "DID_RENEW",
+        make_event(organization_id),
+        renewal_info=SimpleNamespace(autoRenewStatus=auto_renew_status),
+    )
+    subscriptions = SubscriptionFake()
+    processor = AppleStoreNotificationProcessor(
+        verifier=verifier,
+        subscriptions=subscriptions,
+        client=ClientFake(str(organization_id)),
+    )
+
+    assert await processor("signed.notification.jws") == {"result": "processed"}
+    assert subscriptions.events[0].cancel_at_period_end is expected_cancel
+
+
+@pytest.mark.asyncio
 async def test_notification_processor_rejects_invalid_verified_auto_renew_status():
     organization_id = uuid4()
     processor = AppleStoreNotificationProcessor(
