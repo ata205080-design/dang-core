@@ -244,6 +244,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205120000_dang_google_play_entitlement_service_role_only.sql
       - name: Apply atomic Google Play token fingerprint activation migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205130000_dang_google_play_activation_token_fingerprint.sql
+      - name: Apply atomic Google Play subscription replacement migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205140000_dang_google_play_subscription_replacement.sql
+      - name: Test atomic Google Play immediate and deferred replacement
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_subscription_replacement.sql
       - name: Test Google Play subscription RPC service-role contract
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_subscription_rpc_contract.sql
       - name: Test Google Play subscription lifecycle, replay and tenant binding
