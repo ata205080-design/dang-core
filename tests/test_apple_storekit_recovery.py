@@ -625,3 +625,79 @@ async def test_recovery_treats_apple_api_rate_limit_as_retryable_unavailability(
             organization_id=organization_id,
             original_transaction_id="2000000123450000",
         )
+
+
+@pytest.mark.asyncio
+async def test_recovery_rejects_repeated_apple_history_revision():
+    organization_id = uuid4()
+
+    class RepeatedRevisionApi(AppleApiFake):
+        def get_transaction_history(self, original_transaction_id, revision, request, version):
+            if revision is None:
+                return SimpleNamespace(
+                    bundleId=self.bundle_id,
+                    environment=self.environment,
+                    signedTransactions=["signed.history.transaction.jws"],
+                    hasMore=True,
+                    revision="same-revision",
+                )
+            return SimpleNamespace(
+                bundleId=self.bundle_id,
+                environment=self.environment,
+                signedTransactions=[],
+                hasMore=True,
+                revision="same-revision",
+            )
+
+    processor = AppleSubscriptionRecoveryProcessor(
+        api_client=RepeatedRevisionApi(make_item(status=1)),
+        verifier=VerifierFake(organization_id),
+        subscriptions=SubscriptionServiceFake(),
+        client=DatabaseFake(organization_id),
+        expected_bundle_id="com.example.dang",
+        expected_environment="Sandbox",
+    )
+
+    with pytest.raises(ApplePurchaseVerificationRejectedError, match="pagination token"):
+        await processor(
+            organization_id=organization_id,
+            original_transaction_id="2000000123450000",
+        )
+
+
+@pytest.mark.asyncio
+async def test_recovery_rejects_duplicate_transaction_across_history_pages():
+    organization_id = uuid4()
+
+    class DuplicateHistoryApi(AppleApiFake):
+        def get_transaction_history(self, original_transaction_id, revision, request, version):
+            if revision is None:
+                return SimpleNamespace(
+                    bundleId=self.bundle_id,
+                    environment=self.environment,
+                    signedTransactions=["signed.history.transaction.jws"],
+                    hasMore=True,
+                    revision="history-revision-one",
+                )
+            return SimpleNamespace(
+                bundleId=self.bundle_id,
+                environment=self.environment,
+                signedTransactions=["signed.history.transaction.jws"],
+                hasMore=False,
+                revision="history-revision-two",
+            )
+
+    processor = AppleSubscriptionRecoveryProcessor(
+        api_client=DuplicateHistoryApi(make_item(status=1)),
+        verifier=VerifierFake(organization_id),
+        subscriptions=SubscriptionServiceFake(),
+        client=DatabaseFake(organization_id),
+        expected_bundle_id="com.example.dang",
+        expected_environment="Sandbox",
+    )
+
+    with pytest.raises(ApplePurchaseVerificationRejectedError, match="duplicate transaction"):
+        await processor(
+            organization_id=organization_id,
+            original_transaction_id="2000000123450000",
+        )
