@@ -34,6 +34,7 @@ class SignedVerifierFake:
 def transaction_for(organization_id, **overrides):
     values = {
         "bundleId": "com.example.dang",
+        "environment": "Sandbox",
         "productId": "dang.pro.monthly",
         "type": AppleTypeFake.AUTO_RENEWABLE_SUBSCRIPTION,
         "isUpgraded": False,
@@ -94,6 +95,16 @@ async def test_storekit_verifier_rejects_wrong_org_and_bundle():
         transaction_for(organization_id, bundleId="com.example.other"),
     )
     with pytest.raises(ApplePurchaseVerificationRejectedError, match="bundle ID"):
+        await instance.verify_subscription(
+            organization_id=organization_id,
+            signed_transaction_jws="header.payload.signature",
+        )
+
+    instance, _ = verifier(
+        organization_id,
+        transaction_for(organization_id, environment="Production"),
+    )
+    with pytest.raises(ApplePurchaseVerificationRejectedError, match="environment"):
         await instance.verify_subscription(
             organization_id=organization_id,
             signed_transaction_jws="header.payload.signature",
