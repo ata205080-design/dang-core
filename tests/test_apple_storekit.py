@@ -251,3 +251,36 @@ async def test_storekit_verifier_rejects_notification_for_another_bundle_or_envi
         )
         with pytest.raises(ApplePurchaseVerificationRejectedError, match="application identity"):
             await instance.verify_notification("header.payload.signature")
+
+
+@pytest.mark.asyncio
+async def test_history_verifier_checks_org_chain_and_accepts_signed_upgraded_history_rows():
+    organization_id = uuid4()
+    transaction = transaction_for(organization_id, isUpgraded=True)
+    instance, fake = verifier(organization_id, transaction)
+
+    decoded = await instance.verify_history_transaction(
+        organization_id=organization_id,
+        original_transaction_id="2000000123450000",
+        signed_transaction_jws="header.payload.signature",
+    )
+
+    assert decoded is transaction
+    assert fake.calls == ["header.payload.signature"]
+
+
+@pytest.mark.asyncio
+async def test_history_verifier_rejects_transaction_bound_to_another_organization():
+    organization_id = uuid4()
+    other_organization_id = uuid4()
+    instance, _ = verifier(
+        organization_id,
+        transaction_for(other_organization_id),
+    )
+
+    with pytest.raises(ApplePurchaseVerificationRejectedError, match="not bound"):
+        await instance.verify_history_transaction(
+            organization_id=organization_id,
+            original_transaction_id="2000000123450000",
+            signed_transaction_jws="header.payload.signature",
+        )
