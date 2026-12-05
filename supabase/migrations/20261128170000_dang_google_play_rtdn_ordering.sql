@@ -83,18 +83,18 @@ begin
         return;
     end if;
 
-    -- A provider REVOKED notification is stored as canonical canceled.
-    -- Unlike auto-renew cancellation (which remains active with
-    -- cancel_at_period_end=true), revocation is terminal for this purchase
-    -- token and must not be undone by a later stale/contradictory snapshot.
-    if v_subscription.status = 'canceled'
-       and p_subscription_status <> 'canceled' then
+    -- REVOKED (canceled) and EXPIRED are terminal for this purchase token.
+    -- Auto-renew cancellation and restart-before-expiry remain ACTIVE with
+    -- cancel_at_period_end true/false, so they are not blocked by this guard.
+    -- A resubscribe after expiration or a replacement uses a new purchase token.
+    if v_subscription.status in ('canceled', 'expired')
+       and p_subscription_status <> v_subscription.status then
         insert into public.billing_provider_events (
             provider, provider_event_id, event_type, organization_id,
             payload_digest, processing_status, processed_at
         ) values (
             'google_play', p_provider_event_id,
-            'subscription_terminal_canceled_ignored_' || p_subscription_status,
+            'subscription_terminal_' || v_subscription.status || '_ignored_' || p_subscription_status,
             v_subscription.organization_id, p_payload_digest,
             'ignored', now()
         );
