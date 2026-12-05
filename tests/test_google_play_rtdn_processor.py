@@ -411,3 +411,39 @@ async def test_rtdn_resolves_out_of_app_resubscribe_from_expired_purchase_token(
         "product_id": "dingdang.monthly",
         "purchase_token": successor_token,
     }]
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("verified_status", "cancel_at_period_end", "expected_status", "expected_cancel"),
+    [
+        (SubscriptionStatus.GRACE_PERIOD, False, "grace_period", False),
+        (SubscriptionStatus.PAST_DUE, False, "past_due", False),
+        (SubscriptionStatus.SUSPENDED, False, "suspended", False),
+        (SubscriptionStatus.ACTIVE, False, "active", False),
+        # Google reports SUBSCRIPTION_STATE_CANCELED as active entitlement
+        # until expiry; cancellation must not revoke access prematurely.
+        (SubscriptionStatus.ACTIVE, True, "active", True),
+    ],
+)
+async def test_rtdn_applies_verified_grace_hold_pause_recovery_and_cancel_states(
+    verified_status, cancel_at_period_end, expected_status, expected_cancel
+):
+    event = replace(
+        make_event(datetime.now(UTC) + timedelta(days=20)),
+        subscription_status=verified_status,
+        cancel_at_period_end=cancel_at_period_end,
+    )
+    verifier = FakeVerifier(event)
+    database = FakeDatabase(event.organization_id)
+    processor = GooglePlayRtdnProcessor(
+        package_name="com.example.dingdang", verifier=verifier, client=database,
+    )
+
+    await processor(make_notification(
+        message_id=f"pubsub-lifecycle-{verified_status}-{cancel_at_period_end}",
+        notification_type=10,
+    ))
+
+    _, payload, _ = database.calls[1]
+    assert payload["p_subscription_status"] == expected_status
+    assert payload["p_cancel_at_period_end"] is expected_cancel
