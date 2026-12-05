@@ -114,6 +114,7 @@ declare
     stale_result record;
     past_due_result record;
     grace_result record;
+    grace_expired_result record;
     v_count integer;
 begin
     select * into first_result
@@ -213,6 +214,24 @@ begin
     if grace_result.subscription_status <> 'grace_period'
        or grace_result.current_period_end <= now() then
         raise exception 'Apple grace-period state or expiry was not persisted: %', row_to_json(grace_result);
+    end if;
+
+    select * into grace_expired_result
+      from public.apply_apple_subscription(
+        '66666666-6666-4666-8666-666666666666',
+        'dang.apple.pro.monthly.test',
+        'apple-subscription:2000000123450000',
+        'apple-notification:grace-period-expired',
+        'past_due',
+        first_result.current_period_end,
+        now() + interval '4 minutes',
+        true,
+        repeat('9', 64)
+      );
+
+    if grace_expired_result.subscription_status <> 'past_due'
+       or grace_expired_result.current_period_end <> grace_result.current_period_end then
+        raise exception 'Apple grace expiry regressed after grace period ended: %', row_to_json(grace_expired_result);
     end if;
 
     begin
