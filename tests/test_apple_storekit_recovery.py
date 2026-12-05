@@ -63,6 +63,8 @@ class VerifierFake:
         self.renewal_calls.append(signed_renewal_info)
         return SimpleNamespace(
             originalTransactionId="2000000123450000",
+            bundleId="com.example.dang",
+            environment="Sandbox",
             autoRenewStatus=0,
             signedDate=int(datetime(2026, 12, 5, 1, tzinfo=UTC).timestamp() * 1000),
             gracePeriodExpiresDate=int(
@@ -100,6 +102,8 @@ async def test_recovery_reconciles_verified_grace_period_and_preserves_renewal_p
         verifier=verifier,
         subscriptions=subscriptions,
         client=DatabaseFake(organization_id),
+        expected_bundle_id="com.example.dang",
+        expected_environment="Sandbox",
     )
 
     result = await processor(
@@ -130,6 +134,8 @@ async def test_recovery_rejects_subscription_not_bound_to_organization_before_ap
         verifier=VerifierFake(organization_id),
         subscriptions=SubscriptionServiceFake(),
         client=DatabaseFake(uuid4()),
+        expected_bundle_id="com.example.dang",
+        expected_environment="Sandbox",
     )
 
     with pytest.raises(ApplePurchaseVerificationRejectedError, match="not linked"):
@@ -155,6 +161,8 @@ async def test_recovery_rejects_ambiguous_matching_status_items():
         verifier=VerifierFake(organization_id),
         subscriptions=SubscriptionServiceFake(),
         client=DatabaseFake(organization_id),
+        expected_bundle_id="com.example.dang",
+        expected_environment="Sandbox",
     )
 
     with pytest.raises(ApplePurchaseVerificationRejectedError, match="exactly one"):
@@ -172,6 +180,8 @@ async def test_recovery_rejects_mismatched_signed_renewal_transaction():
     async def wrong_renewal(_):
         return SimpleNamespace(
             originalTransactionId="2000000999999999",
+            bundleId="com.example.dang",
+            environment="Sandbox",
             autoRenewStatus=1,
             signedDate=int(datetime.now(UTC).timestamp() * 1000),
         )
