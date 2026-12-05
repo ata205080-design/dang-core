@@ -74,8 +74,8 @@ begin
             has_function_privilege('service_role', v_function.oid, 'EXECUTE');
     end loop;
 
-    if v_count <> 74 then
-        raise exception 'Expected 74 application SECURITY DEFINER functions, found %', v_count;
+    if v_count <> 75 then
+        raise exception 'Expected 75 application SECURITY DEFINER functions, found %', v_count;
     end if;
 
     raise notice 'Verified % application SECURITY DEFINER functions: owner, search_path, anon and PUBLIC ACLs.',
@@ -118,6 +118,7 @@ begin
             ('public.append_agent_message(uuid, uuid, uuid, text, text)', false, true),
             ('public.apply_google_play_rtdn(text, text, text, text, timestamp with time zone, boolean, text, timestamp with time zone)', true, false),
             ('public.apply_google_play_subscription(uuid, text, text, text, text, timestamp with time zone, boolean, text, text)', true, false),
+            ('public.apply_google_play_subscription_replacement(uuid, text, text, text, text, text, timestamp with time zone, boolean, text, text, timestamp with time zone, boolean, timestamp with time zone)', true, false),
             ('public.apply_apple_subscription(uuid, text, text, text, text, timestamp with time zone, boolean, text)', true, true),
             ('public.resolve_apple_subscription_binding(text)', true, false),
             ('public.begin_account_deletion_finalization(uuid, uuid)', true, false),
@@ -193,7 +194,7 @@ begin
         end if;
     end loop;
 
-    raise notice 'Verified effective service_role/authenticated grants for all 74 SECURITY DEFINER functions.';
+    raise notice 'Verified effective service_role/authenticated grants for all 75 SECURITY DEFINER functions.';
 end;
 $trusted_rpc_acl$;
 
