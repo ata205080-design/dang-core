@@ -164,6 +164,109 @@ class AppleStoreKitPurchaseVerifier:
             ) from exc
         return notification, (signed_transaction, transaction), renewal_info, apple_subscription_status
 
+    async def verify_history_transaction(
+        self,
+        *,
+        organization_id: UUID,
+        original_transaction_id: str,
+        signed_transaction_jws: str,
+    ):
+        """Verify one paginated history JWS and bind it to the existing organization chain."""
+        if (
+            not isinstance(signed_transaction_jws, str)
+            or not signed_transaction_jws
+            or len(signed_transaction_jws) > 32_768
+            or len(signed_transaction_jws.split(".")) != 3
+            or any(char.isspace() for char in signed_transaction_jws)
+        ):
+            raise ApplePurchaseVerificationRejectedError(
+                "A valid signed StoreKit history transaction is required"
+            )
+        try:
+            transaction = await asyncio.to_thread(
+                self._signed_data_verifier.verify_and_decode_transaction,
+                signed_transaction_jws,
+            )
+        except Exception as exc:
+            status = getattr(getattr(exc, "status", None), "name", "")
+            if status == "RETRYABLE_VERIFICATION_FAILURE":
+                raise ApplePurchaseVerificationUnavailableError(
+                    "Apple history transaction verification is temporarily unavailable"
+                ) from exc
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple signed history transaction verification failed"
+            ) from exc
+
+        transaction_environment = getattr(transaction, "environment", None)
+        transaction_environment = getattr(
+            transaction_environment, "value", transaction_environment
+        )
+        expected_environment = (
+            "Production" if self._environment == "production" else "Sandbox"
+        )
+        if (
+            getattr(transaction, "bundleId", None) != self._bundle_id
+            or transaction_environment != expected_environment
+        ):
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple history transaction application identity does not match"
+            )
+        app_account_token = getattr(transaction, "appAccountToken", None)
+        try:
+            received_account_token = str(UUID(str(app_account_token)))
+        except (TypeError, ValueError, AttributeError) as exc:
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple history transaction has no valid organization binding"
+            ) from exc
+        if received_account_token != apple_app_account_token(organization_id):
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple history transaction is not bound to this organization"
+            )
+
+        original_id = getattr(transaction, "originalTransactionId", None)
+        transaction_id = getattr(transaction, "transactionId", None)
+        product_id = getattr(transaction, "productId", None)
+        transaction_type = getattr(transaction, "type", None)
+        transaction_type = getattr(transaction_type, "value", transaction_type)
+        is_upgraded = getattr(transaction, "isUpgraded", False)
+        signed_date_ms = getattr(transaction, "signedDate", None)
+        expires_date_ms = getattr(transaction, "expiresDate", None)
+        if original_id != original_transaction_id:
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple history transaction belongs to a different original transaction"
+            )
+        if (
+            not isinstance(transaction_id, str)
+            or not transaction_id.isdigit()
+            or len(transaction_id) > 64
+            or not isinstance(product_id, str)
+            or not product_id
+            or len(product_id) > 200
+        ):
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple history transaction identifiers are invalid"
+            )
+        if transaction_type != "Auto-Renewable Subscription":
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple history contains a non-subscription transaction"
+            )
+        if not isinstance(is_upgraded, bool):
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple history transaction upgrade flag is invalid"
+            )
+        if (
+            isinstance(signed_date_ms, bool)
+            or not isinstance(signed_date_ms, int)
+            or signed_date_ms <= 0
+            or isinstance(expires_date_ms, bool)
+            or not isinstance(expires_date_ms, int)
+            or expires_date_ms <= 0
+        ):
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple history transaction timestamps are invalid"
+            )
+        return transaction
+
     async def verify_renewal_info(self, signed_renewal_info: str):
         """Verify an App Store-signed renewal payload before reading its fields."""
         if (
