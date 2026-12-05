@@ -29,6 +29,32 @@ def google_play_obfuscated_account_id(organization_id: UUID) -> str:
     return hashlib.sha256(f"dang-org:{organization_id}".encode()).hexdigest()
 
 
+def google_play_purchase_token_fingerprint(package_name: str, purchase_token: str) -> str:
+    """Return a versioned, product-independent fingerprint for a Play token.
+
+    Length-prefixing prevents ambiguous concatenations. The raw token is never
+    included in the returned value and must remain transient in callers.
+    """
+    if not package_name or package_name.strip() != package_name or "." not in package_name:
+        raise ValueError("A valid Android application package name is required")
+    if (
+        not purchase_token
+        or len(purchase_token) > 4096
+        or any(char.isspace() for char in purchase_token)
+    ):
+        raise ValueError("A valid Google Play purchase token is required")
+
+    package_bytes = package_name.encode("utf-8")
+    token_bytes = purchase_token.encode("utf-8")
+    encoded = (
+        len(package_bytes).to_bytes(4, "big")
+        + package_bytes
+        + len(token_bytes).to_bytes(4, "big")
+        + token_bytes
+    )
+    return f"play-token:v1:{hashlib.sha256(encoded).hexdigest()}"
+
+
 def google_play_provider_subscription_id(
     package_name: str, product_id: str, purchase_token: str
 ) -> str:
