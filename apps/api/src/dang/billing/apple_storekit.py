@@ -77,6 +77,62 @@ class AppleStoreKitPurchaseVerifier:
             )
         self._signed_data_verifier = signed_data_verifier
 
+    async def verify_notification(self, signed_payload: str):
+        """Verify an App Store Server Notifications V2 signed payload and nested transaction."""
+        if (
+            not isinstance(signed_payload, str)
+            or not signed_payload
+            or len(signed_payload) > 65_536
+            or len(signed_payload.split(".")) != 3
+            or any(char.isspace() for char in signed_payload)
+        ):
+            raise ApplePurchaseVerificationRejectedError(
+                "A valid signed App Store notification is required"
+            )
+        try:
+            notification = await asyncio.to_thread(
+                self._signed_data_verifier.verify_and_decode_notification,
+                signed_payload,
+            )
+        except Exception as exc:
+            status = getattr(getattr(exc, "status", None), "name", "")
+            if status == "RETRYABLE_VERIFICATION_FAILURE":
+                raise ApplePurchaseVerificationUnavailableError(
+                    "Apple notification certificate verification is temporarily unavailable"
+                ) from exc
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple signed notification verification failed"
+            ) from exc
+
+        data = getattr(notification, "data", None)
+        if data is None:
+            return notification, None
+        bundle_id = getattr(data, "bundleId", None)
+        environment = getattr(getattr(data, "environment", None), "value", None)
+        expected_environment = "Production" if self._environment == "production" else "Sandbox"
+        if bundle_id != self._bundle_id or environment != expected_environment:
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple notification application identity does not match server configuration"
+            )
+        signed_transaction = getattr(data, "signedTransactionInfo", None)
+        if signed_transaction is None:
+            return notification, None
+        try:
+            transaction = await asyncio.to_thread(
+                self._signed_data_verifier.verify_and_decode_transaction,
+                signed_transaction,
+            )
+        except Exception as exc:
+            status = getattr(getattr(exc, "status", None), "name", "")
+            if status == "RETRYABLE_VERIFICATION_FAILURE":
+                raise ApplePurchaseVerificationUnavailableError(
+                    "Apple notification transaction verification is temporarily unavailable"
+                ) from exc
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple notification transaction verification failed"
+            ) from exc
+        return notification, (signed_transaction, transaction)
+
     async def verify_subscription(
         self,
         *,
