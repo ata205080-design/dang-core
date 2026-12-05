@@ -127,10 +127,23 @@ begin
                    apple_last_event_at = p_provider_event_at,
                    updated_at = now()
              where id = v_subscription.id;
-            select * into v_subscription
-              from public.organization_subscriptions
+        elsif p_provider_event_at = v_subscription.apple_last_event_at
+           and p_subscription_status = 'expired'
+           and v_subscription.status = 'active'
+           and p_current_period_end <= now() then
+            -- A transaction can naturally expire without a new Apple event.
+            -- Permit this derived status transition without changing renewal
+            -- preference or allowing an equal-timestamp event to rewrite it.
+            update public.organization_subscriptions
+               set status = 'expired',
+                   current_period_end = greatest(v_subscription.current_period_end, p_current_period_end),
+                   updated_at = now()
              where id = v_subscription.id;
         end if;
+
+        select * into v_subscription
+          from public.organization_subscriptions
+         where id = v_subscription.id;
 
         return query select
             v_subscription.id, v_subscription.plan_id, v_subscription.status,
