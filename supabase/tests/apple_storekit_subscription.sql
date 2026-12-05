@@ -1,6 +1,49 @@
 begin;
 
-do $apple_storekit_contract$
+insert into public.organizations (id)
+values
+    ('66666666-6666-4666-8666-666666666666'),
+    ('77777777-7777-4777-8777-777777777777');
+
+insert into auth.users (id)
+values
+    ('dddddddd-dddd-4ddd-8ddd-dddddddddddd'),
+    ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee')
+on conflict (id) do nothing;
+
+create table if not exists public.organization_members (
+    organization_id uuid not null,
+    user_id uuid not null,
+    role text not null,
+    status text not null,
+    primary key (organization_id, user_id)
+);
+
+insert into public.organization_members (organization_id, user_id, role, status)
+values
+    ('66666666-6666-4666-8666-666666666666',
+     'dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'owner', 'active'),
+    ('77777777-7777-4777-8777-777777777777',
+     'dddddddd-dddd-4ddd-8ddd-dddddddddddd', 'admin', 'active'),
+    ('66666666-6666-4666-8666-666666666666',
+     'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee', 'manager', 'active')
+on conflict (organization_id, user_id) do update
+set role = excluded.role, status = excluded.status;
+
+insert into public.billing_plans (
+    code, name, currency, interval, price_minor, is_active, apple_product_id
+)
+values (
+    'apple-storekit-lifecycle-test',
+    'Apple StoreKit Lifecycle Test',
+    'EUR',
+    'month',
+    1299,
+    true,
+    'dang.apple.pro.monthly.test'
+);
+
+do $schema_contract$
 declare
     v_function oid;
     v_provider_check text;
@@ -49,6 +92,125 @@ begin
         raise exception 'PUBLIC can execute apply_apple_subscription';
     end if;
 end;
-$apple_storekit_contract$;
+$schema_contract$;
 
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', true);
+
+do $lifecycle$
+declare
+    first_result record;
+    replay_result record;
+    stale_result record;
+    v_count integer;
+begin
+    select * into first_result
+      from public.apply_apple_subscription(
+        '66666666-6666-4666-8666-666666666666',
+        'dang.apple.pro.monthly.test',
+        'apple-subscription:2000000123450000',
+        'apple-transaction:2000000123456789',
+        'active',
+        now() + interval '30 days',
+        false,
+        repeat('a', 64)
+      );
+
+    if first_result.subscription_status <> 'active'
+       or first_result.cancel_at_period_end
+       or first_result.was_replayed then
+        raise exception 'Unexpected first Apple StoreKit activation result: %',
+            row_to_json(first_result);
+    end if;
+
+    -- The same immutable transaction may be replayed after its signed expiry
+    -- becomes effective. The database must refresh the derived status, not
+    -- reject the transaction as a conflicting event.
+    select * into replay_result
+      from public.apply_apple_subscription(
+        '66666666-6666-4666-8666-666666666666',
+        'dang.apple.pro.monthly.test',
+        'apple-subscription:2000000123450000',
+        'apple-transaction:2000000123456789',
+        'expired',
+        first_result.current_period_end,
+        false,
+        repeat('a', 64)
+      );
+
+    if not replay_result.was_replayed
+       or replay_result.subscription_id <> first_result.subscription_id
+       or replay_result.subscription_status <> 'expired' then
+        raise exception 'Apple transaction replay did not refresh its derived status';
+    end if;
+
+    -- A delayed older transaction must not roll back a newer entitlement.
+    select * into stale_result
+      from public.apply_apple_subscription(
+        '66666666-6666-4666-8666-666666666666',
+        'dang.apple.pro.monthly.test',
+        'apple-subscription:2000000123450000',
+        'apple-transaction:2000000123456000',
+        'active',
+        first_result.current_period_end - interval '10 days',
+        false,
+        repeat('b', 64)
+      );
+
+    if not stale_result.was_replayed
+       or stale_result.current_period_end <> first_result.current_period_end
+       or stale_result.subscription_status <> 'expired' then
+        raise exception 'Older Apple transaction rolled back the current subscription';
+    end if;
+
+    begin
+        perform * from public.apply_apple_subscription(
+            '77777777-7777-4777-8777-777777777777',
+            'dang.apple.pro.monthly.test',
+            'apple-subscription:2000000123450000',
+            'apple-transaction:cross-tenant',
+            'active',
+            now() + interval '30 days',
+            false,
+            repeat('c', 64)
+        );
+        raise exception 'An Apple subscription was unexpectedly reassigned across organizations';
+    exception
+        when unique_violation then null;
+    end;
+
+    select count(*) into v_count
+      from public.organization_subscriptions
+     where provider = 'apple_iap'
+       and provider_subscription_id = 'apple-subscription:2000000123450000'
+       and organization_id = '66666666-6666-4666-8666-666666666666';
+
+    if v_count <> 1 then
+        raise exception 'Expected one tenant-bound Apple subscription, got %', v_count;
+    end if;
+
+    perform set_config(
+        'request.jwt.claim.sub',
+        'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+        true
+    );
+    begin
+        perform public.apply_apple_subscription(
+            '66666666-6666-4666-8666-666666666666',
+            'dang.apple.pro.monthly.test',
+            'apple-subscription:manager-attempt',
+            'apple-transaction:manager-attempt',
+            'active',
+            now() + interval '30 days',
+            false,
+            repeat('d', 64)
+        );
+        raise exception 'A manager unexpectedly activated an Apple subscription';
+    exception
+        when insufficient_privilege then null;
+    end;
+end;
+$lifecycle$;
+
+reset role;
 rollback;
