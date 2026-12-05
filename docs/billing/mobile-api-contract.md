@@ -38,7 +38,8 @@ Example response:
         "rag": true,
         "tools": true
       },
-      "google_play_product_id": "configured-play-product-id"
+      "google_play_product_id": "configured-play-product-id",
+      "apple_product_id": "configured-app-store-product-id"
     }
   ]
 }
@@ -48,6 +49,7 @@ Example response:
 - `price_minor` is an integer in the currency's minor unit; use the returned currency for localized formatting.
 - `interval` is `month`, `year` or `one_time`.
 - `google_play_product_id` is deployment-configured and may be null until the Android Play product is created and mapped. The client must not invent or hard-code a product ID.
+- `apple_product_id` is deployment-configured and may be null until the App Store Connect product is created and mapped. The iOS client must not invent or hard-code a product ID.
 - `code` is the internal plan code; it is not a substitute for `google_play_product_id`.
 
 ## Read current subscription
@@ -184,6 +186,12 @@ Requires an authenticated active organization member. The client submits usage q
 - For billing history, preserve the integer amount and currency until localized formatting.
 - Handle `subscription: null` as a normal new-account state.
 - Do not infer that Google Play purchase activation is production-ready until the Play Console package/product configuration, service-account permissions, RTDN Pub/Sub OIDC delivery and end-to-end sandbox tests are configured and verified.
+
+## Apple StoreKit 2 subscriptions
+
+The iOS client uses StoreKit 2 In-App Purchase for DANG digital subscriptions (not Apple Pay). It first requests `GET /v1/billing/apple/account-binding/{organization_id}` as an organization owner/admin and supplies the returned `app_account_token` as StoreKit `appAccountToken`. After purchase, it sends the transaction `jwsRepresentation` to `POST /v1/billing/apple/purchases` in `signed_transaction_jws`. The backend verifies the JWS with Apple's official server library and persists only a SHA-256 digest. The product must be mapped through `billing_plans.apple_product_id`.
+
+This initial activation slice does not yet include App Store Server Notifications V2, renewal/cancellation/refund reconciliation, transaction-history recovery, or App Store Connect product synchronization. It is not a production-complete Apple subscription lifecycle.
 
 ## Current release boundary
 

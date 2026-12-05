@@ -109,7 +109,7 @@ async def get_active_billing_plans(
 
     allowed_fields = (
         "id", "code", "name", "currency", "interval", "price_minor",
-        "included_usage", "features", "google_play_product_id",
+        "included_usage", "features", "google_play_product_id", "apple_product_id",
     )
     plans = []
     for row in rows:

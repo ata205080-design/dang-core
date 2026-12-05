@@ -188,7 +188,7 @@ class SupabaseRestClient:
         params = {
             "select": (
                 "id,code,name,currency,interval,price_minor,"
-                "included_usage,features,google_play_product_id"
+                "included_usage,features,google_play_product_id,apple_product_id"
             ),
             "is_active": "eq.true",
             "order": "price_minor.asc,code.asc",

@@ -57,7 +57,9 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          pip install -e ".[dev,apple_iap]"
+      - name: Verify Apple App Store Server Library imports
+        run: python -c "from appstoreserverlibrary.models.Environment import Environment; from appstoreserverlibrary.signed_data_verifier import SignedDataVerifier; assert Environment.SANDBOX"
       - name: Verify every active SQL migration is covered by CI
         run: python scripts/check_migration_workflow_coverage.py
       - name: Verify application RPC names are static literals
@@ -248,6 +250,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261204190000_dang_firebase_org_member_directory.sql
       - name: Apply Firebase invitation directory migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261204200000_dang_firebase_org_invite_directory.sql
+      - name: Apply Apple StoreKit 2 subscription lifecycle migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205100000_dang_apple_storekit_subscription_lifecycle.sql
+      - name: Test Apple StoreKit 2 subscription schema and RPC privileges
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/apple_storekit_subscription.sql
       - name: Test Firebase membership provisioning, invitation and lifecycle contracts
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/firebase_membership_lifecycle.sql
       - name: Test concurrent Firebase invitation redemption
