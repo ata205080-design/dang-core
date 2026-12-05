@@ -29,7 +29,7 @@ def transaction_for(organization_id, **overrides):
     values = {
         "bundleId": "com.example.dang",
         "productId": "dang.pro.monthly",
-        "type": "AUTO_RENEWABLE_SUBSCRIPTION",
+        "type": "Auto-Renewable Subscription",
         "isUpgraded": False,
         "appAccountToken": apple_app_account_token(organization_id),
         "transactionId": "2000000123456789",
@@ -121,7 +121,7 @@ async def test_storekit_verifier_maps_expired_and_revoked_transactions():
 async def test_storekit_verifier_rejects_non_subscription_and_upgraded_transactions():
     organization_id = uuid4()
     for overrides in (
-        {"type": "NON_CONSUMABLE"},
+        {"type": "Non-Consumable"},
         {"isUpgraded": True},
     ):
         instance, _ = verifier(organization_id, transaction_for(organization_id, **overrides))
