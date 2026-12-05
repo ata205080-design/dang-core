@@ -410,3 +410,34 @@ async def test_recovery_fails_closed_when_transaction_history_pagination_is_inco
             original_transaction_id="2000000123450000",
             dry_run=False,
         )
+
+
+@pytest.mark.parametrize(
+    ("apple_status", "expected_status"),
+    [
+        (1, "active"),
+        (2, "expired"),
+        (3, "past_due"),
+        (4, "grace_period"),
+        (5, "canceled"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_recovery_maps_all_apple_subscription_status_values(apple_status, expected_status):
+    organization_id = uuid4()
+    processor = AppleSubscriptionRecoveryProcessor(
+        api_client=AppleApiFake(make_item(status=apple_status)),
+        verifier=VerifierFake(organization_id),
+        subscriptions=SubscriptionServiceFake(),
+        client=DatabaseFake(organization_id),
+        expected_bundle_id="com.example.dang",
+        expected_environment="Sandbox",
+    )
+
+    result = await processor(
+        organization_id=organization_id,
+        original_transaction_id="2000000123450000",
+    )
+
+    assert result["result"] == "dry_run"
+    assert result["status"] == expected_status
