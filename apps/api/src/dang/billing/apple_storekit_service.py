@@ -139,3 +139,62 @@ class AppleStoreKitSubscriptionService:
             "cancel_at_period_end": cancel_at_period_end,
             "was_replayed": replayed,
         }
+
+    @property
+    def verifier(self) -> AppleStoreKitPurchaseVerifier:
+        return self._verifier
+
+    async def apply_verified_notification_event(
+        self,
+        *,
+        event,
+    ) -> dict[str, object]:
+        """Persist a transaction verified from Apple's server notification using service role."""
+        if (
+            event.provider != "apple_iap"
+            or event.organization_id is None
+            or event.subscription_status is None
+            or not event.product_id
+            or not event.provider_subscription_id
+            or event.current_period_end is None
+            or event.current_period_end.tzinfo is None
+        ):
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple notification produced an incomplete subscription event"
+            )
+        digest_material = "|".join((
+            event.product_id,
+            event.provider_subscription_id,
+            event.event_id,
+            event.current_period_end.isoformat(),
+            str(event.cancel_at_period_end),
+        ))
+        payload_digest = hashlib.sha256(digest_material.encode("utf-8")).hexdigest()
+        try:
+            result = await self._client.rpc(
+                "apply_apple_subscription",
+                {
+                    "p_organization_id": str(event.organization_id),
+                    "p_product_id": event.product_id,
+                    "p_provider_subscription_id": event.provider_subscription_id,
+                    "p_provider_event_id": event.event_id,
+                    "p_subscription_status": event.subscription_status.value,
+                    "p_current_period_end": event.current_period_end.isoformat(),
+                    "p_cancel_at_period_end": event.cancel_at_period_end,
+                    "p_payload_digest": payload_digest,
+                },
+            )
+        except (httpx.HTTPError, RuntimeError, ValueError, TypeError) as exc:
+            raise AppleSubscriptionUnavailableError(
+                "Apple notification persistence is unavailable"
+            ) from exc
+        row = result[0] if isinstance(result, list) and len(result) == 1 else result
+        if not isinstance(row, dict) or not row.get("subscription_id"):
+            raise AppleSubscriptionUnavailableError(
+                "Apple notification RPC returned an invalid response"
+            )
+        return {
+            "subscription_id": str(row["subscription_id"]),
+            "status": str(row.get("subscription_status", "")),
+            "was_replayed": bool(row.get("was_replayed", False)),
+        }
