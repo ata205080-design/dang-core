@@ -94,6 +94,8 @@ async def test_notification_processor_verifies_binding_and_applies_renewal():
         {"p_provider_subscription_id": "apple-subscription:2000000123450000"},
     )]
     assert subscriptions.events[0].organization_id == organization_id
+    assert subscriptions.events[0].event_id == "apple-notification:A1B2C3D4-E5F6-4789-ABCD-0123456789AB"
+    assert subscriptions.events[0].provider_event_at == datetime(2026, 12, 5, tzinfo=UTC)
 
 
 @pytest.mark.asyncio
