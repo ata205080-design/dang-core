@@ -1,5 +1,24 @@
 begin;
 
+-- A predecessor may transition to only one successor, even when Google emits
+-- distinct RTDN message IDs for the same replacement. The predecessor row lock
+-- serializes competing writers; this unique key is the durable invariant.
+create table if not exists public.google_play_subscription_replacements (
+    predecessor_subscription_id uuid primary key
+        references public.organization_subscriptions(id) on delete restrict,
+    successor_subscription_id uuid not null unique
+        references public.organization_subscriptions(id) on delete restrict,
+    organization_id uuid not null
+        references public.organizations(id) on delete restrict,
+    created_at timestamptz not null default now(),
+    constraint google_play_subscription_replacements_distinct_subscriptions
+        check (predecessor_subscription_id <> successor_subscription_id)
+);
+
+alter table public.google_play_subscription_replacements enable row level security;
+revoke all on table public.google_play_subscription_replacements
+    from public, anon, authenticated, service_role;
+
 -- Atomic, service-role-only handoff from a verified predecessor token to a
 -- verified successor token. Raw purchase tokens never enter this function.
 create or replace function public.apply_google_play_subscription_replacement(
@@ -138,6 +157,14 @@ begin
             using errcode = '23505';
     end if;
 
+    if exists (
+        select 1 from public.google_play_subscription_replacements
+         where predecessor_subscription_id = v_predecessor.id
+    ) then
+        raise exception 'Google Play predecessor already has a successor'
+            using errcode = '23505';
+    end if;
+
     insert into public.billing_provider_events (
         provider, provider_event_id, event_type, organization_id,
         payload_digest, processing_status, processed_at
@@ -172,6 +199,12 @@ begin
         p_event_published_at
     )
     returning * into v_successor;
+
+    insert into public.google_play_subscription_replacements (
+        predecessor_subscription_id, successor_subscription_id, organization_id
+    ) values (
+        v_predecessor.id, v_successor.id, p_organization_id
+    );
 
     return query select v_successor.id, v_predecessor.id, v_successor.status, false;
 end;
