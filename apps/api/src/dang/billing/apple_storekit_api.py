@@ -313,11 +313,23 @@ async def recover_apple_subscription(
             status_code=503,
             detail="Apple subscription recovery is not configured",
         )
+    settings = getattr(request.app.state, "settings", None)
+    if settings is None:
+        from dang.core.config import get_settings
+
+        settings = get_settings()
+    expected_environment = (
+        "Production"
+        if settings.apple_app_store_environment.strip().lower() == "production"
+        else "Sandbox"
+    )
     processor = AppleSubscriptionRecoveryProcessor(
         api_client=api_client,
         verifier=service.verifier,
         subscriptions=service,
         client=client,
+        expected_bundle_id=settings.apple_bundle_id.strip(),
+        expected_environment=expected_environment,
     )
     try:
         return await processor(
