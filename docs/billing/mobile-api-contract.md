@@ -185,6 +185,12 @@ Requires an authenticated active organization member. The client submits usage q
 - Handle `subscription: null` as a normal new-account state.
 - Do not infer that Google Play purchase activation is production-ready until the Play Console package/product configuration, service-account permissions, RTDN Pub/Sub OIDC delivery and end-to-end sandbox tests are configured and verified.
 
+## Apple StoreKit 2 subscriptions
+
+The iOS client uses StoreKit 2 In-App Purchase for DANG digital subscriptions (not Apple Pay). It first requests `GET /v1/billing/apple/account-binding/{organization_id}` as an organization owner/admin and supplies the returned `app_account_token` as StoreKit `appAccountToken`. After purchase, it sends the transaction `jwsRepresentation` to `POST /v1/billing/apple/purchases` in `signed_transaction_jws`. The backend verifies the JWS with Apple's official server library and persists only a SHA-256 digest. The product must be mapped through `billing_plans.apple_product_id`.
+
+This initial activation slice does not yet include App Store Server Notifications V2, renewal/cancellation/refund reconciliation, transaction-history recovery, or App Store Connect product synchronization. It is not a production-complete Apple subscription lifecycle.
+
 ## Current release boundary
 
 The API and tests are being developed on `feature/tool-execution-core`. This contract does not authorize a production deployment, Supabase production migration, Google Play production purchase, or a claim of legal or store-policy compliance.
