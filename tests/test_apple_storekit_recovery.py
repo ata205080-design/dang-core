@@ -79,7 +79,11 @@ class SubscriptionServiceFake:
 
     async def apply_verified_notification_event(self, *, event):
         self.events.append(event)
-        return {"subscription_id": str(uuid4()), "status": event.subscription_status.value, "was_replayed": False}
+        return {
+            "subscription_id": str(uuid4()),
+            "status": event.subscription_status.value,
+            "was_replayed": False,
+        }
 
 
 def make_item(status=4, original_transaction_id="2000000123450000"):
