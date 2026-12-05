@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime
+from typing import ClassVar
 from uuid import UUID
 
 from dang.billing.apple_storekit import (
@@ -20,7 +21,7 @@ from dang.integrations.supabase_rest import SupabaseRestClient
 class AppleSubscriptionRecoveryProcessor:
     """Reconcile one already-bound organization subscription against Apple's signed status API."""
 
-    _STATUS_MAP = {
+    _STATUS_MAP: ClassVar[dict[int, SubscriptionStatus]] = {
         1: SubscriptionStatus.ACTIVE,
         2: SubscriptionStatus.EXPIRED,
         3: SubscriptionStatus.PAST_DUE,
@@ -210,7 +211,7 @@ class AppleSubscriptionRecoveryProcessor:
             provider_event_at=provider_event_at,
         )
         if not isinstance(dry_run, bool):
-            raise ValueError("Recovery dry_run flag must be boolean")
+            raise TypeError("Recovery dry_run flag must be boolean")
         if dry_run:
             return {
                 "result": "dry_run",
