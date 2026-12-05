@@ -242,6 +242,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205110000_dang_google_play_token_fingerprint.sql
       - name: Apply service-role-only Google Play entitlement activation
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205120000_dang_google_play_entitlement_service_role_only.sql
+      - name: Apply atomic Google Play token fingerprint activation migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261205130000_dang_google_play_activation_token_fingerprint.sql
       - name: Test Google Play subscription RPC service-role contract
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_subscription_rpc_contract.sql
       - name: Test Google Play subscription lifecycle, replay and tenant binding
