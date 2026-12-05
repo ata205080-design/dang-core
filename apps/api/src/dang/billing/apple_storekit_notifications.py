@@ -21,6 +21,7 @@ class AppleStoreNotificationProcessor:
 
     _SUPPORTED_TYPES = frozenset({
         "SUBSCRIBED",
+        "DID_CHANGE_RENEWAL_STATUS",
         "DID_RENEW",
         "EXPIRED",
         "REFUND",
