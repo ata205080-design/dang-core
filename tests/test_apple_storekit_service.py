@@ -49,6 +49,7 @@ async def test_apple_subscription_persists_verified_state_and_only_jws_digest():
         organization_id=organization_id,
         subscription_status=SubscriptionStatus.ACTIVE,
         current_period_end=expiry,
+        provider_event_at=datetime.now(UTC),
         provider_subscription_id="apple-subscription:2000000123450000",
         product_id="dang.pro.monthly",
     )
@@ -90,6 +91,7 @@ async def test_apple_subscription_requires_verified_user_token():
         organization_id=organization_id,
         subscription_status=SubscriptionStatus.ACTIVE,
         current_period_end=datetime.now(UTC) + timedelta(days=30),
+        provider_event_at=datetime.now(UTC),
         provider_subscription_id="apple-subscription:1",
         product_id="dang.pro.monthly",
     )
@@ -114,6 +116,7 @@ async def test_same_apple_transaction_digest_does_not_change_when_time_derived_s
         "event_type": "storekit_transaction_verified",
         "organization_id": organization_id,
         "current_period_end": expiry,
+        "provider_event_at": datetime(2026, 12, 5, tzinfo=UTC),
         "provider_subscription_id": "apple-subscription:2000000123450000",
         "product_id": "dang.pro.monthly",
     }
