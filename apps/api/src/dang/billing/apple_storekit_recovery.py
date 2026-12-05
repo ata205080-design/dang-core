@@ -21,6 +21,8 @@ from dang.integrations.supabase_rest import SupabaseRestClient
 class AppleSubscriptionRecoveryProcessor:
     """Reconcile one already-bound organization subscription against Apple's signed status API."""
 
+    _MAX_HISTORY_PAGES: ClassVar[int] = 20
+    _MAX_REFUND_PAGES: ClassVar[int] = 20
     _STATUS_MAP: ClassVar[dict[int, SubscriptionStatus]] = {
         1: SubscriptionStatus.ACTIVE,
         2: SubscriptionStatus.EXPIRED,
@@ -45,6 +47,161 @@ class AppleSubscriptionRecoveryProcessor:
         self._client = client
         self._expected_bundle_id = expected_bundle_id
         self._expected_environment = expected_environment
+
+    async def _fetch_transaction_history(
+        self, *, organization_id: UUID, original_transaction_id: str
+    ) -> tuple[set[str], int]:
+        from appstoreserverlibrary.api_client import GetTransactionHistoryVersion
+        from appstoreserverlibrary.models.TransactionHistoryRequest import (
+            Order,
+            ProductType,
+            TransactionHistoryRequest,
+        )
+
+        request = TransactionHistoryRequest(
+            sort=Order.DESCENDING,
+            productTypes=[ProductType.AUTO_RENEWABLE],
+        )
+        revision = None
+        seen_revisions: set[str] = set()
+        transaction_ids: set[str] = set()
+        page_count = 0
+        while True:
+            if page_count >= self._MAX_HISTORY_PAGES:
+                raise ApplePurchaseVerificationRejectedError(
+                    "Apple transaction history exceeds the safe pagination limit"
+                )
+            try:
+                response = await asyncio.to_thread(
+                    self._api_client.get_transaction_history,
+                    original_transaction_id,
+                    revision,
+                    request,
+                    GetTransactionHistoryVersion.V2,
+                )
+            except Exception as exc:
+                raise AppleSubscriptionUnavailableError(
+                    "Apple transaction history lookup is temporarily unavailable"
+                ) from exc
+            response_environment = getattr(response, "environment", None)
+            response_environment = getattr(
+                response_environment, "value", response_environment
+            )
+            if (
+                getattr(response, "bundleId", None) != self._expected_bundle_id
+                or response_environment != self._expected_environment
+            ):
+                raise ApplePurchaseVerificationRejectedError(
+                    "Apple history response application identity does not match"
+                )
+            signed_transactions = getattr(response, "signedTransactions", None)
+            has_more = getattr(response, "hasMore", None)
+            if not isinstance(signed_transactions, list) or not isinstance(has_more, bool):
+                raise ApplePurchaseVerificationRejectedError(
+                    "Apple returned an incomplete transaction history page"
+                )
+            for signed_transaction in signed_transactions:
+                transaction = await self._verifier.verify_history_transaction(
+                    organization_id=organization_id,
+                    original_transaction_id=original_transaction_id,
+                    signed_transaction_jws=signed_transaction,
+                )
+                transaction_id = getattr(transaction, "transactionId", None)
+                if transaction_id in transaction_ids:
+                    raise ApplePurchaseVerificationRejectedError(
+                        "Apple transaction history contains a duplicate transaction"
+                    )
+                transaction_ids.add(transaction_id)
+            page_count += 1
+            if not has_more:
+                break
+            next_revision = getattr(response, "revision", None)
+            if (
+                not isinstance(next_revision, str)
+                or not next_revision
+                or next_revision in seen_revisions
+            ):
+                raise ApplePurchaseVerificationRejectedError(
+                    "Apple transaction history pagination token is invalid"
+                )
+            seen_revisions.add(next_revision)
+            revision = next_revision
+
+        if not transaction_ids:
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple returned no subscription transactions for this organization"
+            )
+        return transaction_ids, page_count
+
+    async def _fetch_refund_history(
+        self,
+        *,
+        organization_id: UUID,
+        original_transaction_id: str,
+        transaction_ids: set[str],
+    ) -> tuple[set[str], int]:
+        revision = None
+        seen_revisions: set[str] = set()
+        refunded_ids: set[str] = set()
+        page_count = 0
+        while True:
+            if page_count >= self._MAX_REFUND_PAGES:
+                raise ApplePurchaseVerificationRejectedError(
+                    "Apple refund history exceeds the safe pagination limit"
+                )
+            try:
+                response = await asyncio.to_thread(
+                    self._api_client.get_refund_history,
+                    original_transaction_id,
+                    revision,
+                )
+            except Exception as exc:
+                raise AppleSubscriptionUnavailableError(
+                    "Apple refund history lookup is temporarily unavailable"
+                ) from exc
+            signed_transactions = getattr(response, "signedTransactions", None)
+            has_more = getattr(response, "hasMore", None)
+            if not isinstance(signed_transactions, list) or not isinstance(has_more, bool):
+                raise ApplePurchaseVerificationRejectedError(
+                    "Apple returned an incomplete refund history page"
+                )
+            for signed_transaction in signed_transactions:
+                transaction = await self._verifier.verify_history_transaction(
+                    organization_id=organization_id,
+                    original_transaction_id=original_transaction_id,
+                    signed_transaction_jws=signed_transaction,
+                )
+                transaction_id = getattr(transaction, "transactionId", None)
+                revocation_date = getattr(transaction, "revocationDate", None)
+                if (
+                    transaction_id not in transaction_ids
+                    or isinstance(revocation_date, bool)
+                    or not isinstance(revocation_date, int)
+                    or revocation_date <= 0
+                ):
+                    raise ApplePurchaseVerificationRejectedError(
+                        "Apple refund history contains an unbound or non-revoked transaction"
+                    )
+                if transaction_id in refunded_ids:
+                    raise ApplePurchaseVerificationRejectedError(
+                        "Apple refund history contains a duplicate transaction"
+                    )
+                refunded_ids.add(transaction_id)
+            page_count += 1
+            if not has_more:
+                break
+            next_revision = getattr(response, "revision", None)
+            if (
+                not isinstance(next_revision, str)
+                or not next_revision
+                or next_revision in seen_revisions
+            ):
+                raise ApplePurchaseVerificationRejectedError(
+                    "Apple refund history pagination token is invalid"
+                )
+            seen_revisions.add(next_revision)
+            revision = next_revision
+        return refunded_ids, page_count
 
     async def __call__(
         self, *, organization_id: UUID, original_transaction_id: str, dry_run: bool = True
@@ -71,6 +228,16 @@ class AppleSubscriptionRecoveryProcessor:
             raise ApplePurchaseVerificationRejectedError(
                 "Apple subscription is not linked to this organization"
             )
+
+        transaction_ids, history_page_count = await self._fetch_transaction_history(
+            organization_id=organization_id,
+            original_transaction_id=original_transaction_id,
+        )
+        refunded_transaction_ids, refund_page_count = await self._fetch_refund_history(
+            organization_id=organization_id,
+            original_transaction_id=original_transaction_id,
+            transaction_ids=transaction_ids,
+        )
 
         try:
             response = await asyncio.to_thread(
@@ -132,6 +299,14 @@ class AppleSubscriptionRecoveryProcessor:
             organization_id=organization_id,
             signed_transaction_jws=signed_transaction,
         )
+        transaction_prefix = "apple-transaction:"
+        if (
+            not event.event_id.startswith(transaction_prefix)
+            or event.event_id.removeprefix(transaction_prefix) not in transaction_ids
+        ):
+            raise ApplePurchaseVerificationRejectedError(
+                "Apple current status transaction is absent from complete transaction history"
+            )
         if (
             event.provider != "apple_iap"
             or event.organization_id != organization_id
@@ -219,6 +394,10 @@ class AppleSubscriptionRecoveryProcessor:
                 "current_period_end": recovered_event.current_period_end.isoformat(),
                 "cancel_at_period_end": recovered_event.cancel_at_period_end,
                 "was_replayed": None,
+                "transaction_history_pages": history_page_count,
+                "verified_transaction_count": len(transaction_ids),
+                "refund_history_pages": refund_page_count,
+                "verified_refund_count": len(refunded_transaction_ids),
             }
 
         persisted = await self._subscriptions.apply_verified_notification_event(
@@ -230,4 +409,8 @@ class AppleSubscriptionRecoveryProcessor:
             "current_period_end": recovered_event.current_period_end.isoformat(),
             "cancel_at_period_end": recovered_event.cancel_at_period_end,
             "was_replayed": persisted["was_replayed"],
+            "transaction_history_pages": history_page_count,
+            "verified_transaction_count": len(transaction_ids),
+            "refund_history_pages": refund_page_count,
+            "verified_refund_count": len(refunded_transaction_ids),
         }
