@@ -65,6 +65,19 @@ def evaluate_loop(
     counters = snapshot.counters
     elapsed = (observed_at - snapshot.created_at).total_seconds()
 
+    if policy.require_usage_metadata and counters.unmetered_model_calls > 0:
+        return LoopEvaluation(
+            decision=LoopDecision.PAUSE_FOR_BUDGET,
+            reason_code="LOOP_USAGE_METADATA_UNAVAILABLE",
+            observed_at=observed_at,
+        )
+    if policy.require_cost_metadata and counters.unpriced_model_calls > 0:
+        return LoopEvaluation(
+            decision=LoopDecision.PAUSE_FOR_BUDGET,
+            reason_code="LOOP_COST_METADATA_UNAVAILABLE",
+            observed_at=observed_at,
+        )
+
     limits = (
         (elapsed >= policy.max_wall_time_seconds, "LOOP_WALL_TIME_LIMIT"),
         (counters.completed_steps >= policy.max_steps, "LOOP_STEP_LIMIT"),
