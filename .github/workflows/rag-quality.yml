@@ -56,6 +56,8 @@ jobs:
           tests/test_knowledge_embeddings.py
           tests/test_knowledge_evaluation.py
           tests/test_knowledge_evaluation_dataset.py
+          tests/test_knowledge_evaluation_bundle.py
+          tests/test_knowledge_evaluation_bundle.py
           tests/test_knowledge_google.py
           tests/test_knowledge_ingestion.py
           tests/test_knowledge_ocr.py
