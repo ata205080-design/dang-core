@@ -44,7 +44,7 @@ The UUIDs above are format placeholders only; they are not valid references to D
 
 The loader rejects malformed JSONL, non-object records, duplicate JSON object keys, unknown or missing fields, unapproved labels, duplicate case IDs, duplicate UUIDs, empty questions/language/reviewer, empty relevance/source lists, invalid UUIDs, and timestamps without a timezone. It preserves Unicode query text and language labels without translation.
 
-The loader adapts reviewed cases to the existing retrieval evaluator. Current metrics are retrieval metrics (Recall@k, Precision@k, MRR, nDCG, and degraded-source counts); they do not measure answer correctness, grounding, abstention, or production readiness.
+The loader adapts reviewed cases to the existing retrieval evaluator. Current metrics include retrieval quality (Recall@k, Precision@k, MRR, nDCG), degraded-source counts, and an explicit cross-tenant leakage count (both aggregate and per language). Foreign-tenant hits are excluded from relevance ranking but are never silently hidden from the report; the release gate requires the leakage count to be zero. These metrics do not measure answer correctness, grounding, abstention, or production readiness.
 
 ## Dataset governance
 
