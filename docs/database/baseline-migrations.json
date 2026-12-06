@@ -1,6 +1,9 @@
 {
   "project_ref": "xxcofgrqofonjqrckkze",
-  "purpose": "Applied canonical baseline migration source manifest; do not reconstruct missing files from live schema.",
+  "purpose": "Clean-install source reconstruction for the canonical DANG Supabase project. Do not re-apply these already-recorded versions to the canonical project.",
+  "source_provenance": "reconstructed_from_live_schema",
+  "source_snapshot_at": "2026-12-07",
+  "replay_verified": false,
   "applied_baseline": [
     {
       "version": "20261116100312",
