@@ -14,8 +14,8 @@ from dang.knowledge.ocr import (
     TesseractImageOCRProvider,
     TesseractPdfOCRProvider,
 )
-from dang.knowledge.reranker import TEIReranker
 from dang.knowledge.queue import SupabaseKnowledgeIngestionQueue
+from dang.knowledge.reranker import TEIReranker
 from dang.knowledge.retrieval import HybridKnowledgeSearch
 from dang.knowledge.runtime import KnowledgeRuntime
 from dang.knowledge.supabase_repository import SupabaseKnowledgeRepository
