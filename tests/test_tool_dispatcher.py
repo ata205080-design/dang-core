@@ -452,3 +452,27 @@ async def test_dispatcher_enforces_harness_sandbox_provider_allowlist(setup):
     assert result.status == ExecutionStatus.REJECTED
     assert result.error_code == "SANDBOX_REQUEST_REJECTED"
     assert executor.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_durable_acceptance_enforces_sandbox_before_ledger_write(setup):
+    context, dispatcher, request, executor = setup
+    dispatcher._sandbox = ToolExecutionSandbox(
+        ToolSandboxLimits(allowed_providers=frozenset({"api"}))
+    )
+
+    class Ledger:
+        def __init__(self):
+            self.calls = 0
+
+        async def accept(self, **kwargs):
+            self.calls += 1
+            raise AssertionError("sandbox rejection must happen before ledger write")
+
+    ledger = Ledger()
+    result = await dispatcher.accept_operation(request, context, ledger=ledger)
+
+    assert result.status == ExecutionStatus.REJECTED
+    assert result.error_code == "SANDBOX_REQUEST_REJECTED"
+    assert ledger.calls == 0
+    assert executor.calls == 0
