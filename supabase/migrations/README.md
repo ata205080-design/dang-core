@@ -1,15 +1,22 @@
 # Supabase Migrations
 
-Migration files in this directory are ordered by their numeric timestamp prefix.
+Migration files in this directory are ordered by their 14-digit timestamp prefix.
 
-## Canonical baseline recovery gate
+## Canonical DANG baseline
 
-The canonical DANG Supabase project already has seven applied baseline migrations, but their exact original SQL source files are not yet present in this repository. Their authoritative versions and names are recorded in `docs/database/baseline-migrations.json` and the live comparison is documented in `docs/database/migration-reconciliation.md`.
+The canonical DANG Supabase project is xxcofgrqofonjqrckkze. Its migration ledger records seven applied baseline versions. The original historical SQL bodies were not present in the repository. On 2026-12-07, the seven source files were reconstructed from a read-only inspection of the canonical DANG catalog.
 
-Run `python scripts/check_migration_baseline.py` during development to print the missing-source warning. Release/deployment automation must run `python scripts/check_migration_baseline.py --strict` and stop if any source is missing.
+These seven files are explicitly marked DANG BASELINE RECONSTRUCTION. They represent a clean-install reconstruction of the observed schema, constraints, indexes, functions, triggers, grants, and RLS policies. They are not claimed to be byte-for-byte copies of the original historical SQL.
 
-The CI file `tests/sql/bootstrap_knowledge_schema.sql` is a deliberately minimal disposable-test fixture. It is not a production baseline, schema dump, or replacement for the original migrations.
+The reconstruction covers the 14 observed public application tables. knowledge_chunks.embedding is extensions.vector(1024). All 14 tables had RLS enabled in the inspected canonical database.
 
-All 33 tracked feature migrations in this directory are source files only until separately verified in the canonical migration ledger. CI replay against a disposable PostgreSQL database does not mean those migrations were applied to production.
+## Verification and safety
 
-Never synthesize replacement baseline SQL from the current live schema. Recover the exact originals from authoritative version control or a verified backup, then replay the complete chain on disposable and staging databases before any canonical deployment.
+- tests/sql/bootstrap_supabase_platform.sql creates only the minimum Supabase Auth roles/schema needed for a disposable PostgreSQL replay.
+- The baseline-replay GitHub Actions job replays all seven reconstructed baseline files in timestamp order and runs schema/RLS/tenant-isolation assertions.
+- docs/database/baseline-migrations.json records provenance and whether the clean replay has passed.
+- Run python scripts/check_migration_baseline.py --strict --expected-project-ref xxcofgrqofonjqrckkze before treating the reconstructed baseline as release-ready.
+
+**Never apply these seven reconstructed files to the existing canonical DANG project.** Their versions are already recorded in that project's migration ledger. The files are for clean-install reconstruction and disposable replay, not for re-running DDL on the live project.
+
+The later feature migrations remain separate source artifacts. Passing the seven-file baseline replay does not by itself prove that every later feature migration is deployable or that production deployment is approved.
