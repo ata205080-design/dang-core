@@ -57,6 +57,7 @@ class TesseractPdfOCRProvider:
         self._dpi = dpi
         self._max_pixels = max_pixels
         self._max_output_bytes = max_output_bytes
+        self._max_input_bytes = max_input_bytes
 
     def extract_pdf_page(
         self,
@@ -203,6 +204,7 @@ class TesseractImageOCRProvider:
         dpi: int = 200,
         max_pixels: int = 20_000_000,
         max_output_bytes: int = 4_000_000,
+        max_input_bytes: int = 20 * 1024 * 1024,
     ) -> None:
         if not binary.strip():
             raise ValueError("Tesseract binary path is required")
@@ -210,7 +212,12 @@ class TesseractImageOCRProvider:
             raise ValueError("OCR language configuration is invalid")
         if not 1 <= timeout_seconds <= 180:
             raise ValueError("OCR timeout must be between 1 and 180 seconds")
-        if not 100 <= dpi <= 300 or max_pixels < 1_000_000 or max_output_bytes < 1024:
+        if (
+            not 100 <= dpi <= 300
+            or max_pixels < 1_000_000
+            or max_output_bytes < 1024
+            or not 1024 <= max_input_bytes <= 100 * 1024 * 1024
+        ):
             raise ValueError("Image OCR limits are invalid")
         self._binary = binary
         self._languages = languages
@@ -228,7 +235,7 @@ class TesseractImageOCRProvider:
         suffix = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
         if suffix not in {"jpg", "jpeg", "png"}:
             raise ValueError("Image OCR supports only JPG, JPEG and PNG")
-        if not content or len(content) > 20 * 1024 * 1024:
+        if not content or len(content) > self._max_input_bytes:
             raise ValueError("Image is empty or exceeds the OCR input limit")
         if suffix in {"jpg", "jpeg"} and not content.startswith(b"\xff\xd8\xff"):
             raise ValueError("Image content does not match its JPEG extension")
