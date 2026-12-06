@@ -332,7 +332,7 @@ $$;
            metadata = d.metadata || coalesce(p_chunks->0->'metadata','{}'::jsonb),
            updated_at = now()
      where d.id = p_document_id and d.organization_id = p_organization_id;
-    return v_count;
+    return true;
 end;
 $$;
 
@@ -401,7 +401,7 @@ $$;
            metadata = d.metadata || coalesce(p_chunks->0->'metadata','{}'::jsonb),
            updated_at = now()
      where d.id = p_document_id and d.organization_id = p_organization_id;
-    return v_count;
+    return true;
 end;
 $$;
 
