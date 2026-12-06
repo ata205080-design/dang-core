@@ -103,6 +103,8 @@ async def test_retrieval_evaluator_excludes_hits_from_other_businesses():
     assert report.overall.recall_at_k == 0
     assert report.overall.precision_at_k == 0
     assert report.overall.mean_reciprocal_rank == 0
+    assert report.overall.cross_tenant_leakage_count == 1
+    assert report.by_language["en"].cross_tenant_leakage_count == 1
     assert search.calls[0]["organization_id"] == organization_id
 
 
