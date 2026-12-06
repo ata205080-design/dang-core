@@ -61,7 +61,7 @@ def test_allowed_https_probe_requires_successful_proxy_connect():
 def test_egress_proxy_blocks_private_reserved_and_metadata_address_ranges():
     config = PROXY_CONFIG.read_text(encoding="utf-8")
     required_ranges = (
-        "0.0.0.0/8",
+        "0.0.0.0/255.0.0.0",
         "10.0.0.0/8",
         "100.64.0.0/10",
         "127.0.0.0/8",
