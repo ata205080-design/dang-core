@@ -666,6 +666,67 @@ begin
 end;
 $$;
 
+-- Tenant-scoped operation status: actors can inspect their own operations;
+-- active owners/admins/managers can inspect operations in their organization.
+create or replace function public.get_agent_operation_status(
+    p_organization_id uuid,
+    p_operation_id uuid
+) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+    v_actor_user_id uuid := auth.uid();
+    v_role text;
+    v_status jsonb;
+begin
+    if v_actor_user_id is null then
+        raise exception 'Authentication required for operation status lookup'
+            using errcode = '42501';
+    end if;
+
+    select m.role into v_role
+      from public.organization_members m
+     where m.organization_id = p_organization_id
+       and m.user_id = v_actor_user_id
+       and m.status = 'active';
+
+    if not found then
+        raise exception 'Active organization membership required for operation status lookup'
+            using errcode = '42501';
+    end if;
+
+    select jsonb_build_object(
+        'operation_id', o.id,
+        'operation_type', o.operation_type,
+        'status', o.status,
+        'error_code', o.error_code,
+        'attempt_count', o.attempt_count,
+        'max_attempts', o.max_attempts,
+        'created_at', o.created_at,
+        'updated_at', o.updated_at,
+        'completed_at', o.completed_at
+    )
+      into v_status
+      from public.agent_operations o
+     where o.organization_id = p_organization_id
+       and o.id = p_operation_id
+       and (
+           o.actor_user_id = v_actor_user_id
+           or v_role in ('owner', 'admin', 'manager')
+       );
+
+    return v_status;
+end;
+$$;
+
+revoke all on function public.get_agent_operation_status(uuid, uuid)
+    from public, anon, service_role;
+grant execute on function public.get_agent_operation_status(uuid, uuid)
+    to authenticated;
+
 revoke all on function public.accept_agent_operation(uuid, uuid, text, text, smallint, text, text, jsonb, integer)
     from public, anon, authenticated;
 revoke all on function public.claim_agent_outbox(text, integer, integer)
