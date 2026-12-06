@@ -30,7 +30,7 @@ create table if not exists public.knowledge_ingestion_jobs (
         check (status in ('queued', 'processing', 'completed', 'failed')),
     attempts integer not null default 0 check (attempts >= 0),
     available_at timestamptz not null default now(),
-    worker_id text,
+    claimed_by text,
     lease_token uuid,
     lease_expires_at timestamptz,
     last_error_code text,
@@ -349,7 +349,7 @@ begin
     update public.knowledge_ingestion_jobs q
        set status = 'failed',
            last_error_code = 'lease_expired_max_attempts',
-           worker_id = null, lease_token = null, lease_expires_at = null,
+           claimed_by = null, lease_token = null, lease_expires_at = null,
            updated_at = now()
      where q.status = 'processing'
        and q.lease_expires_at <= now()
@@ -382,7 +382,7 @@ begin
         update public.knowledge_ingestion_jobs q
            set status = 'processing',
                attempts = q.attempts + 1,
-               worker_id = p_worker_id,
+               claimed_by = p_worker_id,
                lease_token = gen_random_uuid(),
                lease_expires_at = now() + make_interval(secs => p_lease_seconds),
                updated_at = now()
@@ -401,7 +401,7 @@ begin
      where exists (
          select 1 from public.knowledge_ingestion_jobs q
           where q.document_id = d.id and q.status = 'processing'
-            and q.worker_id = p_worker_id
+            and q.claimed_by = p_worker_id
      );
 end;
 $$;
@@ -459,7 +459,7 @@ begin
                then now() + make_interval(secs => least(900, 15 * (2 ^ greatest(attempts - 1,0))::integer))
                else available_at end,
            last_error_code = left(coalesce(p_error_code,'ingestion_error'),64),
-           worker_id = null, lease_token = null, lease_expires_at = null, updated_at = now()
+           claimed_by = null, lease_token = null, lease_expires_at = null, updated_at = now()
      where id = p_job_id;
 
     update public.knowledge_documents
@@ -525,7 +525,7 @@ begin
      where d.id = v_job.document_id and d.organization_id = v_job.organization_id;
 
     update public.knowledge_ingestion_jobs
-       set status = 'completed', worker_id = null, lease_token = null,
+       set status = 'completed', claimed_by = null, lease_token = null,
            lease_expires_at = null, last_error_code = null, updated_at = now()
      where id = p_job_id and lease_token = p_lease_token;
     return true;
