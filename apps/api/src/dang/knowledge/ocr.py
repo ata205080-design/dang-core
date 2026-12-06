@@ -197,94 +197,6 @@ class TesseractImageOCRProvider:
     def __init__(
         self,
         *,
-        languages: str,
-        binary: str = "tesseract",
-        timeout_seconds: float = 45.0,
-        dpi: int = 200,
-        max_pixels: int = 20_000_000,
-        max_output_bytes: int = 4_000_000,
-    ) -> None:
-        if not binary.strip():
-            raise ValueError("Tesseract binary path is required")
-        if not re.fullmatch(r"[A-Za-z0-9_+-]{2,64}", languages):
-            raise ValueError("OCR language configuration is invalid")
-        if not 1 <= timeout_seconds <= 180:
-            raise ValueError("OCR timeout must be between 1 and 180 seconds")
-        if not 100 <= dpi <= 300 or max_pixels < 1_000_000 or max_output_bytes < 1024:
-            raise ValueError("Image OCR limits are invalid")
-        self._binary = binary
-        self._languages = languages
-        self._timeout = timeout_seconds
-        self._dpi = dpi
-        self._max_pixels = max_pixels
-        self._max_output_bytes = max_output_bytes
-
-    async def extract(self, content: bytes, *, filename: str) -> str:
-        import asyncio
-
-        return await asyncio.to_thread(self._extract_sync, content, filename=filename)
-
-    def _extract_sync(self, content: bytes, *, filename: str) -> str:
-        suffix = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
-        if suffix not in {"jpg", "jpeg", "png"}:
-            raise ValueError("Image OCR supports only JPG, JPEG and PNG")
-        if not content or len(content) > 20 * 1024 * 1024:
-            raise ValueError("Image is empty or exceeds the OCR input limit")
-        if suffix in {"jpg", "jpeg"} and not content.startswith(b"\xff\xd8\xff"):
-            raise ValueError("Image content does not match its JPEG extension")
-        if suffix == "png" and not content.startswith(b"\x89PNG\r\n\x1a\n"):
-            raise ValueError("Image content does not match its PNG extension")
-        executable = shutil.which(self._binary)
-        if executable is None:
-            raise OCRProviderUnavailableError("Tesseract OCR binary is unavailable")
-        try:
-            import fitz
-
-            with fitz.open(stream=content) as document:
-                if len(document) != 1:
-                    raise ValueError("Image must contain exactly one frame")
-                pixmap = document[0].get_pixmap(
-                    matrix=fitz.Matrix(self._dpi / 72, self._dpi / 72),
-                    alpha=False,
-                )
-                if pixmap.width * pixmap.height > self._max_pixels:
-                    raise ValueError("Image exceeds the configured OCR pixel limit")
-                image_bytes = pixmap.tobytes("png")
-        except ValueError:
-            raise
-        except Exception as exc:
-            raise ValueError("Image is malformed or cannot be decoded") from exc
-        try:
-            result = subprocess.run(
-                [executable, "stdin", "stdout", "-l", self._languages, "--psm", "3"],
-                input=image_bytes,
-                capture_output=True,
-                timeout=self._timeout,
-                check=False,
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise OCRProviderUnavailableError("Tesseract image OCR timed out") from exc
-        except OSError as exc:
-            raise OCRProviderUnavailableError("Tesseract image OCR could not be started") from exc
-        if result.returncode != 0:
-            raise OCRProviderUnavailableError("Tesseract image OCR returned an error")
-        if len(result.stdout) > self._max_output_bytes:
-            raise ValueError("Image OCR output exceeds the configured limit")
-        try:
-            text = result.stdout.decode("utf-8", errors="strict").strip()
-        except UnicodeDecodeError as exc:
-            raise OCRProviderUnavailableError("Tesseract returned invalid UTF-8") from exc
-        if not text:
-            raise ValueError("Image contains no recognizable text")
-        return text
-
-
-class TesseractImageOCRProvider:
-    """Offline OCR for bounded JPEG/PNG images using PyMuPDF and Tesseract."""
-
-    def __init__(
-        self,
-        *,
         binary: str = "tesseract",
         languages: str,
         timeout_seconds: float = 45.0,
@@ -331,12 +243,17 @@ class TesseractImageOCRProvider:
             with fitz.open(stream=content) as document:
                 if len(document) != 1:
                     raise ValueError("Image must contain exactly one frame")
-                pixmap = document[0].get_pixmap(
-                    matrix=fitz.Matrix(self._dpi / 72, self._dpi / 72),
+                page = document[0]
+                scale = self._dpi / 72
+                estimated_pixels = int(page.rect.width * scale + 0.999) * int(
+                    page.rect.height * scale + 0.999
+                )
+                if estimated_pixels > self._max_pixels:
+                    raise ValueError("Image exceeds the configured OCR pixel limit")
+                pixmap = page.get_pixmap(
+                    matrix=fitz.Matrix(scale, scale),
                     alpha=False,
                 )
-                if pixmap.width * pixmap.height > self._max_pixels:
-                    raise ValueError("Image exceeds the configured OCR pixel limit")
                 image_bytes = pixmap.tobytes("png")
         except ValueError:
             raise
