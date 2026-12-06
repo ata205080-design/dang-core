@@ -228,7 +228,7 @@ create or replace function public.replace_knowledge_document_chunks(
     p_organization_id uuid,
     p_document_id uuid,
     p_chunks jsonb
-) returns boolean
+) returns integer
 language plpgsql
 security invoker
 set search_path = pg_catalog, public, private, extensions
@@ -283,7 +283,7 @@ begin
            metadata = d.metadata || coalesce(p_chunks->0->'metadata','{}'::jsonb),
            updated_at = now()
      where d.id = p_document_id and d.organization_id = p_organization_id;
-    return true;
+    return v_count;
 end;
 $$;
 
