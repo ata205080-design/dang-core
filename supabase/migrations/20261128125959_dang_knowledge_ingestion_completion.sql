@@ -656,30 +656,51 @@ stable
 security invoker
 set search_path = pg_catalog, public, private
 as $$
-    with query_terms as (
-        select plainto_tsquery('simple', left(coalesce(p_query,''),4000)) as q
+    with normalized_query as (
+        select public.normalize_knowledge_search_text(left(coalesce(p_query, ''), 4000)) as value
+    ),
+    query_terms as (
+        select value, plainto_tsquery('simple', value) as tsq
+          from normalized_query
+         where value <> ''
     )
     select kc.id, kc.document_id, kc.content, kc.metadata,
            greatest(
-               ts_rank_cd(to_tsvector('simple', kc.content), query_terms.q),
-               case when position(lower(left(p_query,256)) in lower(kc.content)) > 0
-                    then 0.01 else 0 end
+               ts_rank_cd(
+                   to_tsvector('simple', public.normalize_knowledge_search_text(kc.content)),
+                   query_terms.tsq
+               ),
+               case
+                   when position(left(query_terms.value, 256) in
+                       public.normalize_knowledge_search_text(kc.content)) > 0
+                   then 0.01 else 0
+               end
            )::real as similarity
       from public.knowledge_chunks kc
       join public.knowledge_documents kd
         on kd.id = kc.document_id and kd.organization_id = kc.organization_id
       cross join query_terms
-     where kc.organization_id = p_organization_id
+     where p_organization_id is not null
+       and p_query is not null
+       and char_length(p_query) between 1 and 4000
+       and coalesce(p_match_count, 8) between 1 and 100
+       and kc.organization_id = p_organization_id
        and kd.status = 'ready'
        and (p_document_id is null or kd.id = p_document_id)
        and private.is_org_member(p_organization_id)
        and (
-           to_tsvector('simple', kc.content) @@ query_terms.q
-           or (length(btrim(coalesce(p_query,''))) >= 2
-               and position(lower(left(p_query,256)) in lower(kc.content)) > 0)
+           to_tsvector(
+               'simple',
+               public.normalize_knowledge_search_text(kc.content)
+           ) @@ query_terms.tsq
+           or (
+               length(btrim(query_terms.value)) >= 2
+               and position(left(query_terms.value, 256) in
+                   public.normalize_knowledge_search_text(kc.content)) > 0
+           )
        )
      order by similarity desc, kc.created_at desc
-     limit greatest(1, least(coalesce(p_match_count,8),50));
+     limit greatest(1, least(coalesce(p_match_count, 8), 50));
 $$;
 
 revoke all on function public.create_knowledge_document(uuid,uuid,text,text,text,jsonb) from public, anon;
