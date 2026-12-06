@@ -197,8 +197,8 @@ class TesseractImageOCRProvider:
     def __init__(
         self,
         *,
-        binary: str = "tesseract",
         languages: str,
+        binary: str = "tesseract",
         timeout_seconds: float = 45.0,
         dpi: int = 200,
         max_pixels: int = 20_000_000,
