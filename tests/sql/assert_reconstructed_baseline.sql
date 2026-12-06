@@ -1,16 +1,15 @@
 -- Disposable clean-install assertions for the reconstructed seven-file DANG baseline.
 
-do $baseline$
+do $baseline_catalog$
 declare
     v_table_count integer;
     v_rls_count integer;
     v_policy_count integer;
     v_vector_type text;
-    v_org_id uuid := '10000000-0000-4000-8000-000000000001';
-    v_other_org_id uuid := '20000000-0000-4000-8000-000000000002';
     v_user_id uuid := '30000000-0000-4000-8000-000000000003';
     v_other_user_id uuid := '40000000-0000-4000-8000-000000000004';
-    v_created_org_id uuid;
+    v_org_id uuid := '10000000-0000-4000-8000-000000000001';
+    v_other_org_id uuid := '20000000-0000-4000-8000-000000000002';
 begin
     select count(*) into v_table_count
       from pg_tables
@@ -117,28 +116,44 @@ begin
     values
         (v_org_id, v_user_id, 'owner', 'active'),
         (v_other_org_id, v_other_user_id, 'owner', 'active');
+end
+$baseline_catalog$;
 
-    execute 'set role authenticated';
-    perform set_config('request.jwt.claim.sub', v_user_id::text, false);
-    perform set_config('request.jwt.claim.role', 'authenticated', false);
+set role authenticated;
+select set_config(
+    'request.jwt.claim.sub',
+    '30000000-0000-4000-8000-000000000003',
+    false
+);
+select set_config('request.jwt.claim.role', 'authenticated', false);
 
+do $baseline_rls$
+declare
+    v_created_org_id uuid;
+begin
     if (select count(*) from public.organizations) <> 1 then
         raise exception 'RLS tenant isolation failed: user can see another organization';
     end if;
 
-    if not private.is_org_member(v_org_id) then
+    if not private.is_org_member('10000000-0000-4000-8000-000000000001') then
         raise exception 'Active organization membership was not recognized';
     end if;
 
-    if private.is_org_member(v_other_org_id) then
+    if private.is_org_member('20000000-0000-4000-8000-000000000002') then
         raise exception 'Cross-tenant membership check did not fail closed';
     end if;
 
-    if not private.has_org_role(v_org_id, array['owner']::text[]) then
+    if not private.has_org_role(
+        '10000000-0000-4000-8000-000000000001',
+        array['owner']::text[]
+    ) then
         raise exception 'Owner role check failed';
     end if;
 
-    if private.has_org_role(v_org_id, array['admin']::text[]) then
+    if private.has_org_role(
+        '10000000-0000-4000-8000-000000000001',
+        array['admin']::text[]
+    ) then
         raise exception 'Role check incorrectly elevated owner to admin';
     end if;
 
@@ -150,9 +165,9 @@ begin
     if not private.has_org_role(v_created_org_id, array['owner']::text[]) then
         raise exception 'create_organization did not create an owner membership';
     end if;
-
-    execute 'reset role';
-    perform set_config('request.jwt.claim.sub', '', false);
-    perform set_config('request.jwt.claim.role', '', false);
 end
-$baseline$;
+$baseline_rls$;
+
+reset role;
+select set_config('request.jwt.claim.sub', '', false);
+select set_config('request.jwt.claim.role', '', false);
