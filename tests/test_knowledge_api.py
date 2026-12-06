@@ -286,3 +286,20 @@ def test_upload_fails_before_side_effects_when_ingestion_queue_is_unavailable():
     assert response.status_code == 503
     assert repository.uploads == []
     assert repository.creates == []
+
+
+
+def test_upload_resolves_generic_binary_mime_from_supported_image_extension():
+    client, repository, _, _, _ = build_client()
+    response = client.post(
+        f"/v1/knowledge/documents?organization_id={repository.organization_id}&filename=inventory.png",
+        content=b"png-image-content",
+        headers={
+            "Authorization": "Bearer user-token",
+            "Content-Type": "application/octet-stream",
+        },
+    )
+
+    assert response.status_code == 202
+    assert repository.uploads[0]["content_type"] == "image/png"
+    assert repository.creates[0]["metadata"]["content_type"] == "image/png"
