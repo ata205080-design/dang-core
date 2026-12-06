@@ -413,6 +413,13 @@ class AgentCore:
                 run_snapshot = apply_loop_decision(
                     run_snapshot, loop_evaluation, expected_version=run_snapshot.version
                 )
+                self._observe_harness(
+                    run_snapshot,
+                    context.trace_id,
+                    HarnessEventType.RUN_PAUSED,
+                    status=run_snapshot.state.value,
+                    error_code=loop_evaluation.reason_code,
+                )
                 return AgentRunResult(
                     status=(
                         "paused"
@@ -471,6 +478,11 @@ class AgentCore:
                 successful_results[step.step_id] = result
                 continue
             if result.status == ExecutionStatus.AWAITING_APPROVAL:
+                run_snapshot = transition_run(
+                    run_snapshot,
+                    HarnessState.WAITING_FOR_APPROVAL,
+                    expected_version=run_snapshot.version,
+                )
                 self._observe_harness(
                     run_snapshot,
                     context.trace_id,
@@ -478,11 +490,6 @@ class AgentCore:
                     step_id=step.step_id,
                     status="awaiting_approval",
                     error_code=result.error_code,
-                )
-                run_snapshot = transition_run(
-                        run_snapshot,
-                    HarnessState.WAITING_FOR_APPROVAL,
-                    expected_version=run_snapshot.version,
                 )
                 return AgentRunResult(
                     status="awaiting_approval",
@@ -541,6 +548,13 @@ class AgentCore:
             run_snapshot = apply_loop_decision(
                 run_snapshot, final_loop_evaluation,
                 expected_version=run_snapshot.version,
+            )
+            self._observe_harness(
+                run_snapshot,
+                context.trace_id,
+                HarnessEventType.RUN_PAUSED,
+                status=run_snapshot.state.value,
+                error_code=final_loop_evaluation.reason_code,
             )
             return AgentRunResult(
                 status=(
