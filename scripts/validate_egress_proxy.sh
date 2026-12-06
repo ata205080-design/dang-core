@@ -18,7 +18,7 @@ for command in docker curl python3 grep; do
 done
 
 echo "[1/7] Validate Squid configuration with the deployment image"
-docker run --rm --entrypoint squid \
+docker run --rm \
   -v "$CONFIG:/etc/squid/squid.conf:ro" \
   -v "$ALLOWLIST:/etc/squid/allowed_domains.txt:ro" \
   "$SQUID_IMAGE" -k parse -f /etc/squid/squid.conf
