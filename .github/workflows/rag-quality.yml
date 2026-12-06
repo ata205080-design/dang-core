@@ -1,0 +1,125 @@
+name: RAG Quality
+
+on:
+  push:
+    branches:
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  rag:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dang_rag_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dang_rag_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: dang_rag_test
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Run RAG Python tests
+        run: >-
+          pytest -q
+          tests/test_knowledge_api.py
+          tests/test_knowledge_embedding_server.py
+          tests/test_knowledge_embeddings.py
+          tests/test_knowledge_evaluation.py
+          tests/test_knowledge_google.py
+          tests/test_knowledge_ingestion.py
+          tests/test_knowledge_ocr.py
+          tests/test_knowledge_ocr_pipeline.py
+          tests/test_knowledge_ocr_runtime.py
+          tests/test_knowledge_queue.py
+          tests/test_knowledge_reranker.py
+          tests/test_knowledge_retrieval.py
+          tests/test_knowledge_runtime_factory.py
+          tests/test_knowledge_tokenizer.py
+          tests/test_knowledge_worker.py
+          tests/test_supabase_knowledge_repository.py
+          tests/test_supabase_storage_client.py
+      - name: Lint RAG Python modules and tests
+        run: >-
+          ruff check
+          apps/api/src/dang/knowledge
+          tests/test_knowledge_api.py
+          tests/test_knowledge_embedding_server.py
+          tests/test_knowledge_embeddings.py
+          tests/test_knowledge_evaluation.py
+          tests/test_knowledge_google.py
+          tests/test_knowledge_ingestion.py
+          tests/test_knowledge_ocr.py
+          tests/test_knowledge_ocr_pipeline.py
+          tests/test_knowledge_ocr_runtime.py
+          tests/test_knowledge_queue.py
+          tests/test_knowledge_reranker.py
+          tests/test_knowledge_retrieval.py
+          tests/test_knowledge_runtime_factory.py
+          tests/test_knowledge_tokenizer.py
+          tests/test_knowledge_worker.py
+          tests/test_supabase_knowledge_repository.py
+          tests/test_supabase_storage_client.py
+      - name: Bootstrap isolated RAG database
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_knowledge_schema.sql
+      - name: Apply knowledge persistence and retrieval migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126260000_dang_knowledge_persistence_and_retrieval.sql
+      - name: Apply knowledge RPC contracts
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126265000_dang_knowledge_rpc_contracts.sql
+      - name: Apply knowledge ingestion queue
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126266000_dang_knowledge_ingestion_queue.sql
+      - name: Apply private knowledge storage policies
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126267000_dang_private_knowledge_storage.sql
+      - name: Apply fenced knowledge worker RPCs
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126268000_dang_knowledge_worker_completion.sql
+      - name: Apply knowledge ingestion status RPC
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126269000_dang_knowledge_ingestion_status.sql
+      - name: Apply multilingual lexical normalization
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126270000_dang_multilingual_lexical_normalization.sql
+      - name: Apply RAG ingestion completion contracts
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128125959_dang_knowledge_ingestion_completion.sql
+      - name: Apply JPEG and PNG Storage MIME support
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206110000_dang_knowledge_image_mime_support.sql
+      - name: Test knowledge document lifecycle and hybrid retrieval
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_document_lifecycle.sql
+      - name: Test durable knowledge ingestion queue
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_ingestion_queue.sql
+      - name: Test fenced worker completion and heartbeat
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_ingestion_worker.sql
+      - name: Test tenant-scoped ingestion status
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_ingestion_status.sql
+      - name: Test private Storage tenant isolation
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_storage_rls.sql
+      - name: Test Persian and Arabic lexical retrieval
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_search_normalization.sql
+      - name: Test RAG ingestion completion and RPC grants
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_ingestion_completion.sql
+      - name: Test private JPEG and PNG Storage MIME support
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_image_storage_mime.sql
