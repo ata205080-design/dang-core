@@ -528,6 +528,39 @@ class ToolDispatcher:
                         error_code="APPROVAL_SNAPSHOT_MISMATCH",
                     )
 
+        payload = {
+            "contract_version": "1.2" if tool.execution_provider != "n8n" else "1.0",
+            "request_id": str(context.request_id),
+            "trace_id": str(context.trace_id),
+            "organization_id": str(context.organization_id),
+            "actor": {"user_id": str(context.user_id), "role": context.role},
+            "tool": {
+                "tool_id": tool.tool_id,
+                "version": tool.version,
+                "execution_provider": tool.execution_provider,
+                "workflow_id": tool.workflow_id,
+                **(
+                    {"execution_target_ref": tool.execution_target_ref}
+                    if tool.execution_provider != "n8n"
+                    else {}
+                ),
+            },
+            "input": request.arguments,
+            "execution": {
+                "idempotency_key": request.idempotency_key,
+                "approval_id": str(request.approval_id) if request.approval_id else None,
+            },
+        }
+
+        try:
+            self._sandbox.validate_request(payload)
+        except SandboxViolation:
+            return ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.REJECTED,
+                error_code="SANDBOX_REQUEST_REJECTED",
+            )
+
         lease_token = None
         if self._execution_persistence is not None:
             reservation = await self._execution_persistence.reserve_idempotency(
@@ -573,39 +606,6 @@ class ToolDispatcher:
                 request_id=context.request_id,
                 status=ExecutionStatus.ACCEPTED,
                 message="An execution with this idempotency key is already in progress",
-            )
-
-        payload = {
-            "contract_version": "1.2" if tool.execution_provider != "n8n" else "1.0",
-            "request_id": str(context.request_id),
-            "trace_id": str(context.trace_id),
-            "organization_id": str(context.organization_id),
-            "actor": {"user_id": str(context.user_id), "role": context.role},
-            "tool": {
-                "tool_id": tool.tool_id,
-                "version": tool.version,
-                "execution_provider": tool.execution_provider,
-                "workflow_id": tool.workflow_id,
-                **(
-                    {"execution_target_ref": tool.execution_target_ref}
-                    if tool.execution_provider != "n8n"
-                    else {}
-                ),
-            },
-            "input": request.arguments,
-            "execution": {
-                "idempotency_key": request.idempotency_key,
-                "approval_id": str(request.approval_id) if request.approval_id else None,
-            },
-        }
-
-        try:
-            self._sandbox.validate_request(payload)
-        except SandboxViolation:
-            return ToolExecutionResult(
-                request_id=context.request_id,
-                status=ExecutionStatus.REJECTED,
-                error_code="SANDBOX_REQUEST_REJECTED",
             )
 
         try:
