@@ -181,6 +181,12 @@ async def test_tesseract_image_provider_rejects_extension_and_malformed_bytes(mo
     provider = TesseractImageOCRProvider(languages="eng")
     with pytest.raises(ValueError, match="extension"):
         await provider.extract(b"not-an-image", filename="inventory.jpg")
+
+    monkeypatch.setattr("dang.knowledge.ocr.shutil.which", lambda _: "/usr/bin/tesseract")
+    monkeypatch.setattr(
+        "dang.knowledge.ocr.subprocess.run",
+        lambda *args, **kwargs: pytest.fail("Tesseract must not run for malformed image bytes"),
+    )
     with pytest.raises(ValueError, match="malformed"):
         await provider.extract(b"\x89PNG\r\n\x1a\ninvalid", filename="inventory.png")
 
