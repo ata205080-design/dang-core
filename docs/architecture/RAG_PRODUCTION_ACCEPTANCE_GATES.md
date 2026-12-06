@@ -33,7 +33,15 @@ Required evidence before any production migration:
 **Blocked by live database prerequisites; runtime is not deployed or verified.** A read-only inspection of the connected DANG Supabase project on 2026-12-06 confirmed:
 
 - Project status: ACTIVE_HEALTHY; PostgreSQL 17.11.
-- Applied migration ledger: exactly the seven baseline versions listed in Gate 1; none of the later RAG ingestion/queue/storage migrations is recorded as applied.
+- Applied migration ledger: exactly the seven baseline versions listed in Gate 1; none of these eight later RAG migrations is recorded as applied:
+  - `20261126260000_dang_knowledge_persistence_and_retrieval.sql`
+  - `20261126265000_dang_knowledge_rpc_contracts.sql`
+  - `20261126266000_dang_knowledge_ingestion_queue.sql`
+  - `20261126267000_dang_private_knowledge_storage.sql`
+  - `20261126268000_dang_knowledge_worker_completion.sql`
+  - `20261126269000_dang_knowledge_ingestion_status.sql`
+  - `20261128125959_dang_knowledge_ingestion_completion.sql`
+  - `20261206110000_dang_knowledge_image_mime_support.sql`
 - `public.knowledge_documents` and `public.knowledge_chunks` exist, with RLS enabled and eight policies across the two tables; `FORCE ROW LEVEL SECURITY` is disabled on both relations.
 - No `dang-knowledge` Storage bucket exists.
 - No knowledge ingestion queue/job table exists.
