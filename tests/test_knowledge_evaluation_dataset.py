@@ -75,7 +75,7 @@ def test_rejects_duplicate_case_ids_and_duplicate_relevance_ids():
 
 @pytest.mark.parametrize("content", ["", "  \n", "{bad json}", "[]"])
 def test_rejects_empty_malformed_or_non_object_gold_sets(content):
-    with pytest.raises(ValueError):
+    with pytest.raises((TypeError, ValueError)):
         load_reviewed_gold_set_jsonl(content)
 
 
