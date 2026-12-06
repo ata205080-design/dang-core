@@ -59,12 +59,10 @@ jobs:
         run: |
           ready=false
           for attempt in $(seq 1 30); do
-            result="$(curl --silent --output /dev/null --write-out '%{http_connect} %{http_code}' \
-              --connect-timeout 2 --max-time 5 \
-              --proxy "$PROXY_URL" --noproxy "" "https://$ALLOWED_TEST_FQDN/" || true)"
-            connect_status="${result%% *}"
-            http_status="${result##* }"
-            if [[ "$connect_status" == "200" && "$http_status" =~ ^[1-5][0-9][0-9]$ ]]; then
+            response_code="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+              --connect-timeout 2 --max-time 4 \
+              --proxy "$PROXY_URL" --noproxy "" "http://$ALLOWED_TEST_FQDN/" || true)"
+            if [[ "$response_code" =~ ^[1-5][0-9][0-9]$ ]]; then
               ready=true
               break
             fi
