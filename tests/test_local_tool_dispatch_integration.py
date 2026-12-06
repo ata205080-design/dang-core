@@ -108,6 +108,7 @@ async def test_local_executor_is_not_called_when_dispatcher_denies_role():
         allowed_roles={"operator"},
         risk_level=RiskLevel.LOW,
         execution_provider="local",
+        execution_target_ref="local.inventory.read",
         input_schema={"type": "object", "additionalProperties": False},
     )
     dispatcher = ToolDispatcher(
