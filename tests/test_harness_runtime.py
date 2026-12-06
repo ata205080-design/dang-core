@@ -70,8 +70,8 @@ def test_sandbox_enforces_request_and_response_byte_limits():
 def test_context_manager_preserves_knowledge_and_keeps_recent_conversation():
     manager = HarnessContextManager(
         max_knowledge_chars=8,
-        max_conversation_chars=8,
-        max_total_chars=16,
+        max_conversation_chars=7,
+        max_total_chars=15,
     )
     result = manager.bound(
         knowledge="KNOWLEDGE-LONG",
