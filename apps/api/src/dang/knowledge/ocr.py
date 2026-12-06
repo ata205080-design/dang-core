@@ -12,7 +12,6 @@ from pypdf import PdfReader
 from dang.knowledge.extractors import DocumentTextExtractor
 
 
-
 def validate_tesseract_languages(binary: str, languages: str) -> tuple[str, ...]:
     """Fail startup when Tesseract or a configured OCR language pack is missing."""
     if not binary.strip():
