@@ -89,7 +89,12 @@ def test_egress_proxy_blocks_private_reserved_and_metadata_address_ranges():
     )
     for network in required_ranges:
         assert network in config
-    assert "::ffff:0:0/96" not in config
+    active_config = [
+        line.strip()
+        for line in config.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    assert all("::ffff:0:0/96" not in line for line in active_config)
 
 
 def test_egress_proxy_allowlist_template_has_no_preapproved_hosts():
