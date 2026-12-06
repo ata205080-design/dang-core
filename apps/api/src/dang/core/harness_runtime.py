@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -148,7 +149,7 @@ def classify_harness_error(
     side_effect_started: bool = False,
 ) -> HarnessErrorClassification:
     """Classify errors without retrying ambiguous external side effects."""
-    if isinstance(error, (KeyboardInterrupt, SystemExit)):
+    if isinstance(error, (asyncio.CancelledError, KeyboardInterrupt, SystemExit)):
         raise error
     if isinstance(error, TimeoutError):
         if side_effect_started:
