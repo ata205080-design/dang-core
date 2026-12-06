@@ -91,6 +91,14 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126267000_dang_private_knowledge_storage.sql
       - name: Test tenant-scoped private knowledge Storage policies
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_storage_rls.sql
+      - name: Apply knowledge ingestion completion migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128125959_dang_knowledge_ingestion_completion.sql
+      - name: Test knowledge ingestion completion contracts
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_ingestion_completion.sql
+      - name: Apply private knowledge image MIME support migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206110000_dang_knowledge_image_mime_support.sql
+      - name: Test private knowledge image MIME support
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_image_storage_mime.sql
       - name: Apply conversation memory migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126280000_dang_conversation_memory.sql
       - name: Apply conversation creation idempotency migration
