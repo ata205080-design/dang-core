@@ -50,7 +50,7 @@ def load_reviewed_gold_set_jsonl(content: str) -> tuple[ReviewedGoldSetCase, ...
         except json.JSONDecodeError as exc:
             raise ValueError(f"Invalid JSON on line {line_number}") from exc
         if not isinstance(record, dict):
-            raise ValueError(f"Gold set line {line_number} must be a JSON object")
+            raise TypeError(f"Gold set line {line_number} must be a JSON object")
 
         required = {
             "case_id",
@@ -86,7 +86,7 @@ def load_reviewed_gold_set_jsonl(content: str) -> tuple[ReviewedGoldSetCase, ...
             document_ids = _uuid_set(record["source_document_ids"], "source_document_ids")
             reviewed_at = datetime.fromisoformat(
                 _required_text(record["reviewed_at"], "reviewed_at", line_number)
-                .replace("Z", "+00:00")
+                
             )
         except _DuplicateUUIDError:
             raise
