@@ -30,6 +30,7 @@ Set these server-side environment variables:
 - `DANG_EMBEDDING_DIMENSIONS=1024`
 - `DANG_TOKENIZER_JSON` (local tokenizer JSON used only for chunk sizing/offsets; it is not an inference provider)
 - `DANG_OCR_LANGUAGES` (Tesseract/OCRmyPDF language-pack codes actually installed on the server; this does not limit Gemini's language detection after text extraction)
+- `DANG_KNOWLEDGE_MAX_UPLOAD_BYTES` (default 25 MiB; configurable up to 100 MiB) and `DANG_OCR_MAX_PAGES` (default 100; configurable up to 500). OCR pixel, expanded-size, and time limits remain enforced.
 - Optional `DANG_RERANKER_URL` and `DANG_RERANKER_API_KEY` to enable the TEI reranker; HTTPS is required except explicitly trusted internal HTTP or loopback. The reranker is disabled when the URL is empty.
 - `DANG_CLAMAV_HOST` and the OCR settings required by the deployment
 - `DANG_KNOWLEDGE_WORKER_WEBHOOK_KEY` (at least 32 random characters)
