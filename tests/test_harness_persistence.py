@@ -135,6 +135,21 @@ async def test_checkpoint_store_rejects_secret_fields_and_oversized_payloads():
         await large_store.save(large_snapshot, lease_token=uuid4())
 
 
+@pytest.mark.parametrize(
+    "secret_key",
+    ["private_key", "signing_key", "jwt", "bearer"],
+)
+@pytest.mark.asyncio
+async def test_checkpoint_store_rejects_additional_credential_fields(secret_key):
+    snapshot = make_snapshot(checkpoint={"nested": {secret_key: "must-not-persist"}})
+    store = SupabaseHarnessCheckpointStore(
+        PersistenceFake(run_id=snapshot.run_id)
+    )
+
+    with pytest.raises(HarnessPersistenceError, match="SECRET_FIELD"):
+        await store.save(snapshot, lease_token=uuid4())
+
+
 @pytest.mark.asyncio
 async def test_restore_fails_closed_on_corrupt_latest_checkpoint():
     snapshot = make_snapshot()
