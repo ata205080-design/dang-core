@@ -47,6 +47,10 @@ _SENSITIVE_KEY_PARTS = (
     "credential",
     "api_key",
     "apikey",
+    "private_key",
+    "signing_key",
+    "jwt",
+    "bearer",
 )
 
 
