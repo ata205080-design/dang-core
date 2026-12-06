@@ -13,6 +13,14 @@ from dang.core.harness import (
     HarnessState,
     transition_run,
 )
+from dang.core.harness_runtime import (
+    HarnessContextManager,
+    HarnessEvent,
+    HarnessEventSink,
+    HarnessEventType,
+    NullHarnessEventSink,
+    emit_harness_event,
+)
 from dang.core.loop_controller import (
     LoopDecision,
     LoopObservation,
@@ -101,6 +109,8 @@ class AgentCore:
         max_knowledge_hits: int = 8,
         max_knowledge_context_chars: int = 16000,
         harness_policy: HarnessPolicy | None = None,
+        harness_observer: HarnessEventSink | None = None,
+        harness_context_manager: HarnessContextManager | None = None,
     ) -> None:
         if not 1 <= max_knowledge_hits <= 20:
             raise ValueError("Knowledge hit limit must be between 1 and 20")
@@ -117,6 +127,38 @@ class AgentCore:
         self._max_knowledge_hits = max_knowledge_hits
         self._max_knowledge_context_chars = max_knowledge_context_chars
         self._harness_policy = harness_policy or HarnessPolicy()
+        self._harness_observer = harness_observer or NullHarnessEventSink()
+        self._harness_context_manager = harness_context_manager or HarnessContextManager(
+            max_knowledge_chars=max_knowledge_context_chars,
+            max_conversation_chars=16_000,
+            max_total_chars=max_knowledge_context_chars + 16_000,
+        )
+
+    def _observe_harness(
+        self,
+        snapshot: HarnessSnapshot,
+        trace_id: UUID,
+        event_type: HarnessEventType,
+        *,
+        step_id: str | None = None,
+        status: str | None = None,
+        error_code: str | None = None,
+    ) -> None:
+        emit_harness_event(
+            self._harness_observer,
+            HarnessEvent(
+                event_type=event_type,
+                run_id=snapshot.run_id,
+                organization_id=snapshot.organization_id,
+                actor_id=snapshot.actor_id,
+                trace_id=trace_id,
+                state=snapshot.state.value,
+                version=snapshot.version,
+                step_id=step_id,
+                status=status,
+                error_code=error_code,
+            ),
+        )
 
     async def accept_operation(
         self,
@@ -160,6 +202,9 @@ class AgentCore:
             actor_id=context.user_id,
             request_id=context.request_id,
             policy=self._harness_policy,
+        )
+        self._observe_harness(
+            run_snapshot, context.trace_id, HarnessEventType.RUN_STARTED, status="started"
         )
         tools = await self._tool_registry.list_available(context.organization_id)
         effective_permissions = set(context.permissions)
@@ -205,6 +250,13 @@ class AgentCore:
             )
             knowledge_sources = tuple(source_references)
 
+        bounded_context = self._harness_context_manager.bound(
+            knowledge=knowledge_context,
+            conversation=conversation_context,
+        )
+        knowledge_context = bounded_context.knowledge
+        conversation_context = bounded_context.conversation
+
         run_snapshot = transition_run(
             run_snapshot,
             HarnessState.PLANNING,
@@ -227,6 +279,9 @@ class AgentCore:
         )
         run_snapshot = transition_run(
             run_snapshot, HarnessState.RUNNING, expected_version=run_snapshot.version
+        )
+        self._observe_harness(
+            run_snapshot, context.trace_id, HarnessEventType.PLAN_READY, status="planned"
         )
         planning_meter = planning_usage.summary()
         run_snapshot = record_trusted_usage(
@@ -378,6 +433,13 @@ class AgentCore:
                 arguments=resolved_arguments,
                 idempotency_key=idempotency_key,
             )
+            self._observe_harness(
+                run_snapshot,
+                context.trace_id,
+                HarnessEventType.TOOL_STARTED,
+                step_id=step.step_id,
+                status="dispatching",
+            )
             if use_durable_acceptance:
                 result = await self._dispatcher.accept_operation(
                     execution_request,
@@ -387,6 +449,14 @@ class AgentCore:
             else:
                 result = await self._dispatcher.dispatch(execution_request, trusted_context)
             results.append((step.step_id, result))
+            self._observe_harness(
+                run_snapshot,
+                context.trace_id,
+                HarnessEventType.TOOL_FINISHED,
+                step_id=step.step_id,
+                status=result.status.value,
+                error_code=result.error_code,
+            )
             run_snapshot = record_trusted_usage(
                 run_snapshot,
                 LoopUsageDelta(
@@ -401,6 +471,14 @@ class AgentCore:
                 successful_results[step.step_id] = result
                 continue
             if result.status == ExecutionStatus.AWAITING_APPROVAL:
+                self._observe_harness(
+                    run_snapshot,
+                    context.trace_id,
+                    HarnessEventType.RUN_PAUSED,
+                    step_id=step.step_id,
+                    status="awaiting_approval",
+                    error_code=result.error_code,
+                )
                 run_snapshot = transition_run(
                         run_snapshot,
                     HarnessState.WAITING_FOR_APPROVAL,
@@ -431,6 +509,14 @@ class AgentCore:
                 else HarnessState.FAILED
             )
             terminal_error = result.error_code or "TOOL_EXECUTION_FAILED"
+            self._observe_harness(
+                run_snapshot,
+                context.trace_id,
+                HarnessEventType.RUN_FAILED,
+                step_id=step.step_id,
+                status=terminal_state.value,
+                error_code=terminal_error,
+            )
             run_snapshot = transition_run(
                 run_snapshot, terminal_state,
                 expected_version=run_snapshot.version,
@@ -509,6 +595,9 @@ class AgentCore:
         )
         run_snapshot = transition_run(
             run_snapshot, HarnessState.COMPLETED, expected_version=run_snapshot.version
+        )
+        self._observe_harness(
+            run_snapshot, context.trace_id, HarnessEventType.RUN_FINISHED, status="completed"
         )
         return AgentRunResult(
             status="completed",
