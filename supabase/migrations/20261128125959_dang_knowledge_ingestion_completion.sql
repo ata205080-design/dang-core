@@ -30,7 +30,7 @@ create table if not exists public.knowledge_ingestion_jobs (
         check (status in ('queued', 'processing', 'completed', 'failed')),
     attempts integer not null default 0 check (attempts >= 0),
     available_at timestamptz not null default now(),
-    worker_id text,
+    claimed_by text,
     lease_token uuid,
     lease_expires_at timestamptz,
     last_error_code text,
@@ -151,7 +151,7 @@ begin
     update public.knowledge_documents d
        set status = 'processing', updated_at = now()
      where d.id = p_document_id
-       and d.status in ('pending','failed')
+       and d.status in ('pending','failed','ready')
        and not private.has_active_knowledge_ingestion_job(
            d.organization_id, d.id
        )
@@ -228,13 +228,16 @@ create or replace function public.replace_knowledge_document_chunks(
     p_organization_id uuid,
     p_document_id uuid,
     p_chunks jsonb
-) returns boolean
+) returns integer
 language plpgsql
 security invoker
 set search_path = pg_catalog, public, private, extensions
 as $$
 declare
     v_count integer;
+    v_distinct integer;
+    v_min_ordinal integer;
+    v_max_ordinal integer;
 begin
     if not private.has_org_role(
         p_organization_id, array['owner','admin','manager','operator']::text[]
@@ -245,6 +248,41 @@ begin
        or jsonb_array_length(p_chunks) not between 1 and 5000 then
         raise invalid_parameter_value using message = 'Invalid knowledge chunk batch';
     end if;
+    if exists (
+        select 1
+          from jsonb_array_elements(p_chunks) as entries(item)
+         where jsonb_typeof(item) is distinct from 'object'
+            or jsonb_typeof(item->'ordinal') is distinct from 'number'
+            or coalesce(item->>'ordinal', '') !~ '^[0-9]+$'
+            or jsonb_typeof(item->'content') is distinct from 'string'
+            or coalesce(item->>'content', '') = ''
+            or coalesce(item->>'token_count', '') !~ '^[0-9]+$'
+            or (
+                item ? 'embedding'
+                and item->'embedding' <> 'null'::jsonb
+                and jsonb_typeof(item->'embedding') is distinct from 'array'
+            )
+            or (
+                item ? 'metadata'
+                and jsonb_typeof(item->'metadata') is distinct from 'object'
+            )
+    ) then
+        raise invalid_parameter_value using message = 'Knowledge chunk payload contains invalid entries';
+    end if;
+
+    select count(*),
+           count(distinct (item->>'ordinal')::integer),
+           min((item->>'ordinal')::integer),
+           max((item->>'ordinal')::integer)
+      into v_count, v_distinct, v_min_ordinal, v_max_ordinal
+      from jsonb_array_elements(p_chunks) as entries(item);
+
+    if v_count <> v_distinct
+       or v_min_ordinal <> 0
+       or v_max_ordinal <> v_count - 1 then
+        raise invalid_parameter_value using message = 'Knowledge chunk ordinals must be unique and contiguous';
+    end if;
+
     if not exists (
         select 1 from public.knowledge_documents d
          where d.id = p_document_id and d.organization_id = p_organization_id
@@ -283,7 +321,7 @@ begin
            metadata = d.metadata || coalesce(p_chunks->0->'metadata','{}'::jsonb),
            updated_at = now()
      where d.id = p_document_id and d.organization_id = p_organization_id;
-    return true;
+    return v_count;
 end;
 $$;
 
@@ -349,14 +387,14 @@ begin
     update public.knowledge_ingestion_jobs q
        set status = 'failed',
            last_error_code = 'lease_expired_max_attempts',
-           worker_id = null, lease_token = null, lease_expires_at = null,
-           updated_at = now()
+           claimed_by = null, lease_token = null, lease_expires_at = null,
+           updated_at = clock_timestamp()
      where q.status = 'processing'
-       and q.lease_expires_at <= now()
+       and q.lease_expires_at <= clock_timestamp()
        and q.attempts >= 5;
 
     update public.knowledge_documents d
-       set status = 'failed', updated_at = now()
+       set status = 'failed', updated_at = clock_timestamp()
      where d.status = 'processing'
        and exists (
            select 1 from public.knowledge_ingestion_jobs q
@@ -371,9 +409,9 @@ begin
         select q.id
           from public.knowledge_ingestion_jobs q
          where (
-             (q.status = 'queued' and q.available_at <= now() and q.attempts < 5)
+             (q.status = 'queued' and q.available_at <= clock_timestamp() and q.attempts < 5)
              or
-             (q.status = 'processing' and q.lease_expires_at <= now() and q.attempts < 5)
+             (q.status = 'processing' and q.lease_expires_at <= clock_timestamp() and q.attempts < 5)
          )
          order by coalesce(q.lease_expires_at, q.available_at), q.created_at
          limit p_limit
@@ -382,10 +420,10 @@ begin
         update public.knowledge_ingestion_jobs q
            set status = 'processing',
                attempts = q.attempts + 1,
-               worker_id = p_worker_id,
+               claimed_by = p_worker_id,
                lease_token = gen_random_uuid(),
-               lease_expires_at = now() + make_interval(secs => p_lease_seconds),
-               updated_at = now()
+               lease_expires_at = clock_timestamp() + make_interval(secs => p_lease_seconds),
+               updated_at = clock_timestamp()
           from candidates c
          where q.id = c.id
         returning q.id, q.organization_id, q.document_id, q.lease_token, q.attempts
@@ -397,11 +435,11 @@ begin
         on d.id = c.document_id and d.organization_id = c.organization_id;
 
     update public.knowledge_documents d
-       set status = 'processing', updated_at = now()
+       set status = 'processing', updated_at = clock_timestamp()
      where exists (
          select 1 from public.knowledge_ingestion_jobs q
           where q.document_id = d.id and q.status = 'processing'
-            and q.worker_id = p_worker_id
+            and q.claimed_by = p_worker_id
      );
 end;
 $$;
@@ -459,7 +497,7 @@ begin
                then now() + make_interval(secs => least(900, 15 * (2 ^ greatest(attempts - 1,0))::integer))
                else available_at end,
            last_error_code = left(coalesce(p_error_code,'ingestion_error'),64),
-           worker_id = null, lease_token = null, lease_expires_at = null, updated_at = now()
+           claimed_by = null, lease_token = null, lease_expires_at = null, updated_at = now()
      where id = p_job_id;
 
     update public.knowledge_documents
@@ -483,6 +521,9 @@ as $$
 declare
     v_job public.knowledge_ingestion_jobs%rowtype;
     v_count integer;
+    v_distinct integer;
+    v_min_ordinal integer;
+    v_max_ordinal integer;
 begin
     select * into v_job
       from public.knowledge_ingestion_jobs
@@ -495,6 +536,41 @@ begin
     if p_chunks is null or jsonb_typeof(p_chunks) <> 'array'
        or jsonb_array_length(p_chunks) not between 1 and 5000 then
         raise invalid_parameter_value using message = 'Invalid knowledge chunk batch';
+    end if;
+
+    if exists (
+        select 1
+          from jsonb_array_elements(p_chunks) as entries(item)
+         where jsonb_typeof(item) is distinct from 'object'
+            or jsonb_typeof(item->'ordinal') is distinct from 'number'
+            or coalesce(item->>'ordinal', '') !~ '^[0-9]+$'
+            or jsonb_typeof(item->'content') is distinct from 'string'
+            or coalesce(item->>'content', '') = ''
+            or coalesce(item->>'token_count', '') !~ '^[0-9]+$'
+            or (
+                item ? 'embedding'
+                and item->'embedding' <> 'null'::jsonb
+                and jsonb_typeof(item->'embedding') is distinct from 'array'
+            )
+            or (
+                item ? 'metadata'
+                and jsonb_typeof(item->'metadata') is distinct from 'object'
+            )
+    ) then
+        raise invalid_parameter_value using message = 'Knowledge chunk payload contains invalid entries';
+    end if;
+
+    select count(*),
+           count(distinct (item->>'ordinal')::integer),
+           min((item->>'ordinal')::integer),
+           max((item->>'ordinal')::integer)
+      into v_count, v_distinct, v_min_ordinal, v_max_ordinal
+      from jsonb_array_elements(p_chunks) as entries(item);
+
+    if v_count <> v_distinct
+       or v_min_ordinal <> 0
+       or v_max_ordinal <> v_count - 1 then
+        raise invalid_parameter_value using message = 'Knowledge chunk ordinals must be unique and contiguous';
     end if;
 
     delete from public.knowledge_chunks
@@ -525,7 +601,7 @@ begin
      where d.id = v_job.document_id and d.organization_id = v_job.organization_id;
 
     update public.knowledge_ingestion_jobs
-       set status = 'completed', worker_id = null, lease_token = null,
+       set status = 'completed', claimed_by = null, lease_token = null,
            lease_expires_at = null, last_error_code = null, updated_at = now()
      where id = p_job_id and lease_token = p_lease_token;
     return true;
@@ -580,30 +656,51 @@ stable
 security invoker
 set search_path = pg_catalog, public, private
 as $$
-    with query_terms as (
-        select plainto_tsquery('simple', left(coalesce(p_query,''),4000)) as q
+    with normalized_query as (
+        select public.normalize_knowledge_search_text(left(coalesce(p_query, ''), 4000)) as value
+    ),
+    query_terms as (
+        select value, plainto_tsquery('simple', value) as tsq
+          from normalized_query
+         where value <> ''
     )
     select kc.id, kc.document_id, kc.content, kc.metadata,
            greatest(
-               ts_rank_cd(to_tsvector('simple', kc.content), query_terms.q),
-               case when position(lower(left(p_query,256)) in lower(kc.content)) > 0
-                    then 0.01 else 0 end
+               ts_rank_cd(
+                   to_tsvector('simple', public.normalize_knowledge_search_text(kc.content)),
+                   query_terms.tsq
+               ),
+               case
+                   when position(left(query_terms.value, 256) in
+                       public.normalize_knowledge_search_text(kc.content)) > 0
+                   then 0.01 else 0
+               end
            )::real as similarity
       from public.knowledge_chunks kc
       join public.knowledge_documents kd
         on kd.id = kc.document_id and kd.organization_id = kc.organization_id
       cross join query_terms
-     where kc.organization_id = p_organization_id
+     where p_organization_id is not null
+       and p_query is not null
+       and char_length(p_query) between 1 and 4000
+       and coalesce(p_match_count, 8) between 1 and 100
+       and kc.organization_id = p_organization_id
        and kd.status = 'ready'
        and (p_document_id is null or kd.id = p_document_id)
        and private.is_org_member(p_organization_id)
        and (
-           to_tsvector('simple', kc.content) @@ query_terms.q
-           or (length(btrim(coalesce(p_query,''))) >= 2
-               and position(lower(left(p_query,256)) in lower(kc.content)) > 0)
+           to_tsvector(
+               'simple',
+               public.normalize_knowledge_search_text(kc.content)
+           ) @@ query_terms.tsq
+           or (
+               length(btrim(query_terms.value)) >= 2
+               and position(left(query_terms.value, 256) in
+                   public.normalize_knowledge_search_text(kc.content)) > 0
+           )
        )
      order by similarity desc, kc.created_at desc
-     limit greatest(1, least(coalesce(p_match_count,8),50));
+     limit greatest(1, least(coalesce(p_match_count, 8), 50));
 $$;
 
 revoke all on function public.create_knowledge_document(uuid,uuid,text,text,text,jsonb) from public, anon;

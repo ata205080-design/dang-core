@@ -95,3 +95,33 @@ async def test_clamav_scanner_rejects_oversized_payload_before_network_call():
     with pytest.raises(ValueError, match="scan size limit"):
         await scanner.scan(b"four")
     assert not called
+
+
+
+@pytest.mark.asyncio
+async def test_clamav_scanner_fails_closed_on_unrecognized_response():
+    captured = []
+    server = await _clamav_server(b"stream: MAYBE", captured)
+    port = server.sockets[0].getsockname()[1]
+    try:
+        scanner = ClamAVScanner(host="127.0.0.1", port=port)
+        with pytest.raises(MalwareScannerUnavailableError, match="invalid scan response"):
+            await scanner.scan(b"document")
+    finally:
+        server.close()
+        await server.wait_closed()
+
+
+@pytest.mark.asyncio
+async def test_clamav_scanner_rejects_empty_payload_without_network_call():
+    called = False
+
+    async def unexpected(host, port):
+        nonlocal called
+        called = True
+        raise AssertionError("network must not be called")
+
+    scanner = ClamAVScanner(host="127.0.0.1", connection_factory=unexpected)
+    with pytest.raises(ValueError, match="empty document"):
+        await scanner.scan(b"")
+    assert not called

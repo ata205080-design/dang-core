@@ -50,6 +50,20 @@ declare
     v_status text;
     v_job_status text;
     v_chunk_count integer;
+    v_bad_chunks jsonb := jsonb_build_array(
+        jsonb_build_object(
+            'ordinal', 0,
+            'content', 'Duplicate ordinal one',
+            'token_count', 3,
+            'embedding', jsonb_build_array(0.1, 0.2, 0.3, 0.4)
+        ),
+        jsonb_build_object(
+            'ordinal', 0,
+            'content', 'Duplicate ordinal two',
+            'token_count', 3,
+            'embedding', jsonb_build_array(0.2, 0.3, 0.4, 0.5)
+        )
+    );
     v_chunks jsonb := jsonb_build_array(
         jsonb_build_object(
             'ordinal', 0,
@@ -74,6 +88,26 @@ begin
     );
     if not v_heartbeat then
         raise exception 'Active worker lease heartbeat was rejected';
+    end if;
+
+    begin
+        perform public.replace_knowledge_document_chunks_from_worker(
+            v_job.job_id,
+            v_job.lease_token,
+            v_bad_chunks
+        );
+        raise exception 'Worker accepted duplicate chunk ordinals';
+    exception
+        when invalid_parameter_value then
+            null;
+    end;
+
+    select count(*)
+      into v_chunk_count
+      from public.knowledge_chunks chunk
+     where chunk.document_id = v_job.document_id;
+    if v_chunk_count <> 0 then
+        raise exception 'Invalid worker chunk replacement changed persisted chunks';
     end if;
 
     v_completed := public.replace_knowledge_document_chunks_from_worker(

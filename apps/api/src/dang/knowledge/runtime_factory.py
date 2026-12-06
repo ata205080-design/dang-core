@@ -9,8 +9,14 @@ from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.extractors import DocumentTextExtractor
 from dang.knowledge.google import GoogleGeminiEmbeddingProvider, GoogleGeminiLanguageDetector
 from dang.knowledge.ingestion import KnowledgeIngestionPipeline, TokenAwareChunker
-from dang.knowledge.ocr import OCRDocumentTextExtractor, TesseractPdfOCRProvider
+from dang.knowledge.ocr import (
+    OCRDocumentTextExtractor,
+    TesseractImageOCRProvider,
+    TesseractPdfOCRProvider,
+    validate_tesseract_languages,
+)
 from dang.knowledge.queue import SupabaseKnowledgeIngestionQueue
+from dang.knowledge.reranker import TEIReranker
 from dang.knowledge.retrieval import HybridKnowledgeSearch
 from dang.knowledge.runtime import KnowledgeRuntime
 from dang.knowledge.supabase_repository import SupabaseKnowledgeRepository
@@ -111,7 +117,7 @@ def build_knowledge_runtime(
         raise RuntimeError("DANG_CHUNK_OVERLAP_TOKENS must be smaller than DANG_CHUNK_TOKENS")
     max_upload_bytes = _integer_setting(
         "DANG_KNOWLEDGE_MAX_UPLOAD_BYTES",
-        10 * 1024 * 1024,
+        25 * 1024 * 1024,
         minimum=1024,
         maximum=100 * 1024 * 1024,
     )
@@ -123,7 +129,7 @@ def build_knowledge_runtime(
     )
     scanner_port = _integer_setting("DANG_CLAMAV_PORT", 3310, minimum=1, maximum=65535)
     scanner_timeout = float(os.getenv("DANG_CLAMAV_TIMEOUT_SECONDS", "15"))
-    ocr_timeout = float(os.getenv("DANG_OCR_TIMEOUT_SECONDS", "180"))
+    ocr_timeout = float(os.getenv("DANG_OCR_TIMEOUT_SECONDS", "300"))
     ocr_output_bytes = _integer_setting(
         "DANG_OCR_MAX_OUTPUT_BYTES",
         100 * 1024 * 1024,
@@ -131,13 +137,17 @@ def build_knowledge_runtime(
         maximum=500 * 1024 * 1024,
     )
     ocr_max_pages = _integer_setting(
-        "DANG_OCR_MAX_PAGES", 50, minimum=1, maximum=500
+        "DANG_OCR_MAX_PAGES", 100, minimum=1, maximum=500
     )
     ocr_dpi = _integer_setting("DANG_OCR_DPI", 200, minimum=100, maximum=300)
     ocr_engine = os.getenv("DANG_OCR_ENGINE", "ocrmypdf").strip().lower()
     ocr_languages = os.getenv("DANG_OCR_LANGUAGES", "").strip()
     if not ocr_languages:
         raise RuntimeError("DANG_OCR_LANGUAGES must not be empty")
+    validate_tesseract_languages(
+        os.getenv("DANG_TESSERACT_BIN", "tesseract").strip(),
+        ocr_languages,
+    )
 
     scanner = ClamAVScanner(
         host=clamav_host,
@@ -176,6 +186,14 @@ def build_knowledge_runtime(
         chunk_tokens=chunk_tokens,
         overlap_tokens=overlap_tokens,
     )
+    image_ocr = TesseractImageOCRProvider(
+        binary=os.getenv("DANG_TESSERACT_BIN", "tesseract").strip(),
+        languages=ocr_languages,
+        timeout_seconds=min(ocr_timeout, 60),
+        dpi=ocr_dpi,
+        max_output_bytes=min(ocr_output_bytes, 4 * 1024 * 1024),
+        max_input_bytes=max_upload_bytes,
+    )
     ingestion = KnowledgeIngestionPipeline(
         extractor=extractor,
         chunker=chunker,
@@ -184,12 +202,29 @@ def build_knowledge_runtime(
         embedding_dimensions=dimensions,
         malware_scanner=scanner,
         pdf_ocr=pdf_ocr,
+        image_ocr=image_ocr,
         language_detector=language_detector,
     )
+    reranker_url = os.getenv("DANG_RERANKER_URL", "").strip()
+    reranker = None
+    if reranker_url:
+        allow_insecure_reranker_http = (
+            os.getenv("DANG_RERANKER_ALLOW_INSECURE_HTTP", "false").strip().lower()
+            == "true"
+        )
+        reranker = TEIReranker(
+            base_url=reranker_url,
+            api_key=os.getenv("DANG_RERANKER_API_KEY", "").strip() or None,
+            allow_insecure_http=allow_insecure_reranker_http,
+            timeout_seconds=float(os.getenv("DANG_RERANKER_TIMEOUT_SECONDS", "30")),
+            max_candidates=_integer_setting(
+                "DANG_RERANKER_MAX_CANDIDATES", 200, minimum=1, maximum=200
+            ),
+        )
     search = HybridKnowledgeSearch(
         repository=repository,
         embeddings=embeddings,
-        reranker=None,
+        reranker=reranker,
         embedding_dimensions=dimensions,
     )
     queue = SupabaseKnowledgeIngestionQueue(supabase_client)

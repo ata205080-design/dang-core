@@ -38,6 +38,10 @@ class LanguageDetector(Protocol):
     async def detect(self, text: str) -> LanguageMetadata: ...
 
 
+class ImageOCRProcessor(Protocol):
+    async def extract(self, content: bytes, *, filename: str) -> str: ...
+
+
 class KnowledgeIngestionRepository(Protocol):
     async def replace_document_chunks(
         self, *, organization_id: UUID, document_id: UUID, chunks: Sequence[dict],
@@ -200,6 +204,7 @@ class KnowledgeIngestionPipeline:
         embeddings: DocumentEmbeddingProvider, repository: KnowledgeIngestionRepository,
         embedding_dimensions: int = 1024, malware_scanner: MalwareScanner | None = None,
         pdf_ocr: PDFOCRProcessor | None = None,
+        image_ocr: ImageOCRProcessor | None = None,
         language_detector: LanguageDetector | None = None,
     ) -> None:
         if embedding_dimensions < 1:
@@ -211,6 +216,7 @@ class KnowledgeIngestionPipeline:
         self._embedding_dimensions = embedding_dimensions
         self._malware_scanner = malware_scanner
         self._pdf_ocr = pdf_ocr
+        self._image_ocr = image_ocr
         self._language_detector = language_detector
 
     async def ingest(
@@ -226,15 +232,31 @@ class KnowledgeIngestionPipeline:
             raise ValueError("Worker ingestion must not use a user access token")
         if self._malware_scanner is not None:
             await self._malware_scanner.scan(content)
-        extraction_content = content
-        if filename.lower().endswith(".pdf") and self._pdf_ocr is not None:
-            extraction_content = await self._pdf_ocr.process(content)
-        text = await asyncio.to_thread(
-            self._extractor.extract,
-            content=extraction_content,
-            filename=filename,
-            content_type=content_type,
-        )
+        suffix = filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+        if suffix in {"jpg", "jpeg", "png"}:
+            if self._image_ocr is None:
+                raise ValueError("Image OCR is not configured")
+            accepted_types = {
+                "jpg": {"image/jpeg"},
+                "jpeg": {"image/jpeg"},
+                "png": {"image/png"},
+            }[suffix]
+            normalized_type = (content_type or "").split(";", 1)[0].strip().lower()
+            if normalized_type and normalized_type != "application/octet-stream" and normalized_type not in accepted_types:
+                raise ValueError("Image content type does not match its extension")
+            text = await self._image_ocr.extract(content, filename=filename)
+            if not text.strip() or len(text) > 20 * 1024 * 1024:
+                raise ValueError("Image OCR returned empty or oversized text")
+        else:
+            extraction_content = content
+            if suffix == "pdf" and self._pdf_ocr is not None:
+                extraction_content = await self._pdf_ocr.process(content)
+            text = await asyncio.to_thread(
+                self._extractor.extract,
+                content=extraction_content,
+                filename=filename,
+                content_type=content_type,
+            )
         # Detection is metadata-only: it must never translate or rewrite source content.
         language = await self._language_detector.detect(text) if self._language_detector else None
         chunks = self._chunker.split(text)

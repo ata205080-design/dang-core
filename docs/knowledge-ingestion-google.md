@@ -18,7 +18,7 @@ Document language detection is open-vocabulary. The model returns BCP-47 tags an
 
 Detection is metadata-only. It does not translate, summarize, transliterate, or rewrite the source. Long documents are sampled at the beginning, middle, and end for document-level language metadata; the `language_sampled` flag records this limitation. Chunk boundaries use tokenizer offsets and preserve combining marks, variation selectors, emoji modifiers, joiner sequences, and common Unicode sentence/paragraph boundaries.
 
-Text extraction from scanned PDFs still depends on the OCR engine and language packs installed on the server. `DANG_OCR_LANGUAGES` configures the installed OCR language packs; it is not a product language allowlist. Dynamic Gemini language detection begins after OCR has produced text; it cannot recover text that the configured OCR engine failed to recognize. Google Gemini supports native PDF document input, but that direct-document OCR/extraction fallback is not yet wired into this ingestion pipeline.
+Text extraction from scanned PDFs still depends on the OCR engine and language packs installed on the server. JPG/JPEG/PNG images use the bounded local Tesseract image OCR adapter, with the same installed language packs configured through `DANG_OCR_LANGUAGES`. This setting is an OCR-engine configuration, not a product language allowlist. Runtime startup now executes `tesseract --list-langs` with a 10-second timeout and fails closed if Tesseract is unavailable or any configured language pack is missing. This verifies installation, not OCR recognition quality for every script/font. Dynamic Gemini language detection begins after OCR has produced text; it cannot recover text that the configured OCR engine failed to recognize. Google Gemini supports native PDF document input, but that direct-document OCR/extraction fallback is not yet wired into this ingestion pipeline.
 
 ## Configuration
 
@@ -29,7 +29,9 @@ Set these server-side environment variables:
 - `DANG_GEMINI_EMBEDDING_MODEL=gemini-embedding-2`
 - `DANG_EMBEDDING_DIMENSIONS=1024`
 - `DANG_TOKENIZER_JSON` (local tokenizer JSON used only for chunk sizing/offsets; it is not an inference provider)
-- `DANG_OCR_LANGUAGES` (Tesseract/OCRmyPDF language-pack codes actually installed on the server; this does not limit Gemini's language detection after text extraction)
+- `DANG_OCR_LANGUAGES` (Tesseract/OCRmyPDF language-pack codes actually installed on the server; startup verifies these with Tesseract `--list-langs`; this does not limit Gemini's language detection after text extraction)
+- `DANG_KNOWLEDGE_MAX_UPLOAD_BYTES` (default 25 MiB; configurable up to 100 MiB) and `DANG_OCR_MAX_PAGES` (default 100; configurable up to 500). OCR pixel, expanded-size, and time limits remain enforced. `DANG_OCR_TIMEOUT_SECONDS` defaults to 300 seconds for PDF OCR.
+- Optional `DANG_RERANKER_URL` and `DANG_RERANKER_API_KEY` to enable the TEI reranker; HTTPS is required except explicitly trusted internal HTTP or loopback. The reranker is disabled when the URL is empty.
 - `DANG_CLAMAV_HOST` and the OCR settings required by the deployment
 - `DANG_KNOWLEDGE_WORKER_WEBHOOK_KEY` (at least 32 random characters)
 
@@ -44,6 +46,7 @@ Never put `GEMINI_API_KEY` or the worker key in browser code, source control, or
 5. The trusted worker claims jobs with `FOR UPDATE SKIP LOCKED`, uses expiring lease tokens and heartbeats, and reclaims expired leases. Old workers cannot commit after their lease token is replaced.
 6. ClamAV scans the file, the extractor/OCR produces text, Gemini detects language, Unicode-aware chunking runs, and Gemini Embedding 2 generates vectors.
 7. A single database RPC replaces all chunks and marks the document ready in one transaction. Any failure leaves the document non-ready and the queue records a retryable or terminal error.
+8. When `DANG_RERANKER_URL` is configured, the TEI reranker reorders the fused tenant-scoped candidates; an unavailable reranker degrades gracefully to the hybrid ranking.
 
 User-facing retrieval calls use the user's Supabase JWT. Worker-only RPCs are executable only by `service_role`; raw lease records are not readable by `authenticated` users.
 

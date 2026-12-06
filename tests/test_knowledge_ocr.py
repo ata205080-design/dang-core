@@ -7,6 +7,7 @@ from pypdf import PdfWriter
 from dang.knowledge.ocr import (
     OCRDocumentTextExtractor,
     OCRProviderUnavailableError,
+    TesseractImageOCRProvider,
     TesseractPdfOCRProvider,
 )
 
@@ -141,3 +142,66 @@ def test_tesseract_provider_reports_missing_binary_without_running_process(monke
     provider = TesseractPdfOCRProvider()
     with pytest.raises(OCRProviderUnavailableError, match="binary"):
         provider.extract_pdf_page(make_scanned_pdf(), 0, languages="eng")
+
+
+
+def make_png_image():
+    import fitz
+
+    pixmap = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 32, 32), 0)
+    pixmap.clear_with(255)
+    return pixmap.tobytes("png")
+
+
+@pytest.mark.asyncio
+async def test_tesseract_image_provider_decodes_png_and_invokes_cli_without_shell(monkeypatch):
+    observed = {}
+    monkeypatch.setattr("dang.knowledge.ocr.shutil.which", lambda _: "/usr/bin/tesseract")
+
+    def fake_run(args, **kwargs):
+        observed["args"] = args
+        observed["kwargs"] = kwargs
+        return SimpleNamespace(returncode=0, stdout="在庫管理 Stock".encode(), stderr=b"")
+
+    monkeypatch.setattr("dang.knowledge.ocr.subprocess.run", fake_run)
+    provider = TesseractImageOCRProvider(languages="eng+fas+jpn", dpi=150)
+    result = await provider.extract(make_png_image(), filename="inventory.png")
+
+    assert result == "在庫管理 Stock"
+    assert observed["args"] == [
+        "/usr/bin/tesseract", "stdin", "stdout", "-l", "eng+fas+jpn", "--psm", "3"
+    ]
+    assert observed["kwargs"]["input"].startswith(b"\x89PNG")
+    assert observed["kwargs"]["timeout"] == 45.0
+    assert "shell" not in observed["kwargs"]
+
+
+@pytest.mark.asyncio
+async def test_tesseract_image_provider_rejects_extension_and_malformed_bytes(monkeypatch):
+    provider = TesseractImageOCRProvider(languages="eng")
+    with pytest.raises(ValueError, match="extension"):
+        await provider.extract(b"not-an-image", filename="inventory.jpg")
+
+    monkeypatch.setattr("dang.knowledge.ocr.shutil.which", lambda _: "/usr/bin/tesseract")
+    monkeypatch.setattr(
+        "dang.knowledge.ocr.subprocess.run",
+        lambda *args, **kwargs: pytest.fail("Tesseract must not run for malformed image bytes"),
+    )
+    with pytest.raises(ValueError, match="malformed"):
+        await provider.extract(b"\x89PNG\r\n\x1a\ninvalid", filename="inventory.png")
+
+
+@pytest.mark.asyncio
+async def test_tesseract_image_provider_handles_missing_binary_and_empty_ocr(monkeypatch):
+    monkeypatch.setattr("dang.knowledge.ocr.shutil.which", lambda _: None)
+    provider = TesseractImageOCRProvider(languages="eng")
+    with pytest.raises(OCRProviderUnavailableError, match="binary"):
+        await provider.extract(make_png_image(), filename="inventory.png")
+
+    monkeypatch.setattr("dang.knowledge.ocr.shutil.which", lambda _: "/usr/bin/tesseract")
+    monkeypatch.setattr(
+        "dang.knowledge.ocr.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=b"  ", stderr=b""),
+    )
+    with pytest.raises(ValueError, match="no recognizable text"):
+        await provider.extract(make_png_image(), filename="inventory.png")
