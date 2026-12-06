@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -17,7 +17,7 @@ def retrieval_case(case_id: str) -> ReviewedGoldSetCase:
         relevant_chunk_ids=frozenset({uuid4()}),
         source_document_ids=frozenset({uuid4()}),
         reviewer="reviewer-01",
-        reviewed_at=datetime.now(timezone.utc),
+        reviewed_at=datetime.now(UTC),
     )
 
 
