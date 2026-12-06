@@ -51,7 +51,6 @@ jobs:
           pytest -q
           tests/test_knowledge_api.py
           tests/test_clamav_scanner.py
-          tests/test_clamav_scanner.py
           tests/test_knowledge_embedding_server.py
           tests/test_knowledge_embeddings.py
           tests/test_knowledge_evaluation.py
@@ -73,6 +72,7 @@ jobs:
           ruff check
           apps/api/src/dang/knowledge
           tests/test_knowledge_api.py
+          tests/test_clamav_scanner.py
           tests/test_knowledge_embedding_server.py
           tests/test_knowledge_embeddings.py
           tests/test_knowledge_evaluation.py
