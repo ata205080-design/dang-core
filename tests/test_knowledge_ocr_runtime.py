@@ -102,3 +102,19 @@ def test_tesseract_language_preflight_fails_when_binary_is_missing(monkeypatch):
 def test_tesseract_language_preflight_fails_on_invalid_language_code():
     with pytest.raises(RuntimeError, match="invalid Tesseract language codes"):
         validate_tesseract_languages("tesseract", "eng;fas")
+
+
+
+def test_tesseract_language_preflight_fails_closed_on_timeout(monkeypatch):
+    import subprocess
+
+    from dang.knowledge import ocr
+
+    monkeypatch.setattr(ocr.shutil, "which", lambda binary: "/usr/bin/tesseract")
+
+    def timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired(args[0], timeout=10)
+
+    monkeypatch.setattr(ocr.subprocess, "run", timeout)
+    with pytest.raises(RuntimeError, match="language-pack check failed"):
+        validate_tesseract_languages("tesseract", "eng")
