@@ -88,3 +88,15 @@ def test_rejects_missing_required_fields_and_invalid_uuids():
     invalid = record(organization_id="not-a-uuid")
     with pytest.raises(ValueError, match="Invalid typed field"):
         load_reviewed_gold_set_jsonl(line(invalid))
+
+
+def test_rejects_duplicate_json_object_keys():
+    valid = line(record())
+    duplicated = valid[:-1] + ',"approved":false}'
+    with pytest.raises(ValueError, match="Duplicate JSON field: approved"):
+        load_reviewed_gold_set_jsonl(duplicated)
+
+
+def test_rejects_unknown_fields_to_catch_schema_typos():
+    with pytest.raises(ValueError, match="unexpected fields: languge"):
+        load_reviewed_gold_set_jsonl(line(record(languge="fa")))
