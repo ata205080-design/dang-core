@@ -100,7 +100,7 @@ class AnswerQualityEvaluator:
             if retrieval.organization_id != reviewed.organization_id:
                 raise ValueError(f"Reviewed evaluation bundle has mismatched business ID: {case_id}")
             if not isinstance(observed.answer_text, str):
-                raise ValueError(f"Generated answer must be text: {case_id}")
+                raise TypeError(f"Generated answer must be text: {case_id}")
 
             judgement = await judge.judge(
                 query=retrieval.query,
@@ -111,7 +111,7 @@ class AnswerQualityEvaluator:
             if judgement.predicted_answerability not in {"answerable", "unanswerable"}:
                 raise ValueError(f"Judge returned invalid answerability for case: {case_id}")
             if not isinstance(judgement.abstained, bool):
-                raise ValueError(f"Judge returned invalid abstention flag for case: {case_id}")
+                raise TypeError(f"Judge returned invalid abstention flag for case: {case_id}")
             if (
                 isinstance(judgement.unsupported_claim_count, bool)
                 or not isinstance(judgement.unsupported_claim_count, int)
