@@ -129,10 +129,11 @@ At the reviewed baseline SHA:
 - RAG-scoped Ruff: passed;
 - repository-wide Ruff: has an unrelated existing import-order failure in `tests/test_cloudflare_assembly.py`.
 
-Latest RAG ingestion/security branch evidence (PR #28 head `0e4c19a0834242778b293078d7e3b9f7c653ffa5`):
-- RAG Quality run #85: **105 passed**; RAG Ruff passed.
+Latest RAG ingestion/security branch evidence (PR #28 head `4ec57898c47fdd1e386b5a5bd0b0f613881c699c`):
+- RAG Quality run #86: **106 passed**; RAG-scoped Ruff passed.
 - The isolated PostgreSQL workflow deliberately granted `ALL PRIVILEGES` to `authenticated` on both knowledge tables to reproduce the live legacy ACL, then applied the new privilege-hardening migration. The dedicated regression SQL test passed, confirming `anon` and `authenticated` do not retain `TRUNCATE`, `REFERENCES`, or `TRIGGER` on either knowledge table.
-- Repository Python Quality run #5510: **519 tests passed**; repository-wide Ruff failed only on the existing unrelated `I001` at `tests/test_cloudflare_assembly.py:1:1`.
+- Added a regression test that runtime construction fails closed when `DANG_CLAMAV_HOST` is absent, preventing ingestion startup without the mandatory malware scanner.
+- Repository Python Quality run #5511: **520 tests passed**; repository-wide Ruff failed only on the existing unrelated `I001` at `tests/test_cloudflare_assembly.py:1:1`.
 
 These results are CI evidence only. Disposable-schema SQL tests do not establish that the real DANG database has the required schema or migration history.
 
