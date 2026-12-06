@@ -453,6 +453,11 @@ async def test_dispatcher_enforces_harness_sandbox_provider_allowlist(setup):
     assert result.error_code == "SANDBOX_REQUEST_REJECTED"
     assert executor.calls == 0
 
+    dispatcher._sandbox = ToolExecutionSandbox()
+    retried = await dispatcher.dispatch(request, context)
+    assert retried.status == ExecutionStatus.SUCCEEDED
+    assert executor.calls == 1
+
 
 @pytest.mark.asyncio
 async def test_durable_acceptance_enforces_sandbox_before_ledger_write(setup):
