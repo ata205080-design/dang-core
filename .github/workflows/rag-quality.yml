@@ -50,6 +50,8 @@ jobs:
         run: >-
           pytest -q
           tests/test_knowledge_api.py
+          tests/test_clamav_scanner.py
+          tests/test_clamav_scanner.py
           tests/test_knowledge_embedding_server.py
           tests/test_knowledge_embeddings.py
           tests/test_knowledge_evaluation.py
