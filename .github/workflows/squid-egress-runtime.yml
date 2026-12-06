@@ -25,6 +25,7 @@ jobs:
       PROXY_URL: http://127.0.0.1:3128
       ALLOWED_TEST_FQDN: example.com
       BLOCKED_TEST_FQDN: example.net
+      SQUID_CONTAINER_NAME: dang-squid-test
     steps:
       - name: Record runner and Docker environment
         run: |
@@ -52,7 +53,7 @@ jobs:
             --publish 127.0.0.1:3128:3128 \
             --volume "$GITHUB_WORKSPACE/deploy/egress-proxy/squid.conf:/etc/squid/squid.conf:ro" \
             --volume "$RUNNER_TEMP/allowed_domains.txt:/etc/squid/allowed_domains.txt:ro" \
-                        "$SQUID_IMAGE" -N -d1 -f /etc/squid/squid.conf
+            "$SQUID_IMAGE"
 
       - name: Wait for proxy readiness
         run: |
