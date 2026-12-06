@@ -893,8 +893,8 @@ async def test_core_emits_metadata_events_and_bounds_conversation_context():
         harness_observer=observer,
         harness_context_manager=HarnessContextManager(
             max_knowledge_chars=100,
-            max_conversation_chars=8,
-            max_total_chars=108,
+            max_conversation_chars=7,
+            max_total_chars=107,
         ),
     )
 
