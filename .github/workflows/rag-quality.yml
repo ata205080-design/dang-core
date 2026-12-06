@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - "feature/dang-rag-image-ocr-reranker"
 
 permissions:
   contents: read
@@ -75,6 +76,7 @@ jobs:
           tests/test_knowledge_embedding_server.py
           tests/test_knowledge_embeddings.py
           tests/test_knowledge_evaluation.py
+          tests/test_knowledge_evaluation_dataset.py
           tests/test_knowledge_google.py
           tests/test_knowledge_ingestion.py
           tests/test_knowledge_ocr.py
