@@ -5,6 +5,7 @@ import pytest
 
 from dang.core.agent import AgentCore
 from dang.core.harness import HarnessPolicy, HarnessState
+from dang.core.harness_runtime import HarnessContextManager, HarnessEventType
 from dang.guardrails.engine import GuardedStep, GuardrailDecision
 from dang.knowledge.contracts import KnowledgeHit, KnowledgeSearchResult
 from dang.planner.planner import ArgumentBinding, ExecutionPlan, PlannedStep
@@ -859,3 +860,60 @@ async def test_core_marks_missing_tool_rejected_in_harness():
     assert result.error_code == "TOOL_DEFINITION_MISSING"
     assert result.harness_snapshot.state == HarnessState.REJECTED
     assert result.harness_snapshot.last_error_code == "TOOL_DEFINITION_MISSING"
+
+
+@pytest.mark.asyncio
+async def test_core_emits_metadata_events_and_bounds_conversation_context():
+    definition = make_tool()
+    plan = make_plan(definition)
+    context = make_context()
+    dispatcher = DispatcherFake([
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.SUCCEEDED,
+            result={"employee_id": "E-1"},
+        )
+    ])
+
+    class EventCollector:
+        def __init__(self):
+            self.events = []
+
+        def emit(self, event):
+            self.events.append(event)
+
+    observer = EventCollector()
+    planner = PlannerFake(plan)
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=planner,
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+        harness_observer=observer,
+        harness_context_manager=HarnessContextManager(
+            max_knowledge_chars=100,
+            max_conversation_chars=8,
+            max_total_chars=108,
+        ),
+    )
+
+    result = await core.handle(
+        user_request="Find employee E-1",
+        context=context,
+        language="en",
+        conversation_context="old\\nrecent-message",
+    )
+
+    assert result.status == "completed"
+    assert planner.calls[0]["conversation_context"] == "message"
+    event_types = [event.event_type for event in observer.events]
+    assert event_types == [
+        HarnessEventType.RUN_STARTED,
+        HarnessEventType.PLAN_READY,
+        HarnessEventType.TOOL_STARTED,
+        HarnessEventType.TOOL_FINISHED,
+        HarnessEventType.RUN_FINISHED,
+    ]
+    assert all(event.run_id == context.request_id for event in observer.events)
+    assert all(not hasattr(event, "prompt") for event in observer.events)
