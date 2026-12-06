@@ -52,7 +52,7 @@ jobs:
             --publish 127.0.0.1:3128:3128 \
             --volume "$GITHUB_WORKSPACE/deploy/egress-proxy/squid.conf:/etc/squid/squid.conf:ro" \
             --volume "$RUNNER_TEMP/allowed_domains.txt:/etc/squid/allowed_domains.txt:ro" \
-            --entrypoint squid \
+            --entrypoint /usr/sbin/squid \
             "$SQUID_IMAGE" -N -d1 -f /etc/squid/squid.conf
 
       - name: Wait for proxy readiness
