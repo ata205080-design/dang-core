@@ -105,7 +105,7 @@ expect_proxy_403 connect "unapproved FQDN" curl --silent --show-error --fail \
   --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" --noproxy "" \
   "https://$BLOCKED_TEST_FQDN/"
 
-echo "[5/8] Verify IP-literal metadata destination is denied"
+echo "[5/7] Verify IP-literal metadata destination is denied"
 expect_proxy_403 connect "metadata IP literal" curl --silent --show-error --fail \
   --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" --noproxy "" \
   "https://169.254.169.254/"
@@ -113,12 +113,12 @@ expect_proxy_403 connect "IPv4-mapped metadata address" curl --silent --show-err
   --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" --noproxy "" \
   "https://[::ffff:169.254.169.254]/"
 
-echo "[6/8] Verify non-HTTPS URL is denied"
+echo "[6/7] Verify non-HTTPS URL is denied"
 expect_proxy_403 http "plain HTTP URL" curl --silent --show-error --fail \
   --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" --noproxy "" \
   "http://$ALLOWED_TEST_FQDN/"
 
-echo "[7/8] Verify CONNECT to a non-443 port is denied"
+echo "[7/7] Verify CONNECT to a non-443 port is denied"
 expect_proxy_403 connect "non-443 CONNECT" curl --silent --show-error --fail \
   --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" --noproxy "" \
   "https://$ALLOWED_TEST_FQDN:444/"
