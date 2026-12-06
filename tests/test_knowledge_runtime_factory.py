@@ -88,4 +88,5 @@ def test_runtime_wires_optional_reranker_and_image_ocr(monkeypatch):
     assert runtime.ingestion._image_ocr.kwargs["languages"] == "eng+fas+ara"
     assert runtime.ingestion._image_ocr.kwargs["max_input_bytes"] == 25 * 1024 * 1024
     assert runtime.ingestion._pdf_ocr.kwargs["max_pages"] == 100
+    assert runtime.ingestion._pdf_ocr.kwargs["timeout_seconds"] == 300
     assert runtime.worker.kwargs["max_file_bytes"] == 25 * 1024 * 1024
