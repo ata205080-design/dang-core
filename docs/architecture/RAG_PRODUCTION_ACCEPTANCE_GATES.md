@@ -112,7 +112,7 @@ A RAG-only additive migration `20261206120000_dang_knowledge_table_privilege_har
 
 ## Current known CI evidence
 
-Latest RAG branch evidence (PR #31 head `09c75ab8f4b372dc647f20db7878391dd18b0b3f`):
+Latest linked-evaluation branch evidence (PR #31 head `09c75ab8f4b372dc647f20db7878391dd18b0b3f`):
 - RAG Quality run #79: **139 passed**;
 - RAG-scoped Ruff: passed;
 - disposable PostgreSQL bootstrap and all RAG migration/SQL checks: passed, including tenant isolation, ingestion queue and worker fencing, ingestion status, private Storage RLS, multilingual lexical normalization, RPC grants, and JPEG/PNG MIME support;
@@ -125,6 +125,11 @@ At the reviewed baseline SHA:
 - repository Python suite: 519 passed;
 - RAG-scoped Ruff: passed;
 - repository-wide Ruff: has an unrelated existing import-order failure in `tests/test_cloudflare_assembly.py`.
+
+Latest RAG ingestion/security branch evidence (PR #28 head `0e4c19a0834242778b293078d7e3b9f7c653ffa5`):
+- RAG Quality run #85: **105 passed**; RAG Ruff passed.
+- The isolated PostgreSQL workflow deliberately granted `ALL PRIVILEGES` to `authenticated` on both knowledge tables to reproduce the live legacy ACL, then applied the new privilege-hardening migration. The dedicated regression SQL test passed, confirming `anon` and `authenticated` do not retain `TRUNCATE`, `REFERENCES`, or `TRIGGER` on either knowledge table.
+- Repository Python Quality run #5510: **519 tests passed**; repository-wide Ruff failed only on the existing unrelated `I001` at `tests/test_cloudflare_assembly.py:1:1`.
 
 These results are CI evidence only. Disposable-schema SQL tests do not establish that the real DANG database has the required schema or migration history.
 
