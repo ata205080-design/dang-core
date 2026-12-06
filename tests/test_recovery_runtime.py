@@ -172,7 +172,7 @@ class RunningStepSupabaseClientFake:
                 "outcome": "acquired",
                 "worker_id": payload["p_worker_id"],
                 "lease_token": str(self.lease_token),
-                "expires_at": "2026-11-26T20:00:00+00:00",
+                "expires_at": (datetime.now(UTC) + timedelta(seconds=60)).isoformat(),
             }
         if function_name == "get_agent_run_resume_state":
             return {"steps": [self.step]}
