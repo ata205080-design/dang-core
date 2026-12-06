@@ -80,6 +80,21 @@ The repository/CI portion was rechecked after the follow-up hardening commits.
 
 These CI results verify the repository's existing tests and disposable feature-migration chain. They do **not** establish recovery of the seven baseline SQL files, reconcile the manifest's `project_ref`, or prove the canonical Supabase migration ledger.
 
+## Baseline target guard hardening — Commit 08760eb33fb1ab8752741f880814b93b1b77a7d8
+
+To prevent a future source-recovery bundle from being silently attributed to the wrong Supabase project:
+
+- `migration_baseline.py` now accepts `--expected-project-ref` and compares it with the manifest's declared `project_ref`.
+- The Python Quality workflow supplies the designated primary project ref `iljeopryjyrngdyzifgz` to the baseline report step.
+- Unit tests cover strict rejection and non-strict diagnostic reporting when the manifest points at another project.
+- The report-only CI step remains non-strict so ordinary code-quality tests can complete; a strict baseline invocation still exits non-zero while the mismatch or missing source bodies remain unresolved.
+
+Validation for commit `08760eb33fb1ab8752741f880814b93b1b77a7d8`:
+- Python Quality push run #5624: success, 66/66 steps.
+- Squid Egress Proxy Runtime run #2954: success, 12/12 steps.
+
+This is a guardrail improvement, not a database-baseline pass. The manifest still declares `xxcofgrqofonjqrckkze`, the seven original SQL bodies remain absent from accessible repository history, and Supabase read access remains denied. The strict 5% database gate therefore remains BLOCKED.
+
 ## Exit condition for the database-baseline gate
 
 The database-baseline gate can pass only after both are established:
