@@ -108,7 +108,7 @@ Required automated and staging evidence:
 - deletion and re-ingestion do not leave stale chunks or embeddings.
 
 
-A RAG-only additive migration `20261206120000_dang_knowledge_table_privilege_hardening.sql` now revokes those three non-row-scoped privileges from `PUBLIC`, `anon`, and `authenticated`. A dedicated SQL regression test checks both application roles, and the RAG workflow simulates the legacy broad grant before applying the migration. CI is running; until it passes and the migration is applied through a reviewed release path, treat this as a confirmed live-database security finding, not a resolved production issue.
+A RAG-only additive migration `20261206120000_dang_knowledge_table_privilege_hardening.sql` now revokes those three non-row-scoped privileges from `PUBLIC`, `anon`, and `authenticated`. A separate read-only inventory found `authenticated` also has `TRUNCATE` on 12 other public tables (14 public tables total including the two knowledge tables). Those non-RAG tables are explicitly outside this RAG-only patch and require a separate platform-wide security review; do not broaden this migration to them. A dedicated SQL regression test checks both application roles, and the RAG workflow simulates the legacy broad grant before applying the migration. CI is running; until it passes and the migration is applied through a reviewed release path, treat this as a confirmed live-database security finding, not a resolved production issue.
 
 ## Current known CI evidence
 
