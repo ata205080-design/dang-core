@@ -66,6 +66,20 @@ A read request to Supabase project `iljeopryjyrngdyzifgz` returned a permission 
 | Exact original bytes/provenance recovered for all seven files | BLOCKED |
 | Disposable database replay of canonical baseline completed | BLOCKED |
 
+## Revalidation on 2026-12-06 — Commit 67922327785d5ef5f331fdb77dd749c9eeb8c0c3
+
+The repository/CI portion was rechecked after the follow-up hardening commits.
+
+- Current branch HEAD at revalidation: `67922327785d5ef5f331fdb77dd749c9eeb8c0c3`.
+- Python Quality run #5617 completed successfully: 66/66 steps; no failed steps.
+- Squid Egress Proxy Runtime run #2946 completed successfully: 12/12 steps; no failed steps.
+- The PR remains open, Draft, and unmerged.
+- GitHub commit history was queried by each of the seven exact migration paths under `supabase/migrations/`; all seven returned zero commits. This adds path-history evidence that the files were not merely deleted from the currently inspected refs.
+- The seven migration source bodies remain unavailable in the accessible repository history.
+- A fresh read-only request to the designated Supabase project `iljeopryjyrngdyzifgz` again returned connector permission denied. The live migration ledger and schema therefore remain unverified.
+
+These CI results verify the repository's existing tests and disposable feature-migration chain. They do **not** establish recovery of the seven baseline SQL files, reconcile the manifest's `project_ref`, or prove the canonical Supabase migration ledger.
+
 ## Exit condition for the database-baseline gate
 
 The database-baseline gate can pass only after both are established:
