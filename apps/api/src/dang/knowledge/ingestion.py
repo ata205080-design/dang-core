@@ -42,10 +42,6 @@ class ImageOCRProcessor(Protocol):
     async def extract(self, content: bytes, *, filename: str) -> str: ...
 
 
-class ImageOCRProcessor(Protocol):
-    async def extract(self, content: bytes, *, filename: str) -> str: ...
-
-
 class KnowledgeIngestionRepository(Protocol):
     async def replace_document_chunks(
         self, *, organization_id: UUID, document_id: UUID, chunks: Sequence[dict],
