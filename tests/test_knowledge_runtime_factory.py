@@ -75,7 +75,7 @@ def test_runtime_wires_optional_reranker_and_image_ocr(monkeypatch):
     monkeypatch.setattr(runtime_factory, "GoogleGeminiEmbeddingProvider", FakeComponent)
     monkeypatch.setattr(runtime_factory, "GoogleGeminiLanguageDetector", FakeComponent)
     monkeypatch.setattr(runtime_factory, "SupabaseKnowledgeRepository", lambda client: FakeRepository())
-    monkeypatch.setattr(runtime_factory, "OCRmyPDFProcessor", lambda **kwargs: object())
+    monkeypatch.setattr(runtime_factory, "OCRmyPDFProcessor", FakeComponent)
     monkeypatch.setattr(runtime_factory, "TesseractImageOCRProvider", FakeComponent)
     monkeypatch.setattr(runtime_factory, "TEIReranker", FakeComponent)
     monkeypatch.setattr(runtime_factory, "SupabaseKnowledgeIngestionQueue", lambda client: FakeQueue())
@@ -86,3 +86,6 @@ def test_runtime_wires_optional_reranker_and_image_ocr(monkeypatch):
     assert runtime.search._reranker.kwargs["base_url"] == "https://reranker.internal"
     assert runtime.search._reranker.kwargs["api_key"] == "test-reranker-key"
     assert runtime.ingestion._image_ocr.kwargs["languages"] == "eng+fas+ara"
+    assert runtime.ingestion._image_ocr.kwargs["max_input_bytes"] == 25 * 1024 * 1024
+    assert runtime.ingestion._pdf_ocr.kwargs["max_pages"] == 100
+    assert runtime.worker.kwargs["max_file_bytes"] == 25 * 1024 * 1024
