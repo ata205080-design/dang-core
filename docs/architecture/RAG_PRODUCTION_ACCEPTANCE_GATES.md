@@ -6,7 +6,7 @@ Scope: RAG only. This document does not authorize deployment, production migrati
 
 ## Gate 1 — Reproducible database baseline
 
-**Blocked.** The seven canonical historical migrations listed below were not found in the reviewed Git branches or their path-specific GitHub commit histories:
+**Blocked.** The live DANG Supabase migration ledger contains exactly the seven canonical historical versions listed below, but the exact SQL source files are absent from the reviewed repository branch (39 migration directory entries were inspected):
 
 - `20261116100312_dang_initial_private_schema.sql`
 - `20261116100324_dang_security_and_fk_index_hardening.sql`
@@ -30,7 +30,28 @@ Required evidence before any production migration:
 
 ## Gate 2 — Runtime integration
 
-**Not verified.** CI and unit tests do not prove a live Gemini/embedding provider, Supabase Storage, queue worker, or retrieval RPC works end-to-end.
+**Blocked by live database prerequisites; runtime is not deployed or verified.** A read-only inspection of the connected DANG Supabase project on 2026-12-06 confirmed:
+
+- Project status: ACTIVE_HEALTHY; PostgreSQL 17.11.
+- Applied migration ledger: exactly the seven baseline versions listed in Gate 1; none of the later RAG ingestion/queue/storage migrations is recorded as applied.
+- `public.knowledge_documents` and `public.knowledge_chunks` exist, with RLS enabled and eight policies across the two tables.
+- No `dang-knowledge` Storage bucket exists.
+- No knowledge ingestion queue/job table exists.
+- The current ingestion RPCs `create_knowledge_document`, `search_knowledge_chunks_v2`, and `claim_knowledge_ingestion_jobs` are absent. The database exposes only the earlier `search_knowledge_chunks` retrieval function among the checked knowledge RPCs.
+- The inspected knowledge document/chunk tables currently report zero rows.
+
+This is read-only catalog evidence, not an end-to-end upload, OCR, embedding, queue-worker, or retrieval test. It confirms the current RAG application branch is ahead of the live database schema. Do not apply the later RAG migrations until the exact seven baseline source files are recovered and the complete ordered chain has been replayed and reviewed in disposable and staging environments.
+
+Record a reproducible staging run only after those prerequisites are met, including:
+- provider/model identifiers and configuration (never secrets);
+- upload object ID, document ID, tenant/business ID, and ingestion job ID;
+- OCR/extraction, chunk, embedding, and persistence outcomes;
+- dense, lexical, and fused retrieval outcomes;
+- user-token authorization path;
+- latency, retry, timeout, and degraded-mode behavior;
+- cleanup and deletion behavior.
+
+Use a disposable non-production project and synthetic or approved test documents only.
 
 Record a reproducible staging run with:
 - provider/model identifiers and configuration (never secrets);
