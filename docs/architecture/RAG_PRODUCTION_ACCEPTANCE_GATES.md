@@ -18,6 +18,8 @@ Scope: RAG only. This document does not authorize deployment, production migrati
 
 Do not recreate these under their original timestamps or infer their contents from archive SQL. Recovery must come from an authoritative source (original developer checkout, trusted backup, or verified release artifact). If unrecoverable, design a separately versioned baseline with an explicit schema contract and independent security review; do not silently rewrite history.
 
+A further read-only sweep on 2026-12-06 enumerated all 36 branch heads returned by the repository branches API and recursively inspected each branch tree for the seven exact filenames above. No matching path was present on any branch head; all returned trees were complete (not truncated). This extends the negative search across every currently advertised branch tip, but does not prove that no deleted/unreferenced Git object, external backup, or original developer workstation contains the source.
+
 An additional recovery sweep on 2026-12-06 inspected the connected Library and a 2026-12-01 repository ZIP snapshot, plus the repository's advertised branches. The ZIP contains the later feature migrations and baseline-recovery reports, but not the seven exact historical SQL bodies. The Library's `DANG_POSTGRES17_BASELINE_BUILD_PACKAGE.md` is explicitly draft/non-executable; its historical `dang.*` SQL drafts are a different schema generation and are not accepted as canonical recovery sources. Earlier Phase 211/215/216/217 reports document the same provenance boundary. No archive SQL was copied or executed.
 
 Required evidence before any production migration:
