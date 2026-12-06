@@ -164,7 +164,7 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_resource_adapters.sql
       - name: Report canonical baseline migration source status
         if: always()
-        run: python scripts/check_migration_baseline.py --expected-project-ref xxcofgrqofonjqrckkze
+        run: python scripts/check_migration_baseline.py --strict --expected-project-ref xxcofgrqofonjqrckkze
 
 
 
