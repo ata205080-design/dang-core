@@ -8,9 +8,16 @@ from pathlib import Path
 _MIGRATION_FILENAME = re.compile(r"(?P<version>[0-9]{14})_(?P<name>[a-z0-9_]+)\.sql\Z")
 
 
-def load_baseline_manifest(repo_root: Path) -> tuple[tuple[str, str], ...]:
+def _load_manifest(repo_root: Path) -> dict[str, object]:
     manifest_path = repo_root / "docs/database/baseline-migrations.json"
     payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise TypeError("Baseline migration manifest must be a JSON object")
+    return payload
+
+
+def load_baseline_manifest(repo_root: Path) -> tuple[tuple[str, str], ...]:
+    payload = _load_manifest(repo_root)
     entries = payload.get("applied_baseline")
     if not isinstance(entries, list) or not entries:
         raise ValueError("Baseline migration manifest must contain applied_baseline entries")
@@ -34,9 +41,7 @@ def load_baseline_manifest(repo_root: Path) -> tuple[tuple[str, str], ...]:
 
 
 def load_manifest_project_ref(repo_root: Path) -> str | None:
-    manifest_path = repo_root / "docs/database/baseline-migrations.json"
-    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
-    project_ref = payload.get("project_ref")
+    project_ref = _load_manifest(repo_root).get("project_ref")
     if project_ref is not None and (
         not isinstance(project_ref, str) or not project_ref.strip()
     ):
@@ -45,7 +50,7 @@ def load_manifest_project_ref(repo_root: Path) -> str | None:
 
 
 def _has_tracked_source(path: Path) -> bool:
-    """A placeholder or empty SQL file is not an authoritative migration source."""
+    """Reject missing and zero-byte migration source files."""
     return path.is_file() and path.stat().st_size > 0
 
 
@@ -83,10 +88,26 @@ def migration_source_inventory(repo_root: Path) -> tuple[tuple[str, str], ...]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Verify source files for applied canonical DANG baseline migrations")
-    parser.add_argument("--strict", action="store_true", help="Exit non-zero if any applied baseline source is missing or the project target mismatches")
-    parser.add_argument("--expected-project-ref", help="Expected Supabase project ref for this baseline manifest")
-    parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[5])
+    parser = argparse.ArgumentParser(
+        description="Verify source files for applied canonical DANG baseline migrations"
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help=(
+            "Exit non-zero if a baseline source is missing, the project target mismatches, "
+            "or a reconstructed baseline has not passed clean replay"
+        ),
+    )
+    parser.add_argument(
+        "--expected-project-ref",
+        help="Expected Supabase project ref for this baseline manifest",
+    )
+    parser.add_argument(
+        "--repo-root",
+        type=Path,
+        default=Path(__file__).resolve().parents[5],
+    )
     args = parser.parse_args()
 
     try:
@@ -99,7 +120,7 @@ def main() -> int:
     if args.expected_project_ref:
         try:
             actual_project_ref = load_manifest_project_ref(args.repo_root)
-        except (FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
+        except (FileNotFoundError, ValueError, TypeError, json.JSONDecodeError) as exc:
             print(f"BLOCKED: cannot verify baseline manifest project_ref: {exc}")
             return 1 if args.strict else 0
         if actual_project_ref != args.expected_project_ref:
@@ -116,10 +137,35 @@ def main() -> int:
         print("BLOCKED: applied canonical baseline migration sources are missing:")
         for version, name in missing:
             print(f"  - {version}_{name}.sql")
-        print("Do not apply feature migrations to the canonical database until exact sources are recovered.")
+        print("Do not treat the baseline as rebuildable until every source file is present.")
         return 1 if args.strict else 0
 
-    print("Verified: every applied canonical baseline migration has a tracked SQL source.")
+    try:
+        manifest = _load_manifest(args.repo_root)
+    except (FileNotFoundError, TypeError, json.JSONDecodeError) as exc:
+        print(f"BLOCKED: cannot read baseline source provenance: {exc}")
+        return 1 if args.strict else 0
+
+    provenance = manifest.get("source_provenance")
+    replay_verified = manifest.get("replay_verified") is True
+
+    if provenance == "reconstructed_from_live_schema":
+        print(
+            "Source provenance: reconstructed from the canonical DANG live catalog; "
+            "not the original historical SQL byte stream."
+        )
+        if not replay_verified:
+            print(
+                "BLOCKED: reconstructed baseline files have not yet passed the clean "
+                "PostgreSQL replay gate."
+            )
+            return 1 if args.strict else 0
+        print("Verified: reconstructed baseline clean replay is recorded as passing.")
+    elif provenance != "original_recovered":
+        print(f"BLOCKED: unsupported or missing baseline source provenance: {provenance!r}.")
+        return 1 if args.strict else 0
+
+    print("Verified: all seven applied baseline versions have tracked SQL source files.")
     return 0
 
 
