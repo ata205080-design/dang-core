@@ -7,9 +7,9 @@ import subprocess
 import time
 from typing import Protocol
 
-from pypdf import PdfReader
-
 from dang.knowledge.extractors import DocumentTextExtractor
+
+from pypdf import PdfReader
 
 
 def validate_tesseract_languages(binary: str, languages: str) -> tuple[str, ...]:
