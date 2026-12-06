@@ -69,7 +69,7 @@ def test_rejects_duplicate_case_ids_and_duplicate_relevance_ids():
             first["relevant_chunk_ids"][0],
         ]
     )
-    with pytest.raises(ValueError, match="duplicate UUID"):
+    with pytest.raises(ValueError, match="line 1: relevant_chunk_ids must not contain duplicate UUIDs"):
         load_reviewed_gold_set_jsonl(line(duplicated))
 
 
