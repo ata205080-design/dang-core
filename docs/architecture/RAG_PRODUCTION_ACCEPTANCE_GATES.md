@@ -1,7 +1,7 @@
 # DANG RAG Production Acceptance Gates
 
 Status: **Not yet production-approved**  
-Baseline: `feature/dang-rag-image-ocr-reranker` at `62ebfde64f07630e610918c9d2d97a7ec0afa9b5`  
+Last reconciled: 2026-12-06; RAG implementation evidence is tracked on PR #28 head `0e4c19a0834242778b293078d7e3b9f7c653ffa5`  
 Scope: RAG only. This document does not authorize deployment, production migrations, or changes to voice, UI, authentication, ABAC, guardrails, billing, or agent orchestration.
 
 ## Gate 1 — Reproducible database baseline
@@ -18,6 +18,8 @@ Scope: RAG only. This document does not authorize deployment, production migrati
 
 Do not recreate these under their original timestamps or infer their contents from archive SQL. Recovery must come from an authoritative source (original developer checkout, trusted backup, or verified release artifact). If unrecoverable, design a separately versioned baseline with an explicit schema contract and independent security review; do not silently rewrite history.
 
+An additional recovery sweep on 2026-12-06 inspected the connected Library and a 2026-12-01 repository ZIP snapshot, plus the repository's advertised branches. The ZIP contains the later feature migrations and baseline-recovery reports, but not the seven exact historical SQL bodies. The Library's `DANG_POSTGRES17_BASELINE_BUILD_PACKAGE.md` is explicitly draft/non-executable; its historical `dang.*` SQL drafts are a different schema generation and are not accepted as canonical recovery sources. Earlier Phase 211/215/216/217 reports document the same provenance boundary. No archive SQL was copied or executed.
+
 Required evidence before any production migration:
 - complete ordered migration inventory and checksums;
 - fresh disposable PostgreSQL install from zero;
@@ -33,13 +35,14 @@ Required evidence before any production migration:
 **Blocked by live database prerequisites; runtime is not deployed or verified.** A read-only inspection of the connected DANG Supabase project on 2026-12-06 confirmed:
 
 - Project status: ACTIVE_HEALTHY; PostgreSQL 17.11.
-- Applied migration ledger: exactly the seven baseline versions listed in Gate 1; none of these nine later RAG migrations is recorded as applied:
+- Applied migration ledger: exactly the seven baseline versions listed in Gate 1; none of these ten later RAG migrations is recorded as applied:
   - `20261126260000_dang_knowledge_persistence_and_retrieval.sql`
   - `20261126265000_dang_knowledge_rpc_contracts.sql`
   - `20261126266000_dang_knowledge_ingestion_queue.sql`
   - `20261126267000_dang_private_knowledge_storage.sql`
   - `20261126268000_dang_knowledge_worker_completion.sql`
   - `20261126269000_dang_knowledge_ingestion_status.sql`
+  - `20261126270000_dang_multilingual_lexical_normalization.sql`
   - `20261128125959_dang_knowledge_ingestion_completion.sql`
   - `20261206110000_dang_knowledge_image_mime_support.sql`
   - `20261206120000_dang_knowledge_table_privilege_hardening.sql`
@@ -108,7 +111,7 @@ Required automated and staging evidence:
 - deletion and re-ingestion do not leave stale chunks or embeddings.
 
 
-A RAG-only additive migration `20261206120000_dang_knowledge_table_privilege_hardening.sql` now revokes those three non-row-scoped privileges from `PUBLIC`, `anon`, and `authenticated`. A separate read-only inventory found `authenticated` also has `TRUNCATE` on 12 other public tables (14 public tables total including the two knowledge tables). Those non-RAG tables are explicitly outside this RAG-only patch and require a separate platform-wide security review; do not broaden this migration to them. A dedicated SQL regression test checks both application roles, and the RAG workflow simulates the legacy broad grant before applying the migration. CI is running; until it passes and the migration is applied through a reviewed release path, treat this as a confirmed live-database security finding, not a resolved production issue.
+A RAG-only additive migration `20261206120000_dang_knowledge_table_privilege_hardening.sql` now revokes those three non-row-scoped privileges from `PUBLIC`, `anon`, and `authenticated`. A separate read-only inventory found `authenticated` also has `TRUNCATE` on 12 other public tables (14 public tables total including the two knowledge tables). Those non-RAG tables are explicitly outside this RAG-only patch and require a separate platform-wide security review; do not broaden this migration to them. A dedicated SQL regression test checks both application roles, and the RAG workflow simulates the legacy broad grant before applying the migration. RAG Quality run #85 passed the migration and regression test in disposable PostgreSQL after simulating the legacy broad grant. Until the migration is applied through a reviewed release path, treat this as a confirmed live-database security finding, not a resolved production issue.
 
 ## Current known CI evidence
 
