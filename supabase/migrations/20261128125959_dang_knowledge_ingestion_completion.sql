@@ -151,7 +151,7 @@ begin
     update public.knowledge_documents d
        set status = 'processing', updated_at = now()
      where d.id = p_document_id
-       and d.status in ('pending','failed')
+       and d.status in ('pending','failed','ready')
        and not private.has_active_knowledge_ingestion_job(
            d.organization_id, d.id
        )
