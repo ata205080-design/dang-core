@@ -39,7 +39,7 @@ jobs:
       - name: Pull and record the Squid test image
         run: |
           docker pull "$SQUID_IMAGE"
-          docker image inspect "$SQUID_IMAGE" --format 'Squid image ID: {{.Id}}{{println}}Repo digests: {{json .RepoDigests}}'
+          docker image inspect "$SQUID_IMAGE" --format 'Squid image ID: {{.Id}}{{println}}Repo digests: {{json .RepoDigests}}{{println}}Entrypoint: {{json .Config.Entrypoint}}{{println}}Cmd: {{json .Config.Cmd}}{{println}}Path: {{.Path}}{{println}}Args: {{json .Args}}'
 
       - name: Start isolated Squid proxy on a private Docker network
         run: |
@@ -52,8 +52,7 @@ jobs:
             --publish 127.0.0.1:3128:3128 \
             --volume "$GITHUB_WORKSPACE/deploy/egress-proxy/squid.conf:/etc/squid/squid.conf:ro" \
             --volume "$RUNNER_TEMP/allowed_domains.txt:/etc/squid/allowed_domains.txt:ro" \
-            --entrypoint /usr/sbin/squid \
-            "$SQUID_IMAGE" -N -d1 -f /etc/squid/squid.conf
+                        "$SQUID_IMAGE" -N -d1 -f /etc/squid/squid.conf
 
       - name: Wait for proxy readiness
         run: |
