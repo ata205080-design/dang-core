@@ -88,7 +88,7 @@ begin
         perform set_config('test.fail_outbox_insert', 'on', true);
         perform public.accept_agent_operation(
             v_org, v_actor, 'inventory.adjust', 'atomic-outbox-test-0001',
-            1, repeat('a', 64), 'request-atomic-1',
+            1::smallint, repeat('a', 64), 'request-atomic-1',
             '{"warehouse_id":"WH-1","delta":1}'::jsonb, 5
         );
         raise exception 'expected outbox insert to fail';
@@ -112,7 +112,7 @@ begin
     begin
         perform public.accept_agent_operation(
             v_org, v_actor, 'inventory.adjust', 'null-payload-test-0001',
-            1, repeat('d', 64), 'request-null-payload', null, 5
+            1::smallint, repeat('d', 64), 'request-null-payload', null, 5
         );
         raise exception 'null operation payload was unexpectedly accepted';
     exception when others then
@@ -124,7 +124,7 @@ begin
     -- First acceptance creates one operation and one outbox event.
     v_result := public.accept_agent_operation(
         v_org, v_actor, 'inventory.adjust', 'inventory-adjust-0000001',
-        1, repeat('b', 64), 'request-1',
+        1::smallint, repeat('b', 64), 'request-1',
         '{"warehouse_id":"WH-1","delta":3}'::jsonb, 5
     );
     if v_result->>'outcome' <> 'accepted' or v_result->>'created' <> 'true' then
@@ -135,7 +135,7 @@ begin
     -- Same actor/scope/fingerprint replays; changed fingerprint conflicts.
     v_result := public.accept_agent_operation(
         v_org, v_actor, ' inventory.adjust ', ' inventory-adjust-0000001 ',
-        1, repeat('b', 64), 'request-1-retry',
+        1::smallint, repeat('b', 64), 'request-1-retry',
         '{"warehouse_id":"WH-1","delta":3}'::jsonb, 5
     );
     if v_result->>'outcome' <> 'replayed'
@@ -145,7 +145,7 @@ begin
 
     v_result := public.accept_agent_operation(
         v_org, v_actor, 'inventory.adjust', 'inventory-adjust-0000001',
-        1, repeat('c', 64), 'request-1-conflict',
+        1::smallint, repeat('c', 64), 'request-1-conflict',
         '{"warehouse_id":"WH-1","delta":4}'::jsonb, 5
     );
     if v_result->>'outcome' <> 'conflict' then
@@ -155,7 +155,7 @@ begin
     -- A different actor has a distinct operation namespace.
     v_result := public.accept_agent_operation(
         v_org, v_other_actor, 'inventory.adjust', 'inventory-adjust-0000001',
-        1, repeat('b', 64), 'request-2',
+        1::smallint, repeat('b', 64), 'request-2',
         '{"warehouse_id":"WH-1","delta":3}'::jsonb, 5
     );
     if v_result->>'outcome' <> 'accepted' then
@@ -168,7 +168,7 @@ begin
 
     v_result := public.accept_agent_operation(
         v_org, v_actor, 'inventory.adjust', 'missing-lease-0000001',
-        1, repeat('e', 64), 'request-missing-lease',
+        1::smallint, repeat('e', 64), 'request-missing-lease',
         '{"warehouse_id":"WH-1","delta":1}'::jsonb, 5
     );
     if v_result->>'outcome' <> 'accepted' then
@@ -389,7 +389,7 @@ begin
     -- running; after lease expiry it is quarantined, never retried.
     v_result := public.accept_agent_operation(
         v_org, v_actor, 'inventory.adjust', 'persistence-failure-test-0001',
-        1, repeat('f', 64), 'request-persistence-failure',
+        1::smallint, repeat('f', 64), 'request-persistence-failure',
         '{"warehouse_id":"WH-FAIL","delta":7}'::jsonb, 5
     );
     if v_result->>'outcome' <> 'accepted' then
