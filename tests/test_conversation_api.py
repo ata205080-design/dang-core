@@ -65,6 +65,8 @@ class AgentCoreFake:
             guardrails = Guardrails()
             response = "Done"
             error_code = None
+            step_results = ()
+            knowledge_sources = ()
 
         return Result()
 
