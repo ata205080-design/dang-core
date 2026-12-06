@@ -10,6 +10,10 @@ create schema if not exists extensions;
 create extension if not exists pgcrypto with schema extensions;
 create extension if not exists vector with schema extensions;
 
+grant usage on schema extensions to authenticated, service_role;
+grant usage on type extensions.vector to authenticated, service_role;
+grant execute on all functions in schema extensions to authenticated, service_role;
+
 create table public.profiles (
     id uuid primary key references auth.users(id) on delete cascade,
     display_name text,
