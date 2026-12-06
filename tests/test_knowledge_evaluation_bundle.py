@@ -65,3 +65,14 @@ def test_rejects_empty_dataset_sides():
         validate_linked_evaluation_datasets((), (answer_case("case-001"),))
     with pytest.raises(ValueError, match="Answer-quality dataset must not be empty"):
         validate_linked_evaluation_datasets((retrieval_case("case-001"),), ())
+
+
+def test_rejects_duplicate_case_ids_within_each_dataset():
+    retrieval = retrieval_case("case-duplicate")
+    answers = answer_case("case-duplicate")
+
+    with pytest.raises(ValueError, match="Retrieval relevance dataset contains duplicate case IDs"):
+        validate_linked_evaluation_datasets((retrieval, retrieval), (answers,))
+
+    with pytest.raises(ValueError, match="Answer-quality dataset contains duplicate case IDs"):
+        validate_linked_evaluation_datasets((retrieval,), (answers, answers))
