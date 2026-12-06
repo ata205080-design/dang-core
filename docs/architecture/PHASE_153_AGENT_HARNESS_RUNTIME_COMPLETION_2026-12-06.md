@@ -46,3 +46,17 @@ The pre-existing Phase 143 blocker is intentionally not bypassed by this phase:
 - The seven authoritative baseline SQL files remain missing. No replacement schema or migration is safe to invent.
 
 Therefore Phase 153 adds the missing in-process runtime boundaries but does **not** claim restart-safe end-to-end run recovery or full production Harness completion. Those require a separately reviewed database-contract recovery phase.
+
+
+## Runtime hardening follow-up — 2026-12-06
+
+A focused review of the original Harness integration found and corrected additional gaps without changing existing module ownership:
+
+- Durable operation acceptance now passes the same trusted organization/actor envelope as direct dispatch and is rejected by the Harness sandbox before the operation ledger is written.
+- Direct dispatch now validates the serialized execution envelope before reserving idempotency. An invalid or oversized request therefore cannot leave a false in-progress reservation.
+- AgentCore moves into PLANNING before tool-catalog and RAG work, and records a metadata-only RUN_FAILED event when catalog lookup, knowledge retrieval, planning, or guardrail evaluation fails.
+- AgentCore records FAILED for planning/responder failures and UNKNOWN_OUTCOME for a timeout escaping a direct side-effecting dispatch. Cancellation remains un-swallowed.
+- Added regression tests for sandbox rejection before ledger acceptance, no idempotency reservation on sandbox rejection, planning failure lifecycle telemetry, and ambiguous dispatch timeout quarantine.
+- Updated stale dispatcher test fixtures to calculate the currently enforced actor/provider-bound fingerprint rather than an obsolete fingerprint shape.
+
+The latest CI run must complete before these changes can be called verified. The durable run lifecycle remains blocked by Phase 145: no production `agent_runs` create-or-get adapter, lease lifecycle integration, foreground checkpoint wiring, or Harness-aware recovery handler is enabled.
