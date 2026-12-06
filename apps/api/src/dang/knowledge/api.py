@@ -37,6 +37,14 @@ def get_knowledge_runtime(request: Request) -> KnowledgeRuntime:
     return runtime
 
 
+def _resolve_content_type(filename: str, declared_content_type: str | None) -> str:
+    declared = (declared_content_type or "").split(";", 1)[0].strip().lower()
+    guessed = mimetypes.guess_type(filename)[0]
+    if declared in {"", "application/octet-stream"} and guessed:
+        return guessed
+    return declared or guessed or "application/octet-stream"
+
+
 def _validate_filename(filename: str) -> str:
     if (
         not filename
@@ -147,10 +155,9 @@ async def create_and_ingest_knowledge_document(
         raise HTTPException(status_code=503, detail="Knowledge ingestion queue is unavailable")
     content = await _read_limited_body(request, runtime.max_upload_bytes)
     access_token = credentials.credentials
-    content_type = (
-        request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
-        or mimetypes.guess_type(safe_filename)[0]
-        or "application/octet-stream"
+    content_type = _resolve_content_type(
+        safe_filename,
+        request.headers.get("content-type"),
     )
     document_id = uuid4()
     object_path = f"{organization_id}/{document_id}/{safe_filename}"
