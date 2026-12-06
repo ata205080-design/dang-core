@@ -89,7 +89,6 @@ create table public.workflow_registry (
     workflow_key text not null
         check (workflow_key ~ '^[a-z0-9][a-z0-9._-]{1,100}$'),
     display_name text not null,
-    n8n_workflow_id text,
     description text,
     is_enabled boolean not null default false,
     risk_level text not null default 'low'
