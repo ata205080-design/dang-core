@@ -42,7 +42,7 @@ The UUIDs above are format placeholders only; they are not valid references to D
 
 ## Validation behavior
 
-The loader rejects malformed JSONL, non-object records, missing fields, unapproved labels, duplicate case IDs, duplicate UUIDs, empty questions/language/reviewer, empty relevance/source lists, invalid UUIDs, and timestamps without a timezone. It preserves Unicode query text and language labels without translation.
+The loader rejects malformed JSONL, non-object records, duplicate JSON object keys, unknown or missing fields, unapproved labels, duplicate case IDs, duplicate UUIDs, empty questions/language/reviewer, empty relevance/source lists, invalid UUIDs, and timestamps without a timezone. It preserves Unicode query text and language labels without translation.
 
 The loader adapts reviewed cases to the existing retrieval evaluator. Current metrics are retrieval metrics (Recall@k, Precision@k, MRR, nDCG, and degraded-source counts); they do not measure answer correctness, grounding, abstention, or production readiness.
 
