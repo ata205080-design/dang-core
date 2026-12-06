@@ -13,6 +13,7 @@ from dang.knowledge.ocr import (
     OCRDocumentTextExtractor,
     TesseractImageOCRProvider,
     TesseractPdfOCRProvider,
+    validate_tesseract_languages,
 )
 from dang.knowledge.queue import SupabaseKnowledgeIngestionQueue
 from dang.knowledge.reranker import TEIReranker
@@ -143,6 +144,10 @@ def build_knowledge_runtime(
     ocr_languages = os.getenv("DANG_OCR_LANGUAGES", "").strip()
     if not ocr_languages:
         raise RuntimeError("DANG_OCR_LANGUAGES must not be empty")
+    validate_tesseract_languages(
+        os.getenv("DANG_TESSERACT_BIN", "tesseract").strip(),
+        ocr_languages,
+    )
 
     scanner = ClamAVScanner(
         host=clamav_host,
