@@ -9,8 +9,8 @@ begin
                  from unnest(
                      coalesce(allowed_mime_types, array[]::text[])
                      || array['image/jpeg', 'image/png']::text[]
-                 ) as mime_type
-                order by mime_type
+                 ) as allowed(mime_type)
+                order by allowed.mime_type
            )
      where id = 'dang-knowledge';
 
