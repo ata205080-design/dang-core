@@ -164,5 +164,51 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_resource_adapters.sql
       - name: Report canonical baseline migration source status
         if: always()
-        run: python scripts/check_migration_baseline.py --expected-project-ref iljeopryjyrngdyzifgz
+        run: python scripts/check_migration_baseline.py --expected-project-ref xxcofgrqofonjqrckkze
 
+
+
+  baseline-replay:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dang_baseline_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dang_baseline_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: dang_baseline_test
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Bootstrap minimal Supabase platform primitives
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_supabase_platform.sql
+      - name: Replay all seven reconstructed DANG baseline migrations
+        run: |
+          set -euo pipefail
+          for migration in \
+            supabase/migrations/20261116100312_dang_initial_private_schema.sql \
+            supabase/migrations/20261116100324_dang_security_and_fk_index_hardening.sql \
+            supabase/migrations/20261116185828_dang_auto_create_profile_on_signup.sql \
+            supabase/migrations/20261126150525_dang_multitenant_core_v1.sql \
+            supabase/migrations/20261126150631_dang_rls_hardening_and_fk_delete_scope.sql \
+            supabase/migrations/20261126150925_dang_rls_tenant_scoping_and_rag_v1.sql \
+            supabase/migrations/20261126151030_dang_rls_policy_performance_and_fk_indexes.sql
+          do
+            echo "Replaying $migration"
+            psql -v ON_ERROR_STOP=1 -f "$migration"
+          done
+      - name: Verify reconstructed schema, RLS isolation, profile trigger and organization RPC
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/assert_reconstructed_baseline.sql
