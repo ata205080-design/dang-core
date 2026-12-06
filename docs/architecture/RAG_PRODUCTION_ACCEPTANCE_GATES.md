@@ -130,11 +130,12 @@ At the reviewed baseline SHA:
 - RAG-scoped Ruff: passed;
 - repository-wide Ruff: has an unrelated existing import-order failure in `tests/test_cloudflare_assembly.py`.
 
-Latest RAG ingestion/security branch evidence (PR #28 head `4ec57898c47fdd1e386b5a5bd0b0f613881c699c`):
-- RAG Quality run #86: **106 passed**; RAG-scoped Ruff passed.
+Latest RAG ingestion/security branch evidence (PR #28 head `ac2cbc6d4055366430a8bcda5cde8f42f9b1228b`):
+- RAG Quality run #98: **117 passed**; RAG-scoped Ruff passed.
 - The isolated PostgreSQL workflow deliberately granted `ALL PRIVILEGES` to `authenticated` on both knowledge tables to reproduce the live legacy ACL, then applied the new privilege-hardening migration. The dedicated regression SQL test passed, confirming `anon` and `authenticated` do not retain `TRUNCATE`, `REFERENCES`, or `TRIGGER` on either knowledge table.
-- Added a regression test that runtime construction fails closed when `DANG_CLAMAV_HOST` is absent, preventing ingestion startup without the mandatory malware scanner.
-- Repository Python Quality run #5511: **520 tests passed**; repository-wide Ruff failed only on the existing unrelated `I001` at `tests/test_cloudflare_assembly.py:1:1`.
+- Runtime startup now fails closed if `DANG_CLAMAV_HOST` is absent, if Tesseract is unavailable, or if any configured `DANG_OCR_LANGUAGES` pack is missing. OCR preflight is bounded by a 10-second subprocess timeout; tests cover missing binary/language and timeout.
+- ClamAV regression coverage includes clean, infected, unavailable, malformed-response, oversized, and empty-payload cases; all are included in the RAG Quality test/lint commands.
+- Repository Python Quality run #5523: **527 tests passed**; repository-wide Ruff failed only on the pre-existing unrelated `I001` at `tests/test_cloudflare_assembly.py:1:1`.
 
 These results are CI evidence only. Disposable-schema SQL tests do not establish that the real DANG database has the required schema or migration history.
 
