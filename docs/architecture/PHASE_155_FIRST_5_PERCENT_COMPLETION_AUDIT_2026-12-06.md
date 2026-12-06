@@ -102,3 +102,39 @@ The database-baseline gate can pass only after both are established:
 2. Exact original migration sources (or an independently verifiable canonical source bundle) are recovered and replay successfully in a disposable database.
 
 Until then, the first 5% work package is **partially completed, not fully passed**. Independent work on Agent Harness and other repository-only areas may continue without waiting for this database gate.
+
+
+## Owner-directed reconstruction update — 2026-12-07
+
+The previous blocked conclusion is superseded for the DANG baseline source-reconstruction task.
+
+### Correct Supabase target
+
+The earlier report incorrectly treated iljeopryjyrngdyzifgz as the DANG project. A fresh Supabase project listing identifies the actual project named DANG as xxcofgrqofonjqrckkze (PostgreSQL 17.11, ACTIVE_HEALTHY). iljeopryjyrngdyzifgz is a separate project and must not be used as the DANG baseline target.
+
+The DANG project's live migration ledger confirms all seven baseline versions listed above. Read-only catalog inspection confirmed 14 public application tables, RLS enabled on all 14, tenant-role helpers, auth profile trigger, update triggers, tenant-safe composite foreign keys, RAG search RPC, and the supporting indexes. knowledge_chunks.embedding is extensions.vector(1024).
+
+### Seven source files reconstructed
+
+At the owner's explicit direction, all seven missing files were rebuilt from scratch and committed under their recorded version/name pairs in supabase/migrations. Each begins with the marker DANG BASELINE RECONSTRUCTION. They are schema-derived clean-install reconstructions from the canonical live catalog; they are not claimed to be the original historical SQL byte stream.
+
+Additional verification assets:
+- tests/sql/bootstrap_supabase_platform.sql
+- tests/sql/assert_reconstructed_baseline.sql
+- A dedicated baseline-replay GitHub Actions job that creates a disposable PostgreSQL 17 database, replays all seven SQL files in timestamp order, and checks schema inventory, RLS, policies, vector dimension, triggers, composite foreign keys, profile creation, tenant isolation, role checks, and organization creation RPC.
+
+### Replay evidence
+
+The seven-file replay and assertions passed on commit 18cc359d225073bc72f6ad46dc3dc2710ad15c9b:
+- Python Quality push run #5661 (ID 47699836721): success.
+- Baseline-replay job on Python Quality PR run #5662 (ID 47699841385): success.
+- Squid Egress Proxy Runtime PR run #2991 (ID 47699841228): success.
+
+The manifest now records source_provenance=reconstructed_from_live_schema and replay_verified=true. The CI baseline check uses the correct DANG project ref xxcofgrqofonjqrckkze and strict mode.
+
+### Safety boundary and current status
+
+- No migration was applied to the canonical DANG database; its seven versions were already recorded there.
+- No production schema/data, credentials, secrets, workers, or schedulers were changed.
+- PR #32 remains open and Draft; it has not been merged.
+- The seven-file clean-install baseline reconstruction is complete and replay-verified. This does not claim that later feature migrations or the full Agent Harness are complete.
