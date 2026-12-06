@@ -19,7 +19,7 @@ def validate_linked_evaluation_datasets(
     retrieval_cases: Sequence[ReviewedGoldSetCase],
     answer_quality_cases: Sequence[ReviewedAnswerQualityCase],
 ) -> ReviewedEvaluationBundle:
-    """Require exact case-ID parity without synthesizing or modifying labels."""
+    """Require case-ID and business parity without modifying reviewed labels."""
     if not retrieval_cases:
         raise ValueError("Retrieval relevance dataset must not be empty")
     if not answer_quality_cases:
@@ -42,6 +42,14 @@ def validate_linked_evaluation_datasets(
             f"(missing answer-quality labels: {missing_answers}; "
             f"missing retrieval labels: {missing_retrieval})"
         )
+
+    retrieval_by_id = {case.case_id: case for case in retrieval_cases}
+    answer_by_id = {case.case_id: case for case in answer_quality_cases}
+    for case_id in sorted(retrieval_ids):
+        if retrieval_by_id[case_id].organization_id != answer_by_id[case_id].organization_id:
+            raise ValueError(
+                f"Evaluation datasets have mismatched business IDs for case ID: {case_id}"
+            )
 
     return ReviewedEvaluationBundle(
         retrieval_cases=tuple(retrieval_cases),
