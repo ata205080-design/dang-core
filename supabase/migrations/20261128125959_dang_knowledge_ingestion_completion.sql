@@ -253,90 +253,10 @@ begin
           from jsonb_array_elements(p_chunks) as entries(item)
          where jsonb_typeof(item) is distinct from 'object'
             or jsonb_typeof(item->'ordinal') is distinct from 'number'
-            or coalesce(item->>'ordinal', '') !~ '^[0-9]+         where d.id = p_document_id and d.organization_id = p_organization_id
-           and d.status in ('pending','processing','failed')
-           and not private.has_active_knowledge_ingestion_job(
-               d.organization_id, d.id
-           )
-    ) then
-        raise no_data_found using message = 'Knowledge document unavailable';
-    end if;
-
-    delete from public.knowledge_chunks
-     where organization_id = p_organization_id and document_id = p_document_id;
-
-    insert into public.knowledge_chunks(
-        organization_id, document_id, chunk_index, content, embedding, token_count, metadata
-    )
-    select p_organization_id, p_document_id,
-           (item->>'ordinal')::integer,
-           item->>'content',
-           case when item ? 'embedding' and item->'embedding' <> 'null'::jsonb
-                then (item->'embedding')::text::extensions.vector else null end,
-           nullif(item->>'token_count','')::integer,
-           case when jsonb_typeof(item->'metadata') = 'object'
-                then item->'metadata' else '{}'::jsonb end
-      from jsonb_array_elements(p_chunks) as item
-     order by (item->>'ordinal')::integer;
-
-    get diagnostics v_count = row_count;
-    if v_count <> jsonb_array_length(p_chunks) then
-        raise check_violation using message = 'Knowledge chunk batch was incomplete';
-    end if;
-
-    update public.knowledge_documents d
-       set status = 'ready',
-           metadata = d.metadata || coalesce(p_chunks->0->'metadata','{}'::jsonb),
-           updated_at = now()
-     where d.id = p_document_id and d.organization_id = p_organization_id;
-    return v_count;
-end;
-$$;
-
-
+            or coalesce(item->>'ordinal', '') !~ '^[0-9]+$'
             or jsonb_typeof(item->'content') is distinct from 'string'
             or coalesce(item->>'content', '') = ''
-            or coalesce(item->>'token_count', '') !~ '^[0-9]+         where d.id = p_document_id and d.organization_id = p_organization_id
-           and d.status in ('pending','processing','failed')
-           and not private.has_active_knowledge_ingestion_job(
-               d.organization_id, d.id
-           )
-    ) then
-        raise no_data_found using message = 'Knowledge document unavailable';
-    end if;
-
-    delete from public.knowledge_chunks
-     where organization_id = p_organization_id and document_id = p_document_id;
-
-    insert into public.knowledge_chunks(
-        organization_id, document_id, chunk_index, content, embedding, token_count, metadata
-    )
-    select p_organization_id, p_document_id,
-           (item->>'ordinal')::integer,
-           item->>'content',
-           case when item ? 'embedding' and item->'embedding' <> 'null'::jsonb
-                then (item->'embedding')::text::extensions.vector else null end,
-           nullif(item->>'token_count','')::integer,
-           case when jsonb_typeof(item->'metadata') = 'object'
-                then item->'metadata' else '{}'::jsonb end
-      from jsonb_array_elements(p_chunks) as item
-     order by (item->>'ordinal')::integer;
-
-    get diagnostics v_count = row_count;
-    if v_count <> jsonb_array_length(p_chunks) then
-        raise check_violation using message = 'Knowledge chunk batch was incomplete';
-    end if;
-
-    update public.knowledge_documents d
-       set status = 'ready',
-           metadata = d.metadata || coalesce(p_chunks->0->'metadata','{}'::jsonb),
-           updated_at = now()
-     where d.id = p_document_id and d.organization_id = p_organization_id;
-    return true;
-end;
-$$;
-
-
+            or coalesce(item->>'token_count', '') !~ '^[0-9]+$'
             or (
                 item ? 'embedding'
                 and item->'embedding' <> 'null'::jsonb
@@ -401,7 +321,7 @@ $$;
            metadata = d.metadata || coalesce(p_chunks->0->'metadata','{}'::jsonb),
            updated_at = now()
      where d.id = p_document_id and d.organization_id = p_organization_id;
-    return true;
+    return v_count;
 end;
 $$;
 
@@ -623,78 +543,10 @@ begin
           from jsonb_array_elements(p_chunks) as entries(item)
          where jsonb_typeof(item) is distinct from 'object'
             or jsonb_typeof(item->'ordinal') is distinct from 'number'
-            or coalesce(item->>'ordinal', '') !~ '^[0-9]+     where organization_id = v_job.organization_id and document_id = v_job.document_id;
-
-    insert into public.knowledge_chunks(
-        organization_id, document_id, chunk_index, content, embedding, token_count, metadata
-    )
-    select v_job.organization_id, v_job.document_id,
-           (item->>'ordinal')::integer, item->>'content',
-           case when item ? 'embedding' and item->'embedding' <> 'null'::jsonb
-                then (item->'embedding')::text::extensions.vector else null end,
-           nullif(item->>'token_count','')::integer,
-           case when jsonb_typeof(item->'metadata') = 'object'
-                then item->'metadata' else '{}'::jsonb end
-      from jsonb_array_elements(p_chunks) as item
-     order by (item->>'ordinal')::integer;
-
-    get diagnostics v_count = row_count;
-    if v_count <> jsonb_array_length(p_chunks) then
-        raise check_violation using message = 'Knowledge chunk batch was incomplete';
-    end if;
-
-    update public.knowledge_documents d
-       set status = 'ready',
-           metadata = d.metadata || coalesce(p_chunks->0->'metadata','{}'::jsonb),
-           updated_at = now()
-     where d.id = v_job.document_id and d.organization_id = v_job.organization_id;
-
-    update public.knowledge_ingestion_jobs
-       set status = 'completed', claimed_by = null, lease_token = null,
-           lease_expires_at = null, last_error_code = null, updated_at = now()
-     where id = p_job_id and lease_token = p_lease_token;
-    return true;
-end;
-$$;
-
-
+            or coalesce(item->>'ordinal', '') !~ '^[0-9]+$'
             or jsonb_typeof(item->'content') is distinct from 'string'
             or coalesce(item->>'content', '') = ''
-            or coalesce(item->>'token_count', '') !~ '^[0-9]+     where organization_id = v_job.organization_id and document_id = v_job.document_id;
-
-    insert into public.knowledge_chunks(
-        organization_id, document_id, chunk_index, content, embedding, token_count, metadata
-    )
-    select v_job.organization_id, v_job.document_id,
-           (item->>'ordinal')::integer, item->>'content',
-           case when item ? 'embedding' and item->'embedding' <> 'null'::jsonb
-                then (item->'embedding')::text::extensions.vector else null end,
-           nullif(item->>'token_count','')::integer,
-           case when jsonb_typeof(item->'metadata') = 'object'
-                then item->'metadata' else '{}'::jsonb end
-      from jsonb_array_elements(p_chunks) as item
-     order by (item->>'ordinal')::integer;
-
-    get diagnostics v_count = row_count;
-    if v_count <> jsonb_array_length(p_chunks) then
-        raise check_violation using message = 'Knowledge chunk batch was incomplete';
-    end if;
-
-    update public.knowledge_documents d
-       set status = 'ready',
-           metadata = d.metadata || coalesce(p_chunks->0->'metadata','{}'::jsonb),
-           updated_at = now()
-     where d.id = v_job.document_id and d.organization_id = v_job.organization_id;
-
-    update public.knowledge_ingestion_jobs
-       set status = 'completed', claimed_by = null, lease_token = null,
-           lease_expires_at = null, last_error_code = null, updated_at = now()
-     where id = p_job_id and lease_token = p_lease_token;
-    return true;
-end;
-$$;
-
-
+            or coalesce(item->>'token_count', '') !~ '^[0-9]+$'
             or (
                 item ? 'embedding'
                 and item->'embedding' <> 'null'::jsonb
