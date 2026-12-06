@@ -111,6 +111,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206110000_dang_knowledge_image_mime_support.sql
       - name: Test knowledge document lifecycle and hybrid retrieval
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_document_lifecycle.sql
+      - name: Test RAG row-level tenant isolation
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_tenant_isolation.sql
       - name: Test durable knowledge ingestion queue
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_ingestion_queue.sql
       - name: Test fenced worker completion and heartbeat
