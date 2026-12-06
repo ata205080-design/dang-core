@@ -407,3 +407,64 @@ async def test_ingestion_rejects_image_without_ocr_provider_or_mismatched_mime()
             content=b"png-bytes",
             content_type="image/jpeg",
         )
+
+
+@pytest.mark.asyncio
+async def test_image_ocr_text_flows_through_multilingual_chunking_and_embedding():
+    class ImageOCRFake:
+        def __init__(self):
+            self.calls = []
+
+        async def extract(self, content, *, filename):
+            self.calls.append((content, filename))
+            return "日本語の在庫管理手順と English stock policy"
+
+    repository = RepositoryFake()
+    image_ocr = ImageOCRFake()
+    pipeline = KnowledgeIngestionPipeline(
+        extractor=DocumentTextExtractor(),
+        chunker=TokenAwareChunker(
+            tokenizer=CharacterCodec(), chunk_tokens=128, overlap_tokens=8
+        ),
+        embeddings=EmbeddingsFake(),
+        repository=repository,
+        embedding_dimensions=4,
+        image_ocr=image_ocr,
+    )
+    result = await pipeline.ingest(
+        organization_id=uuid4(),
+        document_id=uuid4(),
+        filename="warehouse.png",
+        content=b"\x89PNG\r\n\x1a\nimage-bytes",
+        content_type="image/png",
+    )
+
+    assert image_ocr.calls == [(b"\x89PNG\r\n\x1a\nimage-bytes", "warehouse.png")]
+    assert result.chunk_count == 1
+    assert "日本語の在庫管理手順" in repository.calls[0]["chunks"][0]["content"]
+
+
+@pytest.mark.asyncio
+async def test_image_ocr_rejects_mismatched_mime_type_before_ocr():
+    class ImageOCRFake:
+        async def extract(self, content, *, filename):
+            raise AssertionError("OCR must not run for mismatched MIME type")
+
+    pipeline = KnowledgeIngestionPipeline(
+        extractor=DocumentTextExtractor(),
+        chunker=TokenAwareChunker(
+            tokenizer=CharacterCodec(), chunk_tokens=128, overlap_tokens=8
+        ),
+        embeddings=EmbeddingsFake(),
+        repository=RepositoryFake(),
+        embedding_dimensions=4,
+        image_ocr=ImageOCRFake(),
+    )
+    with pytest.raises(ValueError, match="does not match"):
+        await pipeline.ingest(
+            organization_id=uuid4(),
+            document_id=uuid4(),
+            filename="warehouse.png",
+            content=b"image-bytes",
+            content_type="image/jpeg",
+        )
