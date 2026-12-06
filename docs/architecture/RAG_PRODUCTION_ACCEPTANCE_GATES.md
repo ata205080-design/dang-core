@@ -34,7 +34,7 @@ Required evidence before any production migration:
 
 - Project status: ACTIVE_HEALTHY; PostgreSQL 17.11.
 - Applied migration ledger: exactly the seven baseline versions listed in Gate 1; none of the later RAG ingestion/queue/storage migrations is recorded as applied.
-- `public.knowledge_documents` and `public.knowledge_chunks` exist, with RLS enabled and eight policies across the two tables.
+- `public.knowledge_documents` and `public.knowledge_chunks` exist, with RLS enabled and eight policies across the two tables; `FORCE ROW LEVEL SECURITY` is disabled on both relations.
 - No `dang-knowledge` Storage bucket exists.
 - No knowledge ingestion queue/job table exists.
 - The current ingestion RPCs `create_knowledge_document`, `search_knowledge_chunks_v2`, and `claim_knowledge_ingestion_jobs` are absent. The database exposes only the earlier `search_knowledge_chunks` retrieval function among the checked knowledge RPCs.
