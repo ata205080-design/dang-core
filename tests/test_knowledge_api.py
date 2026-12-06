@@ -260,3 +260,29 @@ def test_internal_knowledge_worker_endpoint_is_unavailable_without_worker_secret
         headers={"X-DANG-Knowledge-Worker-Key": "anything"},
     )
     assert response.status_code == 503
+
+
+
+def test_upload_fails_before_side_effects_when_ingestion_queue_is_unavailable():
+    repository = RepositoryFake()
+    repository.organization_id = uuid4()
+    runtime = KnowledgeRuntime(
+        repository=repository,
+        ingestion=IngestionFake(),
+        search=SearchFake(),
+        queue=None,
+        max_upload_bytes=1024,
+    )
+    client = TestClient(create_app(
+        supabase_client=type("SupabaseFake", (), {})(),
+        knowledge_runtime=runtime,
+    ))
+    response = client.post(
+        f"/v1/knowledge/documents?organization_id={repository.organization_id}&filename=handbook.txt",
+        content=b"Company handbook",
+        headers={"Authorization": "Bearer user-token", "Content-Type": "text/plain"},
+    )
+
+    assert response.status_code == 503
+    assert repository.uploads == []
+    assert repository.creates == []
