@@ -28,3 +28,5 @@ $privileges$;
 rollback;
 
 -- This regression test is executed after the additive privilege-hardening migration.
+
+-- Regression fixture intentionally follows the legacy-grant simulation in CI.
