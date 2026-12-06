@@ -107,6 +107,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -c "ALTER TABLE public.organizations ADD COLUMN IF NOT EXISTS default_locale text NOT NULL DEFAULT 'fa';"
       - name: Apply RAG ingestion completion contracts
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128125959_dang_knowledge_ingestion_completion.sql
+      - name: Simulate legacy broad grants on knowledge tables
+        run: >-
+          psql -v ON_ERROR_STOP=1 -c
+          "GRANT ALL PRIVILEGES ON TABLE public.knowledge_documents, public.knowledge_chunks TO authenticated"
       - name: Apply JPEG and PNG Storage MIME support
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206110000_dang_knowledge_image_mime_support.sql
       - name: Harden knowledge table privileges
