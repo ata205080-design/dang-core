@@ -109,8 +109,10 @@ def load_reviewed_gold_set_jsonl(content: str) -> tuple[ReviewedGoldSetCase, ...
             reviewed_at = datetime.fromisoformat(
                 _required_text(record["reviewed_at"], "reviewed_at", line_number)
             )
-        except _DuplicateUUIDError:
-            raise
+        except _DuplicateUUIDError as exc:
+            raise ValueError(
+                f"Invalid typed field on gold set line {line_number}: {exc}"
+            ) from exc
         except (TypeError, ValueError) as exc:
             raise ValueError(f"Invalid typed field on gold set line {line_number}") from exc
 
