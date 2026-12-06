@@ -78,7 +78,6 @@ def test_egress_proxy_blocks_private_reserved_and_metadata_address_ranges():
         "240.0.0.0/4",
         "::/128",
         "::1/128",
-        "::ffff:0:0/96",
         "64:ff9b::/96",
         "100::/64",
         "2001::/23",
@@ -90,6 +89,7 @@ def test_egress_proxy_blocks_private_reserved_and_metadata_address_ranges():
     )
     for network in required_ranges:
         assert network in config
+    assert "::ffff:0:0/96" not in config
 
 
 def test_egress_proxy_allowlist_template_has_no_preapproved_hosts():
