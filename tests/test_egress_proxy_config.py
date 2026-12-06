@@ -34,6 +34,7 @@ def test_egress_proxy_access_rules_preserve_fail_closed_order():
         "http_access deny CONNECT !SSL_ports",
         "http_access deny to_localhost",
         "http_access deny to_linklocal",
+        "http_access deny forbidden_zero_network",
         "http_access deny forbidden_dst",
         "http_access allow dang_clients allowed_domains",
         "http_access deny all",
@@ -61,7 +62,7 @@ def test_allowed_https_probe_requires_successful_proxy_connect():
 def test_egress_proxy_blocks_private_reserved_and_metadata_address_ranges():
     config = PROXY_CONFIG.read_text(encoding="utf-8")
     required_ranges = (
-        "0.0.0.0/255.0.0.0",
+        "0.0.0.0/8",
         "10.0.0.0/8",
         "100.64.0.0/10",
         "127.0.0.0/8",
