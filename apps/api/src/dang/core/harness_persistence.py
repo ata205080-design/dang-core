@@ -45,10 +45,9 @@ _SENSITIVE_KEY_PARTS = (
     "authorization",
     "cookie",
     "credential",
-    "api_key",
     "apikey",
-    "private_key",
-    "signing_key",
+    "privatekey",
+    "signingkey",
     "jwt",
     "bearer",
 )
@@ -57,7 +56,9 @@ _SENSITIVE_KEY_PARTS = (
 def _contains_sensitive_key(value: Any) -> bool:
     if isinstance(value, dict):
         for key, child in value.items():
-            normalized = str(key).lower().replace("-", "_")
+            # Normalize separators and camelCase so credential keys cannot evade
+            # the denylist through spelling variations (for example privateKey).
+            normalized = "".join(character for character in str(key).lower() if character.isalnum())
             if any(part in normalized for part in _SENSITIVE_KEY_PARTS):
                 return True
             if _contains_sensitive_key(child):
