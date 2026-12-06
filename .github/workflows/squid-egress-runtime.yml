@@ -22,7 +22,7 @@ jobs:
     timeout-minutes: 10
     env:
       SQUID_IMAGE: ubuntu/squid@sha256:51e524f1b8c72b5ce15c288ba0b1618771cee09dc1a317b0dd7d81dc4f441312
-      PROXY_URL: http://127.0.0.1:3128
+      PROXY_URL: http://172.30.0.2:3128
       ALLOWED_TEST_FQDN: example.com
       BLOCKED_TEST_FQDN: example.net
       SQUID_CONTAINER_NAME: dang-squid-test
@@ -50,7 +50,6 @@ jobs:
             --name dang-squid-test \
             --network dang-egress-test \
             --ip 172.30.0.2 \
-            --publish 127.0.0.1:3128:3128 \
             --volume "$GITHUB_WORKSPACE/deploy/egress-proxy/squid.conf:/etc/squid/squid.conf:ro" \
             --volume "$RUNNER_TEMP/allowed_domains.txt:/etc/squid/allowed_domains.txt:ro" \
             "$SQUID_IMAGE"
@@ -82,7 +81,11 @@ jobs:
 
       - name: Capture Squid logs
         if: always()
-        run: docker logs dang-squid-test || true
+        run: |
+          docker logs dang-squid-test || true
+          docker exec dang-squid-test pebble logs squid || true
+          docker exec dang-squid-test cat /var/log/squid/access.log || true
+          docker exec dang-squid-test cat /var/log/squid/cache.log || true
 
       - name: Remove isolated test resources
         if: always()
