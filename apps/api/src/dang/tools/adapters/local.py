@@ -153,7 +153,7 @@ class LocalFunctionExecutor:
             return ExecutorResult(
                 status="accepted",
                 message=(
-                    "Local execution timed out; the side-effect outcome requires reconciliation"
+                    "Local execution timed out; reconciliation is required because the side-effect outcome is unknown"
                 ),
             )
         except Exception:  # noqa: BLE001
