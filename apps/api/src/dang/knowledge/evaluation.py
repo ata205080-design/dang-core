@@ -37,6 +37,7 @@ class RetrievalMetrics:
     mean_reciprocal_rank: float
     normalized_discounted_cumulative_gain: float
     degraded_query_count: int
+    cross_tenant_leakage_count: int
 
 
 @dataclass(frozen=True)
@@ -71,7 +72,7 @@ class KnowledgeRetrievalEvaluator:
             if not case.relevant_chunk_ids:
                 raise ValueError("Every evaluation case must include relevant chunk IDs")
 
-        scores: list[tuple[str, tuple[float, float, float, float, int]]] = []
+        scores: list[tuple[str, tuple[float, float, float, float, int, int]]] = []
         for case in cases:
             result = await self._search.search(
                 organization_id=case.organization_id,
@@ -81,12 +82,16 @@ class KnowledgeRetrievalEvaluator:
             )
             ranked_ids: list[UUID] = []
             seen: set[UUID] = set()
+            cross_tenant_leakage_count = 0
             for hit in result.hits:
-                if hit.chunk_id not in seen:
+                # Treat tenant identity as part of the evaluation boundary, not
+                # merely as a promise made by the search implementation.
+                if hit.organization_id != case.organization_id:
+                    cross_tenant_leakage_count += 1
+                    continue
+                if len(ranked_ids) < k and hit.chunk_id not in seen:
                     seen.add(hit.chunk_id)
                     ranked_ids.append(hit.chunk_id)
-                if len(ranked_ids) == k:
-                    break
 
             relevant = case.relevant_chunk_ids
             relevant_ranks = [
@@ -111,12 +116,21 @@ class KnowledgeRetrievalEvaluator:
             scores.append(
                 (
                     case.language.strip().lower(),
-                    (recall, precision, reciprocal_rank, ndcg, int(bool(result.degraded_sources))),
+                    (
+                        recall,
+                        precision,
+                        reciprocal_rank,
+                        ndcg,
+                        int(bool(result.degraded_sources)),
+                        cross_tenant_leakage_count,
+                    ),
                 )
             )
 
         overall = _aggregate([score for _, score in scores])
-        language_scores: dict[str, list[tuple[float, float, float, float, int]]] = defaultdict(list)
+        language_scores: dict[
+            str, list[tuple[float, float, float, float, int, int]]
+        ] = defaultdict(list)
         for language, score in scores:
             language_scores[language].append(score)
         by_language = {
@@ -127,7 +141,7 @@ class KnowledgeRetrievalEvaluator:
 
 
 def _aggregate(
-    scores: Sequence[tuple[float, float, float, float, int]],
+    scores: Sequence[tuple[float, float, float, float, int, int]],
 ) -> RetrievalMetrics:
     if not scores:
         raise ValueError("Cannot aggregate an empty evaluation set")
@@ -141,4 +155,5 @@ def _aggregate(
             score[3] for score in scores
         ) / count,
         degraded_query_count=sum(score[4] for score in scores),
+        cross_tenant_leakage_count=sum(score[5] for score in scores),
     )
