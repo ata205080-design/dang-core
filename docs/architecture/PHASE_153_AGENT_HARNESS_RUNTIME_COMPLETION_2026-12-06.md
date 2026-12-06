@@ -34,3 +34,15 @@ Complete the missing runtime boundaries around the existing Phase 139–143 Harn
 - Added isolated unit tests for the new boundary, context budget, error classification and observer isolation.
 - Full Python Quality, Ruff, PostgreSQL contract and Squid runtime jobs must pass on this branch before merge.
 - No production readiness or real network-isolation claim is made by unit tests alone.
+
+
+## Remaining production gate — durable run orchestration
+
+The pre-existing Phase 143 blocker is intentionally not bypassed by this phase:
+
+- The canonical `agent_runs` creation/status/request-ID contract is not established by the recovered baseline migration sources.
+- The foreground API path does not yet create a durable run row and acquire/hold the corresponding run lease for the complete AgentCore lifecycle.
+- The checkpoint adapter is not yet wired to every foreground state transition, and a production Harness-aware recovery handler does not yet reconstruct and resume the exact pending plan step.
+- The seven authoritative baseline SQL files remain missing. No replacement schema or migration is safe to invent.
+
+Therefore Phase 153 adds the missing in-process runtime boundaries but does **not** claim restart-safe end-to-end run recovery or full production Harness completion. Those require a separately reviewed database-contract recovery phase.
