@@ -14,8 +14,8 @@ The reconstruction covers the 14 observed public application tables. knowledge_c
 
 - tests/sql/bootstrap_supabase_platform.sql creates only the minimum Supabase Auth roles/schema needed for a disposable PostgreSQL replay.
 - The baseline-replay GitHub Actions job replays all seven reconstructed baseline files in timestamp order and runs schema/RLS/tenant-isolation assertions.
-- docs/database/baseline-migrations.json records provenance and whether the clean replay has passed.
-- Run python scripts/check_migration_baseline.py --strict --expected-project-ref xxcofgrqofonjqrckkze before treating the reconstructed baseline as release-ready.
+- docs/database/baseline-migrations.json records provenance and clean-replay verification. The seven-file clean replay passed on commit 18cc359d225073bc72f6ad46dc3dc2710ad15c9b.
+- Run python scripts/check_migration_baseline.py --strict --expected-project-ref xxcofgrqofonjqrckkze to verify the recorded baseline source and replay gate.
 
 **Never apply these seven reconstructed files to the existing canonical DANG project.** Their versions are already recorded in that project's migration ledger. The files are for clean-install reconstruction and disposable replay, not for re-running DDL on the live project.
 
