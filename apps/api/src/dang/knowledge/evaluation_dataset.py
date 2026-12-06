@@ -88,6 +88,8 @@ def load_reviewed_gold_set_jsonl(content: str) -> tuple[ReviewedGoldSetCase, ...
                 _required_text(record["reviewed_at"], "reviewed_at", line_number)
                 .replace("Z", "+00:00")
             )
+        except _DuplicateUUIDError:
+            raise
         except (TypeError, ValueError) as exc:
             raise ValueError(f"Invalid typed field on gold set line {line_number}") from exc
 
@@ -122,10 +124,14 @@ def _required_text(value: object, field: str, line_number: int) -> str:
     return value.strip()
 
 
+class _DuplicateUUIDError(ValueError):
+    pass
+
+
 def _uuid_set(value: object, field: str) -> frozenset[UUID]:
     if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
         raise ValueError(f"{field} must be a list of UUID strings")
     parsed = [UUID(item) for item in value]
     if len(parsed) != len(set(parsed)):
-        raise ValueError(f"{field} must not contain duplicate UUIDs")
+        raise _DuplicateUUIDError(f"{field} must not contain duplicate UUIDs")
     return frozenset(parsed)
