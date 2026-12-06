@@ -77,9 +77,6 @@ class AnswerQualityEvaluator:
         *,
         judge: AnswerQualityJudge,
     ) -> AnswerQualityEvaluationReport:
-        if not observations:
-            raise ValueError("Answer-quality evaluation requires generated observations")
-
         answer_cases = {case.case_id: case for case in bundle.answer_quality_cases}
         retrieval_cases = {case.case_id: case for case in bundle.retrieval_cases}
         observation_ids = [item.case_id for item in observations]
