@@ -8,6 +8,7 @@ from uuid import UUID
 
 from dang.core.agent import AgentCore
 from dang.core.harness import HarnessPolicy
+from dang.core.harness_runtime import LoggingHarnessEventSink
 from dang.core.responder import LLMFinalResponseGenerator
 from dang.guardrails.engine import GuardrailEngine
 from dang.integrations.supabase_identity import SupabaseIdentityProvider
@@ -548,4 +549,5 @@ def build_agent_core_runtime(
         operation_worker=operation_worker,
         knowledge_search=knowledge_runtime.search,
         harness_policy=build_harness_policy_from_environment(),
+        harness_observer=LoggingHarnessEventSink(),
     )
