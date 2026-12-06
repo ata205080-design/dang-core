@@ -9,7 +9,7 @@ from enum import StrEnum
 from typing import Any, Protocol
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +42,7 @@ class HarnessEvent(BaseModel):
     duration_ms: int | None = Field(default=None, ge=0)
     occurred_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
+    @field_validator("occurred_at")
     @classmethod
     def validate_timestamp(cls, value: datetime) -> datetime:
         if value.tzinfo is None or value.utcoffset() is None:
