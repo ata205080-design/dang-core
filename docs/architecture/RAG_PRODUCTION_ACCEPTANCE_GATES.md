@@ -53,16 +53,6 @@ Record a reproducible staging run only after those prerequisites are met, includ
 
 Use a disposable non-production project and synthetic or approved test documents only.
 
-Record a reproducible staging run with:
-- provider/model identifiers and configuration (never secrets);
-- upload object ID, document ID, tenant/business ID, and ingestion job ID;
-- OCR/extraction, chunk, embedding, and persistence outcomes;
-- dense, lexical, and fused retrieval outcomes;
-- user-token authorization path;
-- latency, retry, timeout, and degraded-mode behavior;
-- cleanup and deletion behavior.
-
-Use a disposable non-production project and synthetic or approved test documents only.
 
 ## Gate 3 — Golden retrieval evaluation
 
