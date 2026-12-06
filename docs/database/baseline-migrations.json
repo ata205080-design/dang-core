@@ -3,7 +3,7 @@
   "purpose": "Clean-install source reconstruction for the canonical DANG Supabase project. Do not re-apply these already-recorded versions to the canonical project.",
   "source_provenance": "reconstructed_from_live_schema",
   "source_snapshot_at": "2026-12-07",
-  "replay_verified": false,
+  "replay_verified": true,
   "applied_baseline": [
     {
       "version": "20261116100312",
@@ -33,5 +33,12 @@
       "version": "20261126151030",
       "name": "dang_rls_policy_performance_and_fk_indexes"
     }
-  ]
+  ],
+  "replay_verification": {
+    "commit_sha": "18cc359d225073bc72f6ad46dc3dc2710ad15c9b",
+    "python_quality_push_run": 47699836721,
+    "python_quality_push_conclusion": "success",
+    "baseline_replay_pr_run": 47699841385,
+    "baseline_replay_pr_job_conclusion": "success"
+  }
 }
