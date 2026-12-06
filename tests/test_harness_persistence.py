@@ -137,7 +137,7 @@ async def test_checkpoint_store_rejects_secret_fields_and_oversized_payloads():
 
 @pytest.mark.parametrize(
     "secret_key",
-    ["private_key", "signing_key", "jwt", "bearer"],
+    ["private_key", "signing_key", "privateKey", "signingKey", "apiKey", "jwt", "bearer"],
 )
 @pytest.mark.asyncio
 async def test_checkpoint_store_rejects_additional_credential_fields(secret_key):
