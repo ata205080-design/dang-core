@@ -1,0 +1,93 @@
+# DANG RAG Production Acceptance Gates
+
+Status: **Not yet production-approved**  
+Baseline: `feature/dang-rag-image-ocr-reranker` at `62ebfde64f07630e610918c9d2d97a7ec0afa9b5`  
+Scope: RAG only. This document does not authorize deployment, production migrations, or changes to voice, UI, authentication, ABAC, guardrails, billing, or agent orchestration.
+
+## Gate 1 — Reproducible database baseline
+
+**Blocked.** The seven canonical historical migrations listed below were not found in the reviewed Git branches or their path-specific GitHub commit histories:
+
+- `20261116100312_dang_initial_private_schema.sql`
+- `20261116100324_dang_security_and_fk_index_hardening.sql`
+- `20261116185828_dang_auto_create_profile_on_signup.sql`
+- `20261126150525_dang_multitenant_core_v1.sql`
+- `20261126150631_dang_rls_hardening_and_fk_delete_scope.sql`
+- `20261126150925_dang_rls_tenant_scoping_and_rag_v1.sql`
+- `20261126151030_dang_rls_policy_performance_and_fk_indexes.sql`
+
+Do not recreate these under their original timestamps or infer their contents from archive SQL. Recovery must come from an authoritative source (original developer checkout, trusted backup, or verified release artifact). If unrecoverable, design a separately versioned baseline with an explicit schema contract and independent security review; do not silently rewrite history.
+
+Required evidence before any production migration:
+- complete ordered migration inventory and checksums;
+- fresh disposable PostgreSQL install from zero;
+- replay of every migration in order;
+- schema/catalog fingerprint captured after replay;
+- RLS and FORCE RLS verified for every tenant-owned relation;
+- grants, function owners, SECURITY DEFINER search paths, and RPC execute privileges audited;
+- cross-tenant read/write denial tests;
+- idempotent retry and interrupted-run recovery tests.
+
+## Gate 2 — Runtime integration
+
+**Not verified.** CI and unit tests do not prove a live Gemini/embedding provider, Supabase Storage, queue worker, or retrieval RPC works end-to-end.
+
+Record a reproducible staging run with:
+- provider/model identifiers and configuration (never secrets);
+- upload object ID, document ID, tenant/business ID, and ingestion job ID;
+- OCR/extraction, chunk, embedding, and persistence outcomes;
+- dense, lexical, and fused retrieval outcomes;
+- user-token authorization path;
+- latency, retry, timeout, and degraded-mode behavior;
+- cleanup and deletion behavior.
+
+Use a disposable non-production project and synthetic or approved test documents only.
+
+## Gate 3 — Golden retrieval evaluation
+
+**Not verified.** Existing metric code is not evidence of a representative quality score.
+
+Create a versioned set of at least 50 reviewed questions from approved business documents. Each case must contain:
+- stable case ID;
+- business/tenant ID;
+- question in its original language;
+- expected relevant document and chunk IDs;
+- answerability label (answerable / unanswerable);
+- expected key facts or a short reference answer;
+- language/script tags and reviewer approval.
+
+Do not fabricate expected answers or use generated labels as ground truth. Keep source text and questions in the same language; translation is not required.
+
+Measure at minimum:
+- Recall@5 and Recall@10;
+- MRR@10 and nDCG@10;
+- answer correctness and groundedness, reviewed against source passages;
+- unanswerable-question abstention rate;
+- cross-tenant leakage count (must be zero).
+
+Release target: at least 90% answer correctness on the reviewed 50-case set, with zero cross-tenant leakage. Report per-language and aggregate results, plus the exact dataset and code revision. A single aggregate score must not conceal a failing language.
+
+## Gate 4 — Regression and security
+
+Required automated and staging evidence:
+- RAG unit and integration tests pass;
+- OCR tests cover malformed files, MIME mismatch, limits, timeout, and unavailable engine;
+- tenant isolation tests cover dense, lexical, reranked, document-scoped, and ingestion paths;
+- reranker cannot add, duplicate, or change tenant ownership of candidates;
+- user-token authorization is enforced at the database boundary;
+- upload malware scanning and private storage policies remain enabled;
+- deletion and re-ingestion do not leave stale chunks or embeddings.
+
+## Current known CI evidence
+
+At the reviewed baseline SHA:
+- RAG Python suite: 105 passed;
+- repository Python suite: 519 passed;
+- RAG-scoped Ruff: passed;
+- repository-wide Ruff: has an unrelated existing import-order failure in `tests/test_cloudflare_assembly.py`.
+
+These results are CI evidence only. Disposable-schema SQL tests do not establish that the real DANG database has the required schema or migration history.
+
+## Final release decision
+
+The RAG release remains **NO-GO** until Gates 1–4 have attached evidence and been reviewed. Do not merge, deploy, run production migrations, or claim production readiness based solely on unit tests.
