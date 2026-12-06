@@ -109,6 +109,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128125959_dang_knowledge_ingestion_completion.sql
       - name: Apply JPEG and PNG Storage MIME support
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206110000_dang_knowledge_image_mime_support.sql
+      - name: Harden knowledge table privileges
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206120000_dang_knowledge_table_privilege_hardening.sql
       - name: Test knowledge document lifecycle and hybrid retrieval
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_document_lifecycle.sql
       - name: Test RAG row-level tenant isolation
@@ -127,3 +129,5 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_ingestion_completion.sql
       - name: Test private JPEG and PNG Storage MIME support
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_image_storage_mime.sql
+      - name: Test knowledge table privilege hardening
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_table_privileges.sql
