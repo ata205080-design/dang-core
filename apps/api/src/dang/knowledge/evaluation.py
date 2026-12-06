@@ -89,11 +89,9 @@ class KnowledgeRetrievalEvaluator:
                 if hit.organization_id != case.organization_id:
                     cross_tenant_leakage_count += 1
                     continue
-                if hit.chunk_id not in seen:
+                if len(ranked_ids) < k and hit.chunk_id not in seen:
                     seen.add(hit.chunk_id)
                     ranked_ids.append(hit.chunk_id)
-                if len(ranked_ids) == k:
-                    break
 
             relevant = case.relevant_chunk_ids
             relevant_ranks = [
@@ -130,7 +128,9 @@ class KnowledgeRetrievalEvaluator:
             )
 
         overall = _aggregate([score for _, score in scores])
-        language_scores: dict[str, list[tuple[float, float, float, float, int, int]]] = defaultdict(list)
+        language_scores: dict[
+            str, list[tuple[float, float, float, float, int, int]]
+        ] = defaultdict(list)
         for language, score in scores:
             language_scores[language].append(score)
         by_language = {
