@@ -63,7 +63,7 @@ A separate baseline-replay GitHub Actions job now:
 2. Replays all seven reconstructed baseline SQL files in timestamp order.
 3. Checks the 14 tables, RLS coverage, policy inventory, vector dimension, triggers, composite foreign keys, HNSW index, profile auto-creation, tenant isolation, role checks, and organization creation RPC.
 
-docs/database/baseline-migrations.json records source_provenance=reconstructed_from_live_schema and replay_verified=false until this clean replay passes. The strict baseline checker blocks release while that flag is false.
+docs/database/baseline-migrations.json records source_provenance=reconstructed_from_live_schema and replay_verified=true after the clean replay passed. The strict baseline checker now accepts the seven-file source baseline. Verification evidence: commit 18cc359d225073bc72f6ad46dc3dc2710ad15c9b; Python Quality push run 5661 (ID 47699836721) succeeded; baseline-replay job also succeeded on PR run 5662 (ID 47699841385).
 
 ## Critical safety boundary
 
