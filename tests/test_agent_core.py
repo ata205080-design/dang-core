@@ -917,3 +917,82 @@ async def test_core_emits_metadata_events_and_bounds_conversation_context():
     ]
     assert all(event.run_id == context.request_id for event in observer.events)
     assert all(not hasattr(event, "prompt") for event in observer.events)
+
+
+@pytest.mark.asyncio
+async def test_core_records_planning_failure_without_dispatching_tools():
+    definition = make_tool()
+    plan = make_plan(definition)
+
+    class FailingPlanner:
+        async def plan(self, **kwargs):
+            raise ValueError("provider returned invalid plan")
+
+    class EventCollector:
+        def __init__(self):
+            self.events = []
+
+        def emit(self, event):
+            self.events.append(event)
+
+    observer = EventCollector()
+    dispatcher = DispatcherFake([])
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=FailingPlanner(),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+        harness_observer=observer,
+    )
+
+    with pytest.raises(ValueError):
+        await core.handle(
+            user_request="Find employee E-1",
+            context=make_context(),
+            language="en",
+        )
+
+    assert dispatcher.calls == []
+    assert observer.events[-1].event_type == HarnessEventType.RUN_FAILED
+    assert observer.events[-1].state == HarnessState.FAILED.value
+    assert observer.events[-1].error_code == "HARNESS_INPUT_INVALID"
+
+
+@pytest.mark.asyncio
+async def test_core_quarantines_ambiguous_dispatch_timeout_as_unknown_outcome():
+    definition = make_tool()
+    plan = make_plan(definition)
+    context = make_context()
+
+    class FailingDispatcher:
+        async def dispatch(self, request, context):
+            raise TimeoutError("provider outcome timed out")
+
+    class EventCollector:
+        def __init__(self):
+            self.events = []
+
+        def emit(self, event):
+            self.events.append(event)
+
+    observer = EventCollector()
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=FailingDispatcher(),
+        responder=ResponderFake(),
+        harness_observer=observer,
+    )
+
+    with pytest.raises(TimeoutError):
+        await core.handle(
+            user_request="Find employee E-1",
+            context=context,
+            language="en",
+        )
+
+    assert observer.events[-1].event_type == HarnessEventType.RUN_FAILED
+    assert observer.events[-1].state == HarnessState.UNKNOWN_OUTCOME.value
+    assert observer.events[-1].error_code == "HARNESS_EXTERNAL_OUTCOME_UNKNOWN"
