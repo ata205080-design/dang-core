@@ -21,9 +21,10 @@ def retrieval_case(case_id: str) -> ReviewedGoldSetCase:
     )
 
 
-def answer_case(case_id: str) -> ReviewedAnswerQualityCase:
+def answer_case(case_id: str, organization_id=None) -> ReviewedAnswerQualityCase:
     return ReviewedAnswerQualityCase(
         case_id=case_id,
+        organization_id=organization_id or uuid4(),
         answerability="answerable",
         expected_key_facts=("The policy grants 20 days.",),
         reference_answer=None,
@@ -35,13 +36,23 @@ def answer_case(case_id: str) -> ReviewedAnswerQualityCase:
 
 
 def test_links_two_reviewed_datasets_by_stable_case_id():
-    retrieval = (retrieval_case("case-001"), retrieval_case("case-002"))
-    answers = (answer_case("case-002"), answer_case("case-001"))
+    first = retrieval_case("case-001")
+    second = retrieval_case("case-002")
+    retrieval = (first, second)
+    answers = (answer_case("case-002", second.organization_id), answer_case("case-001", first.organization_id))
 
     bundle = validate_linked_evaluation_datasets(retrieval, answers)
 
     assert bundle.retrieval_cases == retrieval
     assert bundle.answer_quality_cases == answers
+
+
+def test_rejects_case_id_join_across_different_businesses():
+    retrieval = retrieval_case("case-cross-tenant")
+    answers = answer_case("case-cross-tenant", uuid4())
+
+    with pytest.raises(ValueError, match="mismatched business IDs"):
+        validate_linked_evaluation_datasets((retrieval,), (answers,))
 
 
 def test_rejects_retrieval_cases_without_answer_quality_labels():
