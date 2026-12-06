@@ -103,6 +103,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126269000_dang_knowledge_ingestion_status.sql
       - name: Apply multilingual lexical normalization
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126270000_dang_multilingual_lexical_normalization.sql
+      - name: Prepare test-only organization locale column
+        run: psql -v ON_ERROR_STOP=1 -c "ALTER TABLE public.organizations ADD COLUMN IF NOT EXISTS default_locale text NOT NULL DEFAULT 'fa';"
       - name: Apply RAG ingestion completion contracts
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128125959_dang_knowledge_ingestion_completion.sql
       - name: Apply JPEG and PNG Storage MIME support
