@@ -57,7 +57,6 @@ class TesseractPdfOCRProvider:
         self._dpi = dpi
         self._max_pixels = max_pixels
         self._max_output_bytes = max_output_bytes
-        self._max_input_bytes = max_input_bytes
 
     def extract_pdf_page(
         self,
@@ -225,6 +224,7 @@ class TesseractImageOCRProvider:
         self._dpi = dpi
         self._max_pixels = max_pixels
         self._max_output_bytes = max_output_bytes
+        self._max_input_bytes = max_input_bytes
 
     async def extract(self, content: bytes, *, filename: str) -> str:
         import asyncio
