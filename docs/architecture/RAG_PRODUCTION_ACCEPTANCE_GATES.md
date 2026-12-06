@@ -107,6 +107,7 @@ Required automated and staging evidence:
 - reranker cannot add, duplicate, or change tenant ownership of candidates;
 - user-token authorization is enforced at the database boundary;
 - upload malware scanning and private storage policies remain enabled;
+- Tesseract must be present at runtime and every configured OCR language pack must pass the startup `--list-langs` preflight; this proves installation, not OCR recognition accuracy;
 - application roles have no `TRUNCATE`, `REFERENCES`, or `TRIGGER` privileges on knowledge tables (RLS does not protect against `TRUNCATE`);
 - deletion and re-ingestion do not leave stale chunks or embeddings.
 
