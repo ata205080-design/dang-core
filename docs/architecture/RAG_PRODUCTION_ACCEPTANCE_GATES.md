@@ -62,7 +62,7 @@ Create a versioned set of at least 50 reviewed questions from approved business 
 - expected key facts or a short reference answer grounded in the approved source;
 - reviewer approval and source references.
 
-The retrieval loader supports retrieval metrics only; its existence does not mean the answer-quality layer or the full Gate 3 is implemented or populated. Do not mix the two schemas or claim the retrieval loader measures answer correctness.
+The retrieval loader supports retrieval metrics only. A separate answer-quality JSONL validation loader has now been added on PR #30 branch `feature/dang-rag-goldset-loader` (commit `cfa1d575b02f28aeae94e46256c9e569158853d4`); RAG Quality run #64 passed its Python tests, RAG-scoped Ruff, and isolated PostgreSQL checks. That loader validates reviewed labels only: it does not calculate answer correctness, and no real reviewed answer-quality dataset has been supplied or scored. Do not mix the two schemas or claim either loader alone completes Gate 3.
 
 Do not fabricate expected answers or use generated labels as ground truth. Keep source text and questions in the same language; translation is not required.
 
