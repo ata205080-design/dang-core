@@ -60,10 +60,11 @@ The loader adapts reviewed cases to the existing retrieval evaluator. Current me
 Retrieval relevance labels do not measure whether the generated answer is correct. The separate `answer_quality_dataset.py` loader accepts one reviewer-approved JSON object per line with these fields:
 
 - `case_id`: stable ID matching the retrieval relevance set;
+- `organization_id`: UUID of the owning business; it must match the retrieval case business ID;
 - `answerability`: `answerable` or `unanswerable`;
 - `expected_key_facts`: reviewer-authored facts for answerable cases (may be empty for unanswerable cases);
 - `reference_answer`: optional reviewer-authored reference answer; required facts or a reference answer must exist for answerable cases;
 - `source_document_ids` and `source_chunk_ids`: source UUID references (at least one source document is required);
 - `reviewer`, timezone-aware `reviewed_at`, and `approved: true`.
 
-Unanswerable cases must not contain expected facts or a reference answer. The loader validates structure and approval only; it does not calculate answer correctness or substitute generated text for reviewer labels. The actual reviewed dataset and answer-scoring protocol remain external acceptance evidence.
+Unanswerable cases must not contain expected facts or a reference answer. The linked-bundle validator additionally rejects any case whose business ID differs between the two artifacts. The loader validates structure and approval only; it does not calculate answer correctness or substitute generated text for reviewer labels. The actual reviewed dataset and answer-scoring protocol remain external acceptance evidence.

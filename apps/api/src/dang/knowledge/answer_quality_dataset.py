@@ -11,6 +11,7 @@ class ReviewedAnswerQualityCase:
     """Reviewer-approved answerability and expected-answer labels."""
 
     case_id: str
+    organization_id: UUID
     answerability: str
     expected_key_facts: tuple[str, ...]
     reference_answer: str | None
@@ -22,6 +23,7 @@ class ReviewedAnswerQualityCase:
 
 _REQUIRED_FIELDS = {
     "case_id",
+    "organization_id",
     "answerability",
     "expected_key_facts",
     "reference_answer",
@@ -102,6 +104,11 @@ def load_reviewed_answer_quality_jsonl(content: str) -> tuple[ReviewedAnswerQual
             raise ValueError(f"Duplicate answer-quality case_id: {case_id}")
         seen_case_ids.add(case_id)
 
+        try:
+            organization_id = UUID(str(record["organization_id"]))
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"Invalid organization_id on answer-quality line {line_number}") from exc
+
         answerability = _required_text(record["answerability"], "answerability", line_number)
         if answerability not in {"answerable", "unanswerable"}:
             raise ValueError(f"Answer-quality line {line_number} has invalid answerability")
@@ -147,6 +154,7 @@ def load_reviewed_answer_quality_jsonl(content: str) -> tuple[ReviewedAnswerQual
         cases.append(
             ReviewedAnswerQualityCase(
                 case_id=case_id,
+                organization_id=organization_id,
                 answerability=answerability,
                 expected_key_facts=facts,
                 reference_answer=reference_answer,

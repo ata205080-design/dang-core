@@ -1,5 +1,5 @@
 import json
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -9,6 +9,7 @@ from dang.knowledge.answer_quality_dataset import load_reviewed_answer_quality_j
 def record(**overrides):
     value = {
         "case_id": "case-001",
+        "organization_id": str(uuid4()),
         "answerability": "answerable",
         "expected_key_facts": ["The policy grants 20 days."],
         "reference_answer": None,
@@ -31,6 +32,7 @@ def test_loads_reviewed_answerable_case_and_preserves_expected_facts():
     cases = load_reviewed_answer_quality_jsonl(line(source))
     assert len(cases) == 1
     assert cases[0].case_id == "case-001"
+    assert cases[0].organization_id == UUID(source["organization_id"])
     assert cases[0].answerability == "answerable"
     assert cases[0].expected_key_facts == ("The policy grants 20 days.",)
     assert cases[0].reviewed_at.utcoffset() is not None
@@ -49,6 +51,7 @@ def test_loads_unanswerable_case_without_fabricated_reference_answer():
     ("overrides", "message"),
     [
         ({"approved": False}, "not reviewer-approved"),
+        ({"organization_id": "not-a-uuid"}, "Invalid organization_id"),
         ({"answerability": "unknown"}, "invalid answerability"),
         ({"expected_key_facts": [], "reference_answer": None}, "require key facts"),
         ({"answerability": "unanswerable", "expected_key_facts": ["invented"]}, "cannot contain"),

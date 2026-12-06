@@ -51,11 +51,14 @@ jobs:
         run: >-
           pytest -q
           tests/test_knowledge_api.py
+          tests/test_clamav_scanner.py
           tests/test_knowledge_answer_quality_dataset.py
+          tests/test_knowledge_answer_quality_evaluation.py
           tests/test_knowledge_embedding_server.py
           tests/test_knowledge_embeddings.py
           tests/test_knowledge_evaluation.py
           tests/test_knowledge_evaluation_dataset.py
+          tests/test_knowledge_evaluation_bundle.py
           tests/test_knowledge_google.py
           tests/test_knowledge_ingestion.py
           tests/test_knowledge_ocr.py
@@ -74,11 +77,14 @@ jobs:
           ruff check
           apps/api/src/dang/knowledge
           tests/test_knowledge_api.py
+          tests/test_knowledge_answer_quality_evaluation.py
+          tests/test_clamav_scanner.py
           tests/test_knowledge_answer_quality_dataset.py
           tests/test_knowledge_embedding_server.py
           tests/test_knowledge_embeddings.py
           tests/test_knowledge_evaluation.py
           tests/test_knowledge_evaluation_dataset.py
+          tests/test_knowledge_evaluation_bundle.py
           tests/test_knowledge_google.py
           tests/test_knowledge_ingestion.py
           tests/test_knowledge_ocr.py
@@ -114,6 +120,12 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128125959_dang_knowledge_ingestion_completion.sql
       - name: Apply JPEG and PNG Storage MIME support
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206110000_dang_knowledge_image_mime_support.sql
+      - name: Simulate legacy broad grants on knowledge tables
+        run: >-
+          psql -v ON_ERROR_STOP=1 -c
+          "GRANT ALL PRIVILEGES ON TABLE public.knowledge_documents, public.knowledge_chunks TO authenticated"
+      - name: Harden knowledge table privileges
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206120000_dang_knowledge_table_privilege_hardening.sql
       - name: Test knowledge document lifecycle and hybrid retrieval
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_document_lifecycle.sql
       - name: Test RAG row-level tenant isolation
@@ -132,3 +144,5 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_ingestion_completion.sql
       - name: Test private JPEG and PNG Storage MIME support
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_image_storage_mime.sql
+      - name: Test knowledge table privilege hardening
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/knowledge_table_privileges.sql
