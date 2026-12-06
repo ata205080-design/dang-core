@@ -30,7 +30,7 @@ def answer_case(case_id: str) -> ReviewedAnswerQualityCase:
         source_document_ids=frozenset({uuid4()}),
         source_chunk_ids=frozenset({uuid4()}),
         reviewer="reviewer-01",
-        reviewed_at=datetime.now(timezone.utc),
+        reviewed_at=datetime.now(UTC),
     )
 
 
