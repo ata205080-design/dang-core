@@ -78,7 +78,7 @@ def test_recovery_environment_wiring_is_opt_in_and_fails_closed(monkeypatch):
 def test_recovery_environment_wiring_requires_egress_policy_acknowledgement(monkeypatch):
     monkeypatch.setenv("DANG_RECOVERY_ENABLED", "true")
     monkeypatch.setenv("N8N_API_BASE_URL", "https://n8n.example.test")
-    monkeypatch.setenv("N8N_API_KEY", "test-api-key")
+    monkeypatch.setenv("N8N_API_KEY", "test-api-key-long-enough-123456")
     monkeypatch.setenv("DANG_RECOVERY_WEBHOOK_KEY", "test-webhook-key")
     monkeypatch.setenv("DANG_EGRESS_POLICY_ENFORCED", "false")
 
