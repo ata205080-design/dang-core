@@ -24,7 +24,7 @@ def test_runtime_requires_google_gemini_key_after_schema_compatibility_checks(mo
 
 
 
-def test_runtime_requires_explicit_installed_ocr_language_packs(monkeypatch):
+def test_runtime_requires_explicit_ocr_language_configuration(monkeypatch):
     monkeypatch.setenv("DANG_TOKENIZER_JSON", "/tmp/tokenizer.json")
     monkeypatch.setenv("DANG_CLAMAV_HOST", "clamav")
     monkeypatch.setenv("DANG_EMBEDDING_DIMENSIONS", "1024")
@@ -70,6 +70,7 @@ def test_runtime_wires_optional_reranker_and_image_ocr(monkeypatch):
         def __init__(self, **kwargs):
             self.kwargs = kwargs
 
+    monkeypatch.setattr(runtime_factory, "validate_tesseract_languages", lambda binary, languages: tuple(languages.split("+")))
     monkeypatch.setattr(runtime_factory, "ClamAVScanner", lambda **kwargs: object())
     monkeypatch.setattr(runtime_factory, "LocalTokenizerCodec", FakeTokenizer)
     monkeypatch.setattr(runtime_factory, "GoogleGeminiEmbeddingProvider", FakeComponent)
