@@ -7,6 +7,7 @@ import httpx
 import pytest
 from docx import Document
 from openpyxl import Workbook
+from pptx import Presentation
 
 from dang.knowledge.embeddings import TextEmbeddingInferenceProvider
 from dang.knowledge.extractors import DocumentTextExtractor
@@ -117,6 +118,42 @@ def test_xlsx_extractor_reads_sheet_names_and_values():
         content_type=DocumentTextExtractor._XLSX_MIME,
     )
     assert result == "Sheet: Departments\nName | Count\nSales | 12"
+
+
+
+def test_pptx_extractor_reads_slide_text_and_tables():
+    presentation = Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[6])
+    textbox = slide.shapes.add_textbox(0, 0, 4000000, 500000)
+    textbox.text = "Quarterly business report"
+    table_shape = slide.shapes.add_table(1, 2, 0, 600000, 4000000, 800000)
+    table_shape.table.cell(0, 0).text = "Revenue"
+    table_shape.table.cell(0, 1).text = "120"
+    buffer = io.BytesIO()
+    presentation.save(buffer)
+
+    result = DocumentTextExtractor().extract(
+        content=buffer.getvalue(),
+        filename="quarterly-report.pptx",
+        content_type=DocumentTextExtractor._PPTX_MIME,
+    )
+
+    assert "Slide: 1" in result
+    assert "Quarterly business report" in result
+    assert "Revenue | 120" in result
+
+
+def test_pptx_extractor_rejects_malformed_presentation_archive():
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("not-a-presentation.xml", "<xml/>")
+
+    with pytest.raises(ValueError, match="invalid Office document"):
+        DocumentTextExtractor().extract(
+            content=buffer.getvalue(),
+            filename="broken.pptx",
+            content_type=DocumentTextExtractor._PPTX_MIME,
+        )
 
 
 def test_office_extractor_rejects_high_compression_ratio_archive():
