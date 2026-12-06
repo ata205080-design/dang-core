@@ -38,7 +38,7 @@ def test_all_seven_reconstructed_baseline_sources_are_tracked():
         )
 
 
-def test_strict_release_gate_waits_for_reconstructed_baseline_replay():
+def test_strict_release_gate_passes_after_reconstructed_baseline_replay():
     root = Path(__file__).resolve().parents[1]
     result = subprocess.run(
         [sys.executable, "scripts/check_migration_baseline.py", "--strict"],
@@ -47,8 +47,8 @@ def test_strict_release_gate_waits_for_reconstructed_baseline_replay():
         text=True,
         check=False,
     )
-    assert result.returncode == 1
-    assert "have not yet passed the clean PostgreSQL replay gate" in result.stdout
+    assert result.returncode == 0
+    assert "clean replay is recorded as passing" in result.stdout
 
 
 def test_manifest_rejects_duplicate_or_unsorted_versions(tmp_path):
