@@ -18,7 +18,7 @@ Document language detection is open-vocabulary. The model returns BCP-47 tags an
 
 Detection is metadata-only. It does not translate, summarize, transliterate, or rewrite the source. Long documents are sampled at the beginning, middle, and end for document-level language metadata; the `language_sampled` flag records this limitation. Chunk boundaries use tokenizer offsets and preserve combining marks, variation selectors, emoji modifiers, joiner sequences, and common Unicode sentence/paragraph boundaries.
 
-Text extraction from scanned PDFs still depends on the OCR engine and language packs installed on the server. `DANG_OCR_LANGUAGES` configures the installed OCR language packs; it is not a product language allowlist. Dynamic Gemini language detection begins after OCR has produced text; it cannot recover text that the configured OCR engine failed to recognize. Google Gemini supports native PDF document input, but that direct-document OCR/extraction fallback is not yet wired into this ingestion pipeline.
+Text extraction supports TXT, LOG, Markdown, HTML, CSV, PDF, DOCX, XLSX, and PPTX. PowerPoint slide text and table cells are extracted in slide order; embedded media, speaker notes, charts, and SmartArt are not currently parsed. Text extraction from scanned PDFs still depends on the OCR engine and language packs installed on the server. `DANG_OCR_LANGUAGES` configures the installed OCR language packs; it is not a product language allowlist. Dynamic Gemini language detection begins after OCR has produced text; it cannot recover text that the configured OCR engine failed to recognize. Google Gemini supports native PDF document input, but that direct-document OCR/extraction fallback is not yet wired into this ingestion pipeline.
 
 ## Configuration
 
