@@ -1,12 +1,12 @@
 # DANG RAG Production Acceptance Gates
 
 Status: **Not yet production-approved**  
-Last reconciled: 2026-12-06; RAG implementation evidence is tracked on PR #28 head `0e4c19a0834242778b293078d7e3b9f7c653ffa5`  
+Last reconciled: 2026-12-06; RAG ingestion/security evidence is tracked on PR #28 head `ac2cbc6d4055366430a8bcda5cde8f42f9b1228b`, and linked evaluation tooling evidence is tracked on PR #31 head `09c75ab8f4b372dc647f20db7878391dd18b0b3f`  
 Scope: RAG only. This document does not authorize deployment, production migrations, or changes to voice, UI, authentication, ABAC, guardrails, billing, or agent orchestration.
 
 ## Gate 1 — Reproducible database baseline
 
-**Blocked.** The live DANG Supabase migration ledger contains exactly the seven canonical historical versions listed below, but the exact SQL source files are absent from the reviewed repository branch (39 migration directory entries were inspected):
+**Blocked.** The live DANG Supabase migration ledger contains exactly the seven canonical historical versions listed below, but the exact SQL source files are absent from the reviewed repository branch (47 SQL migration files were present in the inspected repository ZIP snapshot; the seven canonical baseline source files were absent):
 
 - `20261116100312_dang_initial_private_schema.sql`
 - `20261116100324_dang_security_and_fk_index_hardening.sql`
