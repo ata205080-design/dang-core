@@ -10,6 +10,7 @@ from jsonschema import validate
 from pydantic import ValidationError
 
 from dang.tools.approvals import ApprovalStore, validate_approval
+from dang.core.harness_runtime import SandboxViolation, ToolExecutionSandbox
 from dang.tools.contracts import (
     ExecutionStatus,
     ExecutorResult,
@@ -100,12 +101,14 @@ class ToolDispatcher:
         approvals: ApprovalStore,
         executor: ToolExecutor,
         execution_persistence: SupabaseExecutionPersistence | None = None,
+        sandbox: ToolExecutionSandbox | None = None,
     ) -> None:
         self._registry = registry
         self._idempotency = idempotency
         self._approvals = approvals
         self._executor = executor
         self._execution_persistence = execution_persistence
+        self._sandbox = sandbox or ToolExecutionSandbox()
 
     async def accept_operation(
         self,
@@ -586,7 +589,17 @@ class ToolDispatcher:
         }
 
         try:
+            self._sandbox.validate_request(payload)
+        except SandboxViolation:
+            return ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.REJECTED,
+                error_code="SANDBOX_REQUEST_REJECTED",
+            )
+
+        try:
             result = ExecutorResult.model_validate(await self._executor.execute(payload))
+            self._sandbox.validate_response(result)
             if result.status not in {"succeeded", "failed", "accepted"}:
                 raise ValueError("Unsupported executor status")
             if result.status == "succeeded" and result.result is None:
