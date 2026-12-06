@@ -25,8 +25,15 @@ def validate_linked_evaluation_datasets(
     if not answer_quality_cases:
         raise ValueError("Answer-quality dataset must not be empty")
 
-    retrieval_ids = {case.case_id for case in retrieval_cases}
-    answer_quality_ids = {case.case_id for case in answer_quality_cases}
+    retrieval_id_list = [case.case_id for case in retrieval_cases]
+    answer_quality_id_list = [case.case_id for case in answer_quality_cases]
+    if len(retrieval_id_list) != len(set(retrieval_id_list)):
+        raise ValueError("Retrieval relevance dataset contains duplicate case IDs")
+    if len(answer_quality_id_list) != len(set(answer_quality_id_list)):
+        raise ValueError("Answer-quality dataset contains duplicate case IDs")
+
+    retrieval_ids = set(retrieval_id_list)
+    answer_quality_ids = set(answer_quality_id_list)
     if retrieval_ids != answer_quality_ids:
         missing_answers = sorted(retrieval_ids - answer_quality_ids)
         missing_retrieval = sorted(answer_quality_ids - retrieval_ids)
