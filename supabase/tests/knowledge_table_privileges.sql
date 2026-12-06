@@ -26,3 +26,5 @@ end;
 $privileges$;
 
 rollback;
+
+-- This regression test is executed after the additive privilege-hardening migration.
