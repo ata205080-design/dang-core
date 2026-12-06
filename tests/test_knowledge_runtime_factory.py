@@ -90,3 +90,12 @@ def test_runtime_wires_optional_reranker_and_image_ocr(monkeypatch):
     assert runtime.ingestion._pdf_ocr.kwargs["max_pages"] == 100
     assert runtime.ingestion._pdf_ocr.kwargs["timeout_seconds"] == 300
     assert runtime.worker.kwargs["max_file_bytes"] == 25 * 1024 * 1024
+
+
+
+def test_runtime_requires_malware_scanner_host_before_enabling_ingestion(monkeypatch):
+    monkeypatch.setenv("DANG_TOKENIZER_JSON", "/tmp/tokenizer.json")
+    monkeypatch.delenv("DANG_CLAMAV_HOST", raising=False)
+
+    with pytest.raises(RuntimeError, match="DANG_CLAMAV_HOST"):
+        build_knowledge_runtime(supabase_client=object())
