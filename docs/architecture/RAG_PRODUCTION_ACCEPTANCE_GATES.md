@@ -42,7 +42,7 @@ Required evidence before any production migration:
   - `20261126269000_dang_knowledge_ingestion_status.sql`
   - `20261128125959_dang_knowledge_ingestion_completion.sql`
   - `20261206110000_dang_knowledge_image_mime_support.sql`
-- `public.knowledge_documents` and `public.knowledge_chunks` exist, with RLS enabled and eight policies across the two tables; `FORCE ROW LEVEL SECURITY` is disabled on both relations.
+- `public.knowledge_documents` and `public.knowledge_chunks` exist, with RLS enabled and eight policies across the two tables; `FORCE ROW LEVEL SECURITY` is disabled on both relations. The tables are owned by `postgres`; read-only ACL inspection also found `authenticated` had `TRUNCATE`, `REFERENCES`, and `TRIGGER` grants on both tables, which are not constrained by row policies.
 - No `dang-knowledge` Storage bucket exists.
 - No knowledge ingestion queue/job table exists.
 - The current ingestion RPCs `create_knowledge_document`, `search_knowledge_chunks_v2`, and `claim_knowledge_ingestion_jobs` are absent. The database exposes only the earlier `search_knowledge_chunks` retrieval function among the checked knowledge RPCs.
@@ -103,7 +103,11 @@ Required automated and staging evidence:
 - reranker cannot add, duplicate, or change tenant ownership of candidates;
 - user-token authorization is enforced at the database boundary;
 - upload malware scanning and private storage policies remain enabled;
+- application roles have no `TRUNCATE`, `REFERENCES`, or `TRIGGER` privileges on knowledge tables (RLS does not protect against `TRUNCATE`);
 - deletion and re-ingestion do not leave stale chunks or embeddings.
+
+
+A RAG-only additive migration `20261206120000_dang_knowledge_table_privilege_hardening.sql` now revokes those three non-row-scoped privileges from `PUBLIC`, `anon`, and `authenticated`. A dedicated SQL regression test checks both application roles, and the RAG workflow simulates the legacy broad grant before applying the migration. CI is running; until it passes and the migration is applied through a reviewed release path, treat this as a confirmed live-database security finding, not a resolved production issue.
 
 ## Current known CI evidence
 
