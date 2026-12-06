@@ -134,7 +134,7 @@ async def test_worker_reports_lost_lease_when_database_rejects_renewal():
 
     assert result.outcome == "lease_lost"
     assert handler.calls == []
-    assert len(persistence.released) == 1
+    assert persistence.released == []
 
 
 @pytest.mark.asyncio
@@ -152,7 +152,7 @@ async def test_worker_reports_unconfirmed_lease_on_renewal_transport_error():
     assert result.outcome == "lease_unconfirmed"
     assert handler.calls == []
     assert "private transport detail" not in result.detail
-    assert len(persistence.released) == 1
+    assert persistence.released == []
 
 
 @pytest.mark.asyncio
@@ -170,7 +170,7 @@ async def test_worker_cancels_long_handler_when_lease_is_lost():
     assert result.outcome == "lease_lost"
     assert len(handler.calls) == 1
     assert handler.cancelled is True
-    assert len(persistence.released) == 1
+    assert persistence.released == []
 
 
 @pytest.mark.asyncio
