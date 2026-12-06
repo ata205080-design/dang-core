@@ -18,20 +18,11 @@ create index organization_members_org_role_idx
 create index organization_members_org_department_idx
     on public.organization_members (organization_id, department_id);
 
-create index departments_organization_id_id_key_idx
-    on public.departments (organization_id, id);
-
 create index agents_created_by_idx
     on public.agents (created_by);
 
 create index agents_org_enabled_idx
     on public.agents (organization_id, is_enabled);
-
-create index workflow_registry_organization_id_idx
-    on public.workflow_registry (organization_id);
-
-create index tool_registry_organization_id_idx
-    on public.tool_registry (organization_id);
 
 create index agent_runs_org_agent_idx
     on public.agent_runs (organization_id, agent_id);
