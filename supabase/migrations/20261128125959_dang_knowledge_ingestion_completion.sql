@@ -388,13 +388,13 @@ begin
        set status = 'failed',
            last_error_code = 'lease_expired_max_attempts',
            claimed_by = null, lease_token = null, lease_expires_at = null,
-           updated_at = now()
+           updated_at = clock_timestamp()
      where q.status = 'processing'
-       and q.lease_expires_at <= now()
+       and q.lease_expires_at <= clock_timestamp()
        and q.attempts >= 5;
 
     update public.knowledge_documents d
-       set status = 'failed', updated_at = now()
+       set status = 'failed', updated_at = clock_timestamp()
      where d.status = 'processing'
        and exists (
            select 1 from public.knowledge_ingestion_jobs q
@@ -409,9 +409,9 @@ begin
         select q.id
           from public.knowledge_ingestion_jobs q
          where (
-             (q.status = 'queued' and q.available_at <= now() and q.attempts < 5)
+             (q.status = 'queued' and q.available_at <= clock_timestamp() and q.attempts < 5)
              or
-             (q.status = 'processing' and q.lease_expires_at <= now() and q.attempts < 5)
+             (q.status = 'processing' and q.lease_expires_at <= clock_timestamp() and q.attempts < 5)
          )
          order by coalesce(q.lease_expires_at, q.available_at), q.created_at
          limit p_limit
@@ -422,8 +422,8 @@ begin
                attempts = q.attempts + 1,
                claimed_by = p_worker_id,
                lease_token = gen_random_uuid(),
-               lease_expires_at = now() + make_interval(secs => p_lease_seconds),
-               updated_at = now()
+               lease_expires_at = clock_timestamp() + make_interval(secs => p_lease_seconds),
+               updated_at = clock_timestamp()
           from candidates c
          where q.id = c.id
         returning q.id, q.organization_id, q.document_id, q.lease_token, q.attempts
@@ -435,7 +435,7 @@ begin
         on d.id = c.document_id and d.organization_id = c.organization_id;
 
     update public.knowledge_documents d
-       set status = 'processing', updated_at = now()
+       set status = 'processing', updated_at = clock_timestamp()
      where exists (
          select 1 from public.knowledge_ingestion_jobs q
           where q.document_id = d.id and q.status = 'processing'
