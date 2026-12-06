@@ -215,6 +215,10 @@ begin
 end;
 $function$;
 
+revoke all on function public.set_org_updated_at()
+    from public, anon, authenticated;
+grant execute on function public.set_org_updated_at() to service_role;
+
 create trigger organizations_set_updated_at
 before update on public.organizations
 for each row execute function public.set_org_updated_at();
