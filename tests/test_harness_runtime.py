@@ -1,3 +1,4 @@
+import asyncio
 from uuid import uuid4
 
 import pytest
@@ -124,3 +125,8 @@ def test_observability_event_contains_metadata_only_and_sink_failures_are_isolat
             raise RuntimeError("sink unavailable")
 
     emit_harness_event(BrokenSink(), event)
+
+
+def test_error_management_preserves_task_cancellation():
+    with pytest.raises(asyncio.CancelledError):
+        classify_harness_error(asyncio.CancelledError())
