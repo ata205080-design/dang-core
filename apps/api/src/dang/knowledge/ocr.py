@@ -12,6 +12,42 @@ from pypdf import PdfReader
 from dang.knowledge.extractors import DocumentTextExtractor
 
 
+
+def validate_tesseract_languages(binary: str, languages: str) -> tuple[str, ...]:
+    """Fail startup when Tesseract or a configured OCR language pack is missing."""
+    if not binary.strip():
+        raise RuntimeError("DANG_TESSERACT_BIN must identify the Tesseract executable")
+    if not re.fullmatch(r"[A-Za-z0-9_+-]{2,64}", languages):
+        raise RuntimeError("DANG_OCR_LANGUAGES contains invalid Tesseract language codes")
+    executable = shutil.which(binary)
+    if executable is None:
+        raise RuntimeError("Tesseract OCR binary is unavailable")
+    try:
+        result = subprocess.run(
+            [executable, "--list-langs"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise RuntimeError("Tesseract OCR language-pack check failed") from exc
+    if result.returncode != 0:
+        raise RuntimeError("Tesseract OCR language-pack check failed")
+    available = {
+        line.strip()
+        for line in result.stdout.splitlines()[1:]
+        if line.strip()
+    }
+    requested = tuple(languages.split("+"))
+    missing = sorted(set(requested) - available)
+    if missing:
+        raise RuntimeError(
+            "Tesseract OCR language packs are not installed: " + ", ".join(missing)
+        )
+    return requested
+
+
 class PDFOCRProcessor(Protocol):
     async def process(self, content: bytes) -> bytes: ...
 
