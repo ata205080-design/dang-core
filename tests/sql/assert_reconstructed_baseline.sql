@@ -57,7 +57,7 @@ begin
        and attribute.attname = 'embedding'
        and not attribute.attisdropped;
 
-    if v_vector_type <> 'vector(1024)' then
+    if v_vector_type not like '%vector(1024)' then
         raise exception 'Expected knowledge embedding vector(1024), found %', v_vector_type;
     end if;
 
