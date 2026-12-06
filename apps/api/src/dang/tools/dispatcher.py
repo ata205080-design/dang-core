@@ -156,6 +156,8 @@ class ToolDispatcher:
             "contract_version": "1.2" if tool.execution_provider != "n8n" else "1.1",
             "request_id": str(context.request_id),
             "trace_id": str(context.trace_id),
+            "organization_id": str(context.organization_id),
+            "actor": {"user_id": str(context.user_id), "role": context.role},
             "tool": {
                 "tool_id": tool.tool_id,
                 "version": tool.version,
@@ -173,6 +175,15 @@ class ToolDispatcher:
                 "approval_id": str(request.approval_id) if request.approval_id else None,
             },
         }
+        try:
+            self._sandbox.validate_request(payload)
+        except SandboxViolation:
+            return ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.REJECTED,
+                error_code="SANDBOX_REQUEST_REJECTED",
+            )
+
         # Request and trace IDs are observability metadata, not operation
         # semantics. Excluding them keeps retries stable when a client reuses
         # the same idempotency key with a fresh request/trace ID.
