@@ -18,7 +18,9 @@ from dang.core.harness_runtime import (
     HarnessEvent,
     HarnessEventSink,
     HarnessEventType,
+    HarnessErrorKind,
     NullHarnessEventSink,
+    classify_harness_error,
     emit_harness_event,
 )
 from dang.core.loop_controller import (
@@ -160,6 +162,38 @@ class AgentCore:
             ),
         )
 
+    def _record_harness_error(
+        self,
+        snapshot: HarnessSnapshot,
+        trace_id: UUID,
+        error: Exception,
+        *,
+        side_effect_started: bool = False,
+    ) -> tuple[HarnessSnapshot, str]:
+        classification = classify_harness_error(
+            error,
+            side_effect_started=side_effect_started,
+        )
+        target = (
+            HarnessState.UNKNOWN_OUTCOME
+            if classification.kind == HarnessErrorKind.UNKNOWN_OUTCOME
+            else HarnessState.FAILED
+        )
+        failed = transition_run(
+            snapshot,
+            target,
+            expected_version=snapshot.version,
+            error_code=classification.code,
+        )
+        self._observe_harness(
+            failed,
+            trace_id,
+            HarnessEventType.RUN_FAILED,
+            status=target.value,
+            error_code=classification.code,
+        )
+        return failed, classification.code
+
     async def accept_operation(
         self,
         *,
@@ -206,7 +240,16 @@ class AgentCore:
         self._observe_harness(
             run_snapshot, context.trace_id, HarnessEventType.RUN_STARTED, status="started"
         )
-        tools = await self._tool_registry.list_available(context.organization_id)
+        run_snapshot = transition_run(
+            run_snapshot,
+            HarnessState.PLANNING,
+            expected_version=run_snapshot.version,
+        )
+        try:
+            tools = await self._tool_registry.list_available(context.organization_id)
+        except Exception as exc:
+            self._record_harness_error(run_snapshot, context.trace_id, exc)
+            raise
         effective_permissions = set(context.permissions)
         effective_permissions.update(
             f"tool:{tool.tool_id}:execute"
@@ -219,12 +262,16 @@ class AgentCore:
 
         knowledge_sources: tuple[KnowledgeSourceReference, ...] = ()
         if self._knowledge_search is not None:
-            search_result = await self._knowledge_search.search(
-                organization_id=trusted_context.organization_id,
-                query=user_request,
-                limit=self._max_knowledge_hits,
-                access_token=access_token,
-            )
+            try:
+                search_result = await self._knowledge_search.search(
+                    organization_id=trusted_context.organization_id,
+                    query=user_request,
+                    limit=self._max_knowledge_hits,
+                    access_token=access_token,
+                )
+            except Exception as exc:
+                self._record_harness_error(run_snapshot, context.trace_id, exc)
+                raise
             base_context = knowledge_context.strip()[: self._max_knowledge_context_chars]
             remaining_chars = self._max_knowledge_context_chars - len(base_context)
             retrieved_blocks: list[str] = []
@@ -257,26 +304,24 @@ class AgentCore:
         knowledge_context = bounded_context.knowledge
         conversation_context = bounded_context.conversation
 
-        run_snapshot = transition_run(
-            run_snapshot,
-            HarnessState.PLANNING,
-            expected_version=run_snapshot.version,
-        )
-
-        with capture_model_usage() as planning_usage:
-            plan = await self._planner.plan(
-                user_request=user_request,
-                tools=tools,
-                role=trusted_context.role,
-                language=language,
-                data_classification=data_classification,
-                knowledge_context=knowledge_context,
-                conversation_context=conversation_context,
+        try:
+            with capture_model_usage() as planning_usage:
+                plan = await self._planner.plan(
+                    user_request=user_request,
+                    tools=tools,
+                    role=trusted_context.role,
+                    language=language,
+                    data_classification=data_classification,
+                    knowledge_context=knowledge_context,
+                    conversation_context=conversation_context,
+                )
+            guardrail_decision = await self._guardrails.evaluate_plan(
+                plan=plan,
+                context=trusted_context,
             )
-        guardrail_decision = await self._guardrails.evaluate_plan(
-            plan=plan,
-            context=trusted_context,
-        )
+        except Exception as exc:
+            self._record_harness_error(run_snapshot, context.trace_id, exc)
+            raise
         run_snapshot = transition_run(
             run_snapshot, HarnessState.RUNNING, expected_version=run_snapshot.version
         )
@@ -447,14 +492,25 @@ class AgentCore:
                 step_id=step.step_id,
                 status="dispatching",
             )
-            if use_durable_acceptance:
-                result = await self._dispatcher.accept_operation(
-                    execution_request,
-                    trusted_context,
-                    ledger=self._operation_ledger,
+            try:
+                if use_durable_acceptance:
+                    result = await self._dispatcher.accept_operation(
+                        execution_request,
+                        trusted_context,
+                        ledger=self._operation_ledger,
+                    )
+                else:
+                    result = await self._dispatcher.dispatch(
+                        execution_request, trusted_context
+                    )
+            except Exception as exc:
+                self._record_harness_error(
+                    run_snapshot,
+                    context.trace_id,
+                    exc,
+                    side_effect_started=not use_durable_acceptance,
                 )
-            else:
-                result = await self._dispatcher.dispatch(execution_request, trusted_context)
+                raise
             results.append((step.step_id, result))
             self._observe_harness(
                 run_snapshot,
@@ -569,26 +625,30 @@ class AgentCore:
                 harness_snapshot=run_snapshot,
                 error_code=final_loop_evaluation.reason_code,
             )
-        with capture_model_usage() as response_usage:
-            response = await self._responder.generate(
-                user_request=user_request,
-                language=language,
-                data_classification=data_classification,
-                knowledge_context=knowledge_context,
-                conversation_context=conversation_context,
-                plan_goal=plan.goal,
-                response_instructions=plan.final_response_instructions,
-                execution_results=[
-                    {
-                        "step_id": step_id,
-                        "status": result.status.value,
-                        "result": result.result,
-                        "error_code": result.error_code,
-                        "message": result.message,
-                    }
-                    for step_id, result in results
-                ],
-            )
+        try:
+            with capture_model_usage() as response_usage:
+                response = await self._responder.generate(
+                    user_request=user_request,
+                    language=language,
+                    data_classification=data_classification,
+                    knowledge_context=knowledge_context,
+                    conversation_context=conversation_context,
+                    plan_goal=plan.goal,
+                    response_instructions=plan.final_response_instructions,
+                    execution_results=[
+                        {
+                            "step_id": step_id,
+                            "status": result.status.value,
+                            "result": result.result,
+                            "error_code": result.error_code,
+                            "message": result.message,
+                        }
+                        for step_id, result in results
+                    ],
+                )
+        except Exception as exc:
+            self._record_harness_error(run_snapshot, context.trace_id, exc)
+            raise
         response_meter = response_usage.summary()
         run_snapshot = record_trusted_usage(
             run_snapshot,
