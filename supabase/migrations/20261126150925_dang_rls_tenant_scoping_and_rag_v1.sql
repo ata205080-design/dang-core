@@ -42,12 +42,12 @@ as $function$
     );
 $function$;
 
-revoke all on function private.is_org_member(uuid) from public, anon;
-revoke all on function private.has_org_role(uuid, text[]) from public, anon;
-grant execute on function private.is_org_member(uuid)
-    to authenticated, service_role;
-grant execute on function private.has_org_role(uuid, text[])
-    to authenticated, service_role;
+revoke all on function private.is_org_member(uuid)
+    from public, anon, service_role;
+revoke all on function private.has_org_role(uuid, text[])
+    from public, anon, service_role;
+grant execute on function private.is_org_member(uuid) to authenticated;
+grant execute on function private.has_org_role(uuid, text[]) to authenticated;
 
 create or replace function public.create_organization(
     p_name text,
