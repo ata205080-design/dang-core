@@ -84,6 +84,8 @@ jobs:
         run: |
           docker logs dang-squid-test || true
           docker exec dang-squid-test pebble logs squid || true
+          docker exec dang-squid-test cat /etc/squid/allowed_domains.txt || true
+          docker exec dang-squid-test grep -n "acl\|http_access" /etc/squid/squid.conf || true
           docker exec dang-squid-test cat /var/log/squid/access.log || true
           docker exec dang-squid-test cat /var/log/squid/cache.log || true
 
