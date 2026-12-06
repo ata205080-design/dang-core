@@ -82,6 +82,10 @@ class KnowledgeRetrievalEvaluator:
             ranked_ids: list[UUID] = []
             seen: set[UUID] = set()
             for hit in result.hits:
+                # Treat tenant identity as part of the evaluation boundary, not
+                # merely as a promise made by the search implementation.
+                if hit.organization_id != case.organization_id:
+                    continue
                 if hit.chunk_id not in seen:
                     seen.add(hit.chunk_id)
                     ranked_ids.append(hit.chunk_id)
