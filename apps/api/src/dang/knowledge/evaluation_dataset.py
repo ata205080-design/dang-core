@@ -30,12 +30,37 @@ class ReviewedGoldSetCase:
         )
 
 
-def load_reviewed_gold_set_jsonl(content: str) -> tuple[ReviewedGoldSetCase, ...]:
-    """Parse a JSONL gold set and reject unreviewed or ambiguous ground truth.
+_REQUIRED_FIELDS = {
+    "case_id",
+    "organization_id",
+    "query",
+    "language",
+    "relevant_chunk_ids",
+    "source_document_ids",
+    "reviewer",
+    "reviewed_at",
+    "approved",
+}
 
-    Each non-empty line must be a JSON object with:
-    case_id, organization_id, query, language, relevant_chunk_ids,
-    source_document_ids, reviewer, reviewed_at, and approved=true.
+
+class _DuplicateJSONKeyError(ValueError):
+    pass
+
+
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    record: dict[str, object] = {}
+    for key, value in pairs:
+        if key in record:
+            raise _DuplicateJSONKeyError(f"Duplicate JSON field: {key}")
+        record[key] = value
+    return record
+
+
+def load_reviewed_gold_set_jsonl(content: str) -> tuple[ReviewedGoldSetCase, ...]:
+    """Parse JSONL and reject unreviewed, ambiguous, or schema-drifting labels.
+
+    Each non-empty line must be an object with the required fields and no
+    duplicate JSON keys or unknown fields.
     """
     if not content.strip():
         raise ValueError("Gold set must contain at least one case")
@@ -46,28 +71,25 @@ def load_reviewed_gold_set_jsonl(content: str) -> tuple[ReviewedGoldSetCase, ...
         if not raw_line.strip():
             continue
         try:
-            record = json.loads(raw_line)
+            record = json.loads(raw_line, object_pairs_hook=_unique_object)
+        except _DuplicateJSONKeyError as exc:
+            raise ValueError(f"Invalid JSON on line {line_number}: {exc}") from exc
         except json.JSONDecodeError as exc:
             raise ValueError(f"Invalid JSON on line {line_number}") from exc
         if not isinstance(record, dict):
             raise TypeError(f"Gold set line {line_number} must be a JSON object")
 
-        required = {
-            "case_id",
-            "organization_id",
-            "query",
-            "language",
-            "relevant_chunk_ids",
-            "source_document_ids",
-            "reviewer",
-            "reviewed_at",
-            "approved",
-        }
-        missing = required - record.keys()
+        missing = _REQUIRED_FIELDS - record.keys()
         if missing:
             raise ValueError(
                 f"Gold set line {line_number} is missing fields: "
                 f"{', '.join(sorted(missing))}"
+            )
+        unexpected = record.keys() - _REQUIRED_FIELDS
+        if unexpected:
+            raise ValueError(
+                f"Gold set line {line_number} has unexpected fields: "
+                f"{', '.join(sorted(unexpected))}"
             )
         if record["approved"] is not True:
             raise ValueError(f"Gold set line {line_number} is not reviewer-approved")
@@ -86,7 +108,6 @@ def load_reviewed_gold_set_jsonl(content: str) -> tuple[ReviewedGoldSetCase, ...
             document_ids = _uuid_set(record["source_document_ids"], "source_document_ids")
             reviewed_at = datetime.fromisoformat(
                 _required_text(record["reviewed_at"], "reviewed_at", line_number)
-                
             )
         except _DuplicateUUIDError:
             raise
