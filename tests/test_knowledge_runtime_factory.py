@@ -33,3 +33,56 @@ def test_runtime_requires_explicit_installed_ocr_language_packs(monkeypatch):
 
     with pytest.raises(RuntimeError, match="DANG_OCR_LANGUAGES must not be empty"):
         build_knowledge_runtime(supabase_client=object())
+
+
+def test_runtime_wires_optional_reranker_and_image_ocr(monkeypatch):
+    from dang.knowledge import runtime_factory
+
+    monkeypatch.setenv("DANG_TOKENIZER_JSON", "/tmp/tokenizer.json")
+    monkeypatch.setenv("DANG_CLAMAV_HOST", "clamav")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-google-key")
+    monkeypatch.setenv("DANG_OCR_LANGUAGES", "eng+fas+ara")
+    monkeypatch.setenv("DANG_RERANKER_URL", "https://reranker.internal")
+    monkeypatch.setenv("DANG_RERANKER_API_KEY", "test-reranker-key")
+    monkeypatch.delenv("DANG_RERANKER_ALLOW_INSECURE_HTTP", raising=False)
+
+    class FakeComponent:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+    class FakeTokenizer:
+        def __init__(self, path):
+            self.path = path
+
+        def encode(self, text):
+            return list(text)
+
+        def decode(self, tokens):
+            return "".join(tokens)
+
+    class FakeRepository:
+        pass
+
+    class FakeQueue:
+        pass
+
+    class FakeWorker:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+
+    monkeypatch.setattr(runtime_factory, "ClamAVScanner", lambda **kwargs: object())
+    monkeypatch.setattr(runtime_factory, "LocalTokenizerCodec", FakeTokenizer)
+    monkeypatch.setattr(runtime_factory, "GoogleGeminiEmbeddingProvider", FakeComponent)
+    monkeypatch.setattr(runtime_factory, "GoogleGeminiLanguageDetector", FakeComponent)
+    monkeypatch.setattr(runtime_factory, "SupabaseKnowledgeRepository", lambda client: FakeRepository())
+    monkeypatch.setattr(runtime_factory, "OCRmyPDFProcessor", lambda **kwargs: object())
+    monkeypatch.setattr(runtime_factory, "TesseractImageOCRProvider", FakeComponent)
+    monkeypatch.setattr(runtime_factory, "TEIReranker", FakeComponent)
+    monkeypatch.setattr(runtime_factory, "SupabaseKnowledgeIngestionQueue", lambda client: FakeQueue())
+    monkeypatch.setattr(runtime_factory, "KnowledgeIngestionWorker", FakeWorker)
+
+    runtime = runtime_factory.build_knowledge_runtime(supabase_client=object())
+
+    assert runtime.search._reranker.kwargs["base_url"] == "https://reranker.internal"
+    assert runtime.search._reranker.kwargs["api_key"] == "test-reranker-key"
+    assert runtime.ingestion._image_ocr.kwargs["languages"] == "eng+fas+ara"
