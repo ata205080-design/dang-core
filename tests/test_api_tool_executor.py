@@ -112,7 +112,12 @@ async def test_api_executor_never_accepts_model_supplied_url_or_unknown_target()
         calls.append(request)
         return httpx.Response(200, json={"status": "succeeded", "result": {}})
 
-    executor = executor_for(payload, make_target(UUID(payload["organization_id"])), handler)
+    trusted_key = (UUID(payload["organization_id"]), "inventory-api-v1")
+    executor = ApiFunctionExecutor(
+        {trusted_key: make_target(UUID(payload["organization_id"]))},
+        transport=httpx.MockTransport(handler),
+        resolver=public_resolver,
+    )
     result = await executor.execute(payload)
 
     assert result.status == "failed"
