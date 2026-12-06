@@ -1,0 +1,75 @@
+# Phase 155 — First 5% Completion Audit and Safe Gate Report
+
+Date: 2026-12-06
+
+## Scope
+
+This phase closes the repository/CI audit portion of the first 5% work package and records the exact external prerequisites preventing a safe database-baseline pass. It does not claim that missing SQL sources were recovered or that the database gate passed.
+
+## Verified repository state
+
+- Repository: `ata205080-design/dang-core`
+- Working branch: `feat/agent-harness-completion`
+- Audited branch HEAD before this report: `59c4b335101ac938c7315f57d313065105146705`
+- PR #32 remains open and Draft; no merge was performed.
+- Previously reported successful CI runs on the prior code commit are historical evidence only and must not be represented as CI for this report's commit until new runs complete.
+
+## Canonical migration manifest
+
+The branch contains `docs/database/baseline-migrations.json`, blob SHA `39da2f6a4635102f6574e8b9409bec4b84581631`. It declares project_ref `xxcofgrqofonjqrckkze` and lists these seven applied baseline source names:
+
+1. `20261116100312_dang_initial_private_schema.sql`
+2. `20261116100324_dang_security_and_fk_index_hardening.sql`
+3. `20261116185828_dang_auto_create_profile_on_signup.sql`
+4. `20261126150525_dang_multitenant_core_v1.sql`
+5. `20261126150631_dang_rls_hardening_and_fk_delete_scope.sql`
+6. `20261126150925_dang_rls_tenant_scoping_and_rag_v1.sql`
+7. `20261126151030_dang_rls_policy_performance_and_fk_indexes.sql`
+
+The user's designated primary Supabase project is `iljeopryjyrngdyzifgz`. The manifest project_ref mismatch is unresolved. Do not silently rewrite the manifest or infer that the listed migrations belong to the primary project.
+
+## Provenance search completed
+
+The existing Phase 72 report at `docs/architecture/PHASE_72_LIBRARY_SQL_ARCHIVE_PROVENANCE_AUDIT_2026-11-29.md` records that historical Library SQL candidates are drafts for a distinct `dang.*` schema/database generation and are not authoritative copies of these seven `public`-schema baseline migrations.
+
+A further repository search checked the named migration sources against the available refs:
+- `main`
+- `feat/agent-harness-completion`
+- `feature/operation-ledger-outbox`
+- `integration/dang-backend-safe-consolidation-2026-11-29`
+- `audit/supabase-gateway-readiness-2026-11-28`
+
+No exact source file was found on those refs. Exact-name GitHub code/commit searches did not identify an authoritative recovery commit. The repository's available Actions artifact listing did not provide a usable source archive.
+
+## Access limitation
+
+A read request to Supabase project `iljeopryjyrngdyzifgz` returned a permission error. Consequently, this phase did not inspect the live migration ledger, schema catalog, or database backup inventory. No claim is made that the remote database has been fully audited.
+
+## Safety decisions
+
+- No migration SQL was invented, copied from unrelated drafts, renamed, or applied.
+- No Supabase project, schema, migration history, secret, credential, or production setting was changed.
+- No PR merge, deployment, worker activation, or scheduler activation was performed.
+- The historical CI successes are not carried forward as proof for this documentation commit.
+
+## Acceptance status
+
+| Check | Status |
+|---|---|
+| Repository branch and PR state recorded | PASS |
+| Existing CI evidence distinguished from current commit | PASS |
+| Seven canonical migration names recorded | PASS |
+| Available refs and repository history searched | PASS |
+| Historical SQL drafts rejected as non-authoritative | PASS |
+| Manifest project_ref reconciled with primary project | BLOCKED |
+| Live Supabase migration ledger inspected | BLOCKED — connector permission denied |
+| Exact original bytes/provenance recovered for all seven files | BLOCKED |
+| Disposable database replay of canonical baseline completed | BLOCKED |
+
+## Exit condition for the database-baseline gate
+
+The database-baseline gate can pass only after both are established:
+1. The manifest's project_ref is authoritatively reconciled with the intended Supabase project and its migration ledger.
+2. Exact original migration sources (or an independently verifiable canonical source bundle) are recovered and replay successfully in a disposable database.
+
+Until then, the first 5% work package is **partially completed, not fully passed**. Independent work on Agent Harness and other repository-only areas may continue without waiting for this database gate.
