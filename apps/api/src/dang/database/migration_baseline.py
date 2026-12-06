@@ -33,6 +33,17 @@ def load_baseline_manifest(repo_root: Path) -> tuple[tuple[str, str], ...]:
     return tuple(parsed)
 
 
+def load_manifest_project_ref(repo_root: Path) -> str | None:
+    manifest_path = repo_root / "docs/database/baseline-migrations.json"
+    payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+    project_ref = payload.get("project_ref")
+    if project_ref is not None and (
+        not isinstance(project_ref, str) or not project_ref.strip()
+    ):
+        raise ValueError("Baseline manifest project_ref must be a non-empty string")
+    return project_ref
+
+
 def _has_tracked_source(path: Path) -> bool:
     """A placeholder or empty SQL file is not an authoritative migration source."""
     return path.is_file() and path.stat().st_size > 0
@@ -73,7 +84,8 @@ def migration_source_inventory(repo_root: Path) -> tuple[tuple[str, str], ...]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify source files for applied canonical DANG baseline migrations")
-    parser.add_argument("--strict", action="store_true", help="Exit non-zero if any applied baseline source is missing")
+    parser.add_argument("--strict", action="store_true", help="Exit non-zero if any applied baseline source is missing or the project target mismatches")
+    parser.add_argument("--expected-project-ref", help="Expected Supabase project ref for this baseline manifest")
     parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[5])
     args = parser.parse_args()
 
@@ -83,6 +95,21 @@ def main() -> int:
         print(f"BLOCKED: {exc}")
         return 1
     print(f"Verified: {len(inventory)} SQL migration sources have valid, unique timestamps.")
+
+    if args.expected_project_ref:
+        try:
+            actual_project_ref = load_manifest_project_ref(args.repo_root)
+        except (FileNotFoundError, ValueError, json.JSONDecodeError) as exc:
+            print(f"BLOCKED: cannot verify baseline manifest project_ref: {exc}")
+            return 1 if args.strict else 0
+        if actual_project_ref != args.expected_project_ref:
+            print(
+                "BLOCKED: baseline manifest project_ref "
+                f"{actual_project_ref!r} does not match expected target "
+                f"{args.expected_project_ref!r}."
+            )
+            if args.strict:
+                return 1
 
     missing = missing_baseline_sources(args.repo_root)
     if missing:
