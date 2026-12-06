@@ -14,6 +14,7 @@ from dang.tools.contracts import (
     TrustedExecutionContext,
 )
 from dang.tools.dispatcher import ToolDispatcher
+from dang.core.harness_runtime import ToolExecutionSandbox, ToolSandboxLimits
 from dang.tools.adapters.mcp import McpFunctionExecutor
 from dang.tools.idempotency import InMemoryIdempotencyStore
 from dang.tools.registry import InMemoryToolRegistry
@@ -437,3 +438,17 @@ async def test_dispatcher_emits_mcp_v12_contract_accepted_by_adapter():
     assert parsed[0] == organization_id
     assert parsed[1] == "inventory.server"
     assert parsed[2] == "inventory.read"
+
+
+@pytest.mark.asyncio
+async def test_dispatcher_enforces_harness_sandbox_provider_allowlist(setup):
+    context, dispatcher, request, executor = setup
+    dispatcher._sandbox = ToolExecutionSandbox(
+        ToolSandboxLimits(allowed_providers=frozenset({"api"}))
+    )
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.REJECTED
+    assert result.error_code == "SANDBOX_REQUEST_REJECTED"
+    assert executor.calls == 0
