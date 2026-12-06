@@ -88,6 +88,14 @@ Required automated and staging evidence:
 
 ## Current known CI evidence
 
+Latest RAG branch evidence (PR #31 head `09c75ab8f4b372dc647f20db7878391dd18b0b3f`):
+- RAG Quality run #79: **139 passed**;
+- RAG-scoped Ruff: passed;
+- disposable PostgreSQL bootstrap and all RAG migration/SQL checks: passed, including tenant isolation, ingestion queue and worker fencing, ingestion status, private Storage RLS, multilingual lexical normalization, RPC grants, and JPEG/PNG MIME support;
+- repository Python Quality run #5504: **553 tests passed**, but repository-wide Ruff failed on the pre-existing unrelated `I001` at `tests/test_cloudflare_assembly.py:1:1`.
+
+This latest CI evidence is branch-scoped and uses a disposable PostgreSQL database. It does not verify the live DANG database, historical migration provenance, external provider credentials, or an end-to-end staging runtime.
+
 At the reviewed baseline SHA:
 - RAG Python suite: 105 passed;
 - repository Python suite: 519 passed;
