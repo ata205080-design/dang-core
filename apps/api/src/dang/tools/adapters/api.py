@@ -278,13 +278,13 @@ class ApiFunctionExecutor:
                                     status="accepted",
                                     message=(
                                         "API response exceeded the configured limit; "
-                                        "reconcile before retry"
+                                        "reconciliation is required before retry"
                                     ),
                                 )
                         except ValueError:
                             return ExecutorResult(
                                 status="accepted",
-                                message="API response length was invalid; reconcile before retry",
+                                message="API response length was invalid; reconciliation is required before retry",
                             )
                     chunks: list[bytes] = []
                     total = 0
@@ -295,7 +295,7 @@ class ApiFunctionExecutor:
                                 status="accepted",
                                 message=(
                                         "API response exceeded the configured limit; "
-                                        "reconcile before retry"
+                                        "reconciliation is required before retry"
                                     ),
                             )
                         chunks.append(chunk)
