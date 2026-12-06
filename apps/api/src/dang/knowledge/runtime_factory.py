@@ -116,7 +116,7 @@ def build_knowledge_runtime(
         raise RuntimeError("DANG_CHUNK_OVERLAP_TOKENS must be smaller than DANG_CHUNK_TOKENS")
     max_upload_bytes = _integer_setting(
         "DANG_KNOWLEDGE_MAX_UPLOAD_BYTES",
-        10 * 1024 * 1024,
+        25 * 1024 * 1024,
         minimum=1024,
         maximum=100 * 1024 * 1024,
     )
@@ -136,7 +136,7 @@ def build_knowledge_runtime(
         maximum=500 * 1024 * 1024,
     )
     ocr_max_pages = _integer_setting(
-        "DANG_OCR_MAX_PAGES", 50, minimum=1, maximum=500
+        "DANG_OCR_MAX_PAGES", 100, minimum=1, maximum=500
     )
     ocr_dpi = _integer_setting("DANG_OCR_DPI", 200, minimum=100, maximum=300)
     ocr_engine = os.getenv("DANG_OCR_ENGINE", "ocrmypdf").strip().lower()
@@ -187,6 +187,7 @@ def build_knowledge_runtime(
         timeout_seconds=min(ocr_timeout, 60),
         dpi=ocr_dpi,
         max_output_bytes=min(ocr_output_bytes, 4 * 1024 * 1024),
+        max_input_bytes=max_upload_bytes,
     )
     ingestion = KnowledgeIngestionPipeline(
         extractor=extractor,
