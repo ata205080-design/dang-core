@@ -47,14 +47,22 @@ Use a disposable non-production project and synthetic or approved test documents
 
 **Not verified.** Existing metric code is not evidence of a representative quality score.
 
-Create a versioned set of at least 50 reviewed questions from approved business documents. Each case must contain:
+Create a versioned set of at least 50 reviewed questions from approved business documents. Gate 3 has two linked evidence layers that share a stable case ID:
+
+**A. Retrieval relevance set** (the JSONL format implemented by the RAG gold-set loader):
 - stable case ID;
 - business/tenant ID;
 - question in its original language;
-- expected relevant document and chunk IDs;
+- reviewer-confirmed relevant chunk IDs and source document IDs;
+- language/script tag, reviewer identity, timezone-aware review timestamp, and explicit approval.
+
+**B. Answer-quality labels** (a separate reviewed artifact; not currently parsed by the retrieval JSONL loader):
+- the same stable case ID;
 - answerability label (answerable / unanswerable);
-- expected key facts or a short reference answer;
-- language/script tags and reviewer approval.
+- expected key facts or a short reference answer grounded in the approved source;
+- reviewer approval and source references.
+
+The retrieval loader supports retrieval metrics only; its existence does not mean the answer-quality layer or the full Gate 3 is implemented or populated. Do not mix the two schemas or claim the retrieval loader measures answer correctness.
 
 Do not fabricate expected answers or use generated labels as ground truth. Keep source text and questions in the same language; translation is not required.
 
