@@ -128,7 +128,7 @@ def build_knowledge_runtime(
     )
     scanner_port = _integer_setting("DANG_CLAMAV_PORT", 3310, minimum=1, maximum=65535)
     scanner_timeout = float(os.getenv("DANG_CLAMAV_TIMEOUT_SECONDS", "15"))
-    ocr_timeout = float(os.getenv("DANG_OCR_TIMEOUT_SECONDS", "180"))
+    ocr_timeout = float(os.getenv("DANG_OCR_TIMEOUT_SECONDS", "300"))
     ocr_output_bytes = _integer_setting(
         "DANG_OCR_MAX_OUTPUT_BYTES",
         100 * 1024 * 1024,
