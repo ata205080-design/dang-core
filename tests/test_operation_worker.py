@@ -355,7 +355,7 @@ async def test_worker_quarantines_secret_bearing_result_without_persisting_it():
     assert ledger.completed_operations[0]["error_code"] == (
         "HANDLER_RESULT_CONTAINS_SENSITIVE_FIELD"
     )
-    assert "result" not in ledger.completed_operations[0]
+    assert ledger.completed_operations[0]["result"] is None
     assert handler.calls == 1
     assert len(ledger.completed_outbox) == 1
     assert ledger.failed_outbox == []
