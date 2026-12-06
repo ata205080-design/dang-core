@@ -116,7 +116,7 @@ begin
         );
         raise exception 'null operation payload was unexpectedly accepted';
     exception when others then
-        if sqlerrm <> 'Invalid operation acceptance request' then
+        if sqlerrm <> 'Invalid agent operation acceptance request' then
             raise;
         end if;
     end;
