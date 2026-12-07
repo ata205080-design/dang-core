@@ -10,7 +10,7 @@ from dang.core.durable_resume import (
     DurableHarnessResumeError,
 )
 from dang.core.durable_step_journal import DurableStepIntent, DurableStepJournal, DurableStepPersistence
-from dang.core.harness import HarnessSnapshot
+from dang.core.harness import HarnessSnapshot, HarnessState
 from dang.planner.planner import ExecutionPlan
 from dang.tools.contracts import ToolExecutionResult
 from dang.core.durable_run import (
@@ -253,10 +253,18 @@ class DurableHarnessRecoveryHandler:
                         record=start.record,
                         reason=str(exc),
                     )
-                if restoration is None or not await self._resume_matches_journal(
-                    organization_id=organization_id,
-                    run_id=start.record.run_id,
-                    restoration=restoration,
+                if (
+                    restoration is None
+                    or not await self._resume_matches_journal(
+                        organization_id=organization_id,
+                        run_id=start.record.run_id,
+                        restoration=restoration,
+                    )
+                    or not await self._terminal_plan_is_complete(
+                        organization_id=organization_id,
+                        run_id=start.record.run_id,
+                        restoration=restoration,
+                    )
                 ):
                     return DurableHarnessRecoveryResult(
                         outcome=DurableRecoveryOutcome.MANUAL_REVIEW,
@@ -307,6 +315,24 @@ class DurableHarnessRecoveryHandler:
                         recovery_plan=plan,
                         reason="Checkpoint completed-step set does not match the durable tool journal",
                     )
+                if restoration is not None and restoration.snapshot.state not in {
+                    HarnessState.PLANNING,
+                    HarnessState.RUNNING,
+                }:
+                    await self._runs.release_lease(start.record, start.lease)
+                    return DurableHarnessRecoveryResult(
+                        outcome=DurableRecoveryOutcome.WAITING,
+                        record=start.record,
+                        recovery_plan=plan,
+                        reason="Harness checkpoint is paused or waiting for an explicit decision",
+                    )
+                    await self._runs.release_lease(start.record, start.lease)
+                    return DurableHarnessRecoveryResult(
+                        outcome=DurableRecoveryOutcome.MANUAL_REVIEW,
+                        record=start.record,
+                        recovery_plan=plan,
+                        reason="Checkpoint completed-step set does not match the durable tool journal",
+                    )
                 return DurableHarnessRecoveryResult(
                     outcome=(
                         DurableRecoveryOutcome.RESUMABLE
@@ -336,10 +362,13 @@ class DurableHarnessRecoveryHandler:
                     actor_role=actor_role,
                     current_tools=current_tools,
                 )
-                if restoration is None or not await self._resume_matches_journal(
-                    organization_id=organization_id,
-                    run_id=start.record.run_id,
-                    restoration=restoration,
+                if (
+                    restoration is None
+                    or not await self._resume_matches_journal(
+                        organization_id=organization_id,
+                        run_id=start.record.run_id,
+                        restoration=restoration,
+                    )
                 ):
                     await self._runs.release_lease(start.record, start.lease)
                     return DurableHarnessRecoveryResult(
@@ -347,6 +376,17 @@ class DurableHarnessRecoveryHandler:
                         record=start.record,
                         recovery_plan=plan,
                         reason="Persisted execution steps have no valid resume envelope",
+                    )
+                if restoration.snapshot.state not in {
+                    HarnessState.PLANNING,
+                    HarnessState.RUNNING,
+                }:
+                    await self._runs.release_lease(start.record, start.lease)
+                    return DurableHarnessRecoveryResult(
+                        outcome=DurableRecoveryOutcome.WAITING,
+                        record=start.record,
+                        recovery_plan=plan,
+                        reason="Harness checkpoint is paused or waiting for an explicit decision",
                     )
                 return DurableHarnessRecoveryResult(
                     outcome=DurableRecoveryOutcome.RESUMABLE,
@@ -427,6 +467,44 @@ class DurableHarnessRecoveryHandler:
             journal_completed.add(step_id)
         checkpoint_completed = set(restoration.completed_results)
         return journal_completed == checkpoint_completed
+
+    async def _terminal_plan_is_complete(
+        self,
+        *,
+        organization_id: UUID,
+        run_id: UUID,
+        restoration: DurableHarnessRestoration,
+    ) -> bool:
+        state = await self._persistence.get_run_resume_state(
+            organization_id=organization_id,
+            run_id=run_id,
+        )
+        if not isinstance(state, dict) or state.get("run_id") != str(run_id):
+            return False
+        steps = state.get("steps")
+        if not isinstance(steps, list):
+            return False
+        resolved: set[str] = set()
+        for step in steps:
+            if (
+                not isinstance(step, dict)
+                or step.get("step_type") != "harness.tool_intent.v1"
+            ):
+                continue
+            status = step.get("status")
+            if status not in {"succeeded", "skipped"}:
+                return False
+            input_snapshot = step.get("input_snapshot")
+            step_id = input_snapshot.get("step_id") if isinstance(input_snapshot, dict) else None
+            if not isinstance(step_id, str) or not step_id or step_id in resolved:
+                return False
+            resolved.add(step_id)
+        expected = {
+            step.step_id
+            for step in restoration.plan.steps
+            if step.kind != "respond"
+        }
+        return resolved == expected
 
     async def _restore_if_present(
         self,
