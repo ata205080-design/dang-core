@@ -33,7 +33,7 @@ async def test_local_executor_calls_only_explicitly_registered_tool():
         observed["context"] = context
         return {"available": 7}
 
-    executor = LocalFunctionExecutor({"inventory.read": read_inventory})
+    executor = LocalFunctionExecutor({"local.inventory.read": read_inventory})
     result = await executor.execute(make_payload())
 
     assert result.status == "succeeded"
@@ -130,7 +130,7 @@ async def test_local_executor_bounds_execution_time():
         await asyncio.sleep(0.05)
         return {"ok": True}
 
-    executor = LocalFunctionExecutor({"inventory.read": slow_tool}, timeout_seconds=1)
+    executor = LocalFunctionExecutor({"local.inventory.read": slow_tool}, timeout_seconds=1)
     executor._timeout_seconds = 0.001
 
     result = await executor.execute(make_payload())
@@ -144,7 +144,7 @@ async def test_local_executor_rejects_non_json_output():
     async def invalid_tool(arguments, context):
         return {"quantity": float("nan")}
 
-    executor = LocalFunctionExecutor({"inventory.read": invalid_tool})
+    executor = LocalFunctionExecutor({"local.inventory.read": invalid_tool})
 
     result = await executor.execute(make_payload())
 
@@ -158,7 +158,7 @@ async def test_local_executor_keeps_handler_exceptions_ambiguous():
     async def side_effect_then_error(arguments, context):
         raise RuntimeError("internal detail must not be exposed")
 
-    executor = LocalFunctionExecutor({"inventory.read": side_effect_then_error})
+    executor = LocalFunctionExecutor({"local.inventory.read": side_effect_then_error})
 
     result = await executor.execute(make_payload())
 
