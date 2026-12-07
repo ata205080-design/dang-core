@@ -3,7 +3,7 @@
 Date: 2026-12-07
 Branch: `feat/agent-harness-completion`
 Base: `feature/operation-ledger-outbox`
-Status: **IMPLEMENTED AS OPTIONAL DEPENDENCY INJECTION — CI verification pending; execution path unchanged**
+Status: **IMPLEMENTED AND VERIFIED IN CI AS OPTIONAL DEPENDENCY INJECTION — execution path unchanged**
 
 ## Purpose
 
@@ -20,6 +20,12 @@ Prepare the existing AgentCore constructor to receive the completed durable run,
 ## Tests
 
 `tests/test_agent_core.py` verifies complete optional dependency injection and rejection of partial injection. Existing AgentCore behavior tests remain unchanged.
+
+## Verification
+
+Successful GitHub Actions runs for feature-branch commit `d77a2a45d2b0e3a2411ba404bb6e23eabe14a46b`:
+- Python Quality `47780939676`: full Python suite, lint, migration SQL chain, and baseline replay passed.
+- Squid Egress Proxy Runtime `47780948940`: completed successfully.
 
 ## Explicit non-integration boundary
 
