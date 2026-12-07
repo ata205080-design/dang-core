@@ -5,7 +5,7 @@ Status: Partial hardening committed; production egress gate remains open
 
 ## Implemented in this phase
 
-- The n8n execution observer now performs a DNS preflight before each request and rejects empty DNS answers or any answer that is not a globally routable IP address.
+- The external integration provider execution observer now performs a DNS preflight before each request and rejects empty DNS answers or any answer that is not a globally routable IP address.
 - Observer workflow and execution identifiers must be bounded printable strings before they are used in request construction.
 - Regression coverage was added for private-address rejection and malformed/unbounded identifiers.
 - Existing API and MCP adapters already resolve targets by `(organization_id, execution_target_ref)`, enforce exact configured hostnames, reject IP literals and non-global DNS answers, use HTTPS, disable redirects and ambient proxy environment configuration, and bound request/response sizes and timeouts.
@@ -20,7 +20,7 @@ Therefore, the current adapters are not approved for unrestricted production egr
 ## Remaining production gates
 
 1. Implement and verify connection-time DNS pinning or an equivalent enforced egress proxy/firewall. A code comment or DNS preflight is not evidence of enforcement.
-2. Apply the same egress policy to API, MCP, n8n webhook, n8n observer, and any future HTTPX integration.
+2. Apply the same egress policy to API, MCP, external integration provider webhook, external integration provider observer, and any future HTTPX integration.
 3. Recover the seven exact historical baseline migrations before any canonical database change.
 4. Implement tenant self-service connection metadata and encrypted credential lifecycle only after selecting a managed KMS/Vault key-management design.
 5. Add disposable PostgreSQL integration tests for the operation ledger, outbox, leases, and worker; unit tests alone do not prove transactional behavior.
