@@ -449,8 +449,6 @@ class DurableHarnessRecoveryHandler:
         for step in steps:
             if not isinstance(step, dict) or step.get("step_type") != "harness.tool_intent.v1":
                 continue
-            if step.get("status") == "skipped":
-                continue
             if step.get("status") != "succeeded":
                 return False
             input_snapshot = step.get("input_snapshot")
@@ -485,7 +483,7 @@ class DurableHarnessRecoveryHandler:
             ):
                 continue
             status = step.get("status")
-            if status not in {"succeeded", "skipped"}:
+            if status != "succeeded":
                 return False
             input_snapshot = step.get("input_snapshot")
             step_id = input_snapshot.get("step_id") if isinstance(input_snapshot, dict) else None
