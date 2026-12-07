@@ -1,13 +1,21 @@
 from __future__ import annotations
 
-import hashlib
-import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Literal, Protocol
+from typing import Protocol
 from uuid import UUID
 
-from dang.tools.supabase_execution_persistence import RunLease, RunLeaseOutcome
+from dang.core.request_fingerprint import (
+    AgentDataClassification,
+    FINGERPRINT_VERSION,
+    canonical_agent_request_fingerprint,
+)
+from dang.tools.supabase_execution_persistence import (
+    AgentRunCreateOutcome,
+    AgentRunCreateResult,
+    RunLease,
+    RunLeaseOutcome,
+)
 
 
 class DurableRunLifecycleError(RuntimeError):
@@ -38,27 +46,23 @@ class DurableRunRecord:
 
 @dataclass(frozen=True)
 class DurableRunStart:
-    outcome: Literal["acquired", "busy", "terminal", "not_claimable"]
+    outcome: str
     record: DurableRunRecord
     lease: RunLease | None = None
 
 
 class DurableRunStore(Protocol):
-    """Persistence boundary; implementations must make create-or-get atomic.
+    """Persistence boundary for actor-bound run acceptance and lease fencing."""
 
-    create_or_get_run must enforce a unique (organization_id, request_id)
-    identity and persist a server-computed immutable request fingerprint.
-    It must never reset an existing run's status or replace its fingerprint.
-    """
-
-    async def create_or_get_run(
+    async def create_or_get_agent_run(
         self,
         *,
         organization_id: UUID,
         actor_id: UUID,
         request_id: UUID,
         request_fingerprint: str,
-    ) -> DurableRunRecord: ...
+        fingerprint_version: int = 1,
+    ) -> AgentRunCreateResult: ...
 
     async def claim_run(
         self,
@@ -78,36 +82,26 @@ def request_fingerprint(
     *,
     user_request: str,
     language: str,
-    data_classification: str,
+    data_classification: AgentDataClassification,
+    knowledge_context: str = "",
+    conversation_context: str = "",
 ) -> str:
-    """Hash immutable user-visible request inputs; never persist raw prompt here."""
-    if not isinstance(user_request, str) or not user_request.strip():
-        raise ValueError("User request must be a non-empty string")
-    if not isinstance(language, str) or not language.strip():
-        raise ValueError("Language must be a non-empty string")
-    if not isinstance(data_classification, str) or data_classification not in {
-        "public", "internal", "confidential", "restricted"
-    }:
-        raise ValueError("Invalid data classification")
-    canonical = json.dumps(
-        {
-            "user_request": user_request,
-            "language": language,
-            "data_classification": data_classification,
-        },
-        sort_keys=True,
-        separators=(",", ":"),
-        ensure_ascii=False,
+    """Compatibility wrapper returning the raw version-1 SHA-256 digest."""
+    _, digest = canonical_agent_request_fingerprint(
+        user_request=user_request,
+        language=language,
+        data_classification=data_classification,
+        knowledge_context=knowledge_context,
+        conversation_context=conversation_context,
     )
-    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
-    return f"sha256:v1:{digest}"
+    return digest
 
 
 class DurableRunCoordinator:
-    """Create/load one tenant-scoped run and acquire its execution fence.
+    """Create/replay one actor-bound run and acquire its execution fence.
 
-    This coordinator intentionally does not create database rows itself. The
-    store adapter must implement atomic create-or-get using a verified schema.
+    This coordinator is a preflight only. It never dispatches tools and callers
+    must not enter RAG/planning/tool execution unless outcome is acquired.
     """
 
     def __init__(
@@ -119,7 +113,7 @@ class DurableRunCoordinator:
     ) -> None:
         if not isinstance(worker_id, str) or not 1 <= len(worker_id.strip()) <= 128:
             raise ValueError("Worker ID must contain between 1 and 128 characters")
-        if not 15 <= lease_seconds <= 300:
+        if type(lease_seconds) is not int or not 15 <= lease_seconds <= 300:
             raise ValueError("Run lease duration must be between 15 and 300 seconds")
         self._store = store
         self._worker_id = worker_id.strip()
@@ -133,44 +127,53 @@ class DurableRunCoordinator:
         request_id: UUID,
         user_request: str,
         language: str,
-        data_classification: str = "internal",
+        data_classification: AgentDataClassification = "internal",
+        knowledge_context: str = "",
+        conversation_context: str = "",
     ) -> DurableRunStart:
         identity_values = (organization_id, actor_id, request_id)
         if not all(isinstance(value, UUID) for value in identity_values):
             raise ValueError("Durable run identity values must be UUIDs")
-        fingerprint = request_fingerprint(
+        fingerprint_version, fingerprint = canonical_agent_request_fingerprint(
             user_request=user_request,
             language=language,
             data_classification=data_classification,
+            knowledge_context=knowledge_context,
+            conversation_context=conversation_context,
         )
-        record = await self._store.create_or_get_run(
+        accepted = await self._store.create_or_get_agent_run(
             organization_id=organization_id,
             actor_id=actor_id,
             request_id=request_id,
             request_fingerprint=fingerprint,
+            fingerprint_version=fingerprint_version,
         )
-        if not isinstance(record, DurableRunRecord):
-            raise DurableRunStoreContractError("DURABLE_RUN_RECORD_INVALID")
-        if (
-            not isinstance(record.run_id, UUID)
-            or not isinstance(record.organization_id, UUID)
-            or not isinstance(record.actor_id, UUID)
-            or not isinstance(record.request_id, UUID)
-            or not isinstance(record.request_fingerprint, str)
-            or not isinstance(record.status, str)
-        ):
-            raise DurableRunStoreContractError("DURABLE_RUN_RECORD_FIELDS_INVALID")
-        if (
-            record.organization_id != organization_id
-            or record.actor_id != actor_id
-            or record.request_id != request_id
-            or record.request_fingerprint != fingerprint
-        ):
+        if not isinstance(accepted, AgentRunCreateResult):
+            raise DurableRunStoreContractError("DURABLE_RUN_ACCEPTANCE_INVALID")
+        if accepted.outcome in {
+            AgentRunCreateOutcome.CONFLICT,
+            AgentRunCreateOutcome.ACTOR_CONFLICT,
+        }:
             raise DurableRunIdentityConflict("DURABLE_RUN_IDENTITY_CONFLICT")
+        if accepted.outcome not in {
+            AgentRunCreateOutcome.CREATED,
+            AgentRunCreateOutcome.REPLAYED,
+        } or accepted.run_id is None or accepted.status is None:
+            raise DurableRunStoreContractError("DURABLE_RUN_ACCEPTANCE_FIELDS_INVALID")
+
+        record = DurableRunRecord(
+            run_id=accepted.run_id,
+            organization_id=organization_id,
+            actor_id=actor_id,
+            request_id=request_id,
+            request_fingerprint=fingerprint,
+            status=accepted.status,
+        )
         if record.status in _TERMINAL_STATUSES:
             return DurableRunStart(outcome="terminal", record=record)
         if record.status not in _CLAIMABLE_STATUSES:
             return DurableRunStart(outcome="not_claimable", record=record)
+
         lease = await self._store.claim_run(
             organization_id=organization_id,
             run_id=record.run_id,
@@ -179,17 +182,13 @@ class DurableRunCoordinator:
         )
         if not isinstance(lease, RunLease):
             raise DurableRunStoreContractError("DURABLE_RUN_LEASE_INVALID")
-        if not isinstance(lease.run_id, UUID):
-            raise DurableRunStoreContractError("DURABLE_RUN_LEASE_RUN_ID_INVALID")
         if lease.run_id != record.run_id:
             raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_ID_MISMATCH")
-        if not isinstance(lease.outcome, RunLeaseOutcome):
-            raise DurableRunStoreContractError("DURABLE_RUN_LEASE_OUTCOME_INVALID")
         if lease.outcome == RunLeaseOutcome.ACQUIRED:
             if (
                 not isinstance(lease.lease_token, UUID)
                 or lease.worker_id != self._worker_id
-                or not isinstance(lease.expires_at, datetime)
+                or lease.expires_at is None
             ):
                 raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_FENCE_MISSING")
             expires_at = lease.expires_at
