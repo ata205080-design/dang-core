@@ -52,7 +52,7 @@ async def test_dispatch_persists_pending_approval_and_returns_approval_id():
         allowed_roles={"manager"},
         risk_level=RiskLevel.HIGH,
         approval_required=True,
-        workflow_id="wf-inventory-adjust",
+        execution_target_ref="local.inventory.adjust",
         input_schema={
             "type": "object",
             "properties": {"sku": {"type": "string"}, "quantity": {"type": "integer"}},
