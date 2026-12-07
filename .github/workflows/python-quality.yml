@@ -82,6 +82,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128180000_dang_run_step_update_lease_fencing.sql
       - name: Apply run-step lease takeover migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130110000_dang_run_step_lease_takeover.sql
+      - name: Apply actor-bound Agent run acceptance migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261207100000_dang_actor_bound_agent_run_acceptance.sql
+      - name: Test actor-bound Agent run create-or-get and fingerprint conflicts
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/agent_run_acceptance.sql
       - name: Test run-step update lease fencing and stale-worker rejection
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/run_step_lease_fencing.sql
       - name: Apply knowledge document and vector persistence migration
