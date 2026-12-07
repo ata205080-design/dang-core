@@ -474,6 +474,7 @@ class AgentCore:
             )
             try:
                 await durable_session.save_checkpoint(
+                    snapshot=run_snapshot,
                     plan=plan,
                     completed_results=tuple(successful_results.items()),
                     current_step_id=next_step_id,
@@ -599,6 +600,7 @@ class AgentCore:
                 if durable_session is not None:
                     try:
                         await durable_session.save_checkpoint(
+                    snapshot=run_snapshot,
                             plan=plan,
                             completed_results=tuple(successful_results.items()),
                             current_step_id=step.step_id,
@@ -735,6 +737,7 @@ class AgentCore:
                     )
                     try:
                         await durable_session.save_checkpoint(
+                    snapshot=run_snapshot,
                             plan=plan,
                             completed_results=tuple(successful_results.items()),
                             current_step_id=next_step_id,
@@ -760,6 +763,7 @@ class AgentCore:
                 )
                 if durable_session is not None:
                     await durable_session.save_checkpoint(
+                    snapshot=run_snapshot,
                         plan=plan,
                         completed_results=tuple(successful_results.items()),
                         current_step_id=step.step_id,
@@ -778,6 +782,7 @@ class AgentCore:
             if result.status == ExecutionStatus.ACCEPTED:
                 if durable_session is not None:
                     await durable_session.save_checkpoint(
+                    snapshot=run_snapshot,
                         plan=plan,
                         completed_results=tuple(successful_results.items()),
                         current_step_id=step.step_id,
@@ -851,6 +856,7 @@ class AgentCore:
             if durable_session is not None:
                 try:
                     await durable_session.save_checkpoint(
+                    snapshot=run_snapshot,
                         plan=plan,
                         completed_results=tuple(successful_results.items()),
                         current_step_id=None,
@@ -922,6 +928,7 @@ class AgentCore:
         if durable_session is not None:
             try:
                 await durable_session.save_checkpoint(
+                    snapshot=run_snapshot,
                     plan=plan,
                     completed_results=tuple(successful_results.items()),
                     current_step_id=None,
@@ -934,6 +941,7 @@ class AgentCore:
         if durable_session is not None:
             try:
                 await durable_session.save_checkpoint(
+                    snapshot=run_snapshot,
                     plan=plan,
                     completed_results=tuple(successful_results.items()),
                     current_step_id=None,
