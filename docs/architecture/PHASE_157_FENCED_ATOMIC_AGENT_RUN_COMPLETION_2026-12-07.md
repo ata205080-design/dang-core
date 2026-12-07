@@ -3,7 +3,7 @@
 Date: 2026-12-07
 Branch: `feat/agent-harness-completion`
 Base: `feature/operation-ledger-outbox`
-Status: **IMPLEMENTED IN SOURCE — disposable CI verification pending; not production-enabled**
+Status: **IMPLEMENTED AND VERIFIED IN DISPOSABLE CI — not production-enabled**
 
 ## Purpose
 
@@ -34,6 +34,10 @@ Disposable PostgreSQL coverage is added in `supabase/tests/agent_run_completion.
 - Service-role-only privilege boundary.
 
 Python adapter tests cover RPC arguments, boolean response validation, and local input rejection. The workflow applies this migration after Phase 156's actor-bound run acceptance migration.
+
+Confirmed successful GitHub Actions runs for commit `7dbdc3df3f9e04b918977f92f427b2381de869eb`:
+- Python Quality `47775423994`: test and baseline-replay jobs completed successfully. Python tests, lint, migration application, and the new fenced completion SQL test all passed.
+- Squid Egress Proxy Runtime `47775423929`: completed successfully.
 
 ## Not included yet
 
