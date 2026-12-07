@@ -367,7 +367,7 @@ async def test_create_or_get_agent_run_returns_replay_and_conflict_without_ident
 @pytest.mark.parametrize(
     ("fingerprint", "version", "message"),
     [
-        ("short", 1, "64-character"),
+        ("short", 1, "SHA-256"),
         ("g" * 64, 1, "lowercase hexadecimal"),
         ("a" * 64, True, "version"),
         ("a" * 64, 0, "version"),
