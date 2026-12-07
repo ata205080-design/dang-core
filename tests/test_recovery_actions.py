@@ -23,7 +23,7 @@ class PersistenceFake:
 class ObserverFake:
     async def get_execution_state(self, **kwargs):
         return ExternalExecutionState(
-            status="success", result_available=True, evidence_reference="n8n://wf/executions/123"
+            status="success", result_available=True, evidence_reference="external://wf/executions/123"
         )
 
 
@@ -41,7 +41,7 @@ def make_handler(verified=True):
     org_id, run_id, token = uuid4(), uuid4(), uuid4()
     step = {
         "step_index": 0, "step_type": "tool", "tool_key": "inventory.lookup",
-        "workflow_id": "wf", "status": "running", "input_snapshot": {"sku": "A"},
+        "execution_target_ref": "wf", "status": "running", "input_snapshot": {"sku": "A"},
         "output_snapshot": {}, "idempotency_key": "idem-1",
         "external_execution_id": "123",
     }
