@@ -8,7 +8,7 @@ from dang.tools.adapters.local import LocalExecutionContext, LocalFunctionExecut
 
 def make_payload(*, tool_id="inventory.read", provider="local"):
     return {
-        "contract_version": "1.0",
+        "contract_version": "1.2",
         "request_id": str(uuid4()),
         "trace_id": str(uuid4()),
         "organization_id": str(uuid4()),
@@ -17,7 +17,7 @@ def make_payload(*, tool_id="inventory.read", provider="local"):
             "tool_id": tool_id,
             "version": "1.0.0",
             "execution_provider": provider,
-            "workflow_id": None,
+            "execution_target_ref": "local.inventory.read",
         },
         "input": {"warehouse_id": "WH-1"},
         "execution": {"idempotency_key": "local-executor-test-0001", "approval_id": None},
