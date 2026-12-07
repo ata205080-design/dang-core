@@ -22,7 +22,6 @@ def make_payload(*, target_ref: str = "inventory-api-v1") -> dict:
             "tool_id": "inventory.adjust",
             "version": "1.0.0",
             "execution_provider": "api",
-            "workflow_id": None,
             "execution_target_ref": target_ref,
         },
         "input": {"sku": "SKU-1", "quantity": 3},
