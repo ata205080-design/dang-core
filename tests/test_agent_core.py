@@ -996,3 +996,34 @@ async def test_core_quarantines_ambiguous_dispatch_timeout_as_unknown_outcome():
     assert observer.events[-1].event_type == HarnessEventType.RUN_FAILED
     assert observer.events[-1].state == HarnessState.UNKNOWN_OUTCOME.value
     assert observer.events[-1].error_code == "HARNESS_EXTERNAL_OUTCOME_UNKNOWN"
+
+
+def test_agent_core_accepts_complete_optional_durable_harness_dependencies():
+    definition = make_tool()
+    plan = make_plan(definition)
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=DispatcherFake([]),
+        responder=ResponderFake(),
+        durable_recovery_handler=object(),
+        durable_run_coordinator=object(),
+        durable_step_journal=object(),
+        durable_resume_coordinator=object(),
+    )
+    assert core.durable_harness_configured is True
+
+
+def test_agent_core_rejects_partial_durable_harness_dependency_injection():
+    definition = make_tool()
+    plan = make_plan(definition)
+    with pytest.raises(ValueError, match="injected together"):
+        AgentCore(
+            tool_registry=CatalogFake([definition]),
+            planner=PlannerFake(plan),
+            guardrails=GuardrailsFake(allowed_decision(plan)),
+            dispatcher=DispatcherFake([]),
+            responder=ResponderFake(),
+            durable_run_coordinator=object(),
+        )
