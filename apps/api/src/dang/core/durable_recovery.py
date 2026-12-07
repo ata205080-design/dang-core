@@ -9,6 +9,7 @@ from dang.core.durable_resume import (
     DurableHarnessResumeCoordinator,
     DurableHarnessResumeError,
 )
+from dang.core.durable_step_journal import DurableStepPersistence
 from dang.core.durable_run import (
     DurableRunCoordinator,
     DurableRunRecord,
@@ -68,10 +69,12 @@ class DurableHarnessRecoveryHandler:
         run_coordinator: DurableRunCoordinator,
         recovery_coordinator: RunRecoveryCoordinator,
         resume_coordinator: DurableHarnessResumeCoordinator,
+        persistence: DurableStepPersistence,
     ) -> None:
         self._runs = run_coordinator
         self._recovery = recovery_coordinator
         self._resume = resume_coordinator
+        self._persistence = persistence
 
     async def prepare(
         self,
@@ -130,6 +133,18 @@ class DurableHarnessRecoveryHandler:
                     actor_role=actor_role,
                     current_tools=current_tools,
                 )
+                if restoration is not None and not await self._resume_matches_journal(
+                    organization_id=organization_id,
+                    run_id=start.record.run_id,
+                    restoration=restoration,
+                ):
+                    await self._runs.release_lease(start.record, start.lease)
+                    return DurableHarnessRecoveryResult(
+                        outcome=DurableRecoveryOutcome.MANUAL_REVIEW,
+                        record=start.record,
+                        recovery_plan=plan,
+                        reason="Checkpoint completed-step set does not match the durable tool journal",
+                    )
                 return DurableHarnessRecoveryResult(
                     outcome=(
                         DurableRecoveryOutcome.RESUMABLE
@@ -159,7 +174,11 @@ class DurableHarnessRecoveryHandler:
                     actor_role=actor_role,
                     current_tools=current_tools,
                 )
-                if restoration is None:
+                if restoration is None or not await self._resume_matches_journal(
+                    organization_id=organization_id,
+                    run_id=start.record.run_id,
+                    restoration=restoration,
+                ):
                     await self._runs.release_lease(start.record, start.lease)
                     return DurableHarnessRecoveryResult(
                         outcome=DurableRecoveryOutcome.MANUAL_REVIEW,
@@ -213,6 +232,39 @@ class DurableHarnessRecoveryHandler:
             # fails, the coordinator surfaces that failure rather than hiding it.
             await self._runs.release_lease(start.record, start.lease)
             raise
+
+    async def _resume_matches_journal(
+        self,
+        *,
+        organization_id: UUID,
+        run_id: UUID,
+        restoration: DurableHarnessRestoration,
+    ) -> bool:
+        """Reject checkpoints that omit or invent successful journaled tool steps."""
+        state = await self._persistence.get_run_resume_state(
+            organization_id=organization_id,
+            run_id=run_id,
+        )
+        if not isinstance(state, dict) or state.get("run_id") != str(run_id):
+            return False
+        steps = state.get("steps")
+        if not isinstance(steps, list):
+            return False
+        journal_completed: set[str] = set()
+        for step in steps:
+            if (
+                not isinstance(step, dict)
+                or step.get("step_type") != "harness.tool_intent.v1"
+                or step.get("status") != "succeeded"
+            ):
+                continue
+            input_snapshot = step.get("input_snapshot")
+            step_id = input_snapshot.get("step_id") if isinstance(input_snapshot, dict) else None
+            if not isinstance(step_id, str) or not step_id or step_id in journal_completed:
+                return False
+            journal_completed.add(step_id)
+        checkpoint_completed = set(restoration.completed_results)
+        return journal_completed == checkpoint_completed
 
     async def _restore_if_present(
         self,
