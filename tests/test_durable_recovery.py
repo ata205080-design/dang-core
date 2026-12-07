@@ -23,21 +23,27 @@ from dang.tools.contracts import ExecutionStatus, RiskLevel, ToolDefinition, Too
 
 
 class RecoveryStoreFake:
-    def __init__(self, *, run_id, steps=None, lease_outcome=RunLeaseOutcome.ACQUIRED):
+    def __init__(
+        self, *, run_id, steps=None, lease_outcome=RunLeaseOutcome.ACQUIRED,
+        run_status="running",
+    ):
         self.run_id = run_id
+        self.run_status = run_status
         self.steps = list(steps or [])
         self.lease_outcome = lease_outcome
         self.lease_token = uuid4()
         self.releases = []
         self.accept_calls = []
+        self.claim_calls = []
 
     async def create_or_get_agent_run(self, **kwargs):
         self.accept_calls.append(kwargs)
         return AgentRunCreateResult(
-            AgentRunCreateOutcome.REPLAYED, self.run_id, "running"
+            AgentRunCreateOutcome.REPLAYED, self.run_id, self.run_status
         )
 
     async def claim_run(self, *, organization_id, run_id, worker_id, lease_seconds):
+        self.claim_calls.append((organization_id, run_id, worker_id, lease_seconds))
         if self.lease_outcome == RunLeaseOutcome.BUSY:
             return RunLease(RunLeaseOutcome.BUSY, run_id)
         return RunLease(
@@ -404,3 +410,79 @@ async def test_recovery_handler_quarantines_successful_intent_missing_from_check
     assert recovered.outcome == DurableRecoveryOutcome.MANUAL_REVIEW
     assert recovered.lease is None
     assert len(store.releases) == 1
+
+
+@pytest.mark.asyncio
+async def test_terminal_success_restores_final_plan_without_claiming_or_replaying_tools():
+    run_id, org_id, actor_id, request_id = uuid4(), uuid4(), uuid4(), uuid4()
+    store = RecoveryStoreFake(run_id=run_id, run_status="succeeded")
+    handler, resume = make_handler(store, ObserverFake())
+    plan = make_plan()
+    result = ToolExecutionResult(
+        request_id=request_id,
+        status=ExecutionStatus.SUCCEEDED,
+        result={"quantity": 3},
+    )
+    await store.record_run_step(
+        organization_id=org_id,
+        run_id=run_id,
+        step_index=0,
+        step_type="harness.tool_intent.v1",
+        status="succeeded",
+        input_snapshot={"step_id": "step_1", "tool_id": "inventory.read"},
+        output_snapshot={"status": "succeeded"},
+        tool_key="inventory.read",
+        idempotency_key="f" * 64,
+        lease_token=store.lease_token,
+    )
+    snapshot = HarnessSnapshot(
+        run_id=run_id,
+        organization_id=org_id,
+        actor_id=actor_id,
+        request_id=request_id,
+        state=HarnessState.RUNNING,
+        version=2,
+    )
+    await resume.save(
+        snapshot,
+        plan=plan,
+        completed_results=(("step_1", result),),
+        current_step_id="step_2",
+        lease_token=store.lease_token,
+    )
+
+    recovered = await handler.prepare(
+        organization_id=org_id,
+        actor_id=actor_id,
+        request_id=request_id,
+        user_request="Read stock",
+        language="en",
+        actor_role="manager",
+        current_tools=[make_tool()],
+    )
+
+    assert recovered.outcome == DurableRecoveryOutcome.TERMINAL
+    assert recovered.restoration is not None
+    assert recovered.restoration.completed_results["step_1"].result == {"quantity": 3}
+    assert store.claim_calls == []
+
+
+@pytest.mark.asyncio
+async def test_terminal_success_without_aligned_checkpoint_requires_manual_review():
+    run_id, org_id, actor_id, request_id = uuid4(), uuid4(), uuid4(), uuid4()
+    store = RecoveryStoreFake(run_id=run_id, run_status="succeeded")
+    handler, _ = make_handler(store, ObserverFake())
+
+    recovered = await handler.prepare(
+        organization_id=org_id,
+        actor_id=actor_id,
+        request_id=request_id,
+        user_request="Read stock",
+        language="en",
+        actor_role="manager",
+        current_tools=[make_tool()],
+    )
+
+    assert recovered.outcome == DurableRecoveryOutcome.MANUAL_REVIEW
+    assert recovered.restoration is None
+    assert store.claim_calls == []
