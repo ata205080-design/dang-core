@@ -312,7 +312,7 @@ def test_agent_runtime_factory_runs_mcp(monkeypatch):
     )
 
     adapters = runtime._dispatcher._executor._adapters
-    assert "n8n" not in adapters
+    assert set(adapters) == {"mcp"}
     assert isinstance(adapters["mcp"], McpFunctionExecutor)
 
 
