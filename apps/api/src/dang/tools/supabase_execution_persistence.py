@@ -196,6 +196,41 @@ class SupabaseExecutionPersistence:
             raise TypeError("Run lease release RPC returned a non-boolean result")
         return result
 
+
+    async def finish_agent_run(
+        self, *, organization_id: UUID, run_id: UUID, worker_id: str,
+        lease_token: UUID, status: str, error_code: str | None = None,
+    ) -> bool:
+        """Atomically persist a terminal run state and release its exact active lease."""
+        if status not in {"succeeded", "blocked", "failed", "cancelled"}:
+            raise ValueError("Agent run status must be terminal")
+        if not isinstance(worker_id, str) or not 1 <= len(worker_id.strip()) <= 128:
+            raise ValueError("Worker ID must contain between 1 and 128 characters")
+        if not isinstance(lease_token, UUID):
+            raise ValueError("A valid run lease token is required")
+        if status == "succeeded":
+            if error_code is not None:
+                raise ValueError("Successful Agent runs cannot include an error code")
+        elif (
+            not isinstance(error_code, str)
+            or not 1 <= len(error_code.strip()) <= 128
+        ):
+            raise ValueError("Non-successful terminal Agent runs require an error code")
+        result = await self._client.rpc(
+            "finish_agent_run",
+            {
+                "p_organization_id": str(organization_id),
+                "p_run_id": str(run_id),
+                "p_worker_id": worker_id.strip(),
+                "p_lease_token": str(lease_token),
+                "p_status": status,
+                "p_error_code": error_code.strip() if error_code else None,
+            },
+        )
+        if not isinstance(result, bool):
+            raise TypeError("Agent run completion RPC returned a non-boolean result")
+        return result
+
     async def reserve_idempotency(
         self, *, organization_id: UUID, idempotency_key: str,
         request_id: str, payload_fingerprint: str,
