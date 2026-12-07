@@ -3,7 +3,7 @@
 Date: 2026-12-07
 Branch: `feat/agent-harness-completion`
 Base: `feature/operation-ledger-outbox`
-Status: **IMPLEMENTED AS A CROSS-ADAPTER TEST — CI verification pending; not wired into AgentCore**
+Status: **IMPLEMENTED AND VERIFIED IN CI AS A CROSS-ADAPTER TEST — not wired into AgentCore**
 
 ## Purpose
 
