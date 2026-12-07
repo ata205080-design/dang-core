@@ -171,7 +171,7 @@ class ToolExecutionResult(StrictModel):
     result: dict[str, Any] | None = None
     error_code: str | None = None
     message: str | None = None
-    workflow_execution_id: str | None = None
+    external_execution_id: str | None = None
     approval_id: UUID | None = None
     operation_id: UUID | None = None
     completed_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
