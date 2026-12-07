@@ -80,6 +80,7 @@ def make_setup(*, approval_required=False, risk=RiskLevel.LOW, persistence=None)
         allowed_roles={"operator"},
         risk_level=risk,
         approval_required=approval_required,
+        execution_provider="api",
         execution_target_ref="api.inventory.read",
         input_schema={
             "type": "object",
@@ -128,7 +129,7 @@ async def test_accept_operation_persists_versioned_snapshot_without_calling_exec
     assert accepted["operation_type"] == "tool.execute.v1"
     assert accepted["idempotency_key"] == request.idempotency_key
     assert accepted["request_id"] == str(context.request_id)
-    assert accepted["payload"]["contract_version"] == "1.1"
+    assert accepted["payload"]["contract_version"] == "1.2"
     assert accepted["payload"]["tool"] == {
         "tool_id": request.tool_id,
         "version": request.tool_version,
