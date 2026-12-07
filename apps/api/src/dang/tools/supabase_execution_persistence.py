@@ -184,7 +184,7 @@ class SupabaseExecutionPersistence:
         self, *, organization_id: UUID, run_id: UUID, step_index: int,
         step_type: str, status: str, input_snapshot: dict,
         output_snapshot: dict | None = None, tool_key: str | None = None,
-        workflow_id: str | None = None, idempotency_key: str | None = None,
+        execution_target_ref: str | None = None, idempotency_key: str | None = None,
         external_execution_id: str | None = None, lease_token: UUID | None = None,
         error_code: str | None = None,
     ) -> bool:
@@ -196,8 +196,8 @@ class SupabaseExecutionPersistence:
             raise ValueError("Invalid run step status")
         if not isinstance(input_snapshot, dict) or not isinstance(output_snapshot or {}, dict):
             raise TypeError("Run step snapshots must be objects")
-        if workflow_id is not None and not 1 <= len(workflow_id) <= 128:
-            raise ValueError("Workflow ID must contain between 1 and 128 characters")
+        if execution_target_ref is not None and not 1 <= len(execution_target_ref) <= 128:
+            raise ValueError("Execution target reference must contain between 1 and 128 characters")
         if external_execution_id is not None and not 1 <= len(external_execution_id) <= 256:
             raise ValueError("External execution ID must contain between 1 and 256 characters")
         result = await self._client.rpc(
@@ -208,7 +208,7 @@ class SupabaseExecutionPersistence:
                 "p_step_index": step_index,
                 "p_step_type": step_type,
                 "p_tool_key": tool_key,
-                "p_workflow_id": workflow_id,
+                "p_execution_target_ref": execution_target_ref,
                 "p_status": status,
                 "p_input_snapshot": input_snapshot,
                 "p_output_snapshot": output_snapshot or {},
