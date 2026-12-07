@@ -5,8 +5,8 @@ Status: Policy template added; proxy deployment and runtime verification NOT com
 
 ## Purpose
 
-Provide a default-deny HTTPS egress policy for DANG Core's API, MCP, n8n
-webhook, and n8n recovery observer HTTP clients. The application code already
+Provide a default-deny HTTPS egress policy for DANG Core's API, MCP, external integration provider
+webhook, and external integration provider recovery observer HTTP clients. The application code already
 requires both `DANG_EGRESS_POLICY_ENFORCED=true` and an explicit
 `DANG_EGRESS_PROXY_URL`, then passes that proxy URL into the four HTTPX
 adapters. Ambient proxy variables remain disabled.
@@ -18,7 +18,7 @@ adapters. Ambient proxy variables remain disabled.
   domain allowlist, and final deny-all rule.
 - `deploy/egress-proxy/allowed_domains.example.txt`: intentionally empty
   allowlist template. Operators must add only the exact FQDNs required by their
-  configured API, MCP, and n8n integrations.
+  configured API, MCP, and external integration provider integrations.
 
 The proxy must be reachable only from the DANG application network. Do not
 publish port 3128 publicly. The source CIDR in the Squid template
