@@ -3,7 +3,7 @@
 Date: 2026-12-07
 Branch: `feat/agent-harness-completion`
 Base: `feature/operation-ledger-outbox`
-Status: **IMPLEMENTED AS AN ISOLATED HELPER — CI verification pending; not wired into AgentCore**
+Status: **IMPLEMENTED AND VERIFIED IN CI — not wired into AgentCore**
 
 ## Purpose
 
@@ -24,6 +24,12 @@ Provide a deterministic, versioned request digest for Phase 156's actor-bound `c
 ## Tests
 
 `tests/test_agent_request_fingerprint.py` covers deterministic output, language normalization, sensitivity to every included input, version/digest shape, invalid classification/language, and oversized context rejection.
+
+## Verification
+
+Confirmed successful GitHub Actions runs for commit `32c53dcc56cc92a62f68db72c0f5304d76be7d98`:
+- Python Quality `47775791249`: test and baseline-replay jobs completed successfully; Python tests, lint, all feature SQL migrations/tests, and baseline replay passed.
+- Squid Egress Proxy Runtime `47775791254`: completed successfully.
 
 ## Explicit non-integration boundary
 
