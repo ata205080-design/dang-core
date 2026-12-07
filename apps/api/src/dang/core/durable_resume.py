@@ -70,13 +70,14 @@ class DurableHarnessResumeCoordinator:
         organization_id: UUID,
         actor_id: UUID,
         request_id: UUID,
+        run_id: UUID,
         actor_role: str,
         current_tools: tuple[ToolDefinition, ...] | list[ToolDefinition],
     ) -> DurableHarnessRestoration | None:
         try:
             snapshot = await self._checkpoint_store.load_latest(
                 organization_id=organization_id,
-                run_id=request_id,
+                run_id=run_id,
             )
         except HarnessPersistenceError as exc:
             raise DurableHarnessResumeError("DURABLE_HARNESS_CHECKPOINT_INVALID") from exc
@@ -86,7 +87,7 @@ class DurableHarnessResumeCoordinator:
             snapshot.organization_id != organization_id
             or snapshot.actor_id != actor_id
             or snapshot.request_id != request_id
-            or snapshot.run_id != request_id
+            or snapshot.run_id != run_id
         ):
             raise DurableHarnessResumeError("DURABLE_HARNESS_IDENTITY_MISMATCH")
         checkpoint = snapshot.checkpoint
