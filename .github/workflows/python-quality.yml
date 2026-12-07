@@ -54,6 +54,12 @@ jobs:
         run: pytest -q
       - name: Run lint checks
         run: ruff check apps tests scripts
+      - name: Verify removed automation-provider references
+        run: |
+          if grep -RniE '(n8n|DANG_N8N|workflow_id|p_workflow_id|workflow_execution_id|N8nAdapter|n8n_observer)' apps supabase tests docs; then
+            echo "Removed automation-provider references remain in the DANG source tree."
+            exit 1
+          fi
       - name: Bootstrap disposable PostgreSQL schema
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_knowledge_schema.sql
       - name: Apply tool execution persistence migration
