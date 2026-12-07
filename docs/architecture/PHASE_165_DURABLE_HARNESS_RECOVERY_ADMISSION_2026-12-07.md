@@ -40,6 +40,18 @@ Successful GitHub Actions runs for feature-branch commit `b542394f7fb0b71b2b7570
 - Python Quality `47779419538`: full Python suite, lint, all feature SQL migration tests, and baseline replay passed.
 - Squid Egress Proxy Runtime `47779419464`: completed successfully.
 
+
+
+## Additional crash-boundary protection
+
+Before returning `RESUMABLE`, the handler now compares the successful `harness.tool_intent.v1` step IDs with the completed-step IDs restored from the latest checkpoint. If a tool result was journaled successfully but the checkpoint was not updated before a crash, the sets differ and the handler releases the lease and returns `MANUAL_REVIEW`. This prevents replay of a side effect whose success was persisted after the last checkpoint.
+
+## Verification
+
+Successful GitHub Actions runs for feature-branch commit `b64ae90c5ac802dd7737a58b5f383709130f407a`:
+- Python Quality `47779905906`: full Python suite, lint, all feature SQL migration tests, and baseline replay passed.
+- Squid Egress Proxy Runtime `47779905401`: completed successfully.
+
 ## Explicit non-integration boundary
 
 This handler is not called by AgentCore or a background worker. It does not implement external evidence retrieval/verification, provider idempotency lookup, lease heartbeat scheduling, or side-effect execution. Those remain separate gates before production recovery activation.
