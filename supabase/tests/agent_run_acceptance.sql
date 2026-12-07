@@ -81,8 +81,8 @@ begin
 
     begin
         insert into public.agent_runs (
-            organization_id, user_id, request_id, request_fingerprint_version
-        ) values (v_org, v_other_actor, gen_random_uuid()::text, 1::smallint);
+            organization_id, user_id, request_id, status, request_fingerprint_version
+        ) values (v_org, v_other_actor, gen_random_uuid()::text, 'queued', 1::smallint);
         raise exception 'partial fingerprint pair was unexpectedly accepted';
     exception when check_violation then
         null;
