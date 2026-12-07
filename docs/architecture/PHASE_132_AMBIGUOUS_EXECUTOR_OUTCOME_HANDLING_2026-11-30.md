@@ -5,7 +5,7 @@ Branch: `feature/operation-ledger-outbox`
 
 ## Objective
 
-Prevent the shared tool dispatcher from converting an uncertain provider execution into a terminal failure. This applies to the existing n8n adapter and future provider adapters without replacing or disabling n8n.
+Prevent the shared tool dispatcher from converting an uncertain provider execution into a terminal failure. This applies to the existing external integration provider adapter and future provider adapters without replacing or disabling external integration provider.
 
 ## Source changes
 
@@ -21,8 +21,8 @@ Prevent the shared tool dispatcher from converting an uncertain provider executi
 
 ## Compatibility and scope
 
-- Existing n8n webhook URL, shared-secret header, HTTPS requirement, redirect policy, request payload and response contract were not changed.
-- No n8n workflows were edited, activated, published or disabled.
+- Existing external integration provider webhook URL, shared-secret header, HTTPS requirement, redirect policy, request payload and response contract were not changed.
+- No external integration provider workflows were edited, activated, published or disabled.
 - No provider routing, registry, approval policy, role policy, billing, RAG, or mobile-client code was changed.
 - Changes are additive at the shared dispatcher boundary.
 
@@ -44,4 +44,4 @@ The separate transactional operation-outbox path was also read-checked: `Supabas
 
 ## Operational safety
 
-No Supabase migration or database mutation was performed. No n8n activation, workflow mutation, scheduler/worker activation, secret change, Cloudflare deployment, merge, or production deployment was performed.
+No Supabase migration or database mutation was performed. No external integration provider activation, workflow mutation, scheduler/worker activation, secret change, Cloudflare deployment, merge, or production deployment was performed.
