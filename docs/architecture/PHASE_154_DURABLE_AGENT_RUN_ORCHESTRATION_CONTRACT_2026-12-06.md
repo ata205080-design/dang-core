@@ -73,3 +73,14 @@ Do not infer DDL from the current catalog, draft baseline package, legacy `dang.
 
 Phase 154 is specified but blocked on authoritative database provenance. The existing recovery and persistence components are valuable foundations, but they do not yet constitute an end-to-end durable Agent Harness lifecycle.
 
+
+
+## Implementation status update — 2026-12-07
+
+The database-baseline provenance blocker described above has been superseded by the Phase 155 reconstruction update: all seven DANG baseline source migrations now exist as schema-derived clean-install reconstructions and pass disposable PostgreSQL replay. They are not represented as the original historical byte streams.
+
+Two of the previously missing durable-run persistence prerequisites are now implemented and CI-verified:
+- Phase 156: actor-bound, versioned SHA-256 request fingerprint and atomic `create_or_get_agent_run` RPC.
+- Phase 157: lease-fenced `finish_agent_run` RPC that persists terminal state and expires the exact lease in one transaction.
+
+Still not implemented in the foreground AgentCore lifecycle: canonical request fingerprint integration before RAG/planning, run claim/renew orchestration, step-intent/result persistence around every tool side effect, checkpoint save/load wiring, terminal RPC invocation, and Harness-aware recovery/resume. The overall Phase 154 contract therefore remains partially implemented, not complete.
