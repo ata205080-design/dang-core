@@ -73,9 +73,3 @@ Do not infer DDL from the current catalog, draft baseline package, legacy `dang.
 
 Phase 154 is specified but blocked on authoritative database provenance. The existing recovery and persistence components are valuable foundations, but they do not yet constitute an end-to-end durable Agent Harness lifecycle.
 
-
-## Scope correction — 2026-12-07
-
-n8n is not part of DANG and is excluded from the product/runtime scope. Active tool providers are local, API, and MCP. Recovery uses a provider-neutral execution observer contract. The historical `workflow_id` database column is retained only as legacy audit data; current runtime code does not read or write it. A forward-only migration adds `execution_target_ref` and updates the run-step RPC without rewriting applied migration history.
-
-The seven baseline SQL files in the current branch are reconstructed from the canonical live catalog and have passed disposable PostgreSQL replay. They are not byte-for-byte recovery of the original historical SQL. Production lifecycle integration remains blocked pending the reviewed actor-bound request-fingerprint/create-or-get contract and full crash/recovery acceptance tests.
