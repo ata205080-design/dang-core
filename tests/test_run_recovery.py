@@ -193,3 +193,73 @@ async def test_recovery_defers_when_only_harness_checkpoint_metadata_exists():
     assert plan.action == RecoveryAction.NO_STEPS
     assert plan.next_step_index is None
     assert "reconstruct" in plan.reason
+
+
+
+@pytest.mark.asyncio
+async def test_running_harness_tool_intent_without_external_id_requires_manual_review():
+    observer = ObserverFake(ExternalExecutionState(status="success"))
+    coordinator = RunRecoveryCoordinator(
+        persistence=PersistenceFake([
+            step(
+                0,
+                "running",
+                step_type="harness.tool_intent.v1",
+                execution_target_ref="api-inventory-v1",
+                idempotency_key="a" * 64,
+            )
+        ]),
+        observer=observer,
+    )
+
+    plan = await coordinator.inspect(organization_id=uuid4(), run_id=uuid4())
+
+    assert plan.action == RecoveryAction.MANUAL_REVIEW
+    assert "ambiguous" in plan.reason
+    assert observer.calls == []
+
+
+@pytest.mark.asyncio
+async def test_completed_harness_tool_intent_is_not_replayed():
+    coordinator = RunRecoveryCoordinator(
+        persistence=PersistenceFake([
+            step(
+                0,
+                "succeeded",
+                step_type="harness.tool_intent.v1",
+                execution_target_ref="api-inventory-v1",
+                idempotency_key="b" * 64,
+            ),
+            step(
+                1,
+                "succeeded",
+                step_type="harness.checkpoint.v1",
+            ),
+        ]),
+        observer=ObserverFake(),
+    )
+
+    plan = await coordinator.inspect(organization_id=uuid4(), run_id=uuid4())
+
+    assert plan.action == RecoveryAction.CONTINUE_AFTER_COMPLETED
+    assert plan.next_step_index == 2
+
+
+@pytest.mark.asyncio
+async def test_failed_harness_tool_intent_requires_fresh_lease_and_idempotency_verification():
+    coordinator = RunRecoveryCoordinator(
+        persistence=PersistenceFake([
+            step(
+                0,
+                "failed",
+                step_type="harness.tool_intent.v1",
+                idempotency_key="c" * 64,
+            )
+        ]),
+        observer=ObserverFake(),
+    )
+
+    plan = await coordinator.inspect(organization_id=uuid4(), run_id=uuid4())
+
+    assert plan.action == RecoveryAction.RETRY_REQUIRES_ATOMIC_CLAIM
+    assert "provider idempotency verification" in plan.reason
