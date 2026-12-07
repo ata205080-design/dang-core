@@ -10,7 +10,7 @@ create or replace function public.record_agent_run_step(
     p_step_index integer,
     p_step_type text,
     p_tool_key text,
-    p_workflow_id text,
+    p_execution_target_ref text,
     p_status text,
     p_input_snapshot jsonb,
     p_output_snapshot jsonb,
@@ -32,7 +32,7 @@ begin
        or p_output_snapshot is null or jsonb_typeof(p_output_snapshot) <> 'object'
        or pg_column_size(p_input_snapshot) > 65536
        or pg_column_size(p_output_snapshot) > 65536
-       or (p_workflow_id is not null and length(p_workflow_id) > 128)
+       or (p_execution_target_ref is not null and length(p_workflow_id) > 128)
        or (p_external_execution_id is not null and length(p_external_execution_id) > 256)
        or (p_idempotency_key is not null and length(p_idempotency_key) > 200) then
         raise exception 'Invalid run step payload';
