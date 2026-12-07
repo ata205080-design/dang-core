@@ -3,7 +3,7 @@
 Date: 2026-12-07
 Branch: `feat/agent-harness-completion`
 Base: `feature/operation-ledger-outbox`
-Status: **IMPLEMENTED AS A RECOVERY ADMISSION LAYER — CI verification pending; not wired into AgentCore**
+Status: **IMPLEMENTED AND VERIFIED IN CI AS A RECOVERY ADMISSION LAYER — not wired into AgentCore**
 
 ## Purpose
 
@@ -31,6 +31,14 @@ Combine durable run acceptance/lease ownership, the existing read-only recovery 
 ## Tests
 
 `tests/test_durable_recovery.py` covers new-run planning admission, checkpoint-only restoration, ambiguous running intent quarantine, approval wait/release, and busy-lease rejection.
+
+
+
+## Verification
+
+Successful GitHub Actions runs for feature-branch commit `b542394f7fb0b71b2b7570e5b0b2c3aba6e5cebf`:
+- Python Quality `47779419538`: full Python suite, lint, all feature SQL migration tests, and baseline replay passed.
+- Squid Egress Proxy Runtime `47779419464`: completed successfully.
 
 ## Explicit non-integration boundary
 
