@@ -64,7 +64,7 @@ def setup():
         organization_id=org,
         allowed_roles={"operator"},
         risk_level=RiskLevel.LOW,
-        execution_target_ref="wf-inventory-read",
+        execution_target_ref="local.inventory.read",
         input_schema={
             "type": "object",
             "properties": {"warehouse_id": {"type": "string"}},
@@ -230,7 +230,7 @@ async def test_high_risk_tool_cannot_skip_approval(setup):
         allowed_roles={"operator"},
         risk_level=RiskLevel.HIGH,
         approval_required=False,
-        execution_target_ref="wf-delete",
+        execution_target_ref="local.inventory.delete",
         input_schema={"type": "object", "additionalProperties": False},
     )
     dispatcher._registry = InMemoryToolRegistry([tool])
@@ -250,7 +250,7 @@ async def test_approval_must_match_request_and_be_from_another_user(setup):
         allowed_roles={"operator"},
         risk_level=RiskLevel.MEDIUM,
         approval_required=True,
-        execution_target_ref="wf-read",
+        execution_target_ref="local.inventory.read",
         input_schema={
             "type": "object",
             "properties": {"warehouse_id": {"type": "string"}},
@@ -285,7 +285,7 @@ def test_tool_input_schema_must_reject_unknown_properties():
             description="Read inventory",
             allowed_roles={"operator"},
             risk_level=RiskLevel.LOW,
-            execution_target_ref="wf-read",
+            execution_target_ref="local.inventory.read",
             input_schema={"type": "object"},
         )
 
