@@ -593,12 +593,16 @@ class AgentCore:
                     error_code=loop_evaluation.reason_code,
                 )
                 if durable_session is not None:
-                    await durable_session.save_checkpoint(
-                        plan=plan,
-                        completed_results=tuple(successful_results.items()),
-                        current_step_id=step.step_id,
-                    )
-                    run_snapshot = durable_session.snapshot
+                    try:
+                        await durable_session.save_checkpoint(
+                            plan=plan,
+                            completed_results=tuple(successful_results.items()),
+                            current_step_id=step.step_id,
+                        )
+                        run_snapshot = durable_session.snapshot
+                    except Exception:
+                        await durable_session.release()
+                        raise
                     await durable_session.release()
                 return AgentRunResult(
                     status=(
@@ -725,12 +729,16 @@ class AgentCore:
                         ),
                         None,
                     )
-                    await durable_session.save_checkpoint(
-                        plan=plan,
-                        completed_results=tuple(successful_results.items()),
-                        current_step_id=next_step_id,
-                    )
-                    run_snapshot = durable_session.snapshot
+                    try:
+                        await durable_session.save_checkpoint(
+                            plan=plan,
+                            completed_results=tuple(successful_results.items()),
+                            current_step_id=next_step_id,
+                        )
+                        run_snapshot = durable_session.snapshot
+                    except Exception:
+                        await durable_session.release()
+                        raise
                 continue
             if result.status == ExecutionStatus.AWAITING_APPROVAL:
                 run_snapshot = transition_run(
@@ -836,6 +844,18 @@ class AgentCore:
                 status=run_snapshot.state.value,
                 error_code=final_loop_evaluation.reason_code,
             )
+            if durable_session is not None:
+                try:
+                    await durable_session.save_checkpoint(
+                        plan=plan,
+                        completed_results=tuple(successful_results.items()),
+                        current_step_id=None,
+                    )
+                    run_snapshot = durable_session.snapshot
+                except Exception:
+                    await durable_session.release()
+                    raise
+                await durable_session.release()
             return AgentRunResult(
                 status=(
                     "paused"
@@ -850,6 +870,8 @@ class AgentCore:
                 error_code=final_loop_evaluation.reason_code,
             )
         try:
+            if durable_session is not None:
+                await durable_session.renew()
             with capture_model_usage() as response_usage:
                 response = await self._responder.generate(
                     user_request=user_request,
@@ -872,6 +894,8 @@ class AgentCore:
                 )
         except Exception as exc:
             self._record_harness_error(run_snapshot, context.trace_id, exc)
+            if durable_session is not None:
+                await durable_session.release()
             raise
         response_meter = response_usage.summary()
         run_snapshot = record_trusted_usage(
@@ -891,6 +915,18 @@ class AgentCore:
             ),
             expected_version=run_snapshot.version,
         )
+        if durable_session is not None:
+            try:
+                await durable_session.save_checkpoint(
+                    plan=plan,
+                    completed_results=tuple(successful_results.items()),
+                    current_step_id=None,
+                )
+                run_snapshot = durable_session.snapshot
+                await durable_session.finish(status="succeeded")
+            except Exception:
+                await durable_session.release()
+                raise
         run_snapshot = transition_run(
             run_snapshot, HarnessState.COMPLETED, expected_version=run_snapshot.version
         )
