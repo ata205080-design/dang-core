@@ -938,19 +938,6 @@ class AgentCore:
             except Exception:
                 await durable_session.release()
                 raise
-        if durable_session is not None:
-            try:
-                await durable_session.save_checkpoint(
-                    snapshot=run_snapshot,
-                    plan=plan,
-                    completed_results=tuple(successful_results.items()),
-                    current_step_id=None,
-                )
-                run_snapshot = durable_session.snapshot
-                await durable_session.finish(status="succeeded")
-            except Exception:
-                await durable_session.release()
-                raise
         run_snapshot = transition_run(
             run_snapshot, HarnessState.COMPLETED, expected_version=run_snapshot.version
         )
