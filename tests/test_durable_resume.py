@@ -133,6 +133,7 @@ async def test_durable_resume_round_trip_revalidates_current_tool_catalog():
         organization_id=org_id,
         actor_id=actor_id,
         request_id=request_id,
+        run_id=run_id,
         actor_role="manager",
         current_tools=[tool],
     )
@@ -165,6 +166,7 @@ async def test_durable_resume_rejects_tool_version_drift_and_actor_mismatch():
             organization_id=org_id,
             actor_id=actor_id,
             request_id=run_id,
+            run_id=run_id,
             actor_role="manager",
             current_tools=[make_tool(version="2.0")],
         )
@@ -173,6 +175,7 @@ async def test_durable_resume_rejects_tool_version_drift_and_actor_mismatch():
             organization_id=org_id,
             actor_id=uuid4(),
             request_id=run_id,
+            run_id=run_id,
             actor_role="manager",
             current_tools=[tool],
         )
