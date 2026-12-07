@@ -195,7 +195,8 @@ class RunRecoveryCoordinator:
                         next_step_index=index,
                         reason=(
                             "A stable idempotency key exists, but retry requires an "
-                            "atomic run lease claim that is not implemented yet"
+                            "fresh atomic run lease claim and provider idempotency verification; "
+                            "this read-only planner does not dispatch"
                         ),
                     )
                 return RecoveryPlan(
