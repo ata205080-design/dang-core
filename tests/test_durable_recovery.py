@@ -98,7 +98,12 @@ def make_tool():
             "required": ["sku"],
             "additionalProperties": False,
         },
-        output_schema={"type": "object"},
+        output_schema={
+            "type": "object",
+            "properties": {"quantity": {"type": "integer"}},
+            "required": ["quantity"],
+            "additionalProperties": False,
+        },
     )
 
 
