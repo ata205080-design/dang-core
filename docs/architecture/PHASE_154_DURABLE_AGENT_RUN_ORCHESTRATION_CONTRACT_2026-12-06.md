@@ -15,7 +15,7 @@ The current branch already contains:
 
 - In-process Harness state, versioned transitions, loop limits, usage accounting, checkpoint encoding/restoration and user-decision validation.
 - `SupabaseExecutionPersistence` methods for run lease claim/renew/release, append-only step persistence, and resume-state reads.
-- Recovery candidate listing, tenant-scoped lease acquisition, lease fencing, external n8n observation, business-effect verification, and safe deferral/manual-review outcomes.
+- Recovery candidate listing, tenant-scoped lease acquisition, lease fencing, provider-neutral external execution observation, business-effect verification, and safe deferral/manual-review outcomes.
 - A recovery batch factory that is explicitly invoked and does not start a scheduler.
 - A recovery coordinator that is read-only and does not dispatch or retry external actions.
 - Metadata-only Harness events and the existing logical tool boundary.
@@ -72,3 +72,10 @@ Do not infer DDL from the current catalog, draft baseline package, legacy `dang.
 ## Current decision
 
 Phase 154 is specified but blocked on authoritative database provenance. The existing recovery and persistence components are valuable foundations, but they do not yet constitute an end-to-end durable Agent Harness lifecycle.
+
+
+## Scope correction — 2026-12-07
+
+n8n is not part of DANG and is excluded from the product/runtime scope. Active tool providers are local, API, and MCP. Recovery uses a provider-neutral execution observer contract. The historical `workflow_id` database column is retained only as legacy audit data; current runtime code does not read or write it. A forward-only migration adds `execution_target_ref` and updates the run-step RPC without rewriting applied migration history.
+
+The seven baseline SQL files in the current branch are reconstructed from the canonical live catalog and have passed disposable PostgreSQL replay. They are not byte-for-byte recovery of the original historical SQL. Production lifecycle integration remains blocked pending the reviewed actor-bound request-fingerprint/create-or-get contract and full crash/recovery acceptance tests.
