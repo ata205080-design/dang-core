@@ -71,23 +71,18 @@ class LocalFunctionExecutor:
         if not isinstance(payload, dict) or set(payload) != expected_keys:
             raise ValueError("Local executor payload does not match the supported contract")
         contract_version = payload.get("contract_version")
-        if contract_version not in {"1.0", "1.1", "1.2"}:
+        if contract_version not in {"1.1", "1.2"}:
             raise ValueError("Local executor payload contract version is unsupported")
         actor = payload.get("actor")
         tool = payload.get("tool")
         arguments = payload.get("input")
         execution = payload.get("execution")
-        expected_tool_keys = (
-            {"tool_id", "version", "execution_provider", "workflow_id"}
-            if contract_version == "1.0"
-            else {
-                "tool_id",
-                "version",
-                "execution_provider",
-                "workflow_id",
-                "execution_target_ref",
-            }
-        )
+        expected_tool_keys = {
+            "tool_id",
+            "version",
+            "execution_provider",
+            "execution_target_ref",
+        }
         if (
             not isinstance(actor, dict)
             or set(actor) != {"user_id", "role"}
@@ -97,14 +92,10 @@ class LocalFunctionExecutor:
             or not isinstance(execution, dict)
             or set(execution) != {"idempotency_key", "approval_id"}
             or tool.get("execution_provider") != "local"
-            or tool.get("workflow_id") is not None
             or (
-                contract_version in {"1.1", "1.2"}
-                and (
-                    not isinstance(tool.get("execution_target_ref"), str)
-                    or not tool["execution_target_ref"]
-                    or len(tool["execution_target_ref"]) > 128
-                )
+                not isinstance(tool.get("execution_target_ref"), str)
+                or not tool["execution_target_ref"]
+                or len(tool["execution_target_ref"]) > 128
             )
             or not isinstance(tool.get("tool_id"), str)
             or not isinstance(tool.get("version"), str)
