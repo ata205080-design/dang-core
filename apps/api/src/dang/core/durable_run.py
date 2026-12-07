@@ -218,7 +218,7 @@ class DurableRunCoordinator:
         error_code: str | None = None,
     ) -> None:
         """Atomically persist a terminal state and release the exact active lease."""
-        if status not in {"succeeded", "blocked", "failed", "cancelled"}:
+        if not isinstance(status, str) or status not in {"succeeded", "blocked", "failed", "cancelled"}:
             raise ValueError("Durable Agent run status must be terminal")
         if status == "succeeded":
             if error_code is not None:
