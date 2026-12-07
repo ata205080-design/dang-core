@@ -218,12 +218,7 @@ class ToolDispatcher:
                             "tool_id": tool.tool_id,
                             "version": tool.version,
                             "execution_provider": tool.execution_provider,
-                            "workflow_id": tool.workflow_id,
-                            **(
-                                {"execution_target_ref": tool.execution_target_ref}
-                                if tool.execution_provider != "n8n"
-                                else {}
-                            ),
+                            "execution_target_ref": tool.execution_target_ref,
                             "organization_id": str(context.organization_id),
                             "actor_user_id": str(context.user_id),
                             "arguments": request.arguments,
@@ -249,12 +244,7 @@ class ToolDispatcher:
                                     "tool_id": tool.tool_id,
                                     "version": tool.version,
                                     "execution_provider": tool.execution_provider,
-                                    "workflow_id": tool.workflow_id,
-                                    **(
-                                        {"execution_target_ref": tool.execution_target_ref}
-                                        if tool.execution_provider != "n8n"
-                                        else {}
-                                    ),
+                                    "execution_target_ref": tool.execution_target_ref,
                                     "organization_id": str(context.organization_id),
                                     "actor_user_id": str(context.user_id),
                                     "arguments": request.arguments,
@@ -284,12 +274,7 @@ class ToolDispatcher:
                         "tool_id": tool.tool_id,
                         "version": tool.version,
                         "execution_provider": tool.execution_provider,
-                        "workflow_id": tool.workflow_id,
-                        **(
-                            {"execution_target_ref": tool.execution_target_ref}
-                            if tool.execution_provider != "n8n"
-                            else {}
-                        ),
+                        "execution_target_ref": tool.execution_target_ref,
                         "organization_id": str(context.organization_id),
                         "actor_user_id": str(context.user_id),
                         "arguments": request.arguments,
@@ -608,7 +593,7 @@ class ToolDispatcher:
                 result=result.result,
                 error_code=result.error_code,
                 message=result.message,
-                workflow_execution_id=result.execution_id,
+                external_execution_id=result.execution_id,
             )
         except Exception:  # noqa: BLE001
             # The executor call may have reached a side-effecting provider even
