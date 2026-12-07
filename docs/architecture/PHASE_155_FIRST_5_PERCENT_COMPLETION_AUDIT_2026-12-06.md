@@ -138,3 +138,9 @@ The manifest now records source_provenance=reconstructed_from_live_schema and re
 - No production schema/data, credentials, secrets, workers, or schedulers were changed.
 - PR #32 remains open and Draft; it has not been merged.
 - The seven-file clean-install baseline reconstruction is complete and replay-verified. This does not claim that later feature migrations or the full Agent Harness are complete.
+
+## Follow-up — 2026-12-07
+
+A subsequent read-only audit confirmed the canonical DANG project and its seven applied baseline versions. A separate forward-only cleanup migration, version `20261207071014`, was then applied to remove the unused legacy provider column from `public.workflow_registry`. Preflight showed zero rows and no dependent objects; postflight confirmed the column is absent.
+
+This is the only production database migration applied in this cleanup task. The seven reconstructed baseline source files and their manifest were not changed. The cleanup migration is independently replay-tested in CI.
