@@ -263,8 +263,9 @@ class AgentCore:
     ) -> AgentRunResult:
         durable_session: DurableHarnessExecutionSession | None = None
         durable_restoration = None
-        durable_terminal_replay = False
+        available_tools = None
         if self.durable_harness_configured:
+            available_tools = await self._tool_registry.list_available(context.organization_id)
             admission = await self._durable_recovery_handler.prepare(
                 organization_id=context.organization_id,
                 actor_id=context.user_id,
@@ -275,7 +276,7 @@ class AgentCore:
                 knowledge_context=knowledge_context,
                 conversation_context=conversation_context,
                 actor_role=context.role,
-                current_tools=await self._tool_registry.list_available(context.organization_id),
+                current_tools=available_tools,
             )
             if admission.outcome in {
                 DurableRecoveryOutcome.PLAN_REQUIRED,
@@ -308,7 +309,6 @@ class AgentCore:
                 and admission.restoration is not None
             ):
                 durable_restoration = admission.restoration
-                durable_terminal_replay = True
                 run_snapshot = durable_restoration.snapshot
             else:
                 raise DurableHarnessAdmissionError(admission.outcome, admission.reason)
@@ -330,7 +330,11 @@ class AgentCore:
                 expected_version=run_snapshot.version,
             )
         try:
-            tools = await self._tool_registry.list_available(context.organization_id)
+            tools = (
+                available_tools
+                if available_tools is not None
+                else await self._tool_registry.list_available(context.organization_id)
+            )
         except Exception as exc:
             self._record_harness_error(run_snapshot, context.trace_id, exc)
             raise
@@ -390,15 +394,18 @@ class AgentCore:
 
         try:
             with capture_model_usage() as planning_usage:
-                plan = await self._planner.plan(
-                    user_request=user_request,
-                    tools=tools,
-                    role=trusted_context.role,
-                    language=language,
-                    data_classification=data_classification,
-                    knowledge_context=knowledge_context,
-                    conversation_context=conversation_context,
-                )
+                if durable_restoration is not None:
+                    plan = durable_restoration.plan
+                else:
+                    plan = await self._planner.plan(
+                        user_request=user_request,
+                        tools=tools,
+                        role=trusted_context.role,
+                        language=language,
+                        data_classification=data_classification,
+                        knowledge_context=knowledge_context,
+                        conversation_context=conversation_context,
+                    )
             guardrail_decision = await self._guardrails.evaluate_plan(
                 plan=plan,
                 context=trusted_context,
@@ -431,7 +438,13 @@ class AgentCore:
             expected_version=run_snapshot.version,
         )
 
-        results: list[tuple[str, ToolExecutionResult]] = []
+        successful_results: dict[str, ToolExecutionResult] = (
+            dict(durable_restoration.completed_results)
+            if durable_restoration is not None
+            else {}
+        )
+        successful_steps: set[str] = set(successful_results)
+        results: list[tuple[str, ToolExecutionResult]] = list(successful_results.items())
         action_fingerprints: list[str] = []
         tool_steps = [step for step in plan.steps if step.kind != "respond"]
         use_durable_acceptance = (
@@ -439,8 +452,25 @@ class AgentCore:
             and len(tool_steps) == 1
             and not tool_steps[0].depends_on
         )
-        successful_steps: set[str] = set()
-        successful_results: dict[str, ToolExecutionResult] = {}
+        if durable_session is not None:
+            next_step_id = next(
+                (
+                    step.step_id
+                    for step in tool_steps
+                    if step.step_id not in successful_steps
+                ),
+                None,
+            )
+            try:
+                await durable_session.save_checkpoint(
+                    plan=plan,
+                    completed_results=tuple(successful_results.items()),
+                    current_step_id=next_step_id,
+                )
+                run_snapshot = durable_session.snapshot
+            except Exception:
+                await durable_session.release()
+                raise
         for step in plan.steps:
             if step.kind == "respond":
                 continue
