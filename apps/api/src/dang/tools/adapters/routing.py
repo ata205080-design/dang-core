@@ -17,7 +17,7 @@ class ProviderRoutingExecutor:
     is a hard failure rather than an opportunity to execute through another system.
     """
 
-    _SUPPORTED_PROVIDERS = frozenset({"local", "api", "mcp", "n8n"})
+    _SUPPORTED_PROVIDERS = frozenset({"local", "api", "mcp"})
 
     def __init__(self, adapters: Mapping[str, ProviderExecutor]) -> None:
         unknown = set(adapters) - self._SUPPORTED_PROVIDERS
