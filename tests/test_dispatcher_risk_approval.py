@@ -42,7 +42,7 @@ async def test_high_risk_tool_requires_approval_even_when_flag_is_false():
         allowed_roles={"operator"},
         risk_level=RiskLevel.HIGH,
         approval_required=False,
-        workflow_id="wf-inventory-delete",
+        execution_target_ref="local.inventory.delete",
         input_schema={"type": "object", "properties": {}, "additionalProperties": False},
     )
     context = TrustedExecutionContext(
