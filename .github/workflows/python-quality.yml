@@ -76,6 +76,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128180000_dang_run_step_update_lease_fencing.sql
       - name: Apply run-step lease takeover migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130110000_dang_run_step_lease_takeover.sql
+      - name: Apply provider-neutral execution target migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261206190000_dang_provider_neutral_execution_targets.sql
       - name: Test run-step update lease fencing and stale-worker rejection
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/run_step_lease_fencing.sql
       - name: Apply knowledge document and vector persistence migration
