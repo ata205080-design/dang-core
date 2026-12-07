@@ -98,7 +98,7 @@ async def test_dispatch_executes_and_returns_executor_result(setup):
 
 
 @pytest.mark.asyncio
-async def test_dispatch_supports_custom_tool_without_legacy_execution_target_ref():
+async def test_dispatch_supports_custom_tool_with_provider_target():
     organization_id, user_id = uuid4(), uuid4()
     context = TrustedExecutionContext(
         request_id=uuid4(),
@@ -138,7 +138,6 @@ async def test_dispatch_supports_custom_tool_without_legacy_execution_target_ref
     assert result.status == ExecutionStatus.SUCCEEDED
     assert executor.payloads[0]["contract_version"] == "1.2"
     assert executor.payloads[0]["tool"]["execution_provider"] == "local"
-    assert executor.payloads[0]["tool"]["execution_target_ref"] is None
     assert executor.payloads[0]["tool"]["execution_target_ref"] == "local.inventory"
 
 
