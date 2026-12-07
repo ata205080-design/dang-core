@@ -11,7 +11,6 @@ from dang.core.runtime_factory import (
 from dang.tools.adapters.api import ApiFunctionExecutor
 from dang.tools.adapters.local import LocalFunctionExecutor
 from dang.tools.adapters.mcp import McpFunctionExecutor
-from dang.tools.adapters.n8n import N8nAdapter
 from dang.tools.adapters.routing import ProviderRoutingExecutor
 from dang.tools.registry import InMemoryToolRegistry
 from dang.tools.supabase_execution_persistence import SupabaseExecutionPersistence
@@ -54,8 +53,6 @@ def test_model_router_factory_builds_gemini_provider_and_local_only_policy(monke
 
 def test_agent_runtime_factory_starts_without_external_execution_provider(monkeypatch):
     configure_gemini(monkeypatch)
-    monkeypatch.delenv("DANG_N8N_WEBHOOK_URL", raising=False)
-    monkeypatch.delenv("DANG_N8N_SHARED_SECRET", raising=False)
 
     runtime = build_agent_core_runtime(
         supabase_client=object(),
@@ -71,9 +68,7 @@ def test_agent_runtime_factory_fails_closed_for_remote_tools_without_egress_poli
     configure_gemini(monkeypatch)
     monkeypatch.setenv("DANG_EGRESS_POLICY_ENFORCED", "false")
     monkeypatch.setenv(
-        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
     )
-    monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "s" * 40)
 
     with pytest.raises(RuntimeError, match="DANG_EGRESS_POLICY_ENFORCED=true"):
         build_agent_core_runtime(
@@ -82,108 +77,10 @@ def test_agent_runtime_factory_fails_closed_for_remote_tools_without_egress_poli
         )
 
 
-def test_agent_runtime_factory_rejects_partial_n8n_configuration(monkeypatch):
-    configure_gemini(monkeypatch)
-    monkeypatch.setenv(
-        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
-    )
-    monkeypatch.delenv("DANG_N8N_SHARED_SECRET", raising=False)
-
-    with pytest.raises(RuntimeError, match="configured together"):
-        build_agent_core_runtime(
-            supabase_client=object(),
-            knowledge_runtime=KnowledgeRuntimeFake(),
-        )
-
-
-def test_agent_runtime_factory_rejects_insecure_n8n_webhook(monkeypatch) -> None:
-    configure_gemini(monkeypatch)
-    monkeypatch.setenv("DANG_N8N_WEBHOOK_URL", "http://n8n.example/webhook/dang")
-    monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "x" * 40)
-    with pytest.raises(ValueError, match="HTTPS"):
-        build_agent_core_runtime(
-            supabase_client=object(),
-            knowledge_runtime=KnowledgeRuntimeFake(),
-        )
-
-
-def test_agent_runtime_factory_injects_durable_n8n_execution_path(monkeypatch) -> None:
-    configure_gemini(monkeypatch)
-    monkeypatch.setenv(
-        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
-    )
-    monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "x" * 40)
-
-    runtime = build_agent_core_runtime(
-        supabase_client=object(),
-        knowledge_runtime=KnowledgeRuntimeFake(),
-    )
-
-    assert isinstance(runtime._tool_registry, SupabaseToolRegistry)
-    assert isinstance(runtime._dispatcher._executor, ProviderRoutingExecutor)
-    assert isinstance(runtime._dispatcher._executor._adapters["n8n"], N8nAdapter)
-    assert isinstance(
-        runtime._dispatcher._execution_persistence,
-        SupabaseExecutionPersistence,
-    )
-    assert runtime._dispatcher._executor._adapters["n8n"]._url.endswith(
-        "/webhook/dang-tool-execute"
-    )
-
-
-class CustomToolExecutor:
-    async def execute(self, payload):
-        return None
-
-
-def test_agent_runtime_factory_adds_api_targets_without_changing_n8n(monkeypatch):
-    configure_gemini(monkeypatch)
-    monkeypatch.setenv(
-        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
-    )
-    monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "x" * 40)
-    monkeypatch.setenv("DANG_API_SECRET_INVENTORY", "inventory-secret-value-123")
-    monkeypatch.setenv(
-        "DANG_API_TARGETS_JSON",
-        json.dumps(
-            [
-                {
-                    "organization_id": "00000000-0000-4000-8000-000000000001",
-                    "target_ref": "inventory-api-v1",
-                    "url": "https://inventory.example.com/v1/tools/execute",
-                    "allowed_hostname": "inventory.example.com",
-                    "auth_header_name": "X-API-Key",
-                    "secret_env": "DANG_API_SECRET_INVENTORY",
-                }
-            ]
-        ),
-    )
-
-    runtime = build_agent_core_runtime(
-        supabase_client=object(),
-        knowledge_runtime=KnowledgeRuntimeFake(),
-    )
-
-    executor = runtime._dispatcher._executor
-    assert isinstance(executor, ProviderRoutingExecutor)
-    assert isinstance(executor._adapters["n8n"], N8nAdapter)
-    assert isinstance(executor._adapters["api"], ApiFunctionExecutor)
-    assert set(executor._adapters["api"]._targets) == {
-        (UUID("00000000-0000-4000-8000-000000000001"), "inventory-api-v1")
-    }
-    assert "inventory-secret-value-123" not in repr(
-        executor._adapters["api"]._targets[
-            (UUID("00000000-0000-4000-8000-000000000001"), "inventory-api-v1")
-        ]
-    )
-
-
 def test_agent_runtime_factory_rejects_api_target_with_unknown_secret_reference(monkeypatch):
     configure_gemini(monkeypatch)
     monkeypatch.setenv(
-        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
     )
-    monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "x" * 40)
     monkeypatch.setenv(
         "DANG_API_TARGETS_JSON",
         json.dumps(
@@ -207,10 +104,8 @@ def test_agent_runtime_factory_rejects_api_target_with_unknown_secret_reference(
         )
 
 
-def test_agent_runtime_factory_accepts_custom_registry_and_executor_without_n8n(monkeypatch):
+def test_agent_runtime_factory_accepts_custom_registry_and_executor(monkeypatch):
     configure_gemini(monkeypatch)
-    monkeypatch.delenv("DANG_N8N_WEBHOOK_URL", raising=False)
-    monkeypatch.delenv("DANG_N8N_SHARED_SECRET", raising=False)
     registry = InMemoryToolRegistry([])
     executor = CustomToolExecutor()
 
@@ -225,10 +120,8 @@ def test_agent_runtime_factory_accepts_custom_registry_and_executor_without_n8n(
     assert runtime._dispatcher._executor is executor
 
 
-def test_agent_runtime_factory_registers_explicit_local_tools_without_n8n(monkeypatch):
+def test_agent_runtime_factory_registers_explicit_local_tools(monkeypatch):
     configure_gemini(monkeypatch)
-    monkeypatch.delenv("DANG_N8N_WEBHOOK_URL", raising=False)
-    monkeypatch.delenv("DANG_N8N_SHARED_SECRET", raising=False)
 
     async def read_inventory(arguments, context):
         return {"available": 5}
@@ -274,9 +167,7 @@ def test_agent_runtime_factory_requires_registry_and_executor_together(monkeypat
 def test_operation_worker_runtime_is_disabled_by_default(monkeypatch) -> None:
     configure_gemini(monkeypatch)
     monkeypatch.setenv(
-        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
     )
-    monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "x" * 40)
     monkeypatch.delenv("DANG_OPERATION_WORKER_ENABLED", raising=False)
     monkeypatch.delenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", raising=False)
 
@@ -292,9 +183,7 @@ def test_operation_worker_runtime_is_disabled_by_default(monkeypatch) -> None:
 def test_operation_worker_runtime_requires_a_strong_manual_trigger_key(monkeypatch) -> None:
     configure_gemini(monkeypatch)
     monkeypatch.setenv(
-        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
     )
-    monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "x" * 40)
     monkeypatch.setenv("DANG_OPERATION_WORKER_ENABLED", "true")
     monkeypatch.setenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "short")
 
@@ -308,9 +197,7 @@ def test_operation_worker_runtime_requires_a_strong_manual_trigger_key(monkeypat
 def test_operation_worker_runtime_is_constructed_only_when_explicitly_enabled(monkeypatch) -> None:
     configure_gemini(monkeypatch)
     monkeypatch.setenv(
-        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
     )
-    monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "x" * 40)
     monkeypatch.setenv("DANG_OPERATION_WORKER_ENABLED", "true")
     monkeypatch.setenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "k" * 40)
     monkeypatch.setenv("DANG_OPERATION_WORKER_ID", "test-operation-worker")
@@ -331,9 +218,7 @@ def test_operation_worker_runtime_is_constructed_only_when_explicitly_enabled(mo
 def test_agent_runtime_factory_adds_tenant_scoped_mcp_targets(monkeypatch):
     configure_gemini(monkeypatch)
     monkeypatch.setenv(
-        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
     )
-    monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "x" * 40)
     monkeypatch.setenv("DANG_MCP_SECRET_INVENTORY", "inventory-mcp-secret-value-123")
     monkeypatch.setenv(
         "DANG_MCP_TARGETS_JSON",
@@ -362,7 +247,6 @@ def test_agent_runtime_factory_adds_tenant_scoped_mcp_targets(monkeypatch):
 
     executor = runtime._dispatcher._executor
     assert isinstance(executor, ProviderRoutingExecutor)
-    assert isinstance(executor._adapters["n8n"], N8nAdapter)
     assert isinstance(executor._adapters["mcp"], McpFunctionExecutor)
     target = executor._adapters["mcp"]._targets[
         (UUID("00000000-0000-4000-8000-000000000001"), "mcp-inventory-v1")
@@ -374,10 +258,8 @@ def test_agent_runtime_factory_adds_tenant_scoped_mcp_targets(monkeypatch):
     assert "inventory-mcp-secret-value-123" not in repr(target)
 
 
-def test_agent_runtime_factory_runs_api_without_n8n(monkeypatch):
+def test_agent_runtime_factory_runs_api(monkeypatch):
     configure_gemini(monkeypatch)
-    monkeypatch.delenv("DANG_N8N_WEBHOOK_URL", raising=False)
-    monkeypatch.delenv("DANG_N8N_SHARED_SECRET", raising=False)
     monkeypatch.setenv("DANG_API_SECRET_INVENTORY", "inventory-secret-value-123")
     monkeypatch.setenv(
         "DANG_API_TARGETS_JSON",
@@ -405,10 +287,8 @@ def test_agent_runtime_factory_runs_api_without_n8n(monkeypatch):
     assert isinstance(adapters["api"], ApiFunctionExecutor)
 
 
-def test_agent_runtime_factory_runs_mcp_without_n8n(monkeypatch):
+def test_agent_runtime_factory_runs_mcp(monkeypatch):
     configure_gemini(monkeypatch)
-    monkeypatch.delenv("DANG_N8N_WEBHOOK_URL", raising=False)
-    monkeypatch.delenv("DANG_N8N_SHARED_SECRET", raising=False)
     monkeypatch.setenv("DANG_MCP_SECRET_INVENTORY", "inventory-mcp-secret-value-123")
     monkeypatch.setenv(
         "DANG_MCP_TARGETS_JSON",
@@ -440,9 +320,7 @@ def test_agent_runtime_factory_runs_mcp_without_n8n(monkeypatch):
 def test_agent_runtime_factory_rejects_mcp_secret_outside_managed_namespace(monkeypatch):
     configure_gemini(monkeypatch)
     monkeypatch.setenv(
-        "DANG_N8N_WEBHOOK_URL", "https://n8n.example/webhook/dang-tool-execute"
     )
-    monkeypatch.setenv("DANG_N8N_SHARED_SECRET", "x" * 40)
     monkeypatch.setenv(
         "DANG_MCP_TARGETS_JSON",
         json.dumps(
