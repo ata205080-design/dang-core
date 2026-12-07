@@ -3,7 +3,7 @@
 Date: 2026-12-07
 Branch: `feat/agent-harness-completion`
 Base: `feature/operation-ledger-outbox`
-Status: **IMPLEMENTED AS A RESUME ADAPTER — CI verification pending; not wired into AgentCore**
+Status: **IMPLEMENTED AND VERIFIED IN CI AS A RESUME ADAPTER — not wired into AgentCore**
 
 ## Purpose
 
@@ -31,6 +31,12 @@ Connect the existing versioned AgentResumeEnvelope contract to the append-only H
 ## Tests
 
 `tests/test_durable_resume.py` covers round-trip restoration with distinct run/request IDs, current-tool version drift, actor mismatch, secret-bearing plan rejection before persistence, and absent-checkpoint behavior.
+
+## Verification
+
+Successful GitHub Actions runs for feature-branch commit `9c4cd3b52b384d99f6d69f7c869128a42254c309`:
+- Python Quality `47778436748`: test and baseline-replay jobs completed successfully. Resume round-trip, distinct run/request identity, current-tool version drift, actor mismatch, secret-field rejection, full Python suite, lint, and all migration SQL tests passed.
+- Squid Egress Proxy Runtime `47778436847`: completed successfully.
 
 ## Explicit non-integration boundary
 
