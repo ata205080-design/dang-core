@@ -56,7 +56,7 @@ jobs:
         run: ruff check apps tests scripts
       - name: Verify removed automation-provider references
         run: |
-          if grep -RniE '(n8n|DANG_N8N|workflow_id|p_workflow_id|workflow_execution_id|N8nAdapter|n8n_observer)' apps supabase tests docs; then
+          if grep -RniIE --exclude=python-quality.yml --exclude-dir=.git --exclude-dir=.venv --exclude-dir=__pycache__ '(n8n|DANG_N8N|workflow_id|p_workflow_id|workflow_execution_id|N8nAdapter|n8n_observer)' .; then
             echo "Removed automation-provider references remain in the DANG source tree."
             exit 1
           fi
