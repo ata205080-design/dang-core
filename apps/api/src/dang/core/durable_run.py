@@ -85,7 +85,7 @@ def request_fingerprint(
     knowledge_context: str = "",
     conversation_context: str = "",
 ) -> str:
-    """Compatibility wrapper returning the raw version-1 SHA-256 digest."""
+    """Compatibility wrapper retaining the historical version-tagged string shape."""
     _, digest = canonical_agent_request_fingerprint(
         user_request=user_request,
         language=language,
@@ -93,7 +93,7 @@ def request_fingerprint(
         knowledge_context=knowledge_context,
         conversation_context=conversation_context,
     )
-    return digest
+    return f"sha256:v1:{digest}"
 
 
 class DurableRunCoordinator:
