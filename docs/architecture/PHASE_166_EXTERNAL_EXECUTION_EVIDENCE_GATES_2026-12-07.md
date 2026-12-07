@@ -3,7 +3,7 @@
 Date: 2026-12-07
 Branch: `feat/agent-harness-completion`
 Base: `feature/operation-ledger-outbox`
-Status: **IMPLEMENTED IN TOOL JOURNAL AND READ-ONLY RECOVERY — CI verification pending**
+Status: **IMPLEMENTED AND VERIFIED IN TOOL JOURNAL AND READ-ONLY RECOVERY — no auto-replay**
 
 ## Purpose
 
@@ -22,6 +22,12 @@ Complete the provider-acceptance side of the durable tool journal. When a tool r
 ## Tests
 
 `tests/test_durable_step_journal.py` covers attaching an external execution ID without completing the step. `tests/test_run_recovery.py` covers waiting on the original provider execution, rejecting success without result evidence, and requiring evidence verification before success.
+
+## Verification
+
+Successful GitHub Actions runs for current feature-branch commit `43e29a422602d5af48420143bd2996f3fcb94929`:
+- Python Quality `47780421853`: full Python suite, lint, migration SQL chain, and baseline replay passed.
+- Squid Egress Proxy Runtime `47780421938`: completed successfully.
 
 ## Explicit non-integration boundary
 
