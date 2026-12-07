@@ -5,7 +5,7 @@ Branch: `feature/operation-ledger-outbox`
 
 ## Scope
 
-Adds a side-effect-free Loop Controller on top of the Phase 139 Harness contract. It does not replace AgentCore, Planner, Guardrails, tool dispatch, n8n, MCP, or the operation outbox.
+Adds a side-effect-free Loop Controller on top of the Phase 139 Harness contract. It does not replace AgentCore, Planner, Guardrails, tool dispatch, external integration provider, MCP, or the operation outbox.
 
 ## Changes
 
@@ -35,7 +35,7 @@ Additional tests cover trusted metering, stale-version rejection, state fencing,
 ## Non-actions
 
 - No canonical SQL or Supabase migration was created or executed.
-- No n8n workflows, credentials, or runtime configuration were changed.
+- No external integration provider workflows, credentials, or runtime configuration were changed.
 - No workers or schedulers were enabled.
 - No production secrets or provider endpoints were changed.
 - No merge, deployment, or release was performed.
