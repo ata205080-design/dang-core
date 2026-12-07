@@ -32,16 +32,19 @@ def canonical_agent_request_fingerprint(
     for name, (value, minimum, maximum) in fields.items():
         if not isinstance(value, str) or not minimum <= len(value) <= maximum:
             raise ValueError(f"Agent request fingerprint field {name} is invalid")
-    if data_classification not in {
+    if not isinstance(data_classification, str) or data_classification not in {
         "public", "internal", "confidential", "restricted"
     }:
         raise ValueError("Agent request data classification is invalid")
+    normalized_language = language.strip().lower()
+    if not 2 <= len(normalized_language) <= 16:
+        raise ValueError("Agent request fingerprint field language is invalid")
 
     payload = {
         "fingerprint_version": FINGERPRINT_VERSION,
         "request": {
             "user_request": user_request,
-            "language": language.strip().lower(),
+            "language": normalized_language,
             "data_classification": data_classification,
             "knowledge_context": knowledge_context,
             "conversation_context": conversation_context,
