@@ -287,3 +287,103 @@ async def test_claim_run_accepts_complete_timezone_aware_lease():
     assert result.lease_token == expected_token
     assert result.worker_id == "worker-1"
     assert result.expires_at == expected_expiry
+
+
+@pytest.mark.asyncio
+async def test_create_or_get_agent_run_calls_actor_bound_rpc():
+    organization_id, actor_id, request_id, run_id = uuid4(), uuid4(), uuid4(), uuid4()
+    fingerprint = "a" * 64
+
+    def handler(request):
+        import json
+        assert request.url.path.endswith("/rpc/create_or_get_agent_run")
+        body = json.loads(request.read())
+        assert body == {
+            "p_organization_id": str(organization_id),
+            "p_actor_user_id": str(actor_id),
+            "p_request_id": str(request_id),
+            "p_request_fingerprint_version": 1,
+            "p_request_fingerprint": fingerprint,
+        }
+        return httpx.Response(200, json={
+            "outcome": "created", "run_id": str(run_id), "status": "queued"
+        })
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    from dang.tools.supabase_execution_persistence import AgentRunCreateOutcome
+
+    result = await SupabaseExecutionPersistence(client).create_or_get_agent_run(
+        organization_id=organization_id,
+        actor_id=actor_id,
+        request_id=request_id,
+        request_fingerprint=fingerprint,
+    )
+    assert result.outcome == AgentRunCreateOutcome.CREATED
+    assert result.run_id == run_id
+    assert result.status == "queued"
+
+
+@pytest.mark.asyncio
+async def test_create_or_get_agent_run_returns_replay_and_conflict_without_identity_leak():
+    from dang.tools.supabase_execution_persistence import AgentRunCreateOutcome
+
+    outcomes = iter([
+        {"outcome": "replayed", "run_id": str(uuid4()), "status": "running"},
+        {"outcome": "actor_conflict"},
+        {"outcome": "conflict"},
+    ])
+
+    def handler(request):
+        return httpx.Response(200, json=next(outcomes))
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    persistence = SupabaseExecutionPersistence(client)
+    common = {
+        "organization_id": uuid4(),
+        "actor_id": uuid4(),
+        "request_id": uuid4(),
+        "request_fingerprint": "b" * 64,
+    }
+    replay = await persistence.create_or_get_agent_run(**common)
+    actor_conflict = await persistence.create_or_get_agent_run(**common)
+    fingerprint_conflict = await persistence.create_or_get_agent_run(**common)
+    assert replay.outcome == AgentRunCreateOutcome.REPLAYED
+    assert replay.run_id is not None
+    assert actor_conflict.outcome == AgentRunCreateOutcome.ACTOR_CONFLICT
+    assert actor_conflict.run_id is None
+    assert fingerprint_conflict.outcome == AgentRunCreateOutcome.CONFLICT
+    assert fingerprint_conflict.run_id is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("fingerprint", "version", "message"),
+    [
+        ("short", 1, "64-character"),
+        ("g" * 64, 1, "lowercase hexadecimal"),
+        ("a" * 64, True, "version"),
+        ("a" * 64, 0, "version"),
+    ],
+)
+async def test_create_or_get_agent_run_validates_fingerprint_before_rpc(
+    fingerprint, version, message
+):
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co", secret_key="test-secret"
+    )
+    with pytest.raises(ValueError, match=message):
+        await SupabaseExecutionPersistence(client).create_or_get_agent_run(
+            organization_id=uuid4(),
+            actor_id=uuid4(),
+            request_id=uuid4(),
+            request_fingerprint=fingerprint,
+            fingerprint_version=version,
+        )
