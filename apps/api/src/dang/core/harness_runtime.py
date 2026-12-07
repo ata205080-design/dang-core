@@ -184,7 +184,7 @@ class SandboxViolation(ValueError):
 class ToolSandboxLimits:
     max_request_bytes: int = 1_048_576
     max_response_bytes: int = 1_048_576
-    allowed_providers: frozenset[str] = frozenset({"local", "api", "mcp", "n8n"})
+    allowed_providers: frozenset[str] = frozenset({"local", "api", "mcp"})
 
     def __post_init__(self) -> None:
         if not 1024 <= self.max_request_bytes <= 8_388_608:
@@ -192,7 +192,7 @@ class ToolSandboxLimits:
         if not 1024 <= self.max_response_bytes <= 8_388_608:
             raise ValueError("Sandbox response limit must be between 1 KiB and 8 MiB")
         if not self.allowed_providers or not self.allowed_providers.issubset(
-            {"local", "api", "mcp", "n8n"}
+            {"local", "api", "mcp"}
         ):
             raise ValueError("Sandbox provider allowlist is invalid")
 
