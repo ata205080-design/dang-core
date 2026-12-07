@@ -41,11 +41,76 @@ class ReservationResult:
     response: dict | None = None
 
 
+class AgentRunCreateOutcome(StrEnum):
+    CREATED = "created"
+    REPLAYED = "replayed"
+    CONFLICT = "conflict"
+    ACTOR_CONFLICT = "actor_conflict"
+
+
+@dataclass(frozen=True)
+class AgentRunCreateResult:
+    outcome: AgentRunCreateOutcome
+    run_id: UUID | None = None
+    status: str | None = None
+
+
 class SupabaseExecutionPersistence:
     """Durable approval, idempotency, run lease, and step persistence adapter."""
 
     def __init__(self, client: SupabaseRestClient) -> None:
         self._client = client
+
+    async def create_or_get_agent_run(
+        self,
+        *,
+        organization_id: UUID,
+        actor_id: UUID,
+        request_id: UUID,
+        request_fingerprint: str,
+        fingerprint_version: int = 1,
+    ) -> AgentRunCreateResult:
+        """Atomically create or replay an actor-bound durable AgentCore run."""
+        if not isinstance(request_fingerprint, str) or len(request_fingerprint) != 64:
+            raise ValueError("Request fingerprint must be a 64-character SHA-256 hex digest")
+        if any(character not in "0123456789abcdef" for character in request_fingerprint):
+            raise ValueError("Request fingerprint must be lowercase hexadecimal")
+        if type(fingerprint_version) is not int or not 1 <= fingerprint_version <= 10:
+            raise ValueError("Request fingerprint version must be between 1 and 10")
+        payload = await self._client.rpc(
+            "create_or_get_agent_run",
+            {
+                "p_organization_id": str(organization_id),
+                "p_actor_user_id": str(actor_id),
+                "p_request_id": str(request_id),
+                "p_request_fingerprint_version": fingerprint_version,
+                "p_request_fingerprint": request_fingerprint,
+            },
+        )
+        if not isinstance(payload, dict):
+            raise TypeError("Agent run create-or-get RPC returned an invalid response")
+        try:
+            outcome = AgentRunCreateOutcome(payload["outcome"])
+        except (KeyError, ValueError) as exc:
+            raise ValueError("Agent run create-or-get RPC returned an unknown outcome") from exc
+        run_id = None
+        if payload.get("run_id") is not None:
+            try:
+                run_id = UUID(payload["run_id"])
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Agent run create-or-get RPC returned an invalid run ID") from exc
+        status = payload.get("status")
+        if status is not None and (
+            not isinstance(status, str)
+            or status not in {"queued", "running", "succeeded", "blocked", "failed", "cancelled"}
+        ):
+            raise ValueError("Agent run create-or-get RPC returned an invalid run status")
+        if outcome in {AgentRunCreateOutcome.CREATED, AgentRunCreateOutcome.REPLAYED}:
+            if run_id is None or status is None:
+                raise ValueError("Created or replayed Agent run is missing its identity or status")
+        elif run_id is not None or status is not None:
+            raise ValueError("Conflicting Agent run response must not expose a run identity")
+        return AgentRunCreateResult(outcome=outcome, run_id=run_id, status=status)
 
     @staticmethod
     def _parse_run_lease(payload: object, run_id: UUID) -> RunLease:
@@ -131,6 +196,41 @@ class SupabaseExecutionPersistence:
             raise TypeError("Run lease release RPC returned a non-boolean result")
         return result
 
+
+    async def finish_agent_run(
+        self, *, organization_id: UUID, run_id: UUID, worker_id: str,
+        lease_token: UUID, status: str, error_code: str | None = None,
+    ) -> bool:
+        """Atomically persist a terminal run state and release its exact active lease."""
+        if status not in {"succeeded", "blocked", "failed", "cancelled"}:
+            raise ValueError("Agent run status must be terminal")
+        if not isinstance(worker_id, str) or not 1 <= len(worker_id.strip()) <= 128:
+            raise ValueError("Worker ID must contain between 1 and 128 characters")
+        if not isinstance(lease_token, UUID):
+            raise ValueError("A valid run lease token is required")
+        if status == "succeeded":
+            if error_code is not None:
+                raise ValueError("Successful Agent runs cannot include an error code")
+        elif (
+            not isinstance(error_code, str)
+            or not 1 <= len(error_code.strip()) <= 128
+        ):
+            raise ValueError("Non-successful terminal Agent runs require an error code")
+        result = await self._client.rpc(
+            "finish_agent_run",
+            {
+                "p_organization_id": str(organization_id),
+                "p_run_id": str(run_id),
+                "p_worker_id": worker_id.strip(),
+                "p_lease_token": str(lease_token),
+                "p_status": status,
+                "p_error_code": error_code.strip() if error_code else None,
+            },
+        )
+        if not isinstance(result, bool):
+            raise TypeError("Agent run completion RPC returned a non-boolean result")
+        return result
+
     async def reserve_idempotency(
         self, *, organization_id: UUID, idempotency_key: str,
         request_id: str, payload_fingerprint: str,
@@ -184,7 +284,7 @@ class SupabaseExecutionPersistence:
         self, *, organization_id: UUID, run_id: UUID, step_index: int,
         step_type: str, status: str, input_snapshot: dict,
         output_snapshot: dict | None = None, tool_key: str | None = None,
-        workflow_id: str | None = None, idempotency_key: str | None = None,
+        execution_target_ref: str | None = None, idempotency_key: str | None = None,
         external_execution_id: str | None = None, lease_token: UUID | None = None,
         error_code: str | None = None,
     ) -> bool:
@@ -196,8 +296,8 @@ class SupabaseExecutionPersistence:
             raise ValueError("Invalid run step status")
         if not isinstance(input_snapshot, dict) or not isinstance(output_snapshot or {}, dict):
             raise TypeError("Run step snapshots must be objects")
-        if workflow_id is not None and not 1 <= len(workflow_id) <= 128:
-            raise ValueError("Workflow ID must contain between 1 and 128 characters")
+        if execution_target_ref is not None and not 1 <= len(execution_target_ref) <= 128:
+            raise ValueError("Execution target reference must contain between 1 and 128 characters")
         if external_execution_id is not None and not 1 <= len(external_execution_id) <= 256:
             raise ValueError("External execution ID must contain between 1 and 256 characters")
         result = await self._client.rpc(
@@ -208,7 +308,7 @@ class SupabaseExecutionPersistence:
                 "p_step_index": step_index,
                 "p_step_type": step_type,
                 "p_tool_key": tool_key,
-                "p_workflow_id": workflow_id,
+                "p_execution_target_ref": execution_target_ref,
                 "p_status": status,
                 "p_input_snapshot": input_snapshot,
                 "p_output_snapshot": output_snapshot or {},

@@ -8,6 +8,7 @@ from uuid import UUID
 
 from dang.core.agent import AgentCore
 from dang.core.harness import HarnessPolicy
+from dang.core.harness_runtime import LoggingHarnessEventSink
 from dang.core.responder import LLMFinalResponseGenerator
 from dang.guardrails.engine import GuardrailEngine
 from dang.integrations.supabase_identity import SupabaseIdentityProvider
@@ -22,7 +23,6 @@ from dang.providers.routing import ModelRouter, ModelRoutingPolicy
 from dang.tools.adapters.api import ApiFunctionExecutor, ApiTarget
 from dang.tools.adapters.local import LocalFunctionExecutor, LocalTool
 from dang.tools.adapters.mcp import McpFunctionExecutor, McpTarget
-from dang.tools.adapters.n8n import N8nAdapter
 from dang.tools.adapters.routing import ProviderRoutingExecutor
 from dang.tools.egress_policy import require_egress_policy_acknowledgement
 from dang.tools.approvals import ApprovalStore
@@ -460,31 +460,16 @@ def build_agent_core_runtime(
 
     model_router, routing_policy = build_model_router_from_environment()
     if tool_registry is None:
-        webhook_url = os.getenv("DANG_N8N_WEBHOOK_URL", "").strip()
-        shared_secret = os.getenv("DANG_N8N_SHARED_SECRET", "")
-        if bool(webhook_url) != bool(shared_secret):
-            raise RuntimeError(
-                "DANG_N8N_WEBHOOK_URL and DANG_N8N_SHARED_SECRET must be configured together"
-            )
-        if shared_secret and len(shared_secret) < 32:
-            raise RuntimeError("DANG_N8N_SHARED_SECRET must contain at least 32 characters")
-
         registry = SupabaseToolRegistry(supabase_client)
         api_targets = build_api_targets_from_environment()
         mcp_targets = build_mcp_targets_from_environment()
         egress_proxy_url = None
-        if webhook_url or api_targets or mcp_targets:
+        if api_targets or mcp_targets:
             egress_proxy_url = require_egress_policy_acknowledgement()
 
         provider_adapters: dict[str, ToolExecutor] = {}
         if local_tools is not None:
             provider_adapters["local"] = LocalFunctionExecutor(local_tools)
-        if webhook_url and shared_secret:
-            provider_adapters["n8n"] = N8nAdapter(
-                webhook_url=webhook_url,
-                shared_secret=shared_secret,
-                proxy_url=egress_proxy_url,
-            )
         if api_targets:
             provider_adapters["api"] = ApiFunctionExecutor(
                 api_targets, proxy_url=egress_proxy_url
@@ -548,4 +533,5 @@ def build_agent_core_runtime(
         operation_worker=operation_worker,
         knowledge_search=knowledge_runtime.search,
         harness_policy=build_harness_policy_from_environment(),
+        harness_observer=LoggingHarnessEventSink(),
     )

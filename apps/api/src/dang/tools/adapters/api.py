@@ -159,11 +159,9 @@ class ApiFunctionExecutor:
                 "tool_id",
                 "version",
                 "execution_provider",
-                "workflow_id",
                 "execution_target_ref",
             }
             or tool.get("execution_provider") != "api"
-            or tool.get("workflow_id") is not None
             or not isinstance(tool.get("tool_id"), str)
             or not tool["tool_id"]
             or not isinstance(tool.get("version"), str)
@@ -278,13 +276,13 @@ class ApiFunctionExecutor:
                                     status="accepted",
                                     message=(
                                         "API response exceeded the configured limit; "
-                                        "reconcile before retry"
+                                        "reconciliation is required before retry"
                                     ),
                                 )
                         except ValueError:
                             return ExecutorResult(
                                 status="accepted",
-                                message="API response length was invalid; reconcile before retry",
+                                message="API response length was invalid; reconciliation is required before retry",
                             )
                     chunks: list[bytes] = []
                     total = 0
@@ -295,7 +293,7 @@ class ApiFunctionExecutor:
                                 status="accepted",
                                 message=(
                                         "API response exceeded the configured limit; "
-                                        "reconcile before retry"
+                                        "reconciliation is required before retry"
                                     ),
                             )
                         chunks.append(chunk)

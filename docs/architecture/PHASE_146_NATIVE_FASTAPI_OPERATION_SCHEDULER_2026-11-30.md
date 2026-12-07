@@ -6,7 +6,7 @@ Status: source implementation added; CI/runtime validation pending; scheduler di
 
 ## Objective
 
-Move operation-outbox polling into the Python/FastAPI process using APScheduler. Do not require n8n or an external workflow engine to trigger accepted DANG operations.
+Move operation-outbox polling into the Python/FastAPI process using APScheduler. Do not require external integration provider or an external workflow engine to trigger accepted DANG operations.
 
 ## Implemented
 
@@ -42,7 +42,7 @@ Multiple application replicas may poll concurrently without claiming the same le
 - No migration was applied to canonical Supabase.
 - No Supabase schema, RLS policy, RPC, row, storage object, or secret was changed.
 - No scheduler or worker was enabled in a live environment.
-- No n8n workflow, credential, or activation state was changed.
+- No external integration provider workflow, credential, or activation state was changed.
 - No merge, deployment, or default-branch update was performed.
 - The separate AgentCore durable-run integration remains blocked by Phase 145; this scheduler does not bypass that gate.
 - The canonical seven-migration source recovery blocker remains unchanged.

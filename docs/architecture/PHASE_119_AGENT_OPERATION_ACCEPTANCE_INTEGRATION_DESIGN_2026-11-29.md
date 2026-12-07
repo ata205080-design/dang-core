@@ -6,13 +6,13 @@ Status: Design only; no runtime wiring or activation
 
 ## Purpose
 
-Define the safe integration boundary between AgentCore, ToolDispatcher, the transactional operation ledger/outbox, and the existing n8n executor without bypassing tenant authorization, tool policy, approvals, or durable run semantics.
+Define the safe integration boundary between AgentCore, ToolDispatcher, the transactional operation ledger/outbox, and the existing external integration provider executor without bypassing tenant authorization, tool policy, approvals, or durable run semantics.
 
 ## Read-only audit findings
 
 1. `AgentCore.handle` plans a sequence of steps, resolves bindings from prior successful step results, calls `ToolDispatcher.dispatch` synchronously, and synthesizes a final response only after all steps finish.
 2. `ToolDispatcher.dispatch` currently performs tenant-scoped tool lookup, policy authorization, tool-version and JSON-schema checks, approval validation, durable idempotency reservation, executor invocation, output validation, and durable completion.
-3. `build_agent_core_runtime` constructs the synchronous dispatcher with `SupabaseExecutionPersistence` and `N8nAdapter`. It does not construct an operation ledger or outbox worker.
+3. `build_agent_core_runtime` constructs the synchronous dispatcher with `SupabaseExecutionPersistence` and `external integration providerAdapter`. It does not construct an operation ledger or outbox worker.
 4. `create_app` does not schedule or expose the operation worker.
 5. `SupabaseIdentityProvider.authenticate` resolves the current active membership and role using the user's access token. A background worker has no user access token and must not trust role or permissions from an operation payload.
 6. Existing source includes `agent_run_steps` persistence, run lease claim/renew/release, and resume-state retrieval. However, the inspected runtime does not currently create a durable run or persist a complete immutable execution plan before dispatch.
@@ -44,7 +44,7 @@ For each claimed operation, the worker must:
 - re-resolve the actor's current active organization membership and role from a trusted server-side source before execution;
 - reload the tenant-scoped tool and workflow registration and revalidate enabled state, role, version, schema, and policy;
 - re-read approval state and validate approver/requester separation, organization, request, tool/version, fingerprint, and expiry immediately before execution;
-- invoke the existing dispatcher/executor path rather than calling n8n directly;
+- invoke the existing dispatcher/executor path rather than calling external integration provider directly;
 - map ambiguous external execution failures to `unknown_outcome`, never to a blind retry;
 - persist the outcome using the operation lease token and generation, and acknowledge/retry the outbox event only according to the fenced ledger result.
 
@@ -84,7 +84,7 @@ The existing run-step and run-lease primitives may be reused only after the actu
 - No application source files were changed in this phase.
 - No tests were executed or claimed as passing.
 - No migration was applied and no Supabase data/schema was changed.
-- No n8n workflow, worker, scheduler, webhook, billing path, or Cloudflare setting was activated or modified.
+- No external integration provider workflow, worker, scheduler, webhook, billing path, or Cloudflare setting was activated or modified.
 - No merge or deployment was performed.
 
 The outbox remains non-production and must stay disabled until all acceptance, identity, approval, durable-run, and verification gates are satisfied.

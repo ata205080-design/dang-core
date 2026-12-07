@@ -110,7 +110,7 @@ def durable_setup():
         organization_id=organization_id,
         allowed_roles={"operator"},
         risk_level=RiskLevel.LOW,
-        workflow_id="wf-inventory-read",
+        execution_target_ref="wf-inventory-read",
         input_schema={
             "type": "object",
             "properties": {"warehouse_id": {"type": "string"}},
@@ -206,7 +206,7 @@ async def test_durable_replay_returns_saved_result_without_execution(durable_set
         "result": {"count": 8},
         "error_code": None,
         "message": None,
-        "workflow_execution_id": "exec-saved",
+        "external_execution_id": "exec-saved",
     }
     persistence = DurablePersistenceFake(
         outcome=ReservationOutcome.REPLAYED,
@@ -215,7 +215,7 @@ async def test_durable_replay_returns_saved_result_without_execution(durable_set
     context, dispatcher, request, executor = make_dispatcher(durable_setup, persistence)
     result = await dispatcher.dispatch(request, context)
     assert result.result == {"count": 8}
-    assert result.workflow_execution_id == "exec-saved"
+    assert result.external_execution_id == "exec-saved"
     assert executor.calls == 0
     assert persistence.completions == []
 
@@ -236,7 +236,7 @@ async def test_durable_approval_is_bound_to_same_request_and_different_approver(
         allowed_roles={"operator"},
         risk_level=RiskLevel.MEDIUM,
         approval_required=True,
-        workflow_id="wf-inventory-read",
+        execution_target_ref="wf-inventory-read",
         input_schema={
             "type": "object",
             "properties": {"warehouse_id": {"type": "string"}},
@@ -249,7 +249,10 @@ async def test_durable_approval_is_bound_to_same_request_and_different_approver(
         {
             "tool_id": tool.tool_id,
             "version": tool.version,
+            "execution_provider": tool.execution_provider,
+            "execution_target_ref": tool.execution_target_ref,
             "organization_id": str(context.organization_id),
+            "actor_user_id": str(context.user_id),
             "arguments": request.arguments,
         },
         sort_keys=True,

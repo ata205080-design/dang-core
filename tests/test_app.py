@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from dang.app import create_app
 from dang.integrations.supabase_identity import AuthenticatedOrganizationUser
+from dang.tools.recovery import ExternalExecutionState
 from dang.tools.recovery_batch import RecoveryBatchRunner
 
 
@@ -64,38 +65,28 @@ def test_recovery_endpoint_runs_only_on_authenticated_explicit_request():
     assert response.json() == {"discovered": 2, "processed": 2}
 
 
-def test_recovery_environment_wiring_is_opt_in_and_fails_closed(monkeypatch):
+class RecoveryExecutionObserverFake:
+    async def get_execution_state(self, *, execution_target_ref, execution_id):
+        return ExternalExecutionState(status="running")
+
+
+def test_recovery_environment_wiring_requires_injected_observer(monkeypatch):
     monkeypatch.setenv("DANG_RECOVERY_ENABLED", "true")
-    monkeypatch.delenv("N8N_API_BASE_URL", raising=False)
-    monkeypatch.delenv("N8N_API_KEY", raising=False)
-    monkeypatch.delenv("DANG_RECOVERY_WEBHOOK_KEY", raising=False)
-
-    with pytest.raises(RuntimeError, match="DANG_RECOVERY_ENABLED requires"):
-        create_app(supabase_client=EmptyRecoverySupabaseFake())
-
-
-
-def test_recovery_environment_wiring_requires_egress_policy_acknowledgement(monkeypatch):
-    monkeypatch.setenv("DANG_RECOVERY_ENABLED", "true")
-    monkeypatch.setenv("N8N_API_BASE_URL", "https://n8n.example.test")
-    monkeypatch.setenv("N8N_API_KEY", "test-api-key")
     monkeypatch.setenv("DANG_RECOVERY_WEBHOOK_KEY", "test-webhook-key")
-    monkeypatch.setenv("DANG_EGRESS_POLICY_ENFORCED", "false")
 
-    with pytest.raises(RuntimeError, match="DANG_EGRESS_POLICY_ENFORCED=true"):
+    with pytest.raises(RuntimeError, match="injected execution observer"):
         create_app(supabase_client=EmptyRecoverySupabaseFake())
 
 
 def test_recovery_environment_wiring_builds_manual_batch_without_scheduler(monkeypatch):
-    monkeypatch.setenv("DANG_EGRESS_POLICY_ENFORCED", "true")
-    monkeypatch.setenv("DANG_EGRESS_PROXY_URL", "http://127.0.0.1:3128")
     monkeypatch.setenv("DANG_RECOVERY_ENABLED", "true")
-    monkeypatch.setenv("N8N_API_BASE_URL", "https://n8n.example.test")
-    monkeypatch.setenv("N8N_API_KEY", "test-api-key")
     monkeypatch.setenv("DANG_RECOVERY_WEBHOOK_KEY", "test-webhook-key")
     monkeypatch.setenv("DANG_RECOVERY_WORKER_ID", "api-recovery-test")
 
-    application = create_app(supabase_client=EmptyRecoverySupabaseFake())
+    application = create_app(
+        supabase_client=EmptyRecoverySupabaseFake(),
+        recovery_execution_observer=RecoveryExecutionObserverFake(),
+    )
 
     assert isinstance(application.state.recovery_batch_runner, RecoveryBatchRunner)
     assert not hasattr(application.state, "recovery_scheduler")

@@ -5,7 +5,7 @@ Status: Design only — implementation and migration not started
 
 ## Decision
 
-FastAPI is the control plane and execution boundary for every first-party integration. Provider adapters use server-side HTTP clients such as HTTPX. n8n remains an optional compatibility adapter and must never be required for normal integration traffic, webhook intake, scheduling, or business logic.
+FastAPI is the control plane and execution boundary for every first-party integration. Provider adapters use server-side HTTP clients such as HTTPX. external integration provider remains an optional compatibility adapter and must never be required for normal integration traffic, webhook intake, scheduling, or business logic.
 
 The current `DANG_API_TARGETS_JSON` / `DANG_MCP_TARGETS_JSON` environment configuration is an operator-managed bootstrap mechanism. It is not the final self-service credential-management design for a multi-tenant SaaS product.
 
@@ -31,7 +31,7 @@ FastAPI Integration API
             +--> HTTPX API adapter
             +--> HTTPX MCP adapter
             +--> explicitly registered local adapter
-            +--> optional n8n compatibility adapter
+            +--> optional external integration provider compatibility adapter
 ```
 
 ## Data model requirements
@@ -77,13 +77,13 @@ A unique constraint must prevent duplicate target references within one organiza
 
 PostgreSQL/Supabase remains the durable source of truth for queued work, retries, leases, and operation state. APScheduler may trigger bounded polling inside FastAPI. It is not a durable queue. Celery/Redis are not mandatory and should be introduced only if measured throughput or workload isolation requires them.
 
-## n8n compatibility boundary
+## external integration provider compatibility boundary
 
-- n8n is optional and is never a mandatory middleware or data path.
-- Existing registry rows without an explicit provider may retain the legacy n8n interpretation during a controlled compatibility period.
+- external integration provider is optional and is never a mandatory middleware or data path.
+- Existing registry rows without an explicit provider may retain the legacy external integration provider interpretation during a controlled compatibility period.
 - New integration definitions must declare their provider and target reference explicitly.
-- No implicit fallback from API, MCP, or local execution to n8n is permitted.
-- Existing n8n workflows must be migrated only with an explicit plan and per-tenant verification; do not delete or disable customer workflows automatically.
+- No implicit fallback from API, MCP, or local execution to external integration provider is permitted.
+- Existing external integration provider workflows must be migrated only with an explicit plan and per-tenant verification; do not delete or disable customer workflows automatically.
 
 ## Implementation gates
 

@@ -5,6 +5,7 @@ set -Eeuo pipefail
 : "${PROXY_URL:?Set PROXY_URL to the private proxy URL, e.g. http://10.20.0.5:3128}"
 : "${ALLOWED_TEST_FQDN:?Set ALLOWED_TEST_FQDN to an exact FQDN present in the deployed allowlist}"
 : "${BLOCKED_TEST_FQDN:?Set BLOCKED_TEST_FQDN to a resolvable FQDN absent from the allowlist}"
+: "${SQUID_CONTAINER_NAME:?Set SQUID_CONTAINER_NAME to the running Canonical Squid container name}"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIG="$ROOT/deploy/egress-proxy/squid.conf"
@@ -17,11 +18,9 @@ for command in docker curl python3 grep; do
   }
 done
 
-echo "[1/7] Validate Squid configuration with the deployment image"
-docker run --rm --entrypoint squid \
-  -v "$CONFIG:/etc/squid/squid.conf:ro" \
-  -v "$ALLOWLIST:/etc/squid/allowed_domains.txt:ro" \
-  "$SQUID_IMAGE" -k parse -f /etc/squid/squid.conf
+echo "[1/7] Verify the pinned Canonical Squid rock is running under Pebble"
+docker image inspect "$SQUID_IMAGE" --format 'Image ID: {{.Id}}; Entrypoint: {{json .Config.Entrypoint}}'
+docker exec "$SQUID_CONTAINER_NAME" pebble services
 
 echo "[2/7] Confirm both test FQDNs resolve only to globally routable addresses"
 assert_public_fqdn() {
@@ -110,6 +109,9 @@ echo "[5/7] Verify IP-literal metadata destination is denied"
 expect_proxy_403 connect "metadata IP literal" curl --silent --show-error --fail \
   --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" --noproxy "" \
   "https://169.254.169.254/"
+expect_proxy_403 connect "IPv4-mapped metadata address" curl --silent --show-error --fail \
+  --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" --noproxy "" \
+  "https://[::ffff:169.254.169.254]/"
 
 echo "[6/7] Verify non-HTTPS URL is denied"
 expect_proxy_403 http "plain HTTP URL" curl --silent --show-error --fail \
@@ -121,6 +123,6 @@ expect_proxy_403 connect "non-443 CONNECT" curl --silent --show-error --fail \
   --connect-timeout 5 --max-time 15 --proxy "$PROXY_URL" --noproxy "" \
   "https://$ALLOWED_TEST_FQDN:444/"
 
-echo "PASS: automated Squid configuration and basic live-proxy checks completed."
+echo "PASS: automated Squid configuration and live-proxy checks completed."
 echo "NOTE: DNS rebinding, IPv6 edge cases, redirects, direct-egress isolation,"
 echo "      worker/container namespaces, and restart/cache-expiry tests remain manual gates."

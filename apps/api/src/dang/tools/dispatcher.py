@@ -10,6 +10,7 @@ from jsonschema import validate
 from pydantic import ValidationError
 
 from dang.tools.approvals import ApprovalStore, validate_approval
+from dang.core.harness_runtime import SandboxViolation, ToolExecutionSandbox
 from dang.tools.contracts import (
     ExecutionStatus,
     ExecutorResult,
@@ -100,12 +101,14 @@ class ToolDispatcher:
         approvals: ApprovalStore,
         executor: ToolExecutor,
         execution_persistence: SupabaseExecutionPersistence | None = None,
+        sandbox: ToolExecutionSandbox | None = None,
     ) -> None:
         self._registry = registry
         self._idempotency = idempotency
         self._approvals = approvals
         self._executor = executor
         self._execution_persistence = execution_persistence
+        self._sandbox = sandbox or ToolExecutionSandbox()
 
     async def accept_operation(
         self,
@@ -150,19 +153,16 @@ class ToolDispatcher:
             )
 
         payload = {
-            "contract_version": "1.2" if tool.execution_provider != "n8n" else "1.1",
+            "contract_version": "1.2",
             "request_id": str(context.request_id),
             "trace_id": str(context.trace_id),
+            "organization_id": str(context.organization_id),
+            "actor": {"user_id": str(context.user_id), "role": context.role},
             "tool": {
                 "tool_id": tool.tool_id,
                 "version": tool.version,
                 "execution_provider": tool.execution_provider,
-                "workflow_id": tool.workflow_id,
-                **(
-                    {"execution_target_ref": tool.execution_target_ref}
-                    if tool.execution_provider != "n8n"
-                    else {}
-                ),
+                "execution_target_ref": tool.execution_target_ref,
             },
             "input": request.arguments,
             "execution": {
@@ -170,6 +170,15 @@ class ToolDispatcher:
                 "approval_id": str(request.approval_id) if request.approval_id else None,
             },
         }
+        try:
+            self._sandbox.validate_request(payload)
+        except SandboxViolation:
+            return ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.REJECTED,
+                error_code="SANDBOX_REQUEST_REJECTED",
+            )
+
         # Request and trace IDs are observability metadata, not operation
         # semantics. Excluding them keeps retries stable when a client reuses
         # the same idempotency key with a fresh request/trace ID.
@@ -209,12 +218,7 @@ class ToolDispatcher:
                             "tool_id": tool.tool_id,
                             "version": tool.version,
                             "execution_provider": tool.execution_provider,
-                            "workflow_id": tool.workflow_id,
-                            **(
-                                {"execution_target_ref": tool.execution_target_ref}
-                                if tool.execution_provider != "n8n"
-                                else {}
-                            ),
+                            "execution_target_ref": tool.execution_target_ref,
                             "organization_id": str(context.organization_id),
                             "actor_user_id": str(context.user_id),
                             "arguments": request.arguments,
@@ -240,12 +244,7 @@ class ToolDispatcher:
                                     "tool_id": tool.tool_id,
                                     "version": tool.version,
                                     "execution_provider": tool.execution_provider,
-                                    "workflow_id": tool.workflow_id,
-                                    **(
-                                        {"execution_target_ref": tool.execution_target_ref}
-                                        if tool.execution_provider != "n8n"
-                                        else {}
-                                    ),
+                                    "execution_target_ref": tool.execution_target_ref,
                                     "organization_id": str(context.organization_id),
                                     "actor_user_id": str(context.user_id),
                                     "arguments": request.arguments,
@@ -275,12 +274,7 @@ class ToolDispatcher:
                         "tool_id": tool.tool_id,
                         "version": tool.version,
                         "execution_provider": tool.execution_provider,
-                        "workflow_id": tool.workflow_id,
-                        **(
-                            {"execution_target_ref": tool.execution_target_ref}
-                            if tool.execution_provider != "n8n"
-                            else {}
-                        ),
+                        "execution_target_ref": tool.execution_target_ref,
                         "organization_id": str(context.organization_id),
                         "actor_user_id": str(context.user_id),
                         "arguments": request.arguments,
@@ -412,12 +406,7 @@ class ToolDispatcher:
                 "tool_id": tool.tool_id,
                 "version": tool.version,
                 "execution_provider": tool.execution_provider,
-                "workflow_id": tool.workflow_id,
-                **(
-                    {"execution_target_ref": tool.execution_target_ref}
-                    if tool.execution_provider != "n8n"
-                    else {}
-                ),
+                "execution_target_ref": tool.execution_target_ref,
                 "organization_id": str(context.organization_id),
                 "actor_user_id": str(context.user_id),
                 "arguments": request.arguments,
@@ -514,6 +503,34 @@ class ToolDispatcher:
                         error_code="APPROVAL_SNAPSHOT_MISMATCH",
                     )
 
+        payload = {
+            "contract_version": "1.2",
+            "request_id": str(context.request_id),
+            "trace_id": str(context.trace_id),
+            "organization_id": str(context.organization_id),
+            "actor": {"user_id": str(context.user_id), "role": context.role},
+            "tool": {
+                "tool_id": tool.tool_id,
+                "version": tool.version,
+                "execution_provider": tool.execution_provider,
+                "execution_target_ref": tool.execution_target_ref,
+            },
+            "input": request.arguments,
+            "execution": {
+                "idempotency_key": request.idempotency_key,
+                "approval_id": str(request.approval_id) if request.approval_id else None,
+            },
+        }
+
+        try:
+            self._sandbox.validate_request(payload)
+        except SandboxViolation:
+            return ToolExecutionResult(
+                request_id=context.request_id,
+                status=ExecutionStatus.REJECTED,
+                error_code="SANDBOX_REQUEST_REJECTED",
+            )
+
         lease_token = None
         if self._execution_persistence is not None:
             reservation = await self._execution_persistence.reserve_idempotency(
@@ -561,32 +578,9 @@ class ToolDispatcher:
                 message="An execution with this idempotency key is already in progress",
             )
 
-        payload = {
-            "contract_version": "1.2" if tool.execution_provider != "n8n" else "1.0",
-            "request_id": str(context.request_id),
-            "trace_id": str(context.trace_id),
-            "organization_id": str(context.organization_id),
-            "actor": {"user_id": str(context.user_id), "role": context.role},
-            "tool": {
-                "tool_id": tool.tool_id,
-                "version": tool.version,
-                "execution_provider": tool.execution_provider,
-                "workflow_id": tool.workflow_id,
-                **(
-                    {"execution_target_ref": tool.execution_target_ref}
-                    if tool.execution_provider != "n8n"
-                    else {}
-                ),
-            },
-            "input": request.arguments,
-            "execution": {
-                "idempotency_key": request.idempotency_key,
-                "approval_id": str(request.approval_id) if request.approval_id else None,
-            },
-        }
-
         try:
             result = ExecutorResult.model_validate(await self._executor.execute(payload))
+            self._sandbox.validate_response(result)
             if result.status not in {"succeeded", "failed", "accepted"}:
                 raise ValueError("Unsupported executor status")
             if result.status == "succeeded" and result.result is None:
@@ -599,7 +593,7 @@ class ToolDispatcher:
                 result=result.result,
                 error_code=result.error_code,
                 message=result.message,
-                workflow_execution_id=result.execution_id,
+                external_execution_id=result.execution_id,
             )
         except Exception:  # noqa: BLE001
             # The executor call may have reached a side-effecting provider even

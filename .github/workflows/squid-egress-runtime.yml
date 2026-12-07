@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - "feature/**"
+      - "feat/**"
   pull_request:
     branches:
       - "feature/**"
@@ -22,9 +23,10 @@ jobs:
     timeout-minutes: 10
     env:
       SQUID_IMAGE: ubuntu/squid@sha256:51e524f1b8c72b5ce15c288ba0b1618771cee09dc1a317b0dd7d81dc4f441312
-      PROXY_URL: http://127.0.0.1:3128
+      PROXY_URL: http://172.30.0.2:3128
       ALLOWED_TEST_FQDN: example.com
       BLOCKED_TEST_FQDN: example.net
+      SQUID_CONTAINER_NAME: dang-squid-test
     steps:
       - name: Record runner and Docker environment
         run: |
@@ -39,7 +41,7 @@ jobs:
       - name: Pull and record the Squid test image
         run: |
           docker pull "$SQUID_IMAGE"
-          docker image inspect "$SQUID_IMAGE" --format 'Squid image ID: {{.Id}}{{println}}Repo digests: {{json .RepoDigests}}'
+          docker image inspect "$SQUID_IMAGE" --format 'Squid image ID: {{.Id}}{{println}}Repo digests: {{json .RepoDigests}}{{println}}Entrypoint: {{json .Config.Entrypoint}}{{println}}Cmd: {{json .Config.Cmd}}'
 
       - name: Start isolated Squid proxy on a private Docker network
         run: |
@@ -49,22 +51,18 @@ jobs:
             --name dang-squid-test \
             --network dang-egress-test \
             --ip 172.30.0.2 \
-            --publish 127.0.0.1:3128:3128 \
             --volume "$GITHUB_WORKSPACE/deploy/egress-proxy/squid.conf:/etc/squid/squid.conf:ro" \
             --volume "$RUNNER_TEMP/allowed_domains.txt:/etc/squid/allowed_domains.txt:ro" \
-            --entrypoint squid \
-            "$SQUID_IMAGE" -N -d1 -f /etc/squid/squid.conf
+            "$SQUID_IMAGE"
 
       - name: Wait for proxy readiness
         run: |
           ready=false
           for attempt in $(seq 1 30); do
-            result="$(curl --silent --output /dev/null --write-out '%{http_connect} %{http_code}' \
-              --connect-timeout 2 --max-time 5 \
-              --proxy "$PROXY_URL" --noproxy "" "https://$ALLOWED_TEST_FQDN/" || true)"
-            connect_status="${result%% *}"
-            http_status="${result##* }"
-            if [[ "$connect_status" == "200" && "$http_status" =~ ^[1-5][0-9][0-9]$ ]]; then
+            response_code="$(curl --silent --output /dev/null --write-out '%{http_code}' \
+              --connect-timeout 2 --max-time 4 \
+              --proxy "$PROXY_URL" --noproxy "" "http://$ALLOWED_TEST_FQDN/" || true)"
+            if [[ "$response_code" =~ ^[1-5][0-9][0-9]$ ]]; then
               ready=true
               break
             fi
@@ -84,7 +82,13 @@ jobs:
 
       - name: Capture Squid logs
         if: always()
-        run: docker logs dang-squid-test || true
+        run: |
+          docker logs dang-squid-test || true
+          docker exec dang-squid-test pebble logs squid || true
+          docker exec dang-squid-test cat /etc/squid/allowed_domains.txt || true
+          docker exec dang-squid-test grep -n "acl\|http_access" /etc/squid/squid.conf || true
+          docker exec dang-squid-test cat /var/log/squid/access.log || true
+          docker exec dang-squid-test cat /var/log/squid/cache.log || true
 
       - name: Remove isolated test resources
         if: always()

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from uuid import UUID, uuid4
 
 import pytest
@@ -30,7 +31,7 @@ def make_tool(*, version="1.0.0", roles=None, organization_id=None):
         allowed_roles={"manager"} if roles is None else roles,
         risk_level=RiskLevel.LOW,
         approval_required=False,
-        workflow_id="hr-lookup-v1",
+        execution_target_ref="local.hr.lookup",
         input_schema={
             "type": "object",
             "properties": {"employee_id": {"type": "string"}},
@@ -170,8 +171,9 @@ def test_restore_rejects_tool_scoped_to_another_organization():
 def test_encoder_rejects_sensitive_arguments_and_non_successful_results():
     sensitive_tool = make_tool()
     plan = make_plan(sensitive_tool)
-    unsafe_step = plan.steps[0].model_copy(
-        update={"arguments": {"employee_id": "E-100", "api_key": "do-not-store"}}
+    unsafe_step = replace(
+        plan.steps[0],
+        arguments={"employee_id": "E-100", "api_key": "do-not-store"},
     )
     unsafe_plan = ExecutionPlan(
         plan_id=plan.plan_id,
@@ -226,8 +228,9 @@ def test_restore_rejects_modified_completed_result_and_unknown_step():
 def test_resume_envelope_is_bounded():
     tool = make_tool()
     plan = make_plan(tool)
-    large_step = plan.steps[0].model_copy(
-        update={"arguments": {"employee_id": "x" * (41 * 1024)}}
+    large_step = replace(
+        plan.steps[0],
+        arguments={"employee_id": "x" * (41 * 1024)},
     )
     oversized = ExecutionPlan(
         plan_id=plan.plan_id,
@@ -317,7 +320,7 @@ def test_restore_never_bypasses_approval_required_tool_steps():
     tool = make_tool()
     approval_tool = tool.model_copy(update={"approval_required": True})
     plan = make_plan(approval_tool)
-    approval_step = plan.steps[0].model_copy(update={"approval_required": True})
+    approval_step = replace(plan.steps[0], approval_required=True)
     plan = ExecutionPlan(
         plan_id=plan.plan_id,
         goal=plan.goal,
@@ -441,9 +444,7 @@ def test_restore_rejects_oversized_or_blank_plan_text():
 def test_restore_rejects_respond_tool_references():
     tool = make_tool()
     plan = make_plan(tool)
-    bound_tool_step = plan.steps[0].model_copy(
-        update={"arguments": {"employee_id": "E-100"}}
-    )
+    bound_tool_step = replace(plan.steps[0], arguments={"employee_id": "E-100"})
     plan = ExecutionPlan(
         plan_id=plan.plan_id,
         goal=plan.goal,

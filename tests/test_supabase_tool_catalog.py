@@ -38,49 +38,47 @@ async def test_select_many_requires_tenant_filter_and_caps_rows():
 
 
 @pytest.mark.asyncio
-async def test_supabase_registry_lists_only_enabled_tools_with_enabled_workflows():
+async def test_supabase_registry_lists_only_enabled_tenant_tools():
     organization_id = uuid4()
+    requested_tables = []
 
     class ClientFake:
         async def select_many(self, table, params, *, max_rows):
+            requested_tables.append(table)
             assert table == "tool_registry"
             assert params["organization_id"] == f"eq.{organization_id}"
             assert max_rows == 100
             return [{"tool_key": "hr.lookup"}, {"tool_key": "finance.report"}]
 
         async def select_one(self, table, params):
-            if table == "tool_registry":
-                tool_id = params["tool_key"].removeprefix("eq.")
-                return {
-                    "organization_id": str(organization_id),
-                    "tool_key": tool_id,
-                    "description": "A registered tool",
-                    "is_enabled": True,
-                    "risk_level": "low",
-                    "required_roles": ["owner", "manager"],
-                    "config": {
-                        "workflow_key": f"{tool_id}.workflow",
-                        "input_schema": {
-                            "type": "object",
-                            "properties": {},
-                            "additionalProperties": False,
-                        },
-                    },
-                }
-            workflow_key = params["workflow_key"].removeprefix("eq.")
-            if workflow_key == "finance.report.workflow":
-                return None
+            requested_tables.append(table)
+            assert table == "tool_registry"
+            tool_id = params["tool_key"].removeprefix("eq.")
             return {
-                "workflow_key": workflow_key,
-                "n8n_workflow_id": "n8n-workflow-1",
+                "organization_id": str(organization_id),
+                "tool_key": tool_id,
+                "description": "A registered tool",
                 "is_enabled": True,
                 "risk_level": "low",
                 "required_roles": ["owner", "manager"],
+                "config": {
+                    "execution_provider": "local",
+                    "execution_target_ref": f"local.{tool_id}",
+                    "input_schema": {
+                        "type": "object",
+                        "properties": {},
+                        "additionalProperties": False,
+                    },
+                },
             }
 
     registry = SupabaseToolRegistry(ClientFake())
     definitions = await registry.list_available(organization_id)
-    assert len(definitions) == 1
-    assert definitions[0].tool_id == "hr.lookup"
-    assert definitions[0].risk_level == RiskLevel.LOW
-    assert definitions[0].organization_id == organization_id
+    assert len(definitions) == 2
+    assert {definition.tool_id for definition in definitions} == {
+        "hr.lookup",
+        "finance.report",
+    }
+    assert all(definition.risk_level == RiskLevel.LOW for definition in definitions)
+    assert all(definition.organization_id == organization_id for definition in definitions)
+    assert requested_tables == ["tool_registry", "tool_registry", "tool_registry"]

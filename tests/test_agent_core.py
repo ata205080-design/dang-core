@@ -5,6 +5,7 @@ import pytest
 
 from dang.core.agent import AgentCore
 from dang.core.harness import HarnessPolicy, HarnessState
+from dang.core.harness_runtime import HarnessContextManager, HarnessEventType
 from dang.guardrails.engine import GuardedStep, GuardrailDecision
 from dang.knowledge.contracts import KnowledgeHit, KnowledgeSearchResult
 from dang.planner.planner import ArgumentBinding, ExecutionPlan, PlannedStep
@@ -94,7 +95,7 @@ def make_tool():
         allowed_roles={"owner", "manager"},
         risk_level=RiskLevel.LOW,
         approval_required=False,
-        workflow_id="workflow-1",
+        execution_target_ref="local.hr.lookup",
         input_schema={
             "type": "object",
             "properties": {"employee_id": {"type": "string"}},
@@ -859,3 +860,170 @@ async def test_core_marks_missing_tool_rejected_in_harness():
     assert result.error_code == "TOOL_DEFINITION_MISSING"
     assert result.harness_snapshot.state == HarnessState.REJECTED
     assert result.harness_snapshot.last_error_code == "TOOL_DEFINITION_MISSING"
+
+
+@pytest.mark.asyncio
+async def test_core_emits_metadata_events_and_bounds_conversation_context():
+    definition = make_tool()
+    plan = make_plan(definition)
+    context = make_context()
+    dispatcher = DispatcherFake([
+        ToolExecutionResult(
+            request_id=context.request_id,
+            status=ExecutionStatus.SUCCEEDED,
+            result={"employee_id": "E-1"},
+        )
+    ])
+
+    class EventCollector:
+        def __init__(self):
+            self.events = []
+
+        def emit(self, event):
+            self.events.append(event)
+
+    observer = EventCollector()
+    planner = PlannerFake(plan)
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=planner,
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+        harness_observer=observer,
+        harness_context_manager=HarnessContextManager(
+            max_knowledge_chars=100,
+            max_conversation_chars=7,
+            max_total_chars=107,
+        ),
+    )
+
+    result = await core.handle(
+        user_request="Find employee E-1",
+        context=context,
+        language="en",
+        conversation_context="old\\nrecent-message",
+    )
+
+    assert result.status == "completed"
+    assert planner.calls[0]["conversation_context"] == "message"
+    event_types = [event.event_type for event in observer.events]
+    assert event_types == [
+        HarnessEventType.RUN_STARTED,
+        HarnessEventType.PLAN_READY,
+        HarnessEventType.TOOL_STARTED,
+        HarnessEventType.TOOL_FINISHED,
+        HarnessEventType.RUN_FINISHED,
+    ]
+    assert all(event.run_id == context.request_id for event in observer.events)
+    assert all(not hasattr(event, "prompt") for event in observer.events)
+
+
+@pytest.mark.asyncio
+async def test_core_records_planning_failure_without_dispatching_tools():
+    definition = make_tool()
+    plan = make_plan(definition)
+
+    class FailingPlanner:
+        async def plan(self, **kwargs):
+            raise ValueError("provider returned invalid plan")
+
+    class EventCollector:
+        def __init__(self):
+            self.events = []
+
+        def emit(self, event):
+            self.events.append(event)
+
+    observer = EventCollector()
+    dispatcher = DispatcherFake([])
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=FailingPlanner(),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=dispatcher,
+        responder=ResponderFake(),
+        harness_observer=observer,
+    )
+
+    with pytest.raises(ValueError):
+        await core.handle(
+            user_request="Find employee E-1",
+            context=make_context(),
+            language="en",
+        )
+
+    assert dispatcher.calls == []
+    assert observer.events[-1].event_type == HarnessEventType.RUN_FAILED
+    assert observer.events[-1].state == HarnessState.FAILED.value
+    assert observer.events[-1].error_code == "HARNESS_INPUT_INVALID"
+
+
+@pytest.mark.asyncio
+async def test_core_quarantines_ambiguous_dispatch_timeout_as_unknown_outcome():
+    definition = make_tool()
+    plan = make_plan(definition)
+    context = make_context()
+
+    class FailingDispatcher:
+        async def dispatch(self, request, context):
+            raise TimeoutError("provider outcome timed out")
+
+    class EventCollector:
+        def __init__(self):
+            self.events = []
+
+        def emit(self, event):
+            self.events.append(event)
+
+    observer = EventCollector()
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=FailingDispatcher(),
+        responder=ResponderFake(),
+        harness_observer=observer,
+    )
+
+    with pytest.raises(TimeoutError):
+        await core.handle(
+            user_request="Find employee E-1",
+            context=context,
+            language="en",
+        )
+
+    assert observer.events[-1].event_type == HarnessEventType.RUN_FAILED
+    assert observer.events[-1].state == HarnessState.UNKNOWN_OUTCOME.value
+    assert observer.events[-1].error_code == "HARNESS_EXTERNAL_OUTCOME_UNKNOWN"
+
+
+def test_agent_core_accepts_complete_optional_durable_harness_dependencies():
+    definition = make_tool()
+    plan = make_plan(definition)
+    core = AgentCore(
+        tool_registry=CatalogFake([definition]),
+        planner=PlannerFake(plan),
+        guardrails=GuardrailsFake(allowed_decision(plan)),
+        dispatcher=DispatcherFake([]),
+        responder=ResponderFake(),
+        durable_recovery_handler=object(),
+        durable_run_coordinator=object(),
+        durable_step_journal=object(),
+        durable_resume_coordinator=object(),
+    )
+    assert core.durable_harness_configured is True
+
+
+def test_agent_core_rejects_partial_durable_harness_dependency_injection():
+    definition = make_tool()
+    plan = make_plan(definition)
+    with pytest.raises(ValueError, match="injected together"):
+        AgentCore(
+            tool_registry=CatalogFake([definition]),
+            planner=PlannerFake(plan),
+            guardrails=GuardrailsFake(allowed_decision(plan)),
+            dispatcher=DispatcherFake([]),
+            responder=ResponderFake(),
+            durable_run_coordinator=object(),
+        )

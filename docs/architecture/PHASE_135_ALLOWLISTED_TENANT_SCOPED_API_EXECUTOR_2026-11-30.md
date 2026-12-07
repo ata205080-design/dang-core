@@ -5,7 +5,7 @@ Branch: `feature/operation-ledger-outbox`
 
 ## Objective
 
-Add a controlled HTTP API execution provider without allowing model output or tenant tool arguments to select arbitrary network destinations. Preserve the existing n8n route.
+Add a controlled HTTP API execution provider without allowing model output or tenant tool arguments to select arbitrary network destinations. Preserve the existing external integration provider route.
 
 ## Implemented
 
@@ -27,17 +27,17 @@ Added `apps/api/src/dang/tools/adapters/api.py`:
 
 Updated `apps/api/src/dang/core/runtime_factory.py`:
 
-- Existing n8n remains registered under the same provider key and is still the default/required production path.
-- The runtime now uses `ProviderRoutingExecutor`; n8n requests continue to reach the existing `N8nAdapter`.
+- Existing external integration provider remains registered under the same provider key and is still the default/required production path.
+- The runtime now uses `ProviderRoutingExecutor`; external integration provider requests continue to reach the existing `external integration providerAdapter`.
 - API is registered only when a valid `DANG_API_TARGETS_JSON` catalog is configured.
 - The catalog is server-owned JSON, limited to 64 KiB and 100 targets, rejects duplicate keys and duplicate per-organization references, and requires an explicit organization UUID.
 - Each target references a secret environment variable matching `DANG_API_SECRET_...`; secret values are not stored in JSON or the database.
-- A missing API adapter remains fail-closed; it does not fall back to n8n.
+- A missing API adapter remains fail-closed; it does not fall back to external integration provider.
 
 ### Regression coverage added
 
 - `tests/test_api_tool_executor.py`: successful API contract, unknown/model-supplied target rejection, organization isolation, private DNS rejection, redirect blocking, response-size cap, unsafe URL/header/secret rejection, and empty-catalog rejection.
-- `tests/test_agent_runtime_factory.py`: confirms API can be registered while the existing n8n adapter remains available; checks organization-scoped target keys and secret reference validation.
+- `tests/test_agent_runtime_factory.py`: confirms API can be registered while the existing external integration provider adapter remains available; checks organization-scoped target keys and secret reference validation.
 
 ## Configuration shape
 
@@ -72,7 +72,7 @@ The secret itself must be supplied separately through the server environment var
 
 ## Non-actions
 
-- No n8n workflow or credential was changed, activated, disabled, or deleted.
+- No external integration provider workflow or credential was changed, activated, disabled, or deleted.
 - No Supabase migration, schema, RLS policy, RPC, row, storage object, or secret was changed.
 - No worker, scheduler, billing, production configuration, merge, or deployment was activated.
 - `main` remains unchanged; PR #4 remains open and unmerged.

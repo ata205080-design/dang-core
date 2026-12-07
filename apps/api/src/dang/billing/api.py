@@ -17,6 +17,8 @@ from dang.billing.google_play import (
     PurchaseVerificationRejectedError,
     google_play_obfuscated_account_id,
 )
+from dang.billing.google_play_rtdn_api import router as google_play_rtdn_router
+
 from dang.billing.google_play_service import (
     GooglePlaySubscriptionConflictError,
     GooglePlaySubscriptionService,
@@ -412,8 +414,5 @@ async def get_organization_billing_ledger(
         "has_more": has_more,
         "next_offset": offset + limit if has_more else None,
     }
-
-
-from dang.billing.google_play_rtdn_api import router as google_play_rtdn_router
 
 router.include_router(google_play_rtdn_router)

@@ -39,7 +39,7 @@ The current code uses `context.request_id` as the in-memory Harness run ID. Dura
 
 ### Exactly-once external effects are not guaranteed
 
-A database transaction cannot atomically commit with an arbitrary external API, MCP server, or n8n workflow. The system must use idempotency keys and operation reconciliation. Any crash window after sending a request but before recording its result is `unknown_outcome`, not a safe retry.
+A database transaction cannot atomically commit with an arbitrary external API, MCP server, or external integration provider workflow. The system must use idempotency keys and operation reconciliation. Any crash window after sending a request but before recording its result is `unknown_outcome`, not a safe retry.
 
 ### Lease token propagation must be end-to-end
 

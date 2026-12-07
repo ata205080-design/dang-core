@@ -39,7 +39,7 @@ def tool_definition(
         allowed_roles=allowed_roles or {"owner", "admin", "manager"},
         risk_level=risk,
         approval_required=approval,
-        workflow_id="internal-workflow-ref",
+        execution_target_ref="local.internal.workflow",
         input_schema={
             "type": "object",
             "properties": {"employee_id": {"type": "string", "minLength": 1}},

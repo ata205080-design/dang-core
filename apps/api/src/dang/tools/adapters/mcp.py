@@ -182,11 +182,9 @@ class McpFunctionExecutor:
                 "tool_id",
                 "version",
                 "execution_provider",
-                "workflow_id",
                 "execution_target_ref",
             }
             or tool.get("execution_provider") != "mcp"
-            or tool.get("workflow_id") is not None
             or not isinstance(tool.get("tool_id"), str)
             or re.fullmatch(r"[a-z][a-z0-9_.-]{2,127}", tool["tool_id"]) is None
             or not isinstance(tool.get("version"), str)

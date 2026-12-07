@@ -96,7 +96,7 @@ class TesseractImageOCRProvider:
                     input=image_bytes,
                     stdout=output_file,
                     stderr=subprocess.DEVNULL,
-                    timeout=call_timeout,
+                    timeout=self._timeout,
                     check=False,
                 )
                 if result.returncode != 0:
@@ -199,7 +199,7 @@ class TesseractPdfOCRProvider:
                     input=image_bytes,
                     stdout=output_file,
                     stderr=subprocess.DEVNULL,
-                    timeout=self._timeout,
+                    timeout=call_timeout,
                     check=False,
                 )
                 if result.returncode != 0:

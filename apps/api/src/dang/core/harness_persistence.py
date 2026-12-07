@@ -27,7 +27,7 @@ class RunStepPersistence(Protocol):
         input_snapshot: dict,
         output_snapshot: dict | None = None,
         tool_key: str | None = None,
-        workflow_id: str | None = None,
+        execution_target_ref: str | None = None,
         idempotency_key: str | None = None,
         external_execution_id: str | None = None,
         lease_token: UUID | None = None,
@@ -45,15 +45,20 @@ _SENSITIVE_KEY_PARTS = (
     "authorization",
     "cookie",
     "credential",
-    "api_key",
     "apikey",
+    "privatekey",
+    "signingkey",
+    "jwt",
+    "bearer",
 )
 
 
 def _contains_sensitive_key(value: Any) -> bool:
     if isinstance(value, dict):
         for key, child in value.items():
-            normalized = str(key).lower().replace("-", "_")
+            # Normalize separators and camelCase so credential keys cannot evade
+            # the denylist through spelling variations (for example privateKey).
+            normalized = "".join(character for character in str(key).lower() if character.isalnum())
             if any(part in normalized for part in _SENSITIVE_KEY_PARTS):
                 return True
             if _contains_sensitive_key(child):

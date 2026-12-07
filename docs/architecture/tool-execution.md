@@ -1,33 +1,22 @@
-# Tool Execution Architecture
+# Tool Execution
 
-## Ownership
+DANG Core owns trusted identity context, tenant authorization, tool selection policy, approval enforcement, idempotency, dispatch, and result verification.
 
-DANG Core owns identity context, tenant authorization, tool selection policy, approval enforcement, idempotency, execution dispatch, and result verification. n8n is an execution and integration runtime; it is not an authorization authority or agent planner.
+## Supported execution providers
 
-## Execution Boundary
+- `local`: explicitly registered in-process functions
+- `api`: server-configured tenant-scoped HTTP targets
+- `mcp`: server-configured tenant-scoped MCP targets and explicit remote-tool bindings
 
-1. Authenticate the user through the canonical identity provider.
-2. Resolve active organization membership and role on the server.
-3. Load the tool definition from a tenant-scoped registry.
-4. Validate tool version, enabled state, role, permission, and JSON input schema.
-5. Bind any approval to the organization, request, requester, approver, tool version, and exact argument fingerprint.
-6. Reserve an idempotency key in shared persistent storage.
-7. Dispatch a signed request to the configured adapter.
-8. Validate the adapter response and persist execution evidence.
-9. Return success only when the executor reports success with a result payload.
+The database registry stores the provider and `execution_target_ref`. The reference resolves only through trusted server-side configuration. Model output may contain business arguments, but never endpoint URLs, credentials, arbitrary headers, or network destinations.
 
-## Trust Rules
+## Safety boundary
 
-- Model output is an untrusted proposal.
-- Client-supplied organization IDs, roles, permissions, and approval claims are never authoritative.
-- Tool credentials are never exposed to the model.
-- Tool arguments are validated against a strict JSON Schema with additionalProperties disabled.
-- High-risk tools must require approval from a different authorized user.
-- A changed payload requires a new approval.
-- Cross-tenant tool lookup must fail closed.
+- Resolve tools within the authenticated organization.
+- Revalidate tool version, provider, target reference, and actor permissions before execution.
+- Apply approval and idempotency controls before side effects.
+- Enforce egress policy for remote API and MCP requests.
+- Treat uncertain external outcomes as `unknown_outcome`; never blindly retry a side effect.
+- Verify the business effect before marking an external operation as complete.
 
-## Production Requirements
-
-The in-memory registry and idempotency store in this initial implementation are test adapters only. Production requires tenant-scoped Supabase repositories and an atomic shared idempotency reservation. Approval records must be persisted and revalidated at execution time.
-
-The n8n adapter currently defines a standalone HMAC request contract. It is not yet wired to the deployed DANG Gateway. The deployed gateway's authentication contract must be reconciled before any real workflow is called.
+DANG dispatches directly through its local, API, and MCP adapters. It does not depend on an external workflow orchestrator.

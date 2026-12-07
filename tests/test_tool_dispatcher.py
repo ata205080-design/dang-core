@@ -14,6 +14,7 @@ from dang.tools.contracts import (
     TrustedExecutionContext,
 )
 from dang.tools.dispatcher import ToolDispatcher
+from dang.core.harness_runtime import ToolExecutionSandbox, ToolSandboxLimits
 from dang.tools.adapters.mcp import McpFunctionExecutor
 from dang.tools.idempotency import InMemoryIdempotencyStore
 from dang.tools.registry import InMemoryToolRegistry
@@ -63,7 +64,7 @@ def setup():
         organization_id=org,
         allowed_roles={"operator"},
         risk_level=RiskLevel.LOW,
-        workflow_id="wf-inventory-read",
+        execution_target_ref="local.inventory.read",
         input_schema={
             "type": "object",
             "properties": {"warehouse_id": {"type": "string"}},
@@ -97,7 +98,7 @@ async def test_dispatch_executes_and_returns_executor_result(setup):
 
 
 @pytest.mark.asyncio
-async def test_dispatch_supports_custom_tool_without_legacy_workflow_id():
+async def test_dispatch_supports_custom_tool_with_provider_target():
     organization_id, user_id = uuid4(), uuid4()
     context = TrustedExecutionContext(
         request_id=uuid4(),
@@ -137,7 +138,6 @@ async def test_dispatch_supports_custom_tool_without_legacy_workflow_id():
     assert result.status == ExecutionStatus.SUCCEEDED
     assert executor.payloads[0]["contract_version"] == "1.2"
     assert executor.payloads[0]["tool"]["execution_provider"] == "local"
-    assert executor.payloads[0]["tool"]["workflow_id"] is None
     assert executor.payloads[0]["tool"]["execution_target_ref"] == "local.inventory"
 
 
@@ -230,7 +230,7 @@ async def test_high_risk_tool_cannot_skip_approval(setup):
         allowed_roles={"operator"},
         risk_level=RiskLevel.HIGH,
         approval_required=False,
-        workflow_id="wf-delete",
+        execution_target_ref="local.inventory.delete",
         input_schema={"type": "object", "additionalProperties": False},
     )
     dispatcher._registry = InMemoryToolRegistry([tool])
@@ -250,7 +250,7 @@ async def test_approval_must_match_request_and_be_from_another_user(setup):
         allowed_roles={"operator"},
         risk_level=RiskLevel.MEDIUM,
         approval_required=True,
-        workflow_id="wf-read",
+        execution_target_ref="local.inventory.read",
         input_schema={
             "type": "object",
             "properties": {"warehouse_id": {"type": "string"}},
@@ -285,7 +285,7 @@ def test_tool_input_schema_must_reject_unknown_properties():
             description="Read inventory",
             allowed_roles={"operator"},
             risk_level=RiskLevel.LOW,
-            workflow_id="wf-read",
+            execution_target_ref="local.inventory.read",
             input_schema={"type": "object"},
         )
 
@@ -365,6 +365,8 @@ async def test_in_memory_replay_is_checked_against_output_schema(setup):
         {
             "tool_id": tool.tool_id,
             "version": tool.version,
+            "execution_provider": tool.execution_provider,
+            "execution_target_ref": tool.execution_target_ref,
             "organization_id": str(context.organization_id),
             "actor_user_id": str(context.user_id),
             "arguments": request.arguments,
@@ -437,3 +439,46 @@ async def test_dispatcher_emits_mcp_v12_contract_accepted_by_adapter():
     assert parsed[0] == organization_id
     assert parsed[1] == "inventory.server"
     assert parsed[2] == "inventory.read"
+
+
+@pytest.mark.asyncio
+async def test_dispatcher_enforces_harness_sandbox_provider_allowlist(setup):
+    context, dispatcher, request, executor = setup
+    dispatcher._sandbox = ToolExecutionSandbox(
+        ToolSandboxLimits(allowed_providers=frozenset({"api"}))
+    )
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.REJECTED
+    assert result.error_code == "SANDBOX_REQUEST_REJECTED"
+    assert executor.calls == 0
+
+    dispatcher._sandbox = ToolExecutionSandbox()
+    retried = await dispatcher.dispatch(request, context)
+    assert retried.status == ExecutionStatus.SUCCEEDED
+    assert executor.calls == 1
+
+
+@pytest.mark.asyncio
+async def test_durable_acceptance_enforces_sandbox_before_ledger_write(setup):
+    context, dispatcher, request, executor = setup
+    dispatcher._sandbox = ToolExecutionSandbox(
+        ToolSandboxLimits(allowed_providers=frozenset({"api"}))
+    )
+
+    class Ledger:
+        def __init__(self):
+            self.calls = 0
+
+        async def accept(self, **kwargs):
+            self.calls += 1
+            raise AssertionError("sandbox rejection must happen before ledger write")
+
+    ledger = Ledger()
+    result = await dispatcher.accept_operation(request, context, ledger=ledger)
+
+    assert result.status == ExecutionStatus.REJECTED
+    assert result.error_code == "SANDBOX_REQUEST_REJECTED"
+    assert ledger.calls == 0
+    assert executor.calls == 0

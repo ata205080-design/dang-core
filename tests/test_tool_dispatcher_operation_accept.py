@@ -73,7 +73,7 @@ def make_setup(*, risk_level=RiskLevel.LOW, approval_required=False):
         allowed_roles={"operator"},
         risk_level=risk_level,
         approval_required=approval_required,
-        workflow_id="wf-inventory-adjust",
+        execution_target_ref="local.inventory.adjust",
         input_schema={
             "type": "object",
             "properties": {
@@ -192,7 +192,7 @@ async def test_accept_operation_enqueues_only_after_matching_second_party_approv
                 "tool_id": tool.tool_id,
                 "version": tool.version,
                 "execution_provider": tool.execution_provider,
-                "workflow_id": tool.workflow_id,
+                "execution_target_ref": tool.execution_target_ref,
                 "organization_id": str(context.organization_id),
                 "actor_user_id": str(context.user_id),
                 "arguments": request.arguments,

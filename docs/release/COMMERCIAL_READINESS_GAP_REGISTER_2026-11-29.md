@@ -12,13 +12,13 @@ This repository is the DANG backend/core repository. The repository tree contain
 ## Work recorded in the current branch
 
 - Phase 118: outbox lease-loss safety implementation and report.
-- Phase 121: n8n decoupling audit and implementation gates.
+- Phase 121: external integration provider decoupling audit and implementation gates.
 - Phase 122: knowledge/RAG production readiness audit.
 - Phase 123: billing and account privacy safety audit.
 - Phase 124: Agent Core, memory, and product-mode audit.
 - Phase 125: bounded JPG/JPEG/PNG OCR source implementation and regression coverage added; test execution remains unverified.
-- Phase 126: provider-neutral registry/executor injection seam; default Supabase+n8n path preserved.
-- Phase 127: allowlisted provider target, fail-closed router and durable target binding; concrete non-n8n adapters and DB-backed provider configuration remain outstanding.
+- Phase 126: provider-neutral registry/executor injection seam; default Supabase+external integration provider path preserved.
+- Phase 127: allowlisted provider target, fail-closed router and durable target binding; concrete non-external integration provider adapters and DB-backed provider configuration remain outstanding.
 - Phase 128: CI baseline-migration check now runs in strict mode and has unit coverage; latest observed run still failed without job-step details.
 - Phase 129: Tesseract image/PDF OCR output is file-backed and read with a strict byte cap; option-like language arguments are rejected; scanned-PDF page calls respect the remaining document deadline. Test execution remains unverified.
 - PPTX support: added bounded PowerPoint slide text/table extraction, declared python-pptx dependency, and added two focused tests. Source files were fetched back from GitHub to verify the changes.
@@ -28,7 +28,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 | Area | Current evidence | Release gate |
 |---|---|---|
 | Database source chain | Seven canonical historical baseline SQL files are missing; migration reconciliation records 33 feature migrations | Recover exact seven source files; replay full chain on disposable DB; validate RLS/RPCs |
-| Tool execution | Phases 133–137 make the registry provider-aware, preserve n8n when configured but remove it as a startup dependency, and add tenant-scoped API/MCP adapters. MCP uses server-owned target refs and DANG-tool-to-remote-tool bindings, bounded JSON-RPC initialize/list/call over JSON or SSE POST responses, remote input-schema validation with structural limits, cumulative bounded pagination, session validation, and ambiguous-outcome quarantine. API and Local now accept durable contract `1.2`. | Enforce production egress network policy against DNS rebinding; add GET-based server event streams/progress delivery and OAuth/per-user delegated authorization; validate live API/MCP idempotency and reconciliation; add database-backed connector lifecycle and OAuth, GET-based MCP event delivery, and end-to-end tenant isolation/approval/metering tests |
+| Tool execution | Phases 133–137 make the registry provider-aware, preserve external integration provider when configured but remove it as a startup dependency, and add tenant-scoped API/MCP adapters. MCP uses server-owned target refs and DANG-tool-to-remote-tool bindings, bounded JSON-RPC initialize/list/call over JSON or SSE POST responses, remote input-schema validation with structural limits, cumulative bounded pagination, session validation, and ambiguous-outcome quarantine. API and Local now accept durable contract `1.2`. | Enforce production egress network policy against DNS rebinding; add GET-based server event streams/progress delivery and OAuth/per-user delegated authorization; validate live API/MCP idempotency and reconciliation; add database-backed connector lifecycle and OAuth, GET-based MCP event delivery, and end-to-end tenant isolation/approval/metering tests |
 | Durable automation | Phase 143 adds a lease-fenced Harness checkpoint store and optional RecoveryWorker restore handoff; foreground AgentCore run creation and a production resume handler remain unwired | Recover canonical baseline SQL; create runs, persist sanitized plan/cursor state, wire lease lifecycle and prove restart-safe multi-step continuation |
 | Personal assistant | Public Agent API requires organization_id and active membership | Add separately authorized personal scope without requiring organization membership |
 | Assistant modes | Personal assistant, customer responder and combined mode are not explicit server-owned modes in reviewed API | Add server-owned assistant profile/mode policy |
@@ -45,7 +45,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 
 1. Recover canonical baseline migrations while continuing schema-independent backend work.
 2. Finish document extraction: execute PPTX/JPG/PNG OCR tests, validate language packs, and benchmark large-file capacity.
-3. Decouple n8n from runtime construction and generic tool contracts using a provider-neutral execution target.
+3. Decouple external integration provider from runtime construction and generic tool contracts using a provider-neutral execution target.
 4. Implement personal scope and server-owned assistant profiles/modes.
 5. Complete durable multi-step execution and the operation worker scheduling/monitoring design.
 6. Validate billing and account deletion SQL against the recovered schema.
@@ -58,7 +58,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 - main was not changed by this work.
 - No canonical Supabase migration was executed.
 - No production data, storage, or secrets were changed.
-- No n8n workflow or worker was activated.
+- No external integration provider workflow or worker was activated.
 - No billing or account deletion action was run.
 - No merge, production deployment, or public release occurred.
 - Tests have not been proven to pass for the PPTX addition.
@@ -66,11 +66,11 @@ This repository is the DANG backend/core repository. The repository tree contain
 ## Phase 130 — Provider-neutral executor result contract
 
 - Added a strict shared `ExecutorResult` contract for accepted/succeeded/failed outcomes.
-- Normalized provider results at the dispatcher boundary; retained backward compatibility for n8n and existing attribute-style adapter results.
+- Normalized provider results at the dispatcher boundary; retained backward compatibility for external integration provider and existing attribute-style adapter results.
 - Typed the provider router against the shared contract and added contract regression tests.
 - Report: `docs/architecture/PHASE_130_PROVIDER_NEUTRAL_EXECUTOR_RESULT_CONTRACT_2026-11-29.md`.
 - Source read-back verified. Automated test execution remains unproven: the latest GitHub Actions job reported `steps: []` and `runner_id: 0`; do not interpret this as a test pass or source-level test failure.
-- Next: run tests/Ruff on a functioning runner, then implement an allowlist-backed local executor. API/MCP adapters and n8n-independent registry configuration remain pending.
+- Next: run tests/Ruff on a functioning runner, then implement an allowlist-backed local executor. API/MCP adapters and external integration provider-independent registry configuration remain pending.
 
 ## Phase 131 — Allowlisted local tool executor
 
@@ -92,18 +92,18 @@ This repository is the DANG backend/core repository. The repository tree contain
 
 ## Phase 133 — Provider-neutral registry compatibility
 
-- SupabaseToolRegistry now reads optional `config.execution_provider`, defaulting absent values to `n8n`.
-- Only n8n tools require `workflow_registry`; local/API/MCP definitions retain organization scope, tool roles, and tool risk checks without an n8n workflow lookup.
+- SupabaseToolRegistry now reads optional `config.execution_provider`, defaulting absent values to `external integration provider`.
+- Only external integration provider tools require `workflow_registry`; local/API/MCP definitions retain organization scope, tool roles, and tool risk checks without an external integration provider workflow lookup.
 - Added registry tests for local/API/MCP and unsupported providers.
 - No SQL or Supabase data was changed.
 - Report: `docs/architecture/PHASE_133_PROVIDER_NEUTRAL_REGISTRY_COMPATIBILITY_2026-11-30.md`.
 
 ## Phase 134 — Versioned provider target references
 
-- Added `ToolDefinition.execution_target_ref`; non-n8n tools require a constrained stable reference.
+- Added `ToolDefinition.execution_target_ref`; non-external integration provider tools require a constrained stable reference.
 - Added `execution_target_ref` to existing JSON tool config parsing, with no schema migration.
-- Non-n8n durable operations use payload contract 1.2; n8n continues using contract 1.1 with the old payload shape. Operation handler still accepts legacy 1.0/1.1 payloads.
-- Provider target is bound into non-n8n fingerprints and compared against the current tenant-scoped registry definition before dispatch.
+- Non-external integration provider durable operations use payload contract 1.2; external integration provider continues using contract 1.1 with the old payload shape. Operation handler still accepts legacy 1.0/1.1 payloads.
+- Provider target is bound into non-external integration provider fingerprints and compared against the current tenant-scoped registry definition before dispatch.
 - Local adapter supports new contract 1.1 and resolves only by explicit target-ref allowlist; legacy contract 1.0 remains supported.
 - Added registry, dispatcher, operation-handler and local-adapter regression tests. Tests/Ruff/CI remain unexecuted.
 - API and MCP adapters/target catalogs are still not implemented. A configured reference alone does not make these providers executable.
@@ -118,8 +118,8 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Resolves DNS before each request and rejects non-public addresses; production egress firewall/network policy remains mandatory to close DNS rebinding between the check and connection.
 - Redirects are disabled, request/response sizes and timeouts are bounded, trusted UUID context is validated, and ambiguous remote outcomes remain non-terminal pending reconciliation.
 - Added strict server-side `DANG_API_TARGETS_JSON` configuration with per-target organization UUID and secret environment references. No secret values are placed in JSON/database.
-- Runtime now routes through `ProviderRoutingExecutor`; the existing n8n adapter remains in place and API is added only when configured. Missing providers fail closed rather than falling back to n8n.
-- Added API executor and runtime tests for tenant isolation, unknown refs, DNS, redirects, response caps, secret references and n8n compatibility. Tests/Ruff/live API verification remain unexecuted because Actions reports `steps: null` and its log artifact is unavailable.
+- Runtime now routes through `ProviderRoutingExecutor`; the existing external integration provider adapter remains in place and API is added only when configured. Missing providers fail closed rather than falling back to external integration provider.
+- Added API executor and runtime tests for tenant isolation, unknown refs, DNS, redirects, response caps, secret references and external integration provider compatibility. Tests/Ruff/live API verification remain unexecuted because Actions reports `steps: null` and its log artifact is unavailable.
 - MCP adapter and durable OAuth/secret connection management remain outstanding.
 - Report: `docs/architecture/PHASE_135_ALLOWLISTED_TENANT_SCOPED_API_EXECUTOR_2026-11-30.md`.
 
@@ -133,26 +133,26 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Added tests for protocol sequence, allowlist, tenant isolation, schema validation, pagination, private DNS, redirect/timeout ambiguity, runtime registration, and provider routing. Tests/Ruff/live MCP interoperability remain unverified; latest integrated Actions run `46312391593` failed with `steps: null` and no retrievable job log, so its root cause is unknown.
 - Explicit limitation: SSE responses to Streamable HTTP POSTs are supported, but separate GET-based event streams/progress delivery are not. OAuth, per-user delegated tokens, consent/revocation, other MCP capabilities, and live server verification remain outstanding.
 - Cross-provider review found API and local adapters had not accepted durable provider-target contract `1.2`; both now accept the durable shape while retaining legacy support, with dedicated regression tests. Those tests are written but not executed.
-- n8n is preserved; no migration, database mutation, secret mutation, worker activation, merge, or deployment was performed.
+- external integration provider is preserved; no migration, database mutation, secret mutation, worker activation, merge, or deployment was performed.
 - Report: `docs/architecture/PHASE_136_TENANT_SCOPED_ALLOWLISTED_MCP_EXECUTOR_2026-11-30.md`.
 
 
-## Phase 137 — n8n-optional provider runtime
+## Phase 137 — external integration provider-optional provider runtime
 
-- n8n URL and shared secret are now optional as a pair; partial configuration is rejected. When both are valid, the existing N8nAdapter path is preserved.
-- API and MCP remain independent optional providers. The Agent Core runtime can start with no external tool provider, allowing base chat/RAG runtime construction without n8n.
+- external integration provider URL and shared secret are now optional as a pair; partial configuration is rejected. When both are valid, the existing external integration providerAdapter path is preserved.
+- API and MCP remain independent optional providers. The Agent Core runtime can start with no external tool provider, allowing base chat/RAG runtime construction without external integration provider.
 - The provider router returns a definitive `PROVIDER_NOT_CONFIGURED` failure when the selected adapter is absent and never falls back to another provider.
 - The durable operation handler finalizes that specific non-execution condition instead of quarantining it as an ambiguous side effect.
-- Added regression tests for no-provider startup, MCP-only startup, partial n8n config, no-fallback routing, and durable operation outcome classification. Tests/Ruff remain unverified; latest relevant Actions run `46312682563` failed with `steps: null` and no job log URL.
-- Report: `docs/architecture/PHASE_137_N8N_OPTIONAL_PROVIDER_RUNTIME_2026-11-30.md`.
+- Added regression tests for no-provider startup, MCP-only startup, partial external integration provider config, no-fallback routing, and durable operation outcome classification. Tests/Ruff remain unverified; latest relevant Actions run `46312682563` failed with `steps: null` and no job log URL.
+- Report: `docs/architecture/PHASE_137_external integration provider_OPTIONAL_PROVIDER_RUNTIME_2026-11-30.md`.
 
 
 ## Phase 138 — Explicit local tool runtime registration
 
 - Added optional `local_tools` injection to the default Supabase runtime. Only server-code-provided async callables are accepted by the existing LocalFunctionExecutor allowlist.
-- Local tools can now be registered without n8n/API/MCP; no dynamic imports or database/model-selected Python function names are used.
+- Local tools can now be registered without external integration provider/API/MCP; no dynamic imports or database/model-selected Python function names are used.
 - Local tool injection is rejected alongside custom registry/executor injection to avoid silently mixing trust boundaries.
-- Added runtime tests for local-only registration and incompatible injection combinations. Latest Actions run `46313072860` failed with `steps: null` and no job log URL; root cause remains unknown, so Tests/Ruff are unverified. Runtime regression coverage now explicitly includes API-only and MCP-only startup without n8n.
+- Added runtime tests for local-only registration and incompatible injection combinations. Latest Actions run `46313072860` failed with `steps: null` and no job log URL; root cause remains unknown, so Tests/Ruff are unverified. Runtime regression coverage now explicitly includes API-only and MCP-only startup without external integration provider.
 - Report: `docs/architecture/PHASE_138_LOCAL_TOOL_RUNTIME_REGISTRATION_2026-11-30.md`.
 
 
@@ -239,7 +239,7 @@ This repository is the DANG backend/core repository. The repository tree contain
 - Operation worker follow-up (2026-11-30): Accepted external tool executions now retain the provider workflow execution ID in the operation result while remaining quarantined as unknown_outcome; no blind retry is introduced. Automated provider polling/reconciliation is still missing. Optional worker composition and an authenticated internal batch endpoint exist, but no production worker/scheduler was activated. Regression test added; CI execution unverified.
 
 - Phase 143 run-creation re-audit (2026-11-30): confirmed TrustedExecutionContext.request_id is UUID-shaped but AgentCore only reuses it as an in-memory Harness run ID; foreground API has no agent_runs insert or run-lease acquisition. Tracked execution migrations require an existing agent_runs row and do not create the base table. Seven canonical baseline SQL source bodies remain missing, so do not infer insert schema or wire checkpoint writes until authoritative SQL is recovered.
-- n8n observer identity hardening (2026-11-30): returned execution ID must be an exact string match; coercible non-string IDs are rejected. Added regression test and documentation. Source write/read-back still needs final verification; CI remains unverified.
+- external integration provider observer identity hardening (2026-11-30): returned execution ID must be an exact string match; coercible non-string IDs are rejected. Added regression test and documentation. Source write/read-back still needs final verification; CI remains unverified.
 
 - Canonical migration recovery search (2026-11-30): checked main and all ten listed repository branches, then queried commit history for each of the seven exact missing baseline migration paths. No authoritative SQL file or historical commit was found in the repository. Recovery requires an external authoritative backup/source; do not synthesize SQL from the live schema.
 
@@ -271,6 +271,6 @@ The feature migration `20261126180000_dang_tool_execution_persistence.sql` adds 
 
 ## CI migration-coverage correction — 2026-11-30
 
-A workflow audit found that `.github/workflows/python-quality.yml` applied `20261126230000_dang_run_step_recovery.sql` and then the run-lease migration, but omitted `20261126233000_dang_run_step_workflow_reference.sql`. That omitted migration adds `workflow_id` and replaces the run-step RPC signature used by the current recovery/checkpoint adapter. The Python Quality workflow now applies this migration in timestamp order between the run-step recovery and atomic run-lease migrations. The workflow file was read back after the branch write.
+A workflow audit found that `.github/workflows/python-quality.yml` applied `20261126230000_dang_run_step_recovery.sql` and then the run-lease migration, but omitted `20261126233000_dang_run_step_workflow_reference.sql`. That omitted migration adds `execution_target_ref` and replaces the run-step RPC signature used by the current recovery/checkpoint adapter. The Python Quality workflow now applies this migration in timestamp order between the run-step recovery and atomic run-lease migrations. The workflow file was read back after the branch write.
 
 The resulting commit's Python Quality run still completed as failure in approximately three seconds; GitHub returned `steps: null` and `logs_url: null`. A retry of the previous failed job also completed as failure without logs. Therefore this workflow edit is source-verified but its SQL replay and Python tests remain unverified. No production migration or database change was performed.

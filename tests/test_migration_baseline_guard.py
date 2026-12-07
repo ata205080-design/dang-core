@@ -26,14 +26,19 @@ def test_canonical_baseline_manifest_matches_the_seven_applied_versions():
     )
 
 
-def test_missing_baseline_sources_are_reported_without_synthesizing_them():
+def test_all_seven_reconstructed_baseline_sources_are_tracked():
     root = Path(__file__).resolve().parents[1]
-    missing = missing_baseline_sources(root)
-    assert len(missing) == 7
-    assert all(not (root / "supabase/migrations" / f"{version}_{name}.sql").exists() for version, name in missing)
+    assert missing_baseline_sources(root) == ()
+    for version, name in load_baseline_manifest(root):
+        source = root / "supabase/migrations" / f"{version}_{name}.sql"
+        assert source.is_file()
+        assert source.stat().st_size > 0
+        assert source.read_text(encoding="utf-8").startswith(
+            "-- DANG BASELINE RECONSTRUCTION"
+        )
 
 
-def test_strict_release_gate_fails_when_applied_baseline_sources_are_missing():
+def test_strict_release_gate_passes_after_reconstructed_baseline_replay():
     root = Path(__file__).resolve().parents[1]
     result = subprocess.run(
         [sys.executable, "scripts/check_migration_baseline.py", "--strict"],
@@ -42,8 +47,8 @@ def test_strict_release_gate_fails_when_applied_baseline_sources_are_missing():
         text=True,
         check=False,
     )
-    assert result.returncode == 1
-    assert "applied canonical baseline migration sources are missing" in result.stdout
+    assert result.returncode == 0
+    assert "clean replay is recorded as passing" in result.stdout
 
 
 def test_manifest_rejects_duplicate_or_unsorted_versions(tmp_path):

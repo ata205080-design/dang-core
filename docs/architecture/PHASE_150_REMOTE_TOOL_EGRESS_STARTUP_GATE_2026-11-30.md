@@ -6,7 +6,7 @@ Status: Startup gate implemented; connection-time enforcement remains external a
 ## Scope
 
 This phase addresses outbound HTTP connections made by remote tool providers:
-API, MCP, the optional n8n webhook adapter, and the n8n recovery observer. It does
+API, MCP, the optional external integration provider webhook adapter, and the external integration provider recovery observer. It does
 not claim to govern model-provider traffic, arbitrary custom injected executors,
 or unrelated application networking.
 
@@ -14,10 +14,10 @@ or unrelated application networking.
 
 - Added a fail-closed startup check requiring both
   `DANG_EGRESS_POLICY_ENFORCED=true` and a valid `DANG_EGRESS_PROXY_URL` before
-  environment-configured API, MCP, or n8n tool adapters can be enabled.
-- Wired API, MCP, n8n webhook, and n8n recovery HTTPX clients to use the explicit
+  environment-configured API, MCP, or external integration provider tool adapters can be enabled.
+- Wired API, MCP, external integration provider webhook, and external integration provider recovery HTTPX clients to use the explicit
   proxy while retaining `trust_env=False`; ambient proxy variables are not used.
-- Applied the same gate before constructing the environment-configured n8n
+- Applied the same gate before constructing the environment-configured external integration provider
   recovery observer.
 - The attestation defaults to false and the proxy URL defaults to empty in `.env.example`.
 - Added focused tests for default-deny behavior, strict boolean parsing, and

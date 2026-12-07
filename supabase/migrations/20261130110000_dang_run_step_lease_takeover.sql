@@ -10,7 +10,7 @@ create or replace function public.record_agent_run_step(
     p_step_index integer,
     p_step_type text,
     p_tool_key text,
-    p_workflow_id text,
+    p_execution_target_ref text,
     p_status text,
     p_input_snapshot jsonb,
     p_output_snapshot jsonb,
@@ -32,7 +32,7 @@ begin
        or p_output_snapshot is null or jsonb_typeof(p_output_snapshot) <> 'object'
        or pg_column_size(p_input_snapshot) > 65536
        or pg_column_size(p_output_snapshot) > 65536
-       or (p_workflow_id is not null and length(p_workflow_id) > 128)
+       or (p_execution_target_ref is not null and length(p_execution_target_ref) > 128)
        or (p_external_execution_id is not null and length(p_external_execution_id) > 256)
        or (p_idempotency_key is not null and length(p_idempotency_key) > 200) then
         raise exception 'Invalid run step payload';
@@ -46,12 +46,12 @@ begin
     end if;
 
     insert into public.agent_run_steps (
-        organization_id, run_id, step_index, step_type, tool_key, workflow_id, status,
+        organization_id, run_id, step_index, step_type, tool_key, execution_target_ref, status,
         input_snapshot, output_snapshot, input_fingerprint, idempotency_key,
         external_execution_id, lease_token, error_code, attempt, started_at,
         completed_at, updated_at
     ) values (
-        p_organization_id, p_run_id, p_step_index, p_step_type, p_tool_key, p_workflow_id, p_status,
+        p_organization_id, p_run_id, p_step_index, p_step_type, p_tool_key, p_execution_target_ref, p_status,
         p_input_snapshot, p_output_snapshot,
         encode(extensions.digest(convert_to(p_input_snapshot::text, 'UTF8'), 'sha256'), 'hex'),
         p_idempotency_key, p_external_execution_id, p_lease_token, p_error_code,
@@ -63,7 +63,7 @@ begin
     on conflict (organization_id, run_id, step_index) do update set
         step_type = excluded.step_type,
         tool_key = coalesce(agent_run_steps.tool_key, excluded.tool_key),
-        workflow_id = coalesce(agent_run_steps.workflow_id, excluded.workflow_id),
+        execution_target_ref = coalesce(agent_run_steps.execution_target_ref, excluded.execution_target_ref),
         status = excluded.status,
         input_snapshot = excluded.input_snapshot,
         output_snapshot = excluded.output_snapshot,

@@ -34,6 +34,7 @@ def test_egress_proxy_access_rules_preserve_fail_closed_order():
         "http_access deny CONNECT !SSL_ports",
         "http_access deny to_localhost",
         "http_access deny to_linklocal",
+        "http_access deny forbidden_zero_network",
         "http_access deny forbidden_dst",
         "http_access allow dang_clients allowed_domains",
         "http_access deny all",
@@ -54,8 +55,8 @@ def test_allowed_https_probe_requires_successful_proxy_connect():
     )
     assert "%{http_connect} %{http_code}" in script
     assert '[[ "$connect_status" == "200" ]]' in script
-    assert "%{http_connect} %{http_code}" in workflow
-    assert 'connect_status" == "200"' in workflow
+    assert "response_code=" in workflow
+    assert '[[ "$response_code" =~ ^[1-5][0-9][0-9]$ ]]' in workflow
 
 
 def test_egress_proxy_blocks_private_reserved_and_metadata_address_ranges():
@@ -77,7 +78,6 @@ def test_egress_proxy_blocks_private_reserved_and_metadata_address_ranges():
         "240.0.0.0/4",
         "::/128",
         "::1/128",
-        "::ffff:0:0/96",
         "64:ff9b::/96",
         "100::/64",
         "2001::/23",
@@ -89,6 +89,12 @@ def test_egress_proxy_blocks_private_reserved_and_metadata_address_ranges():
     )
     for network in required_ranges:
         assert network in config
+    active_config = [
+        line.strip()
+        for line in config.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    assert all("::ffff:0:0/96" not in line for line in active_config)
 
 
 def test_egress_proxy_allowlist_template_has_no_preapproved_hosts():

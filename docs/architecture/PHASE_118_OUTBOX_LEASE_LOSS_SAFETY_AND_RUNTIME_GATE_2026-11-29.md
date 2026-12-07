@@ -20,7 +20,7 @@ Harden the candidate transactional outbox worker against active-lease redelivery
 
 The outbox is **not production-wired**:
 
-- `build_agent_core_runtime` still constructs the existing synchronous `ToolDispatcher` with `SupabaseExecutionPersistence` and the n8n adapter.
+- `build_agent_core_runtime` still constructs the existing synchronous `ToolDispatcher` with `SupabaseExecutionPersistence` and the external integration provider adapter.
 - The current dispatcher does not submit accepted operations through `SupabaseOperationLedger.accept`.
 - `create_app` does not construct or schedule `OperationOutboxWorker`.
 - The current AgentCore expects synchronous step results to satisfy dependencies between planned tool steps. There is no durable plan/step continuation path that safely resumes multi-step plans after an asynchronous operation.
@@ -36,7 +36,7 @@ These are real integration requirements, not reasons to bypass the existing secu
 - GitHub Actions currently has a no-runner capacity blocker; no CI result is claimed.
 - No migration was applied.
 - No production worker, scheduler, webhook, or feature flag was enabled.
-- No billing/metering, n8n workflow, Supabase data, or Cloudflare configuration was changed.
+- No billing/metering, external integration provider workflow, Supabase data, or Cloudflare configuration was changed.
 - No merge or deployment was performed.
 
 ## Gate

@@ -5,7 +5,7 @@ Branch: `feature/operation-ledger-outbox`
 
 ## Objective
 
-Add an MCP execution provider alongside the existing n8n and API providers. Model output may select only a tenant-owned `execution_target_ref` already accepted by the registry; it cannot provide an MCP server URL, credential, or remote tool name.
+Add an MCP execution provider alongside the existing external integration provider and API providers. Model output may select only a tenant-owned `execution_target_ref` already accepted by the registry; it cannot provide an MCP server URL, credential, or remote tool name.
 
 ## Implemented
 
@@ -33,18 +33,18 @@ Updated `apps/api/src/dang/core/runtime_factory.py`:
 - Catalog is limited to 64 KiB and 100 targets, rejects duplicate JSON keys and duplicate per-organization target refs, and requires organization UUIDs.
 - Each MCP target must provide explicit `tool_bindings` and a secret environment reference in the `DANG_MCP_SECRET_...` namespace.
 - MCP adapter is registered only when a valid catalog exists. Missing MCP configuration fails closed through the provider router.
-- Existing n8n remains registered and unchanged; API remains optional and independently registered. No provider falls back to another provider.
+- Existing external integration provider remains registered and unchanged; API remains optional and independently registered. No provider falls back to another provider.
 
 ### Durable contract compatibility correction
 
-During the MCP integration review, the dispatcher/operation ledger contract was rechecked across all non-n8n adapters. Durable provider-target operations use contract `1.2`, while the API and local adapters previously accepted only their synchronous/legacy versions. Updated both adapters to accept the durable `1.2` shape without changing legacy behavior, and added dedicated API/local regression tests. MCP already consumes the durable `1.2` contract.
+During the MCP integration review, the dispatcher/operation ledger contract was rechecked across all non-external integration provider adapters. Durable provider-target operations use contract `1.2`, while the API and local adapters previously accepted only their synchronous/legacy versions. Updated both adapters to accept the durable `1.2` shape without changing legacy behavior, and added dedicated API/local regression tests. MCP already consumes the durable `1.2` contract.
 
 ### Regression coverage added
 
 - `tests/test_mcp_tool_executor.py`: JSON-RPC initialize/list/call sequence, exact tool binding, tenant isolation, private DNS rejection, remote schema validation, bounded pagination, redirect and timeout ambiguity, SSE response parsing, immutable bindings, secret/idempotency headers.
 - `tests/test_api_tool_executor.py` and `tests/test_local_tool_executor.py`: explicit durable contract `1.2` compatibility coverage.
-- `tests/test_agent_runtime_factory.py`: optional MCP runtime registration, organization-scoped target keys, secret reference namespace validation, and preservation of n8n.
-- `tests/test_provider_routing_executor.py`: MCP dispatches only to MCP adapter without API/n8n fallback.
+- `tests/test_agent_runtime_factory.py`: optional MCP runtime registration, organization-scoped target keys, secret reference namespace validation, and preservation of external integration provider.
+- `tests/test_provider_routing_executor.py`: MCP dispatches only to MCP adapter without API/external integration provider fallback.
 
 ## Configuration shape
 
@@ -84,7 +84,7 @@ The value of `DANG_MCP_SECRET_INVENTORY` must be supplied separately by the serv
 
 ## Non-actions
 
-- No existing n8n workflow, credential, activation, or runtime configuration was changed.
+- No existing external integration provider workflow, credential, activation, or runtime configuration was changed.
 - No Supabase migration, schema, RLS policy, RPC, row, storage object, or secret was changed.
 - No worker/scheduler, billing, production configuration, merge, or deployment was activated.
 - `main` remains unchanged; PR #4 remains open and unmerged.

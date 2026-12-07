@@ -15,14 +15,14 @@ Updated `apps/api/src/dang/core/runtime_factory.py`:
 - When supplied with the default Supabase registry, the runtime constructs `LocalFunctionExecutor` and registers it under provider `local`.
 - Local tools remain explicitly allowlisted async callables; no function names are imported or resolved dynamically from database rows or model output.
 - LocalFunctionExecutor reconstructs the trusted execution context from the validated dispatcher payload and enforces the registered target-ref map.
-- Local tools can run without n8n, API, or MCP configured.
+- Local tools can run without external integration provider, API, or MCP configured.
 - Supplying local tools together with a custom registry/executor pair is rejected; this avoids silently ignoring or mixing incompatible registry policies.
 - An empty or invalid local tool mapping fails closed through LocalFunctionExecutor validation.
 
 ## Regression coverage
 
-- Runtime registers explicitly supplied local functions with no n8n configuration.
-- API-only and MCP-only runtime startup without n8n are covered separately in the runtime factory regression suite.
+- Runtime registers explicitly supplied local functions with no external integration provider configuration.
+- API-only and MCP-only runtime startup without external integration provider are covered separately in the runtime factory regression suite.
 - Runtime does not register unprovided providers.
 - Local functions cannot be combined with a custom registry/executor pair.
 - Existing LocalFunctionExecutor tests cover target-ref allowlisting, durable contract `1.2`, timeout ambiguity, invalid output, and async-only registration.
@@ -31,7 +31,7 @@ Updated `apps/api/src/dang/core/runtime_factory.py`:
 
 - No database-defined callable names or dynamic Python imports were introduced.
 - No Supabase migration, schema, RLS policy, RPC, row, storage object, or secret was changed.
-- No n8n workflow, API target, MCP target, worker, scheduler, billing, production configuration, merge, or deployment was activated.
+- No external integration provider workflow, API target, MCP target, worker, scheduler, billing, production configuration, merge, or deployment was activated.
 - `main` remains unchanged; PR #4 remains open and unmerged.
 
 ## Validation status

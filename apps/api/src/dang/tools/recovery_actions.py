@@ -58,11 +58,11 @@ class SupabaseRecoveryActionHandler:
         if not isinstance(step, dict) or step.get("status") != "running":
             return "deferred: persisted step is no longer running"
         execution_id = step.get("external_execution_id")
-        workflow_id = step.get("workflow_id")
-        if not execution_id or execution_id != plan.external_execution_id or not workflow_id:
+        execution_target_ref = step.get("execution_target_ref")
+        if not execution_id or execution_id != plan.external_execution_id or not execution_target_ref:
             return "deferred: external execution reference does not match the persisted step"
         external = await self._observer.get_execution_state(
-            workflow_id=workflow_id, execution_id=execution_id
+            execution_target_ref=execution_target_ref, execution_id=execution_id
         )
         if (
             external.status.lower() != "success"
@@ -96,7 +96,7 @@ class SupabaseRecoveryActionHandler:
             step_index=plan.next_step_index,
             step_type=step_type,
             tool_key=step.get("tool_key"),
-            workflow_id=workflow_id,
+            execution_target_ref=execution_target_ref,
             status="succeeded",
             input_snapshot=input_snapshot,
             output_snapshot=output_snapshot,

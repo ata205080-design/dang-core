@@ -29,7 +29,7 @@ class ExternalExecutionState:
 
 class ExecutionObserver(Protocol):
     async def get_execution_state(
-        self, *, workflow_id: str, execution_id: str
+        self, *, execution_target_ref: str, execution_id: str
     ) -> ExternalExecutionState: ...
 
 
@@ -121,8 +121,8 @@ class RunRecoveryCoordinator:
 
             if status == "running":
                 execution_id = step.get("external_execution_id")
-                workflow_id = step.get("workflow_id")
-                if not execution_id or not workflow_id:
+                execution_target_ref = step.get("execution_target_ref")
+                if not execution_id or not execution_target_ref:
                     return RecoveryPlan(
                         run_id=run_id,
                         action=RecoveryAction.MANUAL_REVIEW,
@@ -134,7 +134,7 @@ class RunRecoveryCoordinator:
                     )
 
                 external = await self._observer.get_execution_state(
-                    workflow_id=workflow_id,
+                    execution_target_ref=execution_target_ref,
                     execution_id=execution_id,
                 )
                 normalized = external.status.lower()
@@ -144,7 +144,7 @@ class RunRecoveryCoordinator:
                         action=RecoveryAction.WAIT_FOR_EXTERNAL_EXECUTION,
                         next_step_index=index,
                         external_execution_id=execution_id,
-                        reason="The original n8n execution is still active",
+                        reason="The original external execution is still active",
                     )
                 if normalized == "success":
                     if not external.result_available or not external.evidence_reference:
@@ -154,7 +154,7 @@ class RunRecoveryCoordinator:
                             next_step_index=index,
                             external_execution_id=execution_id,
                             reason=(
-                                "n8n reports success but no verifiable result evidence "
+                                "The provider reports success but no verifiable result evidence "
                                 "is available"
                             ),
                         )
@@ -195,7 +195,8 @@ class RunRecoveryCoordinator:
                         next_step_index=index,
                         reason=(
                             "A stable idempotency key exists, but retry requires an "
-                            "atomic run lease claim that is not implemented yet"
+                            "fresh atomic run lease claim and provider idempotency verification; "
+                            "this read-only planner does not dispatch"
                         ),
                     )
                 return RecoveryPlan(

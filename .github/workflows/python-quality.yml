@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - "feature/**"
+      - "feat/**"
   pull_request:
     branches:
       - main
@@ -19,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -49,6 +50,12 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
+      - name: Verify removed automation-provider references
+        run: |
+          if grep -RniIE --exclude=python-quality.yml --exclude=20261207071014_dang_drop_legacy_workflow_provider_column.sql --exclude-dir=.git --exclude-dir=.venv --exclude-dir=__pycache__ '(n8n|DANG_N8N|workflow_id|p_workflow_id|workflow_execution_id|N8nAdapter|n8n_observer)' .; then
+            echo "Removed automation-provider references remain in the DANG source tree."
+            exit 1
+          fi
       - name: Run tests
         run: pytest -q
       - name: Run lint checks
@@ -67,14 +74,22 @@ jobs:
         run: pytest -q tests/test_operation_ledger.py tests/test_operation_worker.py tests/test_tool_dispatcher.py tests/test_tool_dispatcher_durable.py
       - name: Apply durable run-step recovery migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126230000_dang_run_step_recovery.sql
-      - name: Apply run-step workflow reference migration
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126233000_dang_run_step_workflow_reference.sql
+      - name: Apply provider-neutral run-step execution target migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126233000_dang_run_step_execution_target.sql
       - name: Apply atomic run lease migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126240000_dang_atomic_run_leases.sql
       - name: Apply run-step update lease fencing migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128180000_dang_run_step_update_lease_fencing.sql
       - name: Apply run-step lease takeover migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130110000_dang_run_step_lease_takeover.sql
+      - name: Apply actor-bound Agent run acceptance migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261207100000_dang_actor_bound_agent_run_acceptance.sql
+      - name: Test actor-bound Agent run create-or-get and fingerprint conflicts
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/agent_run_acceptance.sql
+      - name: Apply atomic Agent run completion migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261207110000_dang_atomic_agent_run_completion.sql
+      - name: Test fenced atomic Agent run completion
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/agent_run_completion.sql
       - name: Test run-step update lease fencing and stale-worker rejection
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/run_step_lease_fencing.sql
       - name: Apply knowledge document and vector persistence migration
@@ -163,5 +178,58 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_resource_adapters.sql
       - name: Report canonical baseline migration source status
         if: always()
-        run: python scripts/check_migration_baseline.py
+        run: python scripts/check_migration_baseline.py --strict --expected-project-ref xxcofgrqofonjqrckkze
 
+
+
+  baseline-replay:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: dang_baseline_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d dang_baseline_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: dang_baseline_test
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Bootstrap minimal Supabase platform primitives
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_supabase_platform.sql
+      - name: Replay all seven reconstructed DANG baseline migrations
+        run: |
+          set -euo pipefail
+          for migration in \
+            supabase/migrations/20261116100312_dang_initial_private_schema.sql \
+            supabase/migrations/20261116100324_dang_security_and_fk_index_hardening.sql \
+            supabase/migrations/20261116185828_dang_auto_create_profile_on_signup.sql \
+            supabase/migrations/20261126150525_dang_multitenant_core_v1.sql \
+            supabase/migrations/20261126150631_dang_rls_hardening_and_fk_delete_scope.sql \
+            supabase/migrations/20261126150925_dang_rls_tenant_scoping_and_rag_v1.sql \
+            supabase/migrations/20261126151030_dang_rls_policy_performance_and_fk_indexes.sql
+          do
+            echo "Replaying $migration"
+            psql -v ON_ERROR_STOP=1 -f "$migration"
+          done
+      - name: Seed legacy provider column in disposable baseline database
+        run: psql -v ON_ERROR_STOP=1 -c "alter table public.workflow_registry add column n8n_workflow_id text"
+      - name: Remove legacy provider column from disposable baseline database
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261207071014_dang_drop_legacy_workflow_provider_column.sql
+      - name: Assert legacy provider column is absent
+        run: |
+          test "$(psql -At -c "select count(*) from information_schema.columns where table_schema='public' and table_name='workflow_registry' and column_name='n8n_workflow_id'")" = "0"
+      - name: Verify reconstructed schema, RLS isolation, profile trigger and organization RPC
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/assert_reconstructed_baseline.sql

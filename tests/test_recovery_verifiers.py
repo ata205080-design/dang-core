@@ -20,7 +20,7 @@ async def test_registry_fails_closed_for_unregistered_tool():
     registry = ToolEffectVerifierRegistry({})
     verified = await registry.verify_effect(
         organization_id=uuid4(), run_id=uuid4(),
-        step={"tool_key": "unknown.tool"}, evidence_reference="n8n://wf/executions/1",
+        step={"tool_key": "unknown.tool"}, evidence_reference="external://executions/1",
     )
     assert verified is False
 
@@ -33,7 +33,7 @@ async def test_registry_routes_to_exact_tool_verifier_with_tenant_scope():
     verified = await registry.verify_effect(
         organization_id=org_id, run_id=run_id,
         step={"tool_key": "inventory.lookup"},
-        evidence_reference="n8n://wf/executions/1",
+        evidence_reference="external://executions/1",
     )
     assert verified is True
     assert len(verifier.calls) == 1
@@ -46,6 +46,6 @@ async def test_registry_rejects_verifier_results_other_than_true():
     registry = ToolEffectVerifierRegistry({"inventory.lookup": VerifierFake(result=1)})
     verified = await registry.verify_effect(
         organization_id=uuid4(), run_id=uuid4(),
-        step={"tool_key": "inventory.lookup"}, evidence_reference="n8n://wf/executions/1",
+        step={"tool_key": "inventory.lookup"}, evidence_reference="external://executions/1",
     )
     assert verified is False

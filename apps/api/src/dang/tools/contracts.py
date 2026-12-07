@@ -90,22 +90,11 @@ class ToolDefinition(StrictModel):
     allowed_roles: set[str] = Field(min_length=1)
     risk_level: RiskLevel
     approval_required: bool = False
-    execution_provider: Literal["local", "api", "mcp", "n8n"] = "n8n"
-    execution_target_ref: str | None = Field(default=None, min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$")
-    workflow_id: str | None = Field(default=None, min_length=1, max_length=128)
+    execution_provider: Literal["local", "api", "mcp"] = "local"
+    execution_target_ref: str = Field(min_length=1, max_length=128, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]*$")
     input_schema: dict[str, Any]
     output_schema: dict[str, Any] = Field(default_factory=dict)
     timeout_seconds: int = Field(default=30, ge=1, le=300)
-
-    @model_validator(mode="after")
-    def validate_execution_target(self) -> ToolDefinition:
-        if self.execution_provider == "n8n" and not self.workflow_id:
-            raise ValueError("n8n tools must define a workflow_id")
-        if self.execution_provider != "n8n" and not self.execution_target_ref:
-            raise ValueError("Non-n8n tools must define an execution_target_ref")
-        if self.execution_provider == "n8n" and self.execution_target_ref is not None:
-            raise ValueError("n8n tools cannot define an execution_target_ref")
-        return self
 
     @field_validator("input_schema")
     @classmethod
@@ -182,7 +171,7 @@ class ToolExecutionResult(StrictModel):
     result: dict[str, Any] | None = None
     error_code: str | None = None
     message: str | None = None
-    workflow_execution_id: str | None = None
+    external_execution_id: str | None = None
     approval_id: UUID | None = None
     operation_id: UUID | None = None
     completed_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

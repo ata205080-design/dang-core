@@ -22,7 +22,6 @@ def make_payload(*, target_ref: str = "inventory-api-v1") -> dict:
             "tool_id": "inventory.adjust",
             "version": "1.0.0",
             "execution_provider": "api",
-            "workflow_id": None,
             "execution_target_ref": target_ref,
         },
         "input": {"sku": "SKU-1", "quantity": 3},
@@ -112,7 +111,12 @@ async def test_api_executor_never_accepts_model_supplied_url_or_unknown_target()
         calls.append(request)
         return httpx.Response(200, json={"status": "succeeded", "result": {}})
 
-    executor = executor_for(payload, make_target(UUID(payload["organization_id"])), handler)
+    trusted_key = (UUID(payload["organization_id"]), "inventory-api-v1")
+    executor = ApiFunctionExecutor(
+        {trusted_key: make_target(UUID(payload["organization_id"]))},
+        transport=httpx.MockTransport(handler),
+        resolver=public_resolver,
+    )
     result = await executor.execute(payload)
 
     assert result.status == "failed"
@@ -192,7 +196,7 @@ async def test_api_executor_bounds_response_and_keeps_unknown_result_non_termina
     result = await executor.execute(payload)
 
     assert result.status == "accepted"
-    assert "reconciliation" in result.message
+    assert "reconciliation is required" in result.message
 
 
 @pytest.mark.asyncio

@@ -1,4 +1,5 @@
 import asyncio
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -24,6 +25,7 @@ class PersistenceFake:
             run_id=kwargs["run_id"],
             lease_token=uuid4(),
             worker_id=kwargs["worker_id"],
+            expires_at=datetime.now(UTC) + timedelta(seconds=60),
         )
 
     async def renew_run_lease(self, **kwargs):
@@ -35,6 +37,16 @@ class PersistenceFake:
             run_id=kwargs["run_id"],
             lease_token=(
                 kwargs["lease_token"]
+                if self.renew_outcome == RunLeaseOutcome.ACQUIRED
+                else None
+            ),
+            worker_id=(
+                kwargs["worker_id"]
+                if self.renew_outcome == RunLeaseOutcome.ACQUIRED
+                else None
+            ),
+            expires_at=(
+                datetime.now(UTC) + timedelta(seconds=60)
                 if self.renew_outcome == RunLeaseOutcome.ACQUIRED
                 else None
             ),
@@ -122,7 +134,7 @@ async def test_worker_reports_lost_lease_when_database_rejects_renewal():
 
     assert result.outcome == "lease_lost"
     assert handler.calls == []
-    assert len(persistence.released) == 1
+    assert persistence.released == []
 
 
 @pytest.mark.asyncio
@@ -140,7 +152,7 @@ async def test_worker_reports_unconfirmed_lease_on_renewal_transport_error():
     assert result.outcome == "lease_unconfirmed"
     assert handler.calls == []
     assert "private transport detail" not in result.detail
-    assert len(persistence.released) == 1
+    assert persistence.released == []
 
 
 @pytest.mark.asyncio
@@ -158,7 +170,7 @@ async def test_worker_cancels_long_handler_when_lease_is_lost():
     assert result.outcome == "lease_lost"
     assert len(handler.calls) == 1
     assert handler.cancelled is True
-    assert len(persistence.released) == 1
+    assert persistence.released == []
 
 
 @pytest.mark.asyncio

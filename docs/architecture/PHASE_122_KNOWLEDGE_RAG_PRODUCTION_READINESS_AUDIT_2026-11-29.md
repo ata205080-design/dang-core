@@ -73,6 +73,6 @@ Read-only source review of the knowledge runtime factory, document extraction, O
 
 - No source runtime code changed in this phase.
 - No Supabase migration or database operation executed.
-- No storage objects, secrets, n8n workflows, or worker processes changed.
+- No storage objects, secrets, external integration provider workflows, or worker processes changed.
 - No production configuration or deployment changed.
 - Tests not run; this is a source audit, not a production-readiness certification.
