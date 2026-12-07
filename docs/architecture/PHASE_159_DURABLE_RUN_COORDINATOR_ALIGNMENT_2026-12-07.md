@@ -3,7 +3,7 @@
 Date: 2026-12-07
 Branch: `feat/agent-harness-completion`
 Base: `feature/operation-ledger-outbox`
-Status: **IMPLEMENTED AS A PRE-FLIGHT COORDINATOR — CI verification pending; not wired into AgentCore**
+Status: **IMPLEMENTED AND VERIFIED IN CI AS A PRE-FLIGHT COORDINATOR — not wired into AgentCore**
 
 ## Purpose
 
@@ -33,6 +33,14 @@ The existing `apps/api/src/dang/core/durable_run.py` was present before this pha
 - busy lease behavior;
 - terminal replay without claim;
 - malformed request rejection before any persistence call.
+
+## Verification
+
+Successful GitHub Actions runs for feature-branch commit `aa60eb2017d956ca83a5859a7e60fea2254f0d89`:
+- Python Quality `47776650984`: test and baseline-replay jobs completed successfully. The full Python suite, lint, durable-run coordinator regressions, Phase 156/157 SQL migrations/tests, and baseline replay passed.
+- Squid Egress Proxy Runtime `47776650983`: completed successfully.
+
+The preceding CI attempt exposed 24 failures because legacy tests and in-memory stores still used the original create-or-get protocol. The coordinator now supports both the original store protocol and the new Supabase RPC protocol; the successful run confirms those existing tests pass again.
 
 ## Explicit non-integration boundary
 
