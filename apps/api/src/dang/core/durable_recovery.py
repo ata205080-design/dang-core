@@ -107,6 +107,38 @@ class DurableHarnessRecoveryHandler:
                 reason="Another worker owns the active run lease",
             )
         if start.outcome == "terminal":
+            if start.record.status == "succeeded":
+                try:
+                    restoration = await self._restore_if_present(
+                        organization_id=organization_id,
+                        actor_id=actor_id,
+                        request_id=request_id,
+                        run_id=start.record.run_id,
+                        actor_role=actor_role,
+                        current_tools=current_tools,
+                    )
+                except DurableHarnessResumeError as exc:
+                    return DurableHarnessRecoveryResult(
+                        outcome=DurableRecoveryOutcome.MANUAL_REVIEW,
+                        record=start.record,
+                        reason=str(exc),
+                    )
+                if restoration is None or not await self._resume_matches_journal(
+                    organization_id=organization_id,
+                    run_id=start.record.run_id,
+                    restoration=restoration,
+                ):
+                    return DurableHarnessRecoveryResult(
+                        outcome=DurableRecoveryOutcome.MANUAL_REVIEW,
+                        record=start.record,
+                        reason="Terminal successful run has no aligned resume checkpoint",
+                    )
+                return DurableHarnessRecoveryResult(
+                    outcome=DurableRecoveryOutcome.TERMINAL,
+                    record=start.record,
+                    restoration=restoration,
+                    reason="Completed run can be re-synthesized without re-executing tools",
+                )
             return DurableHarnessRecoveryResult(
                 outcome=DurableRecoveryOutcome.TERMINAL,
                 record=start.record,
