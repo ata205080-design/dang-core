@@ -472,7 +472,7 @@ class AgentCore:
                 await durable_session.release()
                 raise
         for step in plan.steps:
-            if step.kind == "respond":
+            if step.kind == "respond" or step.step_id in successful_steps:
                 continue
             if any(dependency not in successful_steps for dependency in step.depends_on):
                 run_snapshot = transition_run(
@@ -481,6 +481,8 @@ class AgentCore:
                     expected_version=run_snapshot.version,
                     error_code="DEPENDENCY_NOT_MET",
                 )
+                if durable_session is not None:
+                    await durable_session.finish(status="failed", error_code="DEPENDENCY_NOT_MET")
                 return AgentRunResult(
                     status="failed",
                     plan=plan,
@@ -497,6 +499,8 @@ class AgentCore:
                     expected_version=run_snapshot.version,
                     error_code="TOOL_DEFINITION_MISSING",
                 )
+                if durable_session is not None:
+                    await durable_session.finish(status="blocked", error_code="TOOL_DEFINITION_MISSING")
                 return AgentRunResult(
                     status="rejected",
                     plan=plan,
@@ -529,6 +533,8 @@ class AgentCore:
                     expected_version=run_snapshot.version,
                     error_code="ARGUMENT_BINDING_FAILED",
                 )
+                if durable_session is not None:
+                    await durable_session.finish(status="failed", error_code="ARGUMENT_BINDING_FAILED")
                 return AgentRunResult(
                     status="failed",
                     plan=plan,
@@ -579,6 +585,14 @@ class AgentCore:
                     status=run_snapshot.state.value,
                     error_code=loop_evaluation.reason_code,
                 )
+                if durable_session is not None:
+                    await durable_session.save_checkpoint(
+                        plan=plan,
+                        completed_results=tuple(successful_results.items()),
+                        current_step_id=step.step_id,
+                    )
+                    run_snapshot = durable_session.snapshot
+                    await durable_session.release()
                 return AgentRunResult(
                     status=(
                         "paused"
@@ -599,6 +613,16 @@ class AgentCore:
                 arguments=resolved_arguments,
                 idempotency_key=idempotency_key,
             )
+            durable_intent = None
+            if durable_session is not None:
+                durable_intent = await durable_session.begin_tool_step(
+                    step_id=step.step_id,
+                    tool_id=step.tool.tool_id,
+                    tool_version=step.tool.version,
+                    arguments=resolved_arguments,
+                    idempotency_key=idempotency_key,
+                    execution_target_ref=step.tool.execution_target_ref,
+                )
             self._observe_harness(
                 run_snapshot,
                 context.trace_id,
@@ -624,7 +648,38 @@ class AgentCore:
                     exc,
                     side_effect_started=not use_durable_acceptance,
                 )
+                if durable_session is not None:
+                    await durable_session.release()
                 raise
+            if durable_session is not None and durable_intent is not None:
+                if result.status == ExecutionStatus.SUCCEEDED:
+                    await durable_session.finish_tool_step(
+                        durable_intent,
+                        status="succeeded",
+                        result=result.result,
+                        external_execution_id=result.external_execution_id,
+                    )
+                elif result.status == ExecutionStatus.AWAITING_APPROVAL:
+                    await durable_session.finish_tool_step(
+                        durable_intent,
+                        status="awaiting_approval",
+                        result=result.result,
+                        error_code=result.error_code,
+                    )
+                elif result.status == ExecutionStatus.ACCEPTED:
+                    if result.external_execution_id:
+                        await durable_session.attach_external_execution(
+                            durable_intent,
+                            external_execution_id=result.external_execution_id,
+                        )
+                else:
+                    await durable_session.finish_tool_step(
+                        durable_intent,
+                        status="failed",
+                        result=result.result,
+                        error_code=result.error_code or "TOOL_EXECUTION_FAILED",
+                        external_execution_id=result.external_execution_id,
+                    )
             results.append((step.step_id, result))
             self._observe_harness(
                 run_snapshot,
@@ -646,6 +701,21 @@ class AgentCore:
             if result.status == ExecutionStatus.SUCCEEDED:
                 successful_steps.add(step.step_id)
                 successful_results[step.step_id] = result
+                if durable_session is not None:
+                    next_step_id = next(
+                        (
+                            candidate.step_id
+                            for candidate in tool_steps
+                            if candidate.step_id not in successful_steps
+                        ),
+                        None,
+                    )
+                    await durable_session.save_checkpoint(
+                        plan=plan,
+                        completed_results=tuple(successful_results.items()),
+                        current_step_id=next_step_id,
+                    )
+                    run_snapshot = durable_session.snapshot
                 continue
             if result.status == ExecutionStatus.AWAITING_APPROVAL:
                 run_snapshot = transition_run(
@@ -661,6 +731,14 @@ class AgentCore:
                     status="awaiting_approval",
                     error_code=result.error_code,
                 )
+                if durable_session is not None:
+                    await durable_session.save_checkpoint(
+                        plan=plan,
+                        completed_results=tuple(successful_results.items()),
+                        current_step_id=step.step_id,
+                    )
+                    run_snapshot = durable_session.snapshot
+                    await durable_session.release()
                 return AgentRunResult(
                     status="awaiting_approval",
                     plan=plan,
@@ -671,6 +749,14 @@ class AgentCore:
                     harness_snapshot=run_snapshot,
                 )
             if result.status == ExecutionStatus.ACCEPTED:
+                if durable_session is not None:
+                    await durable_session.save_checkpoint(
+                        plan=plan,
+                        completed_results=tuple(successful_results.items()),
+                        current_step_id=step.step_id,
+                    )
+                    run_snapshot = durable_session.snapshot
+                    await durable_session.release()
                 return AgentRunResult(
                     status="in_progress",
                     plan=plan,
@@ -699,6 +785,15 @@ class AgentCore:
                 expected_version=run_snapshot.version,
                 error_code=terminal_error,
             )
+            if durable_session is not None:
+                await durable_session.finish(
+                    status=(
+                        "blocked"
+                        if result.status == ExecutionStatus.REJECTED
+                        else "failed"
+                    ),
+                    error_code=terminal_error,
+                )
             return AgentRunResult(
                 status=(
                     "rejected"
