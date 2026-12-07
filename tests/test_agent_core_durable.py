@@ -120,12 +120,12 @@ class Catalog:
 
 class Planner:
     def __init__(self, plan):
-        self.plan = plan
+        self.plan_result = plan
         self.calls = 0
 
     async def plan(self, **kwargs):
         self.calls += 1
-        return self.plan
+        return self.plan_result
 
 
 class Guardrails:
