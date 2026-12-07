@@ -20,7 +20,7 @@ class SupabaseClientFake:
 
 class ExecutionObserverFake:
     async def get_execution_state(self, *, execution_target_ref, execution_id):
-        raise AssertionError("This recovery state must not query n8n")
+        raise AssertionError("This recovery state must not query an external provider")
 
 
 class EffectVerifierFake:
