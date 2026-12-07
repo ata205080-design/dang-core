@@ -5,7 +5,7 @@ Branch: `feature/operation-ledger-outbox`
 
 ## Objective
 
-Connect the Harness lifecycle and Loop Controller to the existing AgentCore execution path without replacing Planner, Guardrails, RAG, dispatcher, provider adapters, n8n, MCP, or the operation outbox.
+Connect the Harness lifecycle and Loop Controller to the existing AgentCore execution path without replacing Planner, Guardrails, RAG, dispatcher, provider adapters, external integration provider, MCP, or the operation outbox.
 
 ## Implementation
 
@@ -51,7 +51,7 @@ Source and tests were read back from the target branch. GitHub Actions jobs asso
 
 ## Non-actions
 
-No SQL migration, Supabase mutation, n8n workflow/configuration change, worker activation, secret change, merge, deployment, or release was performed.
+No SQL migration, Supabase mutation, external integration provider workflow/configuration change, worker activation, secret change, merge, deployment, or release was performed.
 
 
 ## Follow-up — terminal lifecycle parity (2026-11-30)
