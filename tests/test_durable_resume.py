@@ -108,8 +108,7 @@ def make_snapshot(run_id, org_id, actor_id, request_id):
 
 @pytest.mark.asyncio
 async def test_durable_resume_round_trip_revalidates_current_tool_catalog():
-    run_id, org_id, actor_id = uuid4(), uuid4(), uuid4()
-    request_id = run_id
+    run_id, org_id, actor_id, request_id = uuid4(), uuid4(), uuid4(), uuid4()
     lease_token = uuid4()
     tool = make_tool()
     plan = make_plan(tool)
