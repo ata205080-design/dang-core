@@ -71,4 +71,4 @@ over HTTPS outside local development. Apply the checked-in migrations only
 after review and explicit deployment approval.
 
 `GET /health` returns process-level health only; it does not claim that
-Supabase or n8n is reachable.
+Supabase or external integration provider is reachable.
