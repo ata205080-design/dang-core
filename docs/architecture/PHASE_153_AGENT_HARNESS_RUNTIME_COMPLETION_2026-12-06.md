@@ -60,3 +60,8 @@ A focused review of the original Harness integration found and corrected additio
 - Updated stale dispatcher test fixtures to calculate the currently enforced actor/provider-bound fingerprint rather than an obsolete fingerprint shape.
 
 The latest CI run must complete before these changes can be called verified. The durable run lifecycle remains blocked by Phase 145: no production `agent_runs` create-or-get adapter, lease lifecycle integration, foreground checkpoint wiring, or Harness-aware recovery handler is enabled.
+
+
+## Durable-run prerequisite update — 2026-12-07
+
+The persistence foundations have advanced without changing existing module ownership: Phase 156 added actor-bound durable run acceptance and Phase 157 added atomic lease-fenced terminal completion. Both passed disposable CI verification. These changes do not yet alter `AgentCore.handle`; its run ID remains in-process and its checkpoints are not yet wired to durable storage. The production Harness completion gate remains open until the foreground lifecycle, safe step boundaries, and recovery resume path are integrated and crash-tested end to end.
