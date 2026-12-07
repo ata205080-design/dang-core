@@ -99,11 +99,3 @@ class SupabaseToolRegistry(ToolRegistry):
             timeout_seconds=int(config.get("timeout_seconds", 30)),
         )
 
-
-def _risk_rank(level: RiskLevel) -> int:
-    return {
-        RiskLevel.LOW: 1,
-        RiskLevel.MEDIUM: 2,
-        RiskLevel.HIGH: 3,
-        RiskLevel.CRITICAL: 4,
-    }[level]
