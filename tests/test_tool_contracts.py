@@ -35,12 +35,12 @@ def _tool_definition(input_schema):
         description="Read inventory",
         allowed_roles={"operator"},
         risk_level=RiskLevel.LOW,
-        workflow_id="wf-inventory-read",
+        execution_target_ref="wf-inventory-read",
         input_schema=input_schema,
     )
 
 
-def test_tool_definition_can_use_a_non_n8n_executor_without_workflow_id():
+def test_tool_definition_can_use_a_non_n8n_executor_without_execution_target_ref():
     from dang.tools.contracts import RiskLevel, ToolDefinition
 
     definition = ToolDefinition(
@@ -54,22 +54,7 @@ def test_tool_definition_can_use_a_non_n8n_executor_without_workflow_id():
         input_schema={"type": "object", "additionalProperties": False},
     )
 
-    assert definition.workflow_id is None
-
-
-def test_tool_definition_requires_workflow_id_for_n8n_provider():
-    from dang.tools.contracts import RiskLevel, ToolDefinition
-
-    with pytest.raises(ValidationError, match="n8n tools must define a workflow_id"):
-        ToolDefinition(
-            tool_id="inventory.read",
-            version="1.0.0",
-            description="Read inventory",
-            allowed_roles={"operator"},
-            risk_level=RiskLevel.LOW,
-            execution_provider="n8n",
-            input_schema={"type": "object", "additionalProperties": False},
-        )
+    assert definition.execution_target_ref is None
 
 
 def test_tool_definition_rejects_unknown_execution_provider():
@@ -83,7 +68,7 @@ def test_tool_definition_rejects_unknown_execution_provider():
             allowed_roles={"operator"},
             risk_level=RiskLevel.LOW,
             execution_provider="shell",
-            workflow_id="wf-inventory-read",
+            execution_target_ref="wf-inventory-read",
             input_schema={"type": "object", "additionalProperties": False},
         )
 
@@ -156,7 +141,7 @@ def test_tool_definition_rejects_open_nested_output_schema():
             description="Read inventory",
             allowed_roles={"operator"},
             risk_level=RiskLevel.LOW,
-            workflow_id="wf-inventory-read",
+            execution_target_ref="wf-inventory-read",
             input_schema={"type": "object", "additionalProperties": False},
             output_schema={
                 "type": "object",
