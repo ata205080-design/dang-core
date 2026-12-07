@@ -31,7 +31,7 @@ def make_tool(*, version="1.0.0", roles=None, organization_id=None):
         allowed_roles={"manager"} if roles is None else roles,
         risk_level=RiskLevel.LOW,
         approval_required=False,
-        workflow_id="hr-lookup-v1",
+        execution_target_ref="local.hr.lookup",
         input_schema={
             "type": "object",
             "properties": {"employee_id": {"type": "string"}},
