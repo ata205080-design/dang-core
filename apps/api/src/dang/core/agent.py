@@ -7,7 +7,12 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 from uuid import UUID
 
-from dang.core.durable_recovery import DurableHarnessRecoveryHandler
+from dang.core.durable_recovery import (
+    DurableHarnessAdmissionError,
+    DurableHarnessExecutionSession,
+    DurableHarnessRecoveryHandler,
+    DurableRecoveryOutcome,
+)
 from dang.core.durable_resume import DurableHarnessResumeCoordinator
 from dang.core.durable_run import DurableRunCoordinator
 from dang.core.durable_step_journal import DurableStepJournal
@@ -256,21 +261,74 @@ class AgentCore:
         conversation_context: str = "",
         access_token: str | None = None,
     ) -> AgentRunResult:
-        run_snapshot = HarnessSnapshot(
-            run_id=context.request_id,
-            organization_id=context.organization_id,
-            actor_id=context.user_id,
-            request_id=context.request_id,
-            policy=self._harness_policy,
-        )
+        durable_session: DurableHarnessExecutionSession | None = None
+        durable_restoration = None
+        durable_terminal_replay = False
+        if self.durable_harness_configured:
+            admission = await self._durable_recovery_handler.prepare(
+                organization_id=context.organization_id,
+                actor_id=context.user_id,
+                request_id=context.request_id,
+                user_request=user_request,
+                language=language,
+                data_classification=data_classification,
+                knowledge_context=knowledge_context,
+                conversation_context=conversation_context,
+                actor_role=context.role,
+                current_tools=await self._tool_registry.list_available(context.organization_id),
+            )
+            if admission.outcome in {
+                DurableRecoveryOutcome.PLAN_REQUIRED,
+                DurableRecoveryOutcome.RESUMABLE,
+            } and admission.record is not None and admission.lease is not None:
+                durable_restoration = admission.restoration
+                initial_snapshot = (
+                    durable_restoration.snapshot
+                    if durable_restoration is not None
+                    else HarnessSnapshot(
+                        run_id=admission.record.run_id,
+                        organization_id=context.organization_id,
+                        actor_id=context.user_id,
+                        request_id=context.request_id,
+                        policy=self._harness_policy,
+                    )
+                )
+                durable_session = DurableHarnessExecutionSession(
+                    run_coordinator=self._durable_run_coordinator,
+                    step_journal=self._durable_step_journal,
+                    resume_coordinator=self._durable_resume_coordinator,
+                    record=admission.record,
+                    lease=admission.lease,
+                    snapshot=initial_snapshot,
+                )
+                run_snapshot = initial_snapshot
+            elif (
+                admission.outcome == DurableRecoveryOutcome.TERMINAL
+                and admission.record is not None
+                and admission.restoration is not None
+            ):
+                durable_restoration = admission.restoration
+                durable_terminal_replay = True
+                run_snapshot = durable_restoration.snapshot
+            else:
+                raise DurableHarnessAdmissionError(admission.outcome, admission.reason)
+        else:
+            run_snapshot = HarnessSnapshot(
+                run_id=context.request_id,
+                organization_id=context.organization_id,
+                actor_id=context.user_id,
+                request_id=context.request_id,
+                policy=self._harness_policy,
+            )
         self._observe_harness(
             run_snapshot, context.trace_id, HarnessEventType.RUN_STARTED, status="started"
         )
-        run_snapshot = transition_run(
-            run_snapshot,
-            HarnessState.PLANNING,
-            expected_version=run_snapshot.version,
-        )
+        if run_snapshot.state == HarnessState.CREATED:
+            run_snapshot = transition_run(
+                run_snapshot,
+                HarnessState.PLANNING,
+                expected_version=run_snapshot.version,
+            )
         try:
             tools = await self._tool_registry.list_available(context.organization_id)
         except Exception as exc:
