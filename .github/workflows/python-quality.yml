@@ -219,7 +219,7 @@ jobs:
       - name: Seed legacy provider column in disposable baseline database
         run: psql -v ON_ERROR_STOP=1 -c "alter table public.workflow_registry add column n8n_workflow_id text"
       - name: Remove legacy provider column from disposable baseline database
-        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261207110000_dang_drop_legacy_workflow_provider_column.sql
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261207071014_dang_drop_legacy_workflow_provider_column.sql
       - name: Assert legacy provider column is absent
         run: |
           test "$(psql -At -c "select count(*) from information_schema.columns where table_schema='public' and table_name='workflow_registry' and column_name='n8n_workflow_id'")" = "0"
