@@ -13,13 +13,8 @@ declare
     v_actor_conflict jsonb;
 begin
     insert into auth.users(id) values (v_actor), (v_other_actor);
-    insert into public.organizations(id, name, slug, created_by)
-    values (
-        v_org,
-        'Harness Acceptance Test',
-        'harness-' || substr(replace(v_org::text, '-', ''), 1, 12),
-        v_actor
-    );
+    insert into public.organizations(id, created_by)
+    values (v_org, v_actor);
     insert into public.organization_members(organization_id, user_id, role, status)
     values
         (v_org, v_actor, 'operator', 'active'),
