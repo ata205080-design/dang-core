@@ -60,6 +60,14 @@ def test_agent_request_fingerprint_rejects_invalid_or_oversized_inputs():
         canonical_agent_request_fingerprint(
             user_request="Find stock", language="en", data_classification="unknown"
         )
+    with pytest.raises(ValueError, match="classification"):
+        canonical_agent_request_fingerprint(
+            user_request="Find stock", language="en", data_classification=[]
+        )
+    with pytest.raises(ValueError, match="language"):
+        canonical_agent_request_fingerprint(
+            user_request="Find stock", language="  ", data_classification="internal"
+        )
     with pytest.raises(ValueError, match="knowledge_context"):
         canonical_agent_request_fingerprint(
             user_request="Find stock",
