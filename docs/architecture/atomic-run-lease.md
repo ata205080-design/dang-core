@@ -25,4 +25,4 @@ A worker must:
 4. Stop immediately when renewal reports lost.
 5. Release only after reaching a durable terminal or waiting state.
 
-This migration is source-only. It has not been applied to the canonical Supabase project. The worker scheduler, n8n observer, and business-effect verifier remain separate implementation steps.
+This migration is source-only. It has not been applied to the canonical Supabase project. The worker scheduler, external integration provider observer, and business-effect verifier remain separate implementation steps.
