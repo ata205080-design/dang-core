@@ -83,3 +83,10 @@ Recover the authoritative missing baseline migration sources. Then draft (not ap
 ## Non-goals
 
 This phase does not implement continuous model retraining, alter the RAG corpus, introduce voice/STT/TTS, change provider selection, activate external integration provider, or modify the canonical Supabase project.
+
+
+## Superseding implementation update — 2026-12-07
+
+This document records the historical Phase 145 blocker as it stood on 2026-11-30. Its baseline-source blocker has since been superseded: the seven DANG baseline migrations were reconstructed from the canonical DANG live catalog and verified by disposable PostgreSQL replay (see Phase 155 update). Phase 156 then added actor-bound, fingerprinted atomic run create-or-get and passed its disposable SQL/Python CI gates. Phase 157 added fenced atomic terminal completion plus same-transaction lease release and passed its disposable SQL/Python CI gates.
+
+The core runtime integration gate remains open. `AgentCore.handle` still does not create/replay durable runs, claim/renew leases, persist foreground checkpoints, or resume from a Harness-aware recovery handler. No live migration, runtime activation, deployment, or merge is implied by these repository-only phases.
