@@ -44,7 +44,7 @@ async def test_record_run_step_persists_workflow_and_execution_references():
 @pytest.mark.asyncio
 async def test_record_run_step_rejects_invalid_execution_target_ref():
     client = SupabaseRestClient(project_url="https://project.supabase.co", secret_key="test-secret")
-    with pytest.raises(ValueError, match="Workflow ID"):
+    with pytest.raises(ValueError, match="Execution target reference"):
         await SupabaseExecutionPersistence(client).record_run_step(
             organization_id=uuid4(),
             run_id=uuid4(),
