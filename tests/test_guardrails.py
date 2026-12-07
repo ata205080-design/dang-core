@@ -26,7 +26,7 @@ def tool(
     risk=RiskLevel.LOW,
     approval=False,
     enabled=True,
-    workflow_id="wf-1",
+    execution_target_ref="local.inventory.read",
     allowed_roles=None,
 ):
     return ToolDefinition(
@@ -38,7 +38,7 @@ def tool(
         allowed_roles=allowed_roles or {"owner", "manager"},
         risk_level=risk,
         approval_required=approval,
-        workflow_id=workflow_id,
+        execution_target_ref=execution_target_ref,
         input_schema={
             "type": "object",
             "properties": {"employee_id": {"type": "string"}},
@@ -141,7 +141,7 @@ async def test_guardrails_deny_tool_version_or_workflow_changed_after_planning()
     changed_tool = tool(
         organization_id=organization_id,
         version="2.0.0",
-        workflow_id="wf-2",
+        execution_target_ref="local.inventory.delete",
     )
     execution_context = context().model_copy(update={"organization_id": organization_id})
     with pytest.raises(GuardrailDenied, match="changed"):
