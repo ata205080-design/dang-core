@@ -430,16 +430,20 @@ class AgentCore:
         run_snapshot = record_trusted_usage(
             run_snapshot,
             LoopUsageDelta(
-                model_calls=max(1, planning_meter.model_calls),
+                model_calls=(
+                    planning_meter.model_calls
+                    if durable_restoration is not None
+                    else max(1, planning_meter.model_calls)
+                ),
                 total_tokens=planning_meter.total_tokens,
                 estimated_cost_microusd=planning_meter.estimated_cost_microusd,
                 unmetered_model_calls=(
                     planning_meter.unmetered_calls
-                    + int(planning_meter.model_calls == 0)
+                    + int(durable_restoration is None and planning_meter.model_calls == 0)
                 ),
                 unpriced_model_calls=(
                     planning_meter.unpriced_calls
-                    + int(planning_meter.model_calls == 0)
+                    + int(durable_restoration is None and planning_meter.model_calls == 0)
                 ),
             ),
             expected_version=run_snapshot.version,
