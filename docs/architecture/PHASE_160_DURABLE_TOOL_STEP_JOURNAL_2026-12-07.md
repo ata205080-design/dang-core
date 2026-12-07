@@ -3,7 +3,7 @@
 Date: 2026-12-07
 Branch: `feat/agent-harness-completion`
 Base: `feature/operation-ledger-outbox`
-Status: **IMPLEMENTED AS AN ISOLATED JOURNAL — CI verification pending; not wired into AgentCore**
+Status: **IMPLEMENTED AND VERIFIED IN CI AS AN ISOLATED JOURNAL — not wired into AgentCore**
 
 ## Purpose
 
@@ -33,6 +33,12 @@ Add a fail-closed persistence boundary that records a tool-step intent before di
 ## Tests
 
 `tests/test_durable_step_journal.py` covers intent-before-dispatch semantics, digest-only argument/result persistence, unresolved-intent blocking, lease-token matching, and fail-closed writes.
+
+## Verification
+
+Successful GitHub Actions runs for current feature-branch commit `f7564e049c0c014dc1020ded0731573ab2b46b7c`:
+- Python Quality `47777084310`: test and baseline-replay jobs completed successfully. Python tests, lint, all feature SQL migrations/tests, and seven-migration baseline replay passed.
+- Squid Egress Proxy Runtime `47777084345`: completed successfully.
 
 ## Explicit non-integration boundary
 
