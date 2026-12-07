@@ -337,6 +337,8 @@ class AgentCore:
             )
         except Exception as exc:
             self._record_harness_error(run_snapshot, context.trace_id, exc)
+            if durable_session is not None:
+                await durable_session.release()
             raise
         effective_permissions = set(context.permissions)
         effective_permissions.update(
@@ -359,6 +361,8 @@ class AgentCore:
                 )
             except Exception as exc:
                 self._record_harness_error(run_snapshot, context.trace_id, exc)
+                if durable_session is not None:
+                    await durable_session.release()
                 raise
             base_context = knowledge_context.strip()[: self._max_knowledge_context_chars]
             remaining_chars = self._max_knowledge_context_chars - len(base_context)
@@ -412,10 +416,13 @@ class AgentCore:
             )
         except Exception as exc:
             self._record_harness_error(run_snapshot, context.trace_id, exc)
+            if durable_session is not None:
+                await durable_session.release()
             raise
-        run_snapshot = transition_run(
-            run_snapshot, HarnessState.RUNNING, expected_version=run_snapshot.version
-        )
+        if run_snapshot.state != HarnessState.RUNNING:
+            run_snapshot = transition_run(
+                run_snapshot, HarnessState.RUNNING, expected_version=run_snapshot.version
+            )
         self._observe_harness(
             run_snapshot, context.trace_id, HarnessEventType.PLAN_READY, status="planned"
         )
@@ -615,14 +622,18 @@ class AgentCore:
             )
             durable_intent = None
             if durable_session is not None:
-                durable_intent = await durable_session.begin_tool_step(
-                    step_id=step.step_id,
-                    tool_id=step.tool.tool_id,
-                    tool_version=step.tool.version,
-                    arguments=resolved_arguments,
-                    idempotency_key=idempotency_key,
-                    execution_target_ref=step.tool.execution_target_ref,
-                )
+                try:
+                    durable_intent = await durable_session.begin_tool_step(
+                        step_id=step.step_id,
+                        tool_id=step.tool.tool_id,
+                        tool_version=step.tool.version,
+                        arguments=resolved_arguments,
+                        idempotency_key=idempotency_key,
+                        execution_target_ref=step.tool.execution_target_ref,
+                    )
+                except Exception:
+                    await durable_session.release()
+                    raise
             self._observe_harness(
                 run_snapshot,
                 context.trace_id,
@@ -652,7 +663,8 @@ class AgentCore:
                     await durable_session.release()
                 raise
             if durable_session is not None and durable_intent is not None:
-                if result.status == ExecutionStatus.SUCCEEDED:
+                try:
+                    if result.status == ExecutionStatus.SUCCEEDED:
                     await durable_session.finish_tool_step(
                         durable_intent,
                         status="succeeded",
@@ -672,14 +684,17 @@ class AgentCore:
                             durable_intent,
                             external_execution_id=result.external_execution_id,
                         )
-                else:
-                    await durable_session.finish_tool_step(
-                        durable_intent,
-                        status="failed",
-                        result=result.result,
-                        error_code=result.error_code or "TOOL_EXECUTION_FAILED",
-                        external_execution_id=result.external_execution_id,
-                    )
+                    else:
+                        await durable_session.finish_tool_step(
+                            durable_intent,
+                            status="failed",
+                            result=result.result,
+                            error_code=result.error_code or "TOOL_EXECUTION_FAILED",
+                            external_execution_id=result.external_execution_id,
+                        )
+                except Exception:
+                    await durable_session.release()
+                    raise
             results.append((step.step_id, result))
             self._observe_harness(
                 run_snapshot,
