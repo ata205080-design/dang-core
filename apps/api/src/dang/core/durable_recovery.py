@@ -308,13 +308,6 @@ class DurableHarnessRecoveryHandler:
                     run_id=start.record.run_id,
                     restoration=restoration,
                 ):
-                    await self._runs.release_lease(start.record, start.lease)
-                    return DurableHarnessRecoveryResult(
-                        outcome=DurableRecoveryOutcome.MANUAL_REVIEW,
-                        record=start.record,
-                        recovery_plan=plan,
-                        reason="Checkpoint completed-step set does not match the durable tool journal",
-                    )
                 if restoration is not None and restoration.snapshot.state not in {
                     HarnessState.PLANNING,
                     HarnessState.RUNNING,
