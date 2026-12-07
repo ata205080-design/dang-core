@@ -387,3 +387,58 @@ async def test_create_or_get_agent_run_validates_fingerprint_before_rpc(
             request_fingerprint=fingerprint,
             fingerprint_version=version,
         )
+
+
+@pytest.mark.asyncio
+async def test_finish_agent_run_calls_atomic_completion_rpc():
+    organization_id, run_id, lease_token = uuid4(), uuid4(), uuid4()
+
+    def handler(request):
+        assert request.url.path.endswith("/rpc/finish_agent_run")
+        import json as json_module
+        body = json_module.loads(request.read())
+        assert body == {
+            "p_organization_id": str(organization_id),
+            "p_run_id": str(run_id),
+            "p_worker_id": "agent-worker-1",
+            "p_lease_token": str(lease_token),
+            "p_status": "failed",
+            "p_error_code": "TOOL_TIMEOUT",
+        }
+        return httpx.Response(200, json=True)
+
+    client = SupabaseRestClient(
+        project_url="https://project.supabase.co",
+        secret_key="test-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    result = await SupabaseExecutionPersistence(client).finish_agent_run(
+        organization_id=organization_id,
+        run_id=run_id,
+        worker_id=" agent-worker-1 ",
+        lease_token=lease_token,
+        status="failed",
+        error_code="TOOL_TIMEOUT",
+    )
+    assert result is True
+
+
+@pytest.mark.asyncio
+async def test_finish_agent_run_rejects_nonterminal_or_malformed_completion():
+    persistence = SupabaseExecutionPersistence(
+        SupabaseRestClient(project_url="https://project.supabase.co", secret_key="test-secret")
+    )
+    common = {
+        "organization_id": uuid4(),
+        "run_id": uuid4(),
+        "worker_id": "worker-1",
+        "lease_token": uuid4(),
+    }
+    with pytest.raises(ValueError, match="terminal"):
+        await persistence.finish_agent_run(**common, status="running")
+    with pytest.raises(ValueError, match="require an error code"):
+        await persistence.finish_agent_run(**common, status="failed")
+    with pytest.raises(ValueError, match="cannot include"):
+        await persistence.finish_agent_run(
+            **common, status="succeeded", error_code="UNEXPECTED"
+        )
