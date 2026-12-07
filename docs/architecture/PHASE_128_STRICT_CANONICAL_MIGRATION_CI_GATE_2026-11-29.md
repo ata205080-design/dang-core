@@ -28,5 +28,5 @@ CI now stops before the later PostgreSQL migration/replay steps when the exact c
 
 - No missing SQL file was reconstructed or invented.
 - No Supabase database or migration history was changed.
-- No production migration, worker, scheduler, n8n workflow, merge, or deployment was performed.
+- No production migration, worker, scheduler, external integration provider workflow, merge, or deployment was performed.
 - The `main` branch was not intentionally modified.
