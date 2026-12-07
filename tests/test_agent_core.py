@@ -95,7 +95,7 @@ def make_tool():
         allowed_roles={"owner", "manager"},
         risk_level=RiskLevel.LOW,
         approval_required=False,
-        workflow_id="workflow-1",
+        execution_target_ref="local.hr.lookup",
         input_schema={
             "type": "object",
             "properties": {"employee_id": {"type": "string"}},
