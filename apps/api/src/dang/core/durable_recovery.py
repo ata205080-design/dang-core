@@ -150,12 +150,15 @@ class DurableHarnessExecutionSession:
     async def save_checkpoint(
         self,
         *,
+        snapshot: HarnessSnapshot | None = None,
         plan: ExecutionPlan,
         completed_results: tuple[tuple[str, ToolExecutionResult], ...],
         current_step_id: str | None,
     ) -> None:
         if self.closed or self.lease is None:
             raise RuntimeError("DURABLE_HARNESS_SESSION_NOT_ACTIVE")
+        if snapshot is not None:
+            self.snapshot = snapshot
         self.snapshot = await self.resume_coordinator.save(
             self.snapshot,
             plan=plan,
