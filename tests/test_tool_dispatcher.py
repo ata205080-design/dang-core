@@ -64,7 +64,7 @@ def setup():
         organization_id=org,
         allowed_roles={"operator"},
         risk_level=RiskLevel.LOW,
-        workflow_id="wf-inventory-read",
+        execution_target_ref="wf-inventory-read",
         input_schema={
             "type": "object",
             "properties": {"warehouse_id": {"type": "string"}},
@@ -98,7 +98,7 @@ async def test_dispatch_executes_and_returns_executor_result(setup):
 
 
 @pytest.mark.asyncio
-async def test_dispatch_supports_custom_tool_without_legacy_workflow_id():
+async def test_dispatch_supports_custom_tool_without_legacy_execution_target_ref():
     organization_id, user_id = uuid4(), uuid4()
     context = TrustedExecutionContext(
         request_id=uuid4(),
@@ -138,7 +138,7 @@ async def test_dispatch_supports_custom_tool_without_legacy_workflow_id():
     assert result.status == ExecutionStatus.SUCCEEDED
     assert executor.payloads[0]["contract_version"] == "1.2"
     assert executor.payloads[0]["tool"]["execution_provider"] == "local"
-    assert executor.payloads[0]["tool"]["workflow_id"] is None
+    assert executor.payloads[0]["tool"]["execution_target_ref"] is None
     assert executor.payloads[0]["tool"]["execution_target_ref"] == "local.inventory"
 
 
@@ -231,7 +231,7 @@ async def test_high_risk_tool_cannot_skip_approval(setup):
         allowed_roles={"operator"},
         risk_level=RiskLevel.HIGH,
         approval_required=False,
-        workflow_id="wf-delete",
+        execution_target_ref="wf-delete",
         input_schema={"type": "object", "additionalProperties": False},
     )
     dispatcher._registry = InMemoryToolRegistry([tool])
@@ -251,7 +251,7 @@ async def test_approval_must_match_request_and_be_from_another_user(setup):
         allowed_roles={"operator"},
         risk_level=RiskLevel.MEDIUM,
         approval_required=True,
-        workflow_id="wf-read",
+        execution_target_ref="wf-read",
         input_schema={
             "type": "object",
             "properties": {"warehouse_id": {"type": "string"}},
@@ -286,7 +286,7 @@ def test_tool_input_schema_must_reject_unknown_properties():
             description="Read inventory",
             allowed_roles={"operator"},
             risk_level=RiskLevel.LOW,
-            workflow_id="wf-read",
+            execution_target_ref="wf-read",
             input_schema={"type": "object"},
         )
 
@@ -367,7 +367,7 @@ async def test_in_memory_replay_is_checked_against_output_schema(setup):
             "tool_id": tool.tool_id,
             "version": tool.version,
             "execution_provider": tool.execution_provider,
-            "workflow_id": tool.workflow_id,
+            "execution_target_ref": tool.execution_target_ref,
             **(
                 {"execution_target_ref": tool.execution_target_ref}
                 if tool.execution_provider != "n8n"
