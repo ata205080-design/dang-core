@@ -181,6 +181,44 @@ class DurableStepJournal:
             input_snapshot=input_snapshot,
         )
 
+    async def attach_external_execution(
+        self,
+        intent: DurableStepIntent,
+        *,
+        lease_token: UUID,
+        external_execution_id: str,
+    ) -> None:
+        """Attach a provider execution identity without marking the step complete."""
+        if not isinstance(intent, DurableStepIntent):
+            raise DurableStepJournalError("DURABLE_STEP_INTENT_INVALID")
+        if not isinstance(lease_token, UUID) or lease_token != intent.lease_token:
+            raise DurableStepJournalError("DURABLE_STEP_LEASE_TOKEN_MISMATCH")
+        if (
+            not isinstance(external_execution_id, str)
+            or not 1 <= len(external_execution_id.strip()) <= 128
+        ):
+            raise DurableStepJournalError("DURABLE_STEP_EXTERNAL_EXECUTION_ID_INVALID")
+        saved = await self._persistence.record_run_step(
+            organization_id=intent.organization_id,
+            run_id=intent.run_id,
+            step_index=intent.step_index,
+            step_type=_STEP_INTENT_TYPE,
+            status="running",
+            input_snapshot=intent.input_snapshot,
+            output_snapshot={
+                "schema_version": _STEP_SCHEMA_VERSION,
+                "status": "accepted",
+                "external_execution_attached": True,
+            },
+            tool_key=intent.tool_id,
+            execution_target_ref=intent.execution_target_ref,
+            idempotency_key=intent.idempotency_key,
+            external_execution_id=external_execution_id.strip(),
+            lease_token=lease_token,
+        )
+        if saved is not True:
+            raise DurableStepJournalError("DURABLE_STEP_EXTERNAL_ID_WRITE_REJECTED")
+
     async def finish_tool_step(
         self,
         intent: DurableStepIntent,
