@@ -24,6 +24,7 @@ from dang.conversations.store import (
     SupabaseConversationStore,
 )
 from dang.core.agent import AgentCore
+from dang.core.durable_recovery import DurableHarnessAdmissionError, DurableRecoveryOutcome
 from dang.core.runtime_factory import build_agent_core_runtime
 from dang.integrations.supabase_identity import (
     AuthenticatedOrganizationUser,
@@ -336,7 +337,21 @@ def create_app(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Conversation is unavailable",
                 ) from exc
-            except httpx.HTTPError as exc:
+            except DurableHarnessAdmissionError as exc:
+            if exc.outcome == DurableRecoveryOutcome.WAITING:
+                response_status = status.HTTP_202_ACCEPTED
+            elif exc.outcome == DurableRecoveryOutcome.MANUAL_REVIEW:
+                response_status = status.HTTP_423_LOCKED
+            else:
+                response_status = status.HTTP_409_CONFLICT
+            raise HTTPException(
+                status_code=response_status,
+                detail={
+                    "code": f"DURABLE_HARNESS_{exc.outcome.value.upper()}",
+                    "message": exc.reason,
+                },
+            ) from exc
+        except httpx.HTTPError as exc:
                 logger.exception("Conversation persistence failed")
                 raise HTTPException(
                     status_code=status.HTTP_502_BAD_GATEWAY,
