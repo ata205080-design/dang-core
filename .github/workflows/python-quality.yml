@@ -86,6 +86,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261207100000_dang_actor_bound_agent_run_acceptance.sql
       - name: Test actor-bound Agent run create-or-get and fingerprint conflicts
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/agent_run_acceptance.sql
+      - name: Apply atomic Agent run completion migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261207110000_dang_atomic_agent_run_completion.sql
+      - name: Test fenced atomic Agent run completion
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/agent_run_completion.sql
       - name: Test run-step update lease fencing and stale-worker rejection
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/run_step_lease_fencing.sql
       - name: Apply knowledge document and vector persistence migration
