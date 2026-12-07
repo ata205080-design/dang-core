@@ -3,7 +3,7 @@
 Date: 2026-12-07
 Branch: `feat/agent-harness-completion`
 Base: `feature/operation-ledger-outbox`
-Status: **IMPLEMENTED IN COORDINATOR — CI verification pending; not wired into AgentCore**
+Status: **IMPLEMENTED AND VERIFIED IN CI — not wired into AgentCore**
 
 ## Purpose
 
@@ -21,6 +21,14 @@ Extend the existing DurableRunCoordinator so the foreground lifecycle can renew,
 ## Tests
 
 `tests/test_durable_run_lifecycle.py` covers exact token continuity on renewal, stale token rejection, release confirmation, atomic terminal RPC arguments, non-terminal status rejection, error-code requirements, and database rejection.
+
+
+
+## Verification
+
+Successful GitHub Actions runs for feature-branch commit `4a9a3030242eb07d3430d7cf03b7564667087231`:
+- Python Quality `47777726479`: test and baseline-replay jobs completed successfully. Lease lifecycle unit tests, Python suite, lint, feature SQL chain, and baseline replay passed.
+- Squid Egress Proxy Runtime `47777726599`: completed successfully.
 
 ## Explicit non-integration boundary
 
