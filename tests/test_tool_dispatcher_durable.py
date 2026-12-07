@@ -110,7 +110,7 @@ def durable_setup():
         organization_id=organization_id,
         allowed_roles={"operator"},
         risk_level=RiskLevel.LOW,
-        workflow_id="wf-inventory-read",
+        execution_target_ref="wf-inventory-read",
         input_schema={
             "type": "object",
             "properties": {"warehouse_id": {"type": "string"}},
@@ -236,7 +236,7 @@ async def test_durable_approval_is_bound_to_same_request_and_different_approver(
         allowed_roles={"operator"},
         risk_level=RiskLevel.MEDIUM,
         approval_required=True,
-        workflow_id="wf-inventory-read",
+        execution_target_ref="wf-inventory-read",
         input_schema={
             "type": "object",
             "properties": {"warehouse_id": {"type": "string"}},
@@ -250,7 +250,7 @@ async def test_durable_approval_is_bound_to_same_request_and_different_approver(
             "tool_id": tool.tool_id,
             "version": tool.version,
             "execution_provider": tool.execution_provider,
-            "workflow_id": tool.workflow_id,
+            "execution_target_ref": tool.execution_target_ref,
             **(
                 {"execution_target_ref": tool.execution_target_ref}
                 if tool.execution_provider != "n8n"
