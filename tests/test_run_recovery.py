@@ -263,3 +263,77 @@ async def test_failed_harness_tool_intent_requires_fresh_lease_and_idempotency_v
 
     assert plan.action == RecoveryAction.RETRY_REQUIRES_ATOMIC_CLAIM
     assert "provider idempotency verification" in plan.reason
+
+
+@pytest.mark.asyncio
+async def test_running_harness_intent_with_external_id_waits_without_replay():
+    observer = ObserverFake(ExternalExecutionState(status="running"))
+    coordinator = RunRecoveryCoordinator(
+        persistence=PersistenceFake([
+            step(
+                0,
+                "running",
+                step_type="harness.tool_intent.v1",
+                execution_target_ref="api-inventory-v1",
+                external_execution_id="provider-execution-42",
+                idempotency_key="d" * 64,
+            )
+        ]),
+        observer=observer,
+    )
+
+    plan = await coordinator.inspect(organization_id=uuid4(), run_id=uuid4())
+
+    assert plan.action == RecoveryAction.WAIT_FOR_EXTERNAL_EXECUTION
+    assert observer.calls == [("api-inventory-v1", "provider-execution-42")]
+
+
+@pytest.mark.asyncio
+async def test_provider_success_without_result_evidence_is_not_marked_complete():
+    observer = ObserverFake(
+        ExternalExecutionState(status="success", result_available=False)
+    )
+    coordinator = RunRecoveryCoordinator(
+        persistence=PersistenceFake([
+            step(
+                0,
+                "running",
+                step_type="harness.tool_intent.v1",
+                execution_target_ref="mcp-inventory-v1",
+                external_execution_id="mcp-execution-99",
+            )
+        ]),
+        observer=observer,
+    )
+
+    plan = await coordinator.inspect(organization_id=uuid4(), run_id=uuid4())
+
+    assert plan.action == RecoveryAction.MANUAL_REVIEW
+
+
+@pytest.mark.asyncio
+async def test_provider_success_with_evidence_requires_verification_before_completion():
+    observer = ObserverFake(
+        ExternalExecutionState(
+            status="success",
+            result_available=True,
+            evidence_reference="provider://execution/42/result",
+        )
+    )
+    coordinator = RunRecoveryCoordinator(
+        persistence=PersistenceFake([
+            step(
+                0,
+                "running",
+                step_type="harness.tool_intent.v1",
+                execution_target_ref="api-inventory-v1",
+                external_execution_id="provider-execution-42",
+            )
+        ]),
+        observer=observer,
+    )
+
+    plan = await coordinator.inspect(organization_id=uuid4(), run_id=uuid4())
+
+    assert plan.action == RecoveryAction.VERIFY_EXTERNAL_RESULT
+    assert plan.external_execution_id == "provider-execution-42"
