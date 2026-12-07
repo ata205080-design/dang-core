@@ -22,8 +22,8 @@ class ObserverFake:
         self.state = state
         self.calls = []
 
-    async def get_execution_state(self, *, workflow_id, execution_id):
-        self.calls.append((workflow_id, execution_id))
+    async def get_execution_state(self, *, execution_target_ref, execution_id):
+        self.calls.append((execution_target_ref, execution_id))
         return self.state
 
 
@@ -68,7 +68,7 @@ async def test_running_external_execution_is_observed_not_restarted():
     observer = ObserverFake(ExternalExecutionState(status="running"))
     coordinator = RunRecoveryCoordinator(
         persistence=PersistenceFake([
-            step(0, "running", workflow_id="wf-123", external_execution_id="exec-123")
+            step(0, "running", execution_target_ref="wf-123", external_execution_id="exec-123")
         ]),
         observer=observer,
     )
@@ -78,11 +78,11 @@ async def test_running_external_execution_is_observed_not_restarted():
 
 
 @pytest.mark.asyncio
-async def test_n8n_success_without_evidence_is_not_accepted():
+async def test_external_success_without_evidence_is_not_accepted():
     observer = ObserverFake(ExternalExecutionState(status="success"))
     coordinator = RunRecoveryCoordinator(
         persistence=PersistenceFake([
-            step(0, "running", workflow_id="wf-123", external_execution_id="exec-123")
+            step(0, "running", execution_target_ref="wf-123", external_execution_id="exec-123")
         ]),
         observer=observer,
     )
@@ -91,17 +91,17 @@ async def test_n8n_success_without_evidence_is_not_accepted():
 
 
 @pytest.mark.asyncio
-async def test_n8n_success_with_evidence_requires_verification_before_commit():
+async def test_external_success_with_evidence_requires_verification_before_commit():
     observer = ObserverFake(
         ExternalExecutionState(
             status="success",
             result_available=True,
-            evidence_reference="n8n://wf-123/executions/exec-123",
+            evidence_reference="external://wf-123/executions/exec-123",
         )
     )
     coordinator = RunRecoveryCoordinator(
         persistence=PersistenceFake([
-            step(0, "running", workflow_id="wf-123", external_execution_id="exec-123")
+            step(0, "running", execution_target_ref="wf-123", external_execution_id="exec-123")
         ]),
         observer=observer,
     )
