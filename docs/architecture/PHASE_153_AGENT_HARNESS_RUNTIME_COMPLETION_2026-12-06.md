@@ -6,7 +6,7 @@ Base: `feature/operation-ledger-outbox`
 
 ## Objective
 
-Complete the missing runtime boundaries around the existing Phase 139–143 Harness lifecycle, loop controller, usage metering, user decision contract and append-only checkpoint adapter. Existing AgentCore, Planner, Guardrails, RAG, ToolDispatcher, provider adapters, egress proxy, operation ledger/outbox and n8n integrations remain in place.
+Complete the missing runtime boundaries around the existing Phase 139–143 Harness lifecycle, loop controller, usage metering, user decision contract and append-only checkpoint adapter. Existing AgentCore, Planner, Guardrails, RAG, ToolDispatcher, provider adapters, egress proxy, operation ledger/outbox and external integration provider integrations remain in place.
 
 ## Added runtime components
 
@@ -24,7 +24,7 @@ Complete the missing runtime boundaries around the existing Phase 139–143 Harn
 ## Safety boundaries
 
 - No arbitrary Python/shell/code execution is introduced.
-- No new network route is introduced. Existing API/MCP/n8n adapters and egress policy remain authoritative.
+- No new network route is introduced. Existing API/MCP/external integration provider adapters and egress policy remain authoritative.
 - No automatic retry is added. An ambiguous external outcome remains quarantined under the existing idempotency/operation-ledger rules.
 - No Supabase schema, migration, RPC, RLS policy, data, secret, credential, worker activation, or deployment is changed.
 - No existing module is removed or replaced.
