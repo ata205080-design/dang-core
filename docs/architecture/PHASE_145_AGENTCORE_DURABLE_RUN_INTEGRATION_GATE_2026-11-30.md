@@ -82,4 +82,4 @@ Recover the authoritative missing baseline migration sources. Then draft (not ap
 
 ## Non-goals
 
-This phase does not implement continuous model retraining, alter the RAG corpus, introduce voice/STT/TTS, change provider selection, activate n8n, or modify the canonical Supabase project.
+This phase does not implement continuous model retraining, alter the RAG corpus, introduce voice/STT/TTS, change provider selection, activate external integration provider, or modify the canonical Supabase project.
