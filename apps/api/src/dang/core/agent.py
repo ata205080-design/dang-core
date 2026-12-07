@@ -665,25 +665,25 @@ class AgentCore:
             if durable_session is not None and durable_intent is not None:
                 try:
                     if result.status == ExecutionStatus.SUCCEEDED:
-                    await durable_session.finish_tool_step(
-                        durable_intent,
-                        status="succeeded",
-                        result=result.result,
-                        external_execution_id=result.external_execution_id,
-                    )
-                elif result.status == ExecutionStatus.AWAITING_APPROVAL:
-                    await durable_session.finish_tool_step(
-                        durable_intent,
-                        status="awaiting_approval",
-                        result=result.result,
-                        error_code=result.error_code,
-                    )
-                elif result.status == ExecutionStatus.ACCEPTED:
-                    if result.external_execution_id:
-                        await durable_session.attach_external_execution(
+                        await durable_session.finish_tool_step(
                             durable_intent,
+                            status="succeeded",
+                            result=result.result,
                             external_execution_id=result.external_execution_id,
                         )
+                    elif result.status == ExecutionStatus.AWAITING_APPROVAL:
+                        await durable_session.finish_tool_step(
+                            durable_intent,
+                            status="awaiting_approval",
+                            result=result.result,
+                            error_code=result.error_code,
+                        )
+                    elif result.status == ExecutionStatus.ACCEPTED:
+                        if result.external_execution_id:
+                            await durable_session.attach_external_execution(
+                                durable_intent,
+                                external_execution_id=result.external_execution_id,
+                            )
                     else:
                         await durable_session.finish_tool_step(
                             durable_intent,
