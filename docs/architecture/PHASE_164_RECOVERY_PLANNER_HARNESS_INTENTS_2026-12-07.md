@@ -3,7 +3,7 @@
 Date: 2026-12-07
 Branch: `feat/agent-harness-completion`
 Base: `feature/operation-ledger-outbox`
-Status: **IMPLEMENTED IN READ-ONLY RECOVERY PLANNER — CI verification pending**
+Status: **IMPLEMENTED AND VERIFIED IN CI IN READ-ONLY RECOVERY PLANNER**
 
 ## Purpose
 
@@ -19,6 +19,14 @@ Align the existing read-only RunRecoveryCoordinator with the new `harness.tool_i
 ## Tests
 
 `tests/test_run_recovery.py` adds coverage for running ambiguous Harness intents, succeeded intent non-replay, and failed intent retry gating.
+
+
+
+## Verification
+
+Successful GitHub Actions runs for feature-branch commit `f0c23c52751c5faf51e781c30ef9880a57221ca4`:
+- Python Quality `47778900431`: full Python suite, lint, SQL migration tests, and baseline replay passed.
+- Squid Egress Proxy Runtime `47778904817`: completed successfully.
 
 ## Explicit non-integration boundary
 
