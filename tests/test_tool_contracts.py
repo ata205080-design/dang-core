@@ -54,7 +54,7 @@ def test_tool_definition_requires_provider_neutral_target_reference():
         input_schema={"type": "object", "additionalProperties": False},
     )
 
-    assert definition.execution_target_ref == "api.inventory.read"
+    assert definition.execution_target_ref == "local.inventory.read"
 
 
 def test_tool_definition_rejects_unknown_execution_provider():
