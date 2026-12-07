@@ -41,11 +41,76 @@ class ReservationResult:
     response: dict | None = None
 
 
+class AgentRunCreateOutcome(StrEnum):
+    CREATED = "created"
+    REPLAYED = "replayed"
+    CONFLICT = "conflict"
+    ACTOR_CONFLICT = "actor_conflict"
+
+
+@dataclass(frozen=True)
+class AgentRunCreateResult:
+    outcome: AgentRunCreateOutcome
+    run_id: UUID | None = None
+    status: str | None = None
+
+
 class SupabaseExecutionPersistence:
     """Durable approval, idempotency, run lease, and step persistence adapter."""
 
     def __init__(self, client: SupabaseRestClient) -> None:
         self._client = client
+
+    async def create_or_get_agent_run(
+        self,
+        *,
+        organization_id: UUID,
+        actor_id: UUID,
+        request_id: UUID,
+        request_fingerprint: str,
+        fingerprint_version: int = 1,
+    ) -> AgentRunCreateResult:
+        """Atomically create or replay an actor-bound durable AgentCore run."""
+        if not isinstance(request_fingerprint, str) or len(request_fingerprint) != 64:
+            raise ValueError("Request fingerprint must be a SHA-256 hex digest")
+        if any(character not in "0123456789abcdef" for character in request_fingerprint):
+            raise ValueError("Request fingerprint must be lowercase hexadecimal")
+        if type(fingerprint_version) is not int or not 1 <= fingerprint_version <= 10:
+            raise ValueError("Request fingerprint version must be between 1 and 10")
+        payload = await self._client.rpc(
+            "create_or_get_agent_run",
+            {
+                "p_organization_id": str(organization_id),
+                "p_actor_user_id": str(actor_id),
+                "p_request_id": str(request_id),
+                "p_request_fingerprint_version": fingerprint_version,
+                "p_request_fingerprint": request_fingerprint,
+            },
+        )
+        if not isinstance(payload, dict):
+            raise TypeError("Agent run create-or-get RPC returned an invalid response")
+        try:
+            outcome = AgentRunCreateOutcome(payload["outcome"])
+        except (KeyError, ValueError) as exc:
+            raise ValueError("Agent run create-or-get RPC returned an unknown outcome") from exc
+        run_id = None
+        if payload.get("run_id") is not None:
+            try:
+                run_id = UUID(payload["run_id"])
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Agent run create-or-get RPC returned an invalid run ID") from exc
+        status = payload.get("status")
+        if status is not None and (
+            not isinstance(status, str)
+            or status not in {"queued", "running", "succeeded", "blocked", "failed", "cancelled"}
+        ):
+            raise ValueError("Agent run create-or-get RPC returned an invalid run status")
+        if outcome in {AgentRunCreateOutcome.CREATED, AgentRunCreateOutcome.REPLAYED}:
+            if run_id is None or status is None:
+                raise ValueError("Created or replayed Agent run is missing its identity or status")
+        elif run_id is not None or status is not None:
+            raise ValueError("Conflicting Agent run response must not expose a run identity")
+        return AgentRunCreateResult(outcome=outcome, run_id=run_id, status=status)
 
     @staticmethod
     def _parse_run_lease(payload: object, run_id: UUID) -> RunLease:
