@@ -72,7 +72,7 @@ class SupabaseExecutionPersistence:
     ) -> AgentRunCreateResult:
         """Atomically create or replay an actor-bound durable AgentCore run."""
         if not isinstance(request_fingerprint, str) or len(request_fingerprint) != 64:
-            raise ValueError("Request fingerprint must be a SHA-256 hex digest")
+            raise ValueError("Request fingerprint must be a 64-character SHA-256 hex digest")
         if any(character not in "0123456789abcdef" for character in request_fingerprint):
             raise ValueError("Request fingerprint must be lowercase hexadecimal")
         if type(fingerprint_version) is not int or not 1 <= fingerprint_version <= 10:
