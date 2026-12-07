@@ -9,7 +9,10 @@ from dang.core.durable_resume import (
     DurableHarnessResumeCoordinator,
     DurableHarnessResumeError,
 )
-from dang.core.durable_step_journal import DurableStepPersistence
+from dang.core.durable_step_journal import DurableStepIntent, DurableStepJournal, DurableStepPersistence
+from dang.core.harness import HarnessSnapshot
+from dang.planner.planner import ExecutionPlan
+from dang.tools.contracts import ToolExecutionResult
 from dang.core.durable_run import (
     DurableRunCoordinator,
     DurableRunRecord,
@@ -53,6 +56,126 @@ _MANUAL_ACTIONS = frozenset({
     RecoveryAction.RETRY_REQUIRES_ATOMIC_CLAIM,
     RecoveryAction.BLOCKED_INVALID_STATE,
 })
+
+
+class DurableHarnessExecutionSession:
+    """Owns the acquired run lease and durable checkpoint/tool-step operations."""
+
+    def __init__(
+        self,
+        *,
+        run_coordinator: DurableRunCoordinator,
+        step_journal: DurableStepJournal,
+        resume_coordinator: DurableHarnessResumeCoordinator,
+        record: DurableRunRecord,
+        lease: RunLease,
+        snapshot: HarnessSnapshot,
+    ) -> None:
+        self.run_coordinator = run_coordinator
+        self.step_journal = step_journal
+        self.resume_coordinator = resume_coordinator
+        self.record = record
+        self.lease = lease
+        self.snapshot = snapshot
+        self.closed = False
+
+    async def renew(self) -> None:
+        if self.closed or self.lease is None:
+            raise RuntimeError("DURABLE_HARNESS_SESSION_NOT_ACTIVE")
+        self.lease = await self.run_coordinator.renew_lease(self.record, self.lease)
+
+    async def begin_tool_step(
+        self,
+        *,
+        step_id: str,
+        tool_id: str,
+        tool_version: str,
+        arguments: dict,
+        idempotency_key: str,
+        execution_target_ref: str | None,
+    ) -> DurableStepIntent:
+        if self.closed or self.lease is None:
+            raise RuntimeError("DURABLE_HARNESS_SESSION_NOT_ACTIVE")
+        await self.renew()
+        return await self.step_journal.begin_tool_step(
+            organization_id=self.record.organization_id,
+            run_id=self.record.run_id,
+            step_id=step_id,
+            tool_id=tool_id,
+            tool_version=tool_version,
+            arguments=arguments,
+            idempotency_key=idempotency_key,
+            lease_token=self.lease.lease_token,
+            execution_target_ref=execution_target_ref,
+        )
+
+    async def finish_tool_step(
+        self,
+        intent: DurableStepIntent,
+        *,
+        status: str,
+        result: dict | None = None,
+        external_execution_id: str | None = None,
+        error_code: str | None = None,
+    ) -> None:
+        if self.closed or self.lease is None:
+            raise RuntimeError("DURABLE_HARNESS_SESSION_NOT_ACTIVE")
+        await self.step_journal.finish_tool_step(
+            intent,
+            lease_token=self.lease.lease_token,
+            status=status,
+            result=result,
+            external_execution_id=external_execution_id,
+            error_code=error_code,
+        )
+
+    async def attach_external_execution(
+        self, intent: DurableStepIntent, *, external_execution_id: str
+    ) -> None:
+        if self.closed or self.lease is None:
+            raise RuntimeError("DURABLE_HARNESS_SESSION_NOT_ACTIVE")
+        await self.step_journal.attach_external_execution(
+            intent,
+            lease_token=self.lease.lease_token,
+            external_execution_id=external_execution_id,
+        )
+
+    async def save_checkpoint(
+        self,
+        *,
+        plan: ExecutionPlan,
+        completed_results: tuple[tuple[str, ToolExecutionResult], ...],
+        current_step_id: str | None,
+    ) -> None:
+        if self.closed or self.lease is None:
+            raise RuntimeError("DURABLE_HARNESS_SESSION_NOT_ACTIVE")
+        self.snapshot = await self.resume_coordinator.save(
+            self.snapshot,
+            plan=plan,
+            completed_results=completed_results,
+            current_step_id=current_step_id,
+            lease_token=self.lease.lease_token,
+        )
+
+    async def release(self) -> None:
+        if self.closed or self.lease is None:
+            return
+        await self.run_coordinator.release_lease(self.record, self.lease)
+        self.lease = None
+        self.closed = True
+
+    async def finish(self, *, status: str, error_code: str | None = None) -> None:
+        if self.closed or self.lease is None:
+            raise RuntimeError("DURABLE_HARNESS_SESSION_NOT_ACTIVE")
+        self.lease = await self.run_coordinator.renew_lease(self.record, self.lease)
+        await self.run_coordinator.finish_run(
+            self.record,
+            self.lease,
+            status=status,
+            error_code=error_code,
+        )
+        self.lease = None
+        self.closed = True
 
 
 class DurableHarnessRecoveryHandler:
