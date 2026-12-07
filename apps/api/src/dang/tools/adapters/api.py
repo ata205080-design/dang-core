@@ -159,11 +159,9 @@ class ApiFunctionExecutor:
                 "tool_id",
                 "version",
                 "execution_provider",
-                "workflow_id",
                 "execution_target_ref",
             }
             or tool.get("execution_provider") != "api"
-            or tool.get("workflow_id") is not None
             or not isinstance(tool.get("tool_id"), str)
             or not tool["tool_id"]
             or not isinstance(tool.get("version"), str)
