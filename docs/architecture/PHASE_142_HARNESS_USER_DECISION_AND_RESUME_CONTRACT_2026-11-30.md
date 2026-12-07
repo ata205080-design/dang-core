@@ -28,4 +28,4 @@ The function accepts organization, actor, and role as parameters, but its caller
 
 ## Non-actions
 
-No Supabase migration or database mutation, n8n change, worker activation, merge, deployment, or release was performed.
+No Supabase migration or database mutation, external integration provider change, worker activation, merge, deployment, or release was performed.
