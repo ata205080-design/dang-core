@@ -86,6 +86,14 @@ def request_fingerprint(
     conversation_context: str = "",
 ) -> str:
     """Compatibility wrapper retaining the historical version-tagged string shape."""
+    if not isinstance(user_request, str) or not user_request.strip():
+        raise ValueError("User request must be a non-empty string")
+    if not isinstance(language, str) or not language.strip():
+        raise ValueError("Language must be a non-empty string")
+    if not isinstance(data_classification, str) or data_classification not in {
+        "public", "internal", "confidential", "restricted"
+    }:
+        raise ValueError("Invalid data classification")
     _, digest = canonical_agent_request_fingerprint(
         user_request=user_request,
         language=language,
@@ -118,6 +126,21 @@ class DurableRunCoordinator:
         self._worker_id = worker_id.strip()
         self._lease_seconds = lease_seconds
 
+    @staticmethod
+    def _validate_record(record: object) -> DurableRunRecord:
+        if not isinstance(record, DurableRunRecord):
+            raise DurableRunStoreContractError("DURABLE_RUN_RECORD_INVALID")
+        if (
+            not isinstance(record.run_id, UUID)
+            or not isinstance(record.organization_id, UUID)
+            or not isinstance(record.actor_id, UUID)
+            or not isinstance(record.request_id, UUID)
+            or not isinstance(record.request_fingerprint, str)
+            or not isinstance(record.status, str)
+        ):
+            raise DurableRunStoreContractError("DURABLE_RUN_RECORD_FIELDS_INVALID")
+        return record
+
     async def begin(
         self,
         *,
@@ -140,34 +163,64 @@ class DurableRunCoordinator:
             knowledge_context=knowledge_context,
             conversation_context=conversation_context,
         )
-        accepted = await self._store.create_or_get_agent_run(
-            organization_id=organization_id,
-            actor_id=actor_id,
-            request_id=request_id,
-            request_fingerprint=fingerprint,
-            fingerprint_version=fingerprint_version,
-        )
-        if not isinstance(accepted, AgentRunCreateResult):
-            raise DurableRunStoreContractError("DURABLE_RUN_ACCEPTANCE_INVALID")
-        if accepted.outcome in {
-            AgentRunCreateOutcome.CONFLICT,
-            AgentRunCreateOutcome.ACTOR_CONFLICT,
-        }:
-            raise DurableRunIdentityConflict("DURABLE_RUN_IDENTITY_CONFLICT")
-        if accepted.outcome not in {
-            AgentRunCreateOutcome.CREATED,
-            AgentRunCreateOutcome.REPLAYED,
-        } or accepted.run_id is None or accepted.status is None:
-            raise DurableRunStoreContractError("DURABLE_RUN_ACCEPTANCE_FIELDS_INVALID")
 
-        record = DurableRunRecord(
-            run_id=accepted.run_id,
-            organization_id=organization_id,
-            actor_id=actor_id,
-            request_id=request_id,
-            request_fingerprint=fingerprint,
-            status=accepted.status,
-        )
+        create_or_get = getattr(self._store, "create_or_get_agent_run", None)
+        if callable(create_or_get):
+            accepted = await create_or_get(
+                organization_id=organization_id,
+                actor_id=actor_id,
+                request_id=request_id,
+                request_fingerprint=fingerprint,
+                fingerprint_version=fingerprint_version,
+            )
+            if not isinstance(accepted, AgentRunCreateResult):
+                raise DurableRunStoreContractError("DURABLE_RUN_ACCEPTANCE_INVALID")
+            if accepted.outcome in {
+                AgentRunCreateOutcome.CONFLICT,
+                AgentRunCreateOutcome.ACTOR_CONFLICT,
+            }:
+                raise DurableRunIdentityConflict("DURABLE_RUN_IDENTITY_CONFLICT")
+            if accepted.outcome not in {
+                AgentRunCreateOutcome.CREATED,
+                AgentRunCreateOutcome.REPLAYED,
+            } or accepted.run_id is None or accepted.status is None:
+                raise DurableRunStoreContractError("DURABLE_RUN_ACCEPTANCE_FIELDS_INVALID")
+            record = DurableRunRecord(
+                run_id=accepted.run_id,
+                organization_id=organization_id,
+                actor_id=actor_id,
+                request_id=request_id,
+                request_fingerprint=fingerprint,
+                status=accepted.status,
+            )
+        else:
+            # Keep the original in-memory store contract usable for existing tests
+            # and consumers while the Supabase adapter uses the new atomic RPC.
+            legacy_create = getattr(self._store, "create_or_get_run", None)
+            if not callable(legacy_create):
+                raise DurableRunStoreContractError("DURABLE_RUN_CREATE_METHOD_MISSING")
+            legacy_fingerprint = request_fingerprint(
+                user_request=user_request,
+                language=language,
+                data_classification=data_classification,
+                knowledge_context=knowledge_context,
+                conversation_context=conversation_context,
+            )
+            raw_record = await legacy_create(
+                organization_id=organization_id,
+                actor_id=actor_id,
+                request_id=request_id,
+                request_fingerprint=legacy_fingerprint,
+            )
+            record = self._validate_record(raw_record)
+            if (
+                record.organization_id != organization_id
+                or record.actor_id != actor_id
+                or record.request_id != request_id
+                or record.request_fingerprint != legacy_fingerprint
+            ):
+                raise DurableRunIdentityConflict("DURABLE_RUN_IDENTITY_CONFLICT")
+
         if record.status in _TERMINAL_STATUSES:
             return DurableRunStart(outcome="terminal", record=record)
         if record.status not in _CLAIMABLE_STATUSES:
@@ -181,18 +234,24 @@ class DurableRunCoordinator:
         )
         if not isinstance(lease, RunLease):
             raise DurableRunStoreContractError("DURABLE_RUN_LEASE_INVALID")
+        if not isinstance(lease.run_id, UUID):
+            raise DurableRunStoreContractError("DURABLE_RUN_LEASE_RUN_ID_INVALID")
         if lease.run_id != record.run_id:
             raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_ID_MISMATCH")
+        if not isinstance(lease.outcome, RunLeaseOutcome):
+            raise DurableRunStoreContractError("DURABLE_RUN_LEASE_OUTCOME_INVALID")
         if lease.outcome == RunLeaseOutcome.ACQUIRED:
             if (
                 not isinstance(lease.lease_token, UUID)
                 or lease.worker_id != self._worker_id
-                or lease.expires_at is None
+                or not isinstance(lease.expires_at, datetime)
             ):
                 raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_FENCE_MISSING")
             expires_at = lease.expires_at
             if expires_at.tzinfo is None or expires_at.utcoffset() is None:
-                raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_EXPIRY_NOT_TIMEZONE_AWARE")
+                raise DurableRunLeaseUnavailable(
+                    "DURABLE_RUN_LEASE_EXPIRY_NOT_TIMEZONE_AWARE"
+                )
             if expires_at <= datetime.now(UTC):
                 raise DurableRunLeaseUnavailable("DURABLE_RUN_LEASE_ALREADY_EXPIRED")
             return DurableRunStart(outcome="acquired", record=record, lease=lease)
