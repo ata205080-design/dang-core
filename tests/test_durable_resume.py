@@ -220,6 +220,7 @@ async def test_durable_resume_returns_none_when_no_checkpoint_exists():
         organization_id=org_id,
         actor_id=actor_id,
         request_id=run_id,
+        run_id=run_id,
         actor_role="manager",
         current_tools=[make_tool()],
     )
