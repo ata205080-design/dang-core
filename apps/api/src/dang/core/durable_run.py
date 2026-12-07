@@ -72,6 +72,21 @@ class DurableRunStore(Protocol):
         lease_seconds: int,
     ) -> RunLease: ...
 
+    async def renew_run_lease(
+        self, *, organization_id: UUID, run_id: UUID, worker_id: str,
+        lease_token: UUID, lease_seconds: int,
+    ) -> RunLease: ...
+
+    async def release_run_lease(
+        self, *, organization_id: UUID, run_id: UUID, worker_id: str,
+        lease_token: UUID,
+    ) -> bool: ...
+
+    async def finish_agent_run(
+        self, *, organization_id: UUID, run_id: UUID, worker_id: str,
+        lease_token: UUID, status: str, error_code: str | None = None,
+    ) -> bool: ...
+
 
 _TERMINAL_STATUSES = frozenset({"succeeded", "blocked", "failed", "cancelled"})
 _CLAIMABLE_STATUSES = frozenset({"queued", "running"})
@@ -140,6 +155,94 @@ class DurableRunCoordinator:
         ):
             raise DurableRunStoreContractError("DURABLE_RUN_RECORD_FIELDS_INVALID")
         return record
+
+    async def renew_lease(self, record: DurableRunRecord, lease: RunLease) -> RunLease:
+        """Renew only the exact current lease and reject malformed/stale renewals."""
+        if not isinstance(record, DurableRunRecord) or not isinstance(lease, RunLease):
+            raise DurableRunStoreContractError("DURABLE_RUN_RENEWAL_INPUT_INVALID")
+        if (
+            lease.run_id != record.run_id
+            or lease.outcome != RunLeaseOutcome.ACQUIRED
+            or not isinstance(lease.lease_token, UUID)
+            or lease.worker_id != self._worker_id
+        ):
+            raise DurableRunLeaseUnavailable("DURABLE_RUN_RENEWAL_LEASE_INVALID")
+        renewed = await self._store.renew_run_lease(
+            organization_id=record.organization_id,
+            run_id=record.run_id,
+            worker_id=self._worker_id,
+            lease_token=lease.lease_token,
+            lease_seconds=self._lease_seconds,
+        )
+        if not isinstance(renewed, RunLease):
+            raise DurableRunStoreContractError("DURABLE_RUN_RENEWAL_RESPONSE_INVALID")
+        if (
+            renewed.run_id != record.run_id
+            or renewed.outcome != RunLeaseOutcome.ACQUIRED
+            or renewed.lease_token != lease.lease_token
+            or renewed.worker_id != self._worker_id
+            or not isinstance(renewed.expires_at, datetime)
+        ):
+            raise DurableRunLeaseUnavailable("DURABLE_RUN_RENEWAL_FENCE_LOST")
+        if renewed.expires_at.tzinfo is None or renewed.expires_at.utcoffset() is None:
+            raise DurableRunLeaseUnavailable("DURABLE_RUN_RENEWAL_EXPIRY_NOT_TIMEZONE_AWARE")
+        if renewed.expires_at <= datetime.now(UTC):
+            raise DurableRunLeaseUnavailable("DURABLE_RUN_RENEWAL_ALREADY_EXPIRED")
+        return renewed
+
+    async def release_lease(self, record: DurableRunRecord, lease: RunLease) -> None:
+        """Release a non-terminal run lease without changing the durable run status."""
+        if (
+            not isinstance(record, DurableRunRecord)
+            or not isinstance(lease, RunLease)
+            or lease.run_id != record.run_id
+            or not isinstance(lease.lease_token, UUID)
+            or lease.worker_id != self._worker_id
+        ):
+            raise DurableRunLeaseUnavailable("DURABLE_RUN_RELEASE_LEASE_INVALID")
+        released = await self._store.release_run_lease(
+            organization_id=record.organization_id,
+            run_id=record.run_id,
+            worker_id=self._worker_id,
+            lease_token=lease.lease_token,
+        )
+        if released is not True:
+            raise DurableRunLeaseUnavailable("DURABLE_RUN_RELEASE_REJECTED")
+
+    async def finish_run(
+        self,
+        record: DurableRunRecord,
+        lease: RunLease,
+        *,
+        status: str,
+        error_code: str | None = None,
+    ) -> None:
+        """Atomically persist a terminal state and release the exact active lease."""
+        if status not in {"succeeded", "blocked", "failed", "cancelled"}:
+            raise ValueError("Durable Agent run status must be terminal")
+        if status == "succeeded":
+            if error_code is not None:
+                raise ValueError("Successful Agent runs cannot include an error code")
+        elif not isinstance(error_code, str) or not 1 <= len(error_code.strip()) <= 128:
+            raise ValueError("Non-successful terminal Agent runs require an error code")
+        if (
+            not isinstance(record, DurableRunRecord)
+            or not isinstance(lease, RunLease)
+            or lease.run_id != record.run_id
+            or not isinstance(lease.lease_token, UUID)
+            or lease.worker_id != self._worker_id
+        ):
+            raise DurableRunLeaseUnavailable("DURABLE_RUN_FINISH_LEASE_INVALID")
+        finished = await self._store.finish_agent_run(
+            organization_id=record.organization_id,
+            run_id=record.run_id,
+            worker_id=self._worker_id,
+            lease_token=lease.lease_token,
+            status=status,
+            error_code=error_code.strip() if error_code else None,
+        )
+        if finished is not True:
+            raise DurableRunLeaseUnavailable("DURABLE_RUN_FINISH_REJECTED")
 
     async def begin(
         self,
