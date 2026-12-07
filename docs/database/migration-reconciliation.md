@@ -70,3 +70,11 @@ docs/database/baseline-migrations.json records source_provenance=reconstructed_f
 **Do not apply these seven reconstructed files to the existing canonical DANG project.** The seven versions are already recorded in its migration ledger. Reapplying them would attempt to recreate existing objects and could damage the live database.
 
 The reconstruction is intended for clean-install replay and future environment rebuilds. It does not alter the canonical Supabase schema or data. It also does not prove that the later feature migrations have all been replayed against this complete baseline; that remains a separate verification step.
+
+## Post-baseline cleanup migration — 2026-12-07
+
+The seven reconstructed baseline versions remain the canonical baseline and were not rewritten. One additional forward-only cleanup migration, version `20261207071014`, was applied to the live DANG project. It removes an unused legacy provider column from `public.workflow_registry`.
+
+Read-only preflight confirmed the table contained zero rows and no dependent constraints, indexes, views, triggers, or functions referenced the column. Postflight inspection confirmed the legacy column is absent. The disposable baseline CI job seeds a synthetic copy of the old column, applies the cleanup migration, and asserts that the column is removed.
+
+The cleanup migration is separate from the seven-file baseline manifest. Do not replay the seven reconstructed baseline migrations against the live project.
