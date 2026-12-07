@@ -40,7 +40,7 @@ def _tool_definition(input_schema):
     )
 
 
-def test_tool_definition_can_use_a_non_n8n_executor_without_execution_target_ref():
+def test_tool_definition_requires_provider_neutral_target_reference():
     from dang.tools.contracts import RiskLevel, ToolDefinition
 
     definition = ToolDefinition(
@@ -54,7 +54,7 @@ def test_tool_definition_can_use_a_non_n8n_executor_without_execution_target_ref
         input_schema={"type": "object", "additionalProperties": False},
     )
 
-    assert definition.execution_target_ref is None
+    assert definition.execution_target_ref == "wf-inventory-read"
 
 
 def test_tool_definition_rejects_unknown_execution_provider():
