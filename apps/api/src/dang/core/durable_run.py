@@ -7,7 +7,6 @@ from uuid import UUID
 
 from dang.core.request_fingerprint import (
     AgentDataClassification,
-    FINGERPRINT_VERSION,
     canonical_agent_request_fingerprint,
 )
 from dang.tools.supabase_execution_persistence import (
