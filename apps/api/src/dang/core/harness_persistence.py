@@ -27,7 +27,7 @@ class RunStepPersistence(Protocol):
         input_snapshot: dict,
         output_snapshot: dict | None = None,
         tool_key: str | None = None,
-        workflow_id: str | None = None,
+        execution_target_ref: str | None = None,
         idempotency_key: str | None = None,
         external_execution_id: str | None = None,
         lease_token: UUID | None = None,
