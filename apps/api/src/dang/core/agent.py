@@ -762,13 +762,17 @@ class AgentCore:
                     error_code=result.error_code,
                 )
                 if durable_session is not None:
-                    await durable_session.save_checkpoint(
-                        snapshot=run_snapshot,
-                        plan=plan,
-                        completed_results=tuple(successful_results.items()),
-                        current_step_id=step.step_id,
-                    )
-                    run_snapshot = durable_session.snapshot
+                    try:
+                        await durable_session.save_checkpoint(
+                            snapshot=run_snapshot,
+                            plan=plan,
+                            completed_results=tuple(successful_results.items()),
+                            current_step_id=step.step_id,
+                        )
+                        run_snapshot = durable_session.snapshot
+                    except Exception:
+                        await durable_session.release()
+                        raise
                     await durable_session.release()
                 return AgentRunResult(
                     status="awaiting_approval",
@@ -781,13 +785,17 @@ class AgentCore:
                 )
             if result.status == ExecutionStatus.ACCEPTED:
                 if durable_session is not None:
-                    await durable_session.save_checkpoint(
-                        snapshot=run_snapshot,
-                        plan=plan,
-                        completed_results=tuple(successful_results.items()),
-                        current_step_id=step.step_id,
-                    )
-                    run_snapshot = durable_session.snapshot
+                    try:
+                        await durable_session.save_checkpoint(
+                            snapshot=run_snapshot,
+                            plan=plan,
+                            completed_results=tuple(successful_results.items()),
+                            current_step_id=step.step_id,
+                        )
+                        run_snapshot = durable_session.snapshot
+                    except Exception:
+                        await durable_session.release()
+                        raise
                     await durable_session.release()
                 return AgentRunResult(
                     status="in_progress",
