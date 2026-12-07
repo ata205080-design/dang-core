@@ -143,3 +143,31 @@ async def test_outcome_requires_the_original_lease_token_and_persisted_write():
         await journal.finish_tool_step(
             intent, lease_token=lease_token, status="succeeded", result={}
         )
+
+
+@pytest.mark.asyncio
+async def test_accepted_tool_attaches_external_execution_id_without_completing_intent():
+    persistence = StepPersistenceFake()
+    journal = DurableStepJournal(persistence)
+    lease_token = uuid4()
+    intent = await journal.begin_tool_step(
+        organization_id=uuid4(),
+        run_id=uuid4(),
+        step_id="step_accepted",
+        tool_id="inventory.reserve",
+        tool_version="1.0",
+        arguments={"sku": "SKU-1"},
+        idempotency_key="9" * 64,
+        lease_token=lease_token,
+        execution_target_ref="api-inventory-v1",
+    )
+
+    await journal.attach_external_execution(
+        intent,
+        lease_token=lease_token,
+        external_execution_id="provider-execution-42",
+    )
+
+    assert persistence.steps[0]["status"] == "running"
+    assert persistence.calls[-1]["external_execution_id"] == "provider-execution-42"
+    assert persistence.steps[0]["output_snapshot"]["status"] == "accepted"
