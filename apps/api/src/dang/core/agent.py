@@ -7,6 +7,10 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 from uuid import UUID
 
+from dang.core.durable_recovery import DurableHarnessRecoveryHandler
+from dang.core.durable_resume import DurableHarnessResumeCoordinator
+from dang.core.durable_run import DurableRunCoordinator
+from dang.core.durable_step_journal import DurableStepJournal
 from dang.core.harness import (
     HarnessPolicy,
     HarnessSnapshot,
@@ -113,6 +117,10 @@ class AgentCore:
         harness_policy: HarnessPolicy | None = None,
         harness_observer: HarnessEventSink | None = None,
         harness_context_manager: HarnessContextManager | None = None,
+        durable_recovery_handler: DurableHarnessRecoveryHandler | None = None,
+        durable_run_coordinator: DurableRunCoordinator | None = None,
+        durable_step_journal: DurableStepJournal | None = None,
+        durable_resume_coordinator: DurableHarnessResumeCoordinator | None = None,
     ) -> None:
         if not 1 <= max_knowledge_hits <= 20:
             raise ValueError("Knowledge hit limit must be between 1 and 20")
@@ -135,6 +143,24 @@ class AgentCore:
             max_conversation_chars=16_000,
             max_total_chars=max_knowledge_context_chars + 16_000,
         )
+        durable_components = (
+            durable_recovery_handler,
+            durable_run_coordinator,
+            durable_step_journal,
+            durable_resume_coordinator,
+        )
+        if any(component is not None for component in durable_components) and not all(
+            component is not None for component in durable_components
+        ):
+            raise ValueError("Durable Harness dependencies must be injected together")
+        self._durable_recovery_handler = durable_recovery_handler
+        self._durable_run_coordinator = durable_run_coordinator
+        self._durable_step_journal = durable_step_journal
+        self._durable_resume_coordinator = durable_resume_coordinator
+
+    @property
+    def durable_harness_configured(self) -> bool:
+        return self._durable_recovery_handler is not None
 
     def _observe_harness(
         self,
