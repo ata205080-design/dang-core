@@ -19,7 +19,7 @@ from dang.tools.supabase_execution_persistence import (
     RunLease,
     RunLeaseOutcome,
 )
-from dang.tools.contracts import RiskLevel, ToolDefinition
+from dang.tools.contracts import ExecutionStatus, RiskLevel, ToolDefinition, ToolExecutionResult
 
 
 class RecoveryStoreFake:
@@ -149,6 +149,7 @@ def make_handler(store, observer):
         run_coordinator=run_coordinator,
         recovery_coordinator=recovery_coordinator,
         resume_coordinator=resume_coordinator,
+        persistence=store,
     ), resume_coordinator
 
 
@@ -297,3 +298,109 @@ async def test_recovery_handler_does_not_inspect_or_dispatch_when_lease_is_busy(
     assert result.lease is None
     assert observer.calls == []
     assert store.releases == []
+
+
+@pytest.mark.asyncio
+async def test_recovery_handler_resumes_when_checkpoint_and_completed_journal_match():
+    run_id, org_id, actor_id, request_id = uuid4(), uuid4(), uuid4(), uuid4()
+    store = RecoveryStoreFake(run_id=run_id)
+    observer = ObserverFake()
+    handler, resume = make_handler(store, observer)
+    plan = make_plan()
+    result = ToolExecutionResult(
+        request_id=request_id,
+        status=ExecutionStatus.SUCCEEDED,
+        result={"quantity": 5},
+    )
+    await store.record_run_step(
+        organization_id=org_id,
+        run_id=run_id,
+        step_index=0,
+        step_type="harness.tool_intent.v1",
+        status="succeeded",
+        input_snapshot={"step_id": "step_1", "tool_id": "inventory.read"},
+        output_snapshot={"status": "succeeded"},
+        tool_key="inventory.read",
+        idempotency_key="d" * 64,
+        lease_token=store.lease_token,
+    )
+    snapshot = HarnessSnapshot(
+        run_id=run_id,
+        organization_id=org_id,
+        actor_id=actor_id,
+        request_id=request_id,
+        state=HarnessState.RUNNING,
+        version=2,
+    )
+    await resume.save(
+        snapshot,
+        plan=plan,
+        completed_results=(("step_1", result),),
+        current_step_id="step_2",
+        lease_token=store.lease_token,
+    )
+
+    recovered = await handler.prepare(
+        organization_id=org_id,
+        actor_id=actor_id,
+        request_id=request_id,
+        user_request="Read stock",
+        language="en",
+        actor_role="manager",
+        current_tools=[make_tool()],
+    )
+
+    assert recovered.outcome == DurableRecoveryOutcome.RESUMABLE
+    assert recovered.restoration is not None
+    assert recovered.restoration.completed_results["step_1"].result == {"quantity": 5}
+
+
+@pytest.mark.asyncio
+async def test_recovery_handler_quarantines_successful_intent_missing_from_checkpoint():
+    run_id, org_id, actor_id, request_id = uuid4(), uuid4(), uuid4(), uuid4()
+    store = RecoveryStoreFake(run_id=run_id)
+    observer = ObserverFake()
+    handler, resume = make_handler(store, observer)
+    plan = make_plan()
+    snapshot = HarnessSnapshot(
+        run_id=run_id,
+        organization_id=org_id,
+        actor_id=actor_id,
+        request_id=request_id,
+        state=HarnessState.RUNNING,
+        version=2,
+    )
+    # Simulate the last committed checkpoint before the tool result was recorded.
+    await resume.save(
+        snapshot,
+        plan=plan,
+        completed_results=(),
+        current_step_id="step_1",
+        lease_token=store.lease_token,
+    )
+    await store.record_run_step(
+        organization_id=org_id,
+        run_id=run_id,
+        step_index=1,
+        step_type="harness.tool_intent.v1",
+        status="succeeded",
+        input_snapshot={"step_id": "step_1", "tool_id": "inventory.read"},
+        output_snapshot={"status": "succeeded"},
+        tool_key="inventory.read",
+        idempotency_key="e" * 64,
+        lease_token=store.lease_token,
+    )
+
+    recovered = await handler.prepare(
+        organization_id=org_id,
+        actor_id=actor_id,
+        request_id=request_id,
+        user_request="Read stock",
+        language="en",
+        actor_role="manager",
+        current_tools=[make_tool()],
+    )
+
+    assert recovered.outcome == DurableRecoveryOutcome.MANUAL_REVIEW
+    assert recovered.lease is None
+    assert len(store.releases) == 1
