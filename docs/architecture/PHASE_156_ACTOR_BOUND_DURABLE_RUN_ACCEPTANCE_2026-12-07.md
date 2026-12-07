@@ -3,7 +3,7 @@
 Date: 2026-12-07
 Branch: `feat/agent-harness-completion`
 Base: `feature/operation-ledger-outbox`
-Status: **IMPLEMENTED IN SOURCE — disposable CI verification pending; not production-enabled**
+Status: **IMPLEMENTED AND VERIFIED IN DISPOSABLE CI — not production-enabled**
 
 ## Purpose
 
@@ -30,6 +30,8 @@ The new forward-only source migration `20261207100000_dang_actor_bound_agent_run
 
 - Python adapter tests cover the RPC envelope, successful creation, replay, actor/fingerprint conflict handling, and local input validation.
 - Disposable PostgreSQL CI applies the migration and runs `supabase/tests/agent_run_acceptance.sql`, covering creation, same-identity replay, changed-fingerprint conflict, cross-actor conflict, suspended-member rejection, and privilege boundaries.
+- Confirmed successful GitHub Actions run: Python Quality `47774785445` (test + baseline-replay jobs both successful). The Python test step completed with the suite green; the actor-bound SQL migration and acceptance test steps both completed successfully.
+- Confirmed successful Squid Egress Proxy Runtime run: `47774785601`.
 - The migration is not applied to the live DANG Supabase project by this phase.
 
 ## Explicitly not yet complete
