@@ -26,6 +26,13 @@ from dang.tools.recovery import (
 from dang.tools.supabase_execution_persistence import RunLease
 
 
+class DurableHarnessAdmissionError(RuntimeError):
+    def __init__(self, outcome: "DurableRecoveryOutcome", reason: str) -> None:
+        self.outcome = outcome
+        self.reason = reason
+        super().__init__(reason)
+
+
 class DurableRecoveryOutcome(StrEnum):
     PLAN_REQUIRED = "plan_required"
     RESUMABLE = "resumable"
