@@ -5,7 +5,7 @@ Branch: `feature/operation-ledger-outbox`
 
 ## Objective
 
-Introduce a provider-neutral, versioned lifecycle contract for Agent runs without replacing or changing the existing AgentCore, Planner, Guardrails, ToolDispatcher, operation outbox, or n8n runtime.
+Introduce a provider-neutral, versioned lifecycle contract for Agent runs without replacing or changing the existing AgentCore, Planner, Guardrails, ToolDispatcher, operation outbox, or external integration provider runtime.
 
 ## Implemented
 
@@ -27,7 +27,7 @@ Added `tests/test_harness.py` with eight focused tests covering lifecycle transi
 
 - Existing `AgentCore.handle()` and its current synchronous multi-step behavior are unchanged.
 - Existing single-tool durable acceptance and operation-outbox worker are unchanged.
-- No n8n adapter, workflow, credential, or execution contract was changed.
+- No external integration provider adapter, workflow, credential, or execution contract was changed.
 - This phase provides in-memory typed contracts and pure transition/checkpoint functions only. It does not claim durable database persistence or production resume endpoints.
 - The next phases will add loop enforcement and the persistence/approval integration only after their contracts are reviewed.
 
@@ -41,7 +41,7 @@ Added `tests/test_harness.py` with eight focused tests covering lifecycle transi
 
 - No Supabase migration, schema, RLS, RPC, row, or storage mutation.
 - No canonical migration was reconstructed or applied.
-- No n8n workflow or credential was changed or activated.
+- No external integration provider workflow or credential was changed or activated.
 - No worker or scheduler was enabled.
 - No PR merge, deployment, or production release.
 - `main` was not modified.
