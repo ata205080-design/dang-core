@@ -95,7 +95,7 @@ class GuardrailEngine:
             if (
                 current_tool.version != step.tool.version
                 or current_tool.input_schema != step.tool.input_schema
-                or current_tool.workflow_id != step.tool.workflow_id
+                or current_tool.execution_target_ref != step.tool.execution_target_ref
             ):
                 raise GuardrailDenied("Tool definition changed after the plan was created")
 
