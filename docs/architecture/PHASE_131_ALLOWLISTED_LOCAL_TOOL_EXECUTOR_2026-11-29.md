@@ -35,7 +35,7 @@ Provide a safe local execution adapter without dynamic imports, shell execution,
 - This adapter is not yet wired into the default runtime. The existing `build_agent_core_runtime` supports explicit custom registry/executor injection, so a reviewed caller can inject a `ProviderRoutingExecutor` containing this adapter; no default local catalog or business tool has been registered or enabled.
 - It does not alter the registry or require schema changes.
 - No API or MCP adapter was added.
-- No migrations, Supabase data, secrets, n8n workflows, workers, schedulers, production settings, merge, or deployment were changed.
+- No migrations, Supabase data, secrets, external integration provider workflows, workers, schedulers, production settings, merge, or deployment were changed.
 - Source read-back was verified after each sequential write.
 - Automated tests are **not verified**. The previously observed GitHub Actions runner failures reported no job steps and runner ID 0. No local test run was performed.
 
@@ -44,4 +44,4 @@ Provide a safe local execution adapter without dynamic imports, shell execution,
 1. Run the new contract/local executor tests and full Python quality suite on a functioning runner.
 2. Add a reviewed, code-owned local tool catalog and inject it into runtime construction only after verifying runtime lifecycle and dependency wiring.
 3. Add API and MCP adapters using separately reviewed endpoint/credential allowlists and tenant/user scopes.
-4. Decouple database registry definitions from n8n after exact canonical migration recovery.
+4. Decouple database registry definitions from external integration provider after exact canonical migration recovery.
