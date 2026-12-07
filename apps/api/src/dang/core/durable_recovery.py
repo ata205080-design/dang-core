@@ -284,12 +284,10 @@ class DurableHarnessRecoveryHandler:
             return False
         journal_completed: set[str] = set()
         for step in steps:
-            if (
-                not isinstance(step, dict)
-                or step.get("step_type") != "harness.tool_intent.v1"
-                or step.get("status") != "succeeded"
-            ):
+            if not isinstance(step, dict) or step.get("step_type") != "harness.tool_intent.v1":
                 continue
+            if step.get("status") != "succeeded":
+                return False
             input_snapshot = step.get("input_snapshot")
             step_id = input_snapshot.get("step_id") if isinstance(input_snapshot, dict) else None
             if not isinstance(step_id, str) or not step_id or step_id in journal_completed:
