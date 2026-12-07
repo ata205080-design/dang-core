@@ -206,7 +206,7 @@ async def test_durable_replay_returns_saved_result_without_execution(durable_set
         "result": {"count": 8},
         "error_code": None,
         "message": None,
-        "workflow_execution_id": "exec-saved",
+        "external_execution_id": "exec-saved",
     }
     persistence = DurablePersistenceFake(
         outcome=ReservationOutcome.REPLAYED,
@@ -215,7 +215,7 @@ async def test_durable_replay_returns_saved_result_without_execution(durable_set
     context, dispatcher, request, executor = make_dispatcher(durable_setup, persistence)
     result = await dispatcher.dispatch(request, context)
     assert result.result == {"count": 8}
-    assert result.workflow_execution_id == "exec-saved"
+    assert result.external_execution_id == "exec-saved"
     assert executor.calls == 0
     assert persistence.completions == []
 
