@@ -101,7 +101,7 @@ This is a source-level correction only. Tests have been added but are not claime
 - The tracked execution/recovery migrations alter or reference agent_runs, but none creates the base table. The migration reconciliation note confirms that the seven canonical baseline SQL source bodies are missing from this repository; the live history contains names/versions, not original SQL bodies.
 - Consequently, no safe source-only adapter can infer the required agent_runs insert columns, defaults, status constraints, or request-id lifecycle from the available tracked source. Do not invent an insert, treat a request UUID as proof of a persisted run, or call checkpoint writes from AgentCore until the exact canonical contract is recovered.
 - The existing run-step and lease RPCs remain usable only for already-created runs. This leaves Phase 143 partially implemented: checkpoint storage and recovery loading exist, but foreground creation, lease ownership, and production plan reconstruction/resume are not integrated.
-- The n8n observer additionally now requires the returned execution ID to be an exact string match; a coercible numeric ID is rejected. Added a negative regression test. Source read-back is pending final verification and CI remains unverified.
+- The external integration provider observer additionally now requires the returned execution ID to be an exact string match; a coercible numeric ID is rejected. Added a negative regression test. Source read-back is pending final verification and CI remains unverified.
 
 - Baseline-source recovery search (2026-11-30): checked the repository default branch and all ten currently listed branches for the seven manifest migration filenames; none contains those SQL files. Queried GitHub commit history by each exact migration path; no prior commit was returned. This repository's visible branch/history set therefore does not provide an authoritative source to restore from. Continue to treat the missing baseline as a hard blocker; do not reconstruct from the live schema or from later migrations.
 
@@ -133,14 +133,14 @@ The feature migration sequence was inspected further. `20261126180000_dang_tool_
 
 ## CI migration-coverage correction — 2026-11-30
 
-A workflow audit found that `.github/workflows/python-quality.yml` applied `20261126230000_dang_run_step_recovery.sql` and then the run-lease migration, but omitted `20261126233000_dang_run_step_workflow_reference.sql`. That omitted migration adds `workflow_id` and replaces the run-step RPC signature used by the current recovery/checkpoint adapter. The Python Quality workflow now applies this migration in timestamp order between the run-step recovery and atomic run-lease migrations. The workflow file was read back after the branch write.
+A workflow audit found that `.github/workflows/python-quality.yml` applied `20261126230000_dang_run_step_recovery.sql` and then the run-lease migration, but omitted `20261126233000_dang_run_step_workflow_reference.sql`. That omitted migration adds `execution_target_ref` and replaces the run-step RPC signature used by the current recovery/checkpoint adapter. The Python Quality workflow now applies this migration in timestamp order between the run-step recovery and atomic run-lease migrations. The workflow file was read back after the branch write.
 
 The resulting commit's Python Quality run still completed as failure in approximately three seconds; GitHub returned `steps: null` and `logs_url: null`. A retry of the previous failed job also completed as failure without logs. Therefore this workflow edit is source-verified but its SQL replay and Python tests remain unverified. No production migration or database change was performed.
 
 
 ## Run-step lease takeover correction — 2026-11-30
 
-- The SQL integration test still called `record_agent_run_step` with the pre-`workflow_id` positional signature after the workflow-reference migration replaced that RPC signature. Updated every call in `supabase/tests/run_step_lease_fencing.sql` to pass the explicit nullable workflow ID.
+- The SQL integration test still called `record_agent_run_step` with the pre-`execution_target_ref` positional signature after the workflow-reference migration replaced that RPC signature. Updated every call in `supabase/tests/run_step_lease_fencing.sql` to pass the explicit nullable workflow ID.
 - The same test exposed a second contract defect: the workflow-reference RPC's upsert predicate required the incoming lease token to equal the row's previous lease token. That prevented a newly claimed, valid lease owner from taking over an unfinished step after the previous lease expired.
 - Added `20261130110000_dang_run_step_lease_takeover.sql` to remove that stale-token equality predicate. The incoming token is now validated by the database trigger against the currently active lease. A stale token still fails at the trigger; a current token can take over an unfinished step. Succeeded steps remain immutable through the existing upsert predicate.
 - Updated Python Quality CI to apply the additive migration after the run-step lease-fencing migration and before `run_step_lease_fencing.sql`.
