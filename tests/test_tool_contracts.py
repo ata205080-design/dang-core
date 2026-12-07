@@ -35,7 +35,7 @@ def _tool_definition(input_schema):
         description="Read inventory",
         allowed_roles={"operator"},
         risk_level=RiskLevel.LOW,
-        execution_target_ref="wf-inventory-read",
+        execution_target_ref="api.inventory.read",
         input_schema=input_schema,
     )
 
@@ -54,7 +54,7 @@ def test_tool_definition_requires_provider_neutral_target_reference():
         input_schema={"type": "object", "additionalProperties": False},
     )
 
-    assert definition.execution_target_ref == "wf-inventory-read"
+    assert definition.execution_target_ref == "api.inventory.read"
 
 
 def test_tool_definition_rejects_unknown_execution_provider():
@@ -68,7 +68,7 @@ def test_tool_definition_rejects_unknown_execution_provider():
             allowed_roles={"operator"},
             risk_level=RiskLevel.LOW,
             execution_provider="shell",
-            execution_target_ref="wf-inventory-read",
+            execution_target_ref="api.inventory.read",
             input_schema={"type": "object", "additionalProperties": False},
         )
 
@@ -141,7 +141,7 @@ def test_tool_definition_rejects_open_nested_output_schema():
             description="Read inventory",
             allowed_roles={"operator"},
             risk_level=RiskLevel.LOW,
-            execution_target_ref="wf-inventory-read",
+            execution_target_ref="api.inventory.read",
             input_schema={"type": "object", "additionalProperties": False},
             output_schema={
                 "type": "object",
