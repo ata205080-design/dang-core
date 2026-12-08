@@ -119,7 +119,7 @@ create or replace function public.reconcile_expired_agent_operations(
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $audit_reconcile$
 declare
     v_count integer;
 begin
@@ -161,27 +161,27 @@ begin
             'tool.dispatch.failed',
             'tool',
             coalesce(
-                case when u.payload #>> '{tool,tool_id}'
-                    ~ '^[A-Za-z0-9._:/@+-]{1,160}
+                case when length(u.payload #>> '{tool,tool_id}') between 1 and 160
+                          and (u.payload #>> '{tool,tool_id}') !~ '[^A-Za-z0-9._:/@+-]'
                     then u.payload #>> '{tool,tool_id}' end,
                 u.operation_type
             ),
             'failure',
-            case when u.payload ->> 'trace_id'
-                ~ '^[A-Za-z0-9._:/@+-]{1,160}
+            case when length(u.payload ->> 'trace_id') between 1 and 160
+                      and (u.payload ->> 'trace_id') !~ '[^A-Za-z0-9._:/@+-]'
                 then u.payload ->> 'trace_id' end,
             jsonb_build_object(
                 'tool_name', coalesce(
-                    case when u.payload #>> '{tool,tool_id}'
-                        ~ '^[A-Za-z0-9._:/@+-]{1,160}
+                    case when length(u.payload #>> '{tool,tool_id}') between 1 and 160
+                              and (u.payload #>> '{tool,tool_id}') !~ '[^A-Za-z0-9._:/@+-]'
                         then u.payload #>> '{tool,tool_id}' end,
                     u.operation_type
                 ),
                 'status', 'unknown_outcome',
                 'error_code', u.error_code
             ) || case
-                when u.payload ->> 'request_id'
-                    ~ '^[A-Za-z0-9._:/@+-]{1,160}
+                when length(u.payload ->> 'request_id') between 1 and 160
+                     and (u.payload ->> 'request_id') !~ '[^A-Za-z0-9._:/@+-]'
                 then jsonb_build_object('request_id', u.payload ->> 'request_id')
                 else '{}'::jsonb
             end
@@ -193,8 +193,7 @@ begin
 
     return v_count;
 end;
-$;
-
+$audit_reconcile$;
 revoke all on function public.reconcile_expired_agent_operations(integer)
     from public, anon, authenticated;
 grant execute on function public.reconcile_expired_agent_operations(integer)
