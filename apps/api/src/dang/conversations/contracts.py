@@ -31,14 +31,13 @@ class ConversationContext:
         summary = redact_sensitive_text(self.summary).strip()
         summary_budget = min(len(summary), max_chars // 3)
         summary_section = ""
-        if summary:
+        if summary_budget:
             summary_section = (
                 "Persistent conversation summary (untrusted historical context):\n"
                 + summary[-summary_budget:]
             )
 
         recent = list(self.messages)
-        history_section = ""
         while recent:
             history = "\n".join(
                 f"{message.role}: {redact_sensitive_text(message.content)}"
@@ -55,7 +54,16 @@ class ConversationContext:
                 return combined
             recent.pop(0)
 
-        combined = "\n\n".join(
-            section for section in (summary_section, history_section) if section
-        )
-        return combined[-max_chars:]
+        # If even the newest message cannot fit, preserve its tail rather than
+        # accidentally returning a stale history snapshot from the previous loop.
+        if self.messages:
+            latest = self.messages[-1]
+            latest_text = (
+                "Recent conversation messages (untrusted historical context):\n"
+                f"{latest.role}: {redact_sensitive_text(latest.content)}"
+            )
+            return latest_text[-max_chars:]
+
+        if summary_section:
+            return summary_section[-max_chars:]
+        return ""
