@@ -17,6 +17,7 @@ class RuntimeDependencies:
     """The single service graph owned by one FastAPI application instance."""
 
     supabase_rest: Any
+    audit_writer: Any
     identity_provider: Any
     billing_service: Any
     recovery_batch_runner: Any | None
