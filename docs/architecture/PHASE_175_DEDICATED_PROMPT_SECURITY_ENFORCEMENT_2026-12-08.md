@@ -36,11 +36,11 @@ The separate Android source archive was inspected read-only. The existing classi
 2. 'GeminiCapabilityResolver' now permits 'SECURITY_EVALUATION' only on 'gemini-3.5-flash-lite'; a main-model override is rejected.
 3. Android regression tests were updated to cover both restrictions.
 
-The hardened archive contains the same 350 original entries, with four source/test files changed. The Gradle unit-test run could not start because the wrapper attempted to download Gradle from 'services.gradle.org' and the environment could not resolve that host ('UnknownHostException'). No Android compile/test pass is claimed. The original uploaded archive remains unchanged.
+The hardened archive is available as `DANG_crystal_hero_ui_hardened.zip`. It contains the same 350 original entries, with four source/test files changed. The uploaded original archive was not overwritten. The Gradle unit-test run could not start because the wrapper distribution (Gradle 9.3.1) is not cached; even the offline attempt tried to reach 'services.gradle.org' and failed with 'UnknownHostException'. No Android compile/test pass is claimed. The original uploaded archive remains unchanged.
 
 ## Backend verification evidence
 
-Verified code commit: '4617adbd5ac28936e6e5f8e14e95cceb6e9124ad'
+Verified code commit: '4617adbd5ac28936cbee08258a00ae46e4bd39ed'
 
 - Full Python suite: **896 passed**, 2 warnings.
 - Focused operation tests: **63 passed**.
