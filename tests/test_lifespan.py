@@ -30,7 +30,7 @@ async def test_lifespan_starts_and_stops_both_schedulers():
         knowledge_scheduler=knowledge,
     ))
 
-    async async with app.router.lifespan_context(app):
+    async with app.router.lifespan_context(app):
         assert operation.running
         assert knowledge.running
 
