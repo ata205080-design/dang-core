@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
-from dang.billing.api import router as billing_router
+from dang.api.v1.router import router as v1_router
 from dang.billing.service import BillingService
 from dang.conversations.runtime_factory import build_conversation_memory_service
 from dang.conversations.service import ConversationMemoryService
@@ -223,10 +223,7 @@ def create_app(
     application.state.operation_scheduler = operation_scheduler
     application.state.conversation_store = conversation_store
     application.state.conversation_memory_service = conversation_memory_service
-    application.include_router(approval_router)
-    application.include_router(billing_router)
-    application.include_router(privacy_router)
-    application.include_router(knowledge_router)
+    application.include_router(v1_router)
 
     @application.post("/v1/agent/run", tags=["agent"])
     async def run_agent(
