@@ -42,6 +42,11 @@ from dang.core.loop_controller import (
 )
 from dang.core.responder import FinalResponseGenerator
 from dang.guardrails.engine import GuardrailDecision, GuardrailEngine
+from dang.guardrails.prompt_security import (
+    PromptSecurityBlocked,
+    PromptSecurityClassifier,
+    PromptSecurityUnavailable,
+)
 from dang.knowledge.contracts import KnowledgeSearchResult
 from dang.planner.bindings import (
     ArgumentBindingError,
@@ -126,6 +131,8 @@ class AgentCore:
         durable_run_coordinator: DurableRunCoordinator | None = None,
         durable_step_journal: DurableStepJournal | None = None,
         durable_resume_coordinator: DurableHarnessResumeCoordinator | None = None,
+        security_classifier: PromptSecurityClassifier | None = None,
+        require_security_classifier: bool = False,
     ) -> None:
         if not 1 <= max_knowledge_hits <= 20:
             raise ValueError("Knowledge hit limit must be between 1 and 20")
@@ -162,6 +169,8 @@ class AgentCore:
         self._durable_run_coordinator = durable_run_coordinator
         self._durable_step_journal = durable_step_journal
         self._durable_resume_coordinator = durable_resume_coordinator
+        self._security_classifier = security_classifier
+        self._require_security_classifier = require_security_classifier
 
     @property
     def durable_harness_configured(self) -> bool:
@@ -349,6 +358,93 @@ class AgentCore:
         trusted_context = context.model_copy(
             update={"permissions": effective_permissions}
         )
+
+        if self._security_classifier is None and self._require_security_classifier:
+            security_error = PromptSecurityUnavailable("SECURITY_CLASSIFIER_NOT_CONFIGURED")
+            failed, error_code = self._record_harness_error(
+                run_snapshot, context.trace_id, security_error
+            )
+            if durable_session is not None:
+                await durable_session.finish(status="failed", error_code=error_code)
+            raise security_error
+
+        if self._security_classifier is not None:
+            try:
+                with capture_model_usage() as security_usage:
+                    await self._security_classifier.assert_safe(
+                        text=user_request,
+                        language=language,
+                        data_classification=data_classification,
+                    )
+            except PromptSecurityBlocked as exc:
+                meter = security_usage.summary()
+                run_snapshot = record_trusted_usage(
+                    run_snapshot,
+                    LoopUsageDelta(
+                        model_calls=meter.model_calls,
+                        total_tokens=meter.total_tokens,
+                        estimated_cost_microusd=meter.estimated_cost_microusd,
+                        unmetered_model_calls=meter.unmetered_calls,
+                        unpriced_model_calls=meter.unpriced_calls,
+                    ),
+                    expected_version=run_snapshot.version,
+                )
+                run_snapshot = transition_run(
+                    run_snapshot,
+                    HarnessState.REJECTED,
+                    expected_version=run_snapshot.version,
+                    error_code="PROMPT_SECURITY_BLOCKED",
+                )
+                self._observe_harness(
+                    run_snapshot,
+                    context.trace_id,
+                    HarnessEventType.RUN_FAILED,
+                    status="rejected",
+                    error_code="PROMPT_SECURITY_BLOCKED",
+                )
+                if durable_session is not None:
+                    await durable_session.finish(
+                        status="blocked",
+                        error_code="PROMPT_SECURITY_BLOCKED",
+                    )
+                raise exc
+            except Exception as exc:
+                meter = security_usage.summary()
+                run_snapshot = record_trusted_usage(
+                    run_snapshot,
+                    LoopUsageDelta(
+                        model_calls=meter.model_calls,
+                        total_tokens=meter.total_tokens,
+                        estimated_cost_microusd=meter.estimated_cost_microusd,
+                        unmetered_model_calls=meter.unmetered_calls,
+                        unpriced_model_calls=meter.unpriced_calls,
+                    ),
+                    expected_version=run_snapshot.version,
+                )
+                _, error_code = self._record_harness_error(
+                    run_snapshot, context.trace_id, exc
+                )
+                if durable_session is not None:
+                    await durable_session.finish(
+                        status="failed",
+                        error_code=error_code,
+                    )
+                raise PromptSecurityUnavailable(
+                    "SECURITY_CLASSIFIER_UNAVAILABLE"
+                ) from exc
+            else:
+                meter = security_usage.summary()
+                run_snapshot = record_trusted_usage(
+                    run_snapshot,
+                    LoopUsageDelta(
+                        model_calls=meter.model_calls,
+                        total_tokens=meter.total_tokens,
+                        estimated_cost_microusd=meter.estimated_cost_microusd,
+                        unmetered_model_calls=meter.unmetered_calls,
+                        unpriced_model_calls=meter.unpriced_calls,
+                    ),
+                    expected_version=run_snapshot.version,
+                )
 
         knowledge_sources: tuple[KnowledgeSourceReference, ...] = ()
         if self._knowledge_search is not None:
