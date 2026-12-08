@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from uuid import uuid4
 
 import httpx
@@ -133,3 +134,18 @@ async def test_supabase_audit_insert_rejects_extra_fields_before_network():
 
     with pytest.raises(ValueError, match="fixed persistence contract"):
         await client.insert_audit_event(record)
+
+
+def test_audit_writer_migration_keeps_client_writes_disabled():
+    migration = (
+        Path(__file__).parents[1]
+        / "supabase"
+        / "migrations"
+        / "20261208110000_dang_audit_writer_boundary.sql"
+    ).read_text(encoding="utf-8").lower()
+
+    assert "revoke insert, update, delete on public.audit_events" in migration
+    assert "from public, anon, authenticated" in migration
+    assert "grant insert on public.audit_events to service_role" in migration
+    assert "grant update" not in migration
+    assert "grant delete" not in migration
