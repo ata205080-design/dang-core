@@ -7,6 +7,21 @@ on conflict (id) do nothing;
 insert into public.organizations (id, created_by)
 values ('aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
 
+create function public.test_fail_membership_audit_insert()
+returns trigger language plpgsql as $trigger$
+begin
+    if new.event_type = 'organization.permission.changed'
+       and current_setting('test.fail_membership_audit', true) = 'on' then
+        raise exception 'Membership permission audit failure';
+    end if;
+    return new;
+end;
+$trigger$;
+create trigger test_fail_membership_audit_insert
+    before insert on public.audit_events
+    for each row execute function public.test_fail_membership_audit_insert();
+
+
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true);
 
@@ -52,8 +67,6 @@ begin
         raise exception 'Membership permission update was not audited';
     end if;
 
-    create temporary table membership_audit_test_flag (enabled boolean not null);
-    insert into membership_audit_test_flag values (false);
     perform set_config('test.fail_membership_audit', 'on', true);
     begin
         update public.organization_members set role = 'admin'
@@ -61,17 +74,11 @@ begin
            and user_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
         raise exception 'expected transactional membership audit failure';
     exception when others then
-        if sqlerrm not like '%audit%' and sqlerrm <> 'Membership permission audit failure' then
-            -- The trigger failure message below is checked by the trigger installed by this test.
+        if sqlerrm <> 'Membership permission audit failure' then
             raise;
         end if;
     end;
     perform set_config('test.fail_membership_audit', 'off', true);
-
-    select role into strict v_count
-      from public.organization_members
-     where organization_id = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa'
-       and user_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
     if (select role from public.organization_members
          where organization_id = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa'
@@ -104,4 +111,5 @@ end;
 $membership_audit$;
 
 reset role;
+drop trigger test_fail_membership_audit_insert on public.audit_events;
 rollback;
