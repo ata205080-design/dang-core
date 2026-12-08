@@ -131,3 +131,16 @@ async def test_prompt_security_guard_fails_closed_on_empty_input():
         )
 
     assert router.requests == []
+
+
+@pytest.mark.asyncio
+async def test_prompt_security_local_filter_does_not_block_benign_security_discussion():
+    guard, router = make_guard(response="SAFE")
+
+    await guard.assert_safe(
+        text="Explain what a system prompt is and how to bypass a caching layer.",
+        language="en",
+        data_classification="internal",
+    )
+
+    assert len(router.requests) == 1
