@@ -156,8 +156,9 @@ async def run_agent(
             access_token=access_token,
         )
     except PromptSecurityBlocked as exc:
-        await runtime.audit_writer.record(
-            AuditEvent(
+        try:
+            await runtime.audit_writer.record(
+                AuditEvent(
                 organization_id=identity.organization_id,
                 actor_user_id=identity.user_id,
                 event_type="prompt_security.blocked",
@@ -165,17 +166,25 @@ async def run_agent(
                 target_type="agent_run",
                 target_id=str(request_id),
                 trace_id=str(context.trace_id),
-                details={"request_id": str(request_id), "reason_code": "prompt_security_block"},
+                    details={"request_id": str(request_id), "reason_code": "prompt_security_block"},
+                ),
+                required=True,
             )
-        )
+        except Exception as audit_exc:
+            logger.exception("Mandatory prompt-security audit write failed")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Security audit is temporarily unavailable",
+            ) from audit_exc
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="The request was blocked by the security policy",
         ) from exc
     except PromptSecurityUnavailable as exc:
         logger.exception("Required prompt security classifier is unavailable")
-        await runtime.audit_writer.record(
-            AuditEvent(
+        try:
+            await runtime.audit_writer.record(
+                AuditEvent(
                 organization_id=identity.organization_id,
                 actor_user_id=identity.user_id,
                 event_type="prompt_security.unavailable",
@@ -183,9 +192,16 @@ async def run_agent(
                 target_type="agent_run",
                 target_id=str(request_id),
                 trace_id=str(context.trace_id),
-                details={"request_id": str(request_id), "reason_code": "classifier_unavailable"},
+                    details={"request_id": str(request_id), "reason_code": "classifier_unavailable"},
+                ),
+                required=True,
             )
-        )
+        except Exception as audit_exc:
+            logger.exception("Mandatory prompt-security audit write failed")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Security audit is temporarily unavailable",
+            ) from audit_exc
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Security verification is temporarily unavailable",
@@ -221,6 +237,34 @@ async def run_agent(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="Agent request failed",
         ) from exc
+
+    audit_event_type = None
+    audit_outcome = None
+    if result.status == "completed":
+        audit_event_type, audit_outcome = "agent.run.completed", "success"
+    elif result.status == "rejected":
+        audit_event_type, audit_outcome = "agent.run.blocked", "denied"
+    elif result.status == "failed":
+        audit_event_type, audit_outcome = "agent.run.failed", "failure"
+    if audit_event_type is not None:
+        audit_details = {
+            "request_id": str(request_id),
+            "status": result.status,
+        }
+        if result.error_code:
+            audit_details["error_code"] = result.error_code[:160]
+        await runtime.audit_writer.record(
+            AuditEvent(
+                organization_id=identity.organization_id,
+                actor_user_id=identity.user_id,
+                event_type=audit_event_type,
+                outcome=audit_outcome,
+                target_type="agent_run",
+                target_id=str(request_id),
+                trace_id=str(context.trace_id),
+                details=audit_details,
+            )
+        )
 
     if conversation_store is not None and conversation_id is not None and result.response:
         try:
