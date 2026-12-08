@@ -11,6 +11,7 @@ from dang.api.v1.contracts import AgentRunBody
 from dang.core.dependencies import get_runtime
 from dang.conversations.store import ConversationAccessError, ConversationIdempotencyConflict
 from dang.core.durable_recovery import DurableHarnessAdmissionError, DurableRecoveryOutcome
+from dang.guardrails.prompt_security import PromptSecurityBlocked, PromptSecurityUnavailable
 from dang.integrations.supabase_identity import (
     AuthenticatedOrganizationUser,
     IdentityAuthenticationError,
@@ -153,6 +154,17 @@ async def run_agent(
             conversation_context=conversation_context,
             access_token=access_token,
         )
+    except PromptSecurityBlocked as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="The request was blocked by the security policy",
+        ) from exc
+    except PromptSecurityUnavailable as exc:
+        logger.exception("Required prompt security classifier is unavailable")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Security verification is temporarily unavailable",
+        ) from exc
     except DurableHarnessAdmissionError as exc:
         if exc.outcome == DurableRecoveryOutcome.WAITING:
             response_status = status.HTTP_202_ACCEPTED
