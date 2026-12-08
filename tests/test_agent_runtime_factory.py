@@ -460,6 +460,24 @@ def test_security_classifier_factory_uses_dedicated_gemini_flash_lite_without_fa
     assert classifier._routing_policy.allow_fallback is False
 
 
+def test_security_classifier_uses_its_own_pricing_metadata(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv("DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K", "100")
+    monkeypatch.setenv("DANG_LLM_GEMINI_OUTPUT_COST_MICROUSD_PER_1K", "200")
+
+    classifier = build_security_classifier_from_environment()
+    capabilities = classifier._model_router._providers["gemini_security"].capabilities
+    assert capabilities.input_cost_microusd_per_1k_tokens is None
+    assert capabilities.output_cost_microusd_per_1k_tokens is None
+
+    monkeypatch.setenv("DANG_LLM_GEMINI_SECURITY_INPUT_COST_MICROUSD_PER_1K", "11")
+    monkeypatch.setenv("DANG_LLM_GEMINI_SECURITY_OUTPUT_COST_MICROUSD_PER_1K", "22")
+    classifier = build_security_classifier_from_environment()
+    capabilities = classifier._model_router._providers["gemini_security"].capabilities
+    assert capabilities.input_cost_microusd_per_1k_tokens == 11
+    assert capabilities.output_cost_microusd_per_1k_tokens == 22
+
+
 def test_security_classifier_factory_rejects_any_non_dedicated_model(monkeypatch):
     configure_gemini(monkeypatch)
     monkeypatch.setenv("DANG_LLM_GEMINI_SECURITY_MODEL", "gemini-3.8-flash")
