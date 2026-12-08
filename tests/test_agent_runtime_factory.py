@@ -384,3 +384,64 @@ def test_model_router_factory_rejects_unbounded_provider_pricing(monkeypatch):
     monkeypatch.setenv("DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K", "9999999999999999")
     with pytest.raises(RuntimeError, match="between 0 and"):
         build_model_router_from_environment()
+
+def test_durable_harness_runtime_is_disabled_by_default(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.delenv("DANG_DURABLE_HARNESS_ENABLED", raising=False)
+
+    runtime = build_agent_core_runtime(
+        supabase_client=object(),
+        knowledge_runtime=KnowledgeRuntimeFake(),
+    )
+
+    assert runtime.durable_harness_configured is False
+
+
+def test_durable_harness_runtime_wires_all_dependencies_only_when_enabled(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv("DANG_DURABLE_HARNESS_ENABLED", "true")
+    monkeypatch.setenv("DANG_DURABLE_HARNESS_WORKER_ID", "test-agent-worker")
+    monkeypatch.setenv("DANG_DURABLE_HARNESS_LEASE_SECONDS", "90")
+
+    runtime = build_agent_core_runtime(
+        supabase_client=object(),
+        knowledge_runtime=KnowledgeRuntimeFake(),
+    )
+
+    from dang.core.durable_recovery import DurableHarnessRecoveryHandler
+    from dang.core.durable_resume import DurableHarnessResumeCoordinator
+    from dang.core.durable_run import DurableRunCoordinator
+    from dang.core.durable_step_journal import DurableStepJournal
+
+    assert runtime.durable_harness_configured is True
+    assert isinstance(runtime._durable_recovery_handler, DurableHarnessRecoveryHandler)
+    assert isinstance(runtime._durable_run_coordinator, DurableRunCoordinator)
+    assert isinstance(runtime._durable_step_journal, DurableStepJournal)
+    assert isinstance(runtime._durable_resume_coordinator, DurableHarnessResumeCoordinator)
+    assert runtime._durable_run_coordinator._worker_id == "test-agent-worker"
+    assert runtime._durable_run_coordinator._lease_seconds == 90
+
+
+@pytest.mark.parametrize("value", ["", "worker-" + "x" * 130])
+def test_durable_harness_runtime_rejects_invalid_worker_identity(monkeypatch, value):
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv("DANG_DURABLE_HARNESS_ENABLED", "true")
+    monkeypatch.setenv("DANG_DURABLE_HARNESS_WORKER_ID", value)
+
+    with pytest.raises(RuntimeError, match="DANG_DURABLE_HARNESS_WORKER_ID"):
+        build_agent_core_runtime(
+            supabase_client=object(),
+            knowledge_runtime=KnowledgeRuntimeFake(),
+        )
+
+
+def test_durable_harness_runtime_rejects_invalid_lease_duration(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv("DANG_DURABLE_HARNESS_ENABLED", "true")
+    monkeypatch.setenv("DANG_DURABLE_HARNESS_LEASE_SECONDS", "10")
+
+    with pytest.raises(RuntimeError, match="between 15 and 300"):
+        build_agent_core_runtime(
+            supabase_client=object(),
+            knowledge_runtime=KnowledgeRuntimeFake(),
+        )
