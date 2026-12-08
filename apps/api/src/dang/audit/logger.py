@@ -24,8 +24,8 @@ class AuditEventWriter:
         self._repository = repository
 
     async def record(self, event: AuditEvent, *, required: bool = False) -> bool:
-        record = event.to_record()
         try:
+            record = event.to_record()
             await self._repository.insert_audit_event(record)
         except Exception:
             if required:
