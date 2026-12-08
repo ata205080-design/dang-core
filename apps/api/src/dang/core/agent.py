@@ -360,6 +360,13 @@ class AgentCore:
             update={"permissions": effective_permissions}
         )
 
+        if run_snapshot.state not in TERMINAL_STATES and run_snapshot.state != HarnessState.RUNNING:
+            run_snapshot = transition_run(
+                run_snapshot,
+                HarnessState.RUNNING,
+                expected_version=run_snapshot.version,
+            )
+
         if run_snapshot.state not in TERMINAL_STATES and self._security_classifier is None and self._require_security_classifier:
             security_error = PromptSecurityUnavailable("SECURITY_CLASSIFIER_NOT_CONFIGURED")
             failed, error_code = self._record_harness_error(
