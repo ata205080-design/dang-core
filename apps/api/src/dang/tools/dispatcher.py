@@ -370,9 +370,11 @@ class ToolDispatcher:
         self,
         request: ToolExecutionRequest,
         context: TrustedExecutionContext,
+        *,
+        audit: bool = True,
     ) -> ToolExecutionResult:
-        """Dispatch a tool and append bounded, best-effort accountability metadata."""
-        if self._audit_writer is None:
+        """Dispatch a tool and optionally append bounded accountability metadata."""
+        if self._audit_writer is None or not audit:
             return await self._dispatch(request, context)
 
         try:
@@ -388,12 +390,18 @@ class ToolDispatcher:
             )
             raise
 
+        if result.status == ExecutionStatus.AWAITING_APPROVAL:
+            # Approval creation is already audited transactionally by its SQL RPC.
+            return result
+        if result.status == ExecutionStatus.ACCEPTED:
+            # Acceptance is not evidence that an external side effect completed.
+            return result
         if result.status == ExecutionStatus.REJECTED:
             event_type, outcome = "tool.dispatch.denied", "denied"
-        elif result.status == ExecutionStatus.FAILED:
-            event_type, outcome = "tool.dispatch.failed", "failure"
-        else:
+        elif result.status == ExecutionStatus.SUCCEEDED:
             event_type, outcome = "tool.dispatch.completed", "success"
+        else:
+            event_type, outcome = "tool.dispatch.failed", "failure"
 
         await self._record_dispatch_audit(
             request=request,

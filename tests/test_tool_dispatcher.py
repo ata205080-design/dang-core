@@ -535,3 +535,29 @@ async def test_dispatch_writes_denied_audit_event_without_arguments(setup):
     assert event.details["error_code"] == "POLICY_DENIED"
     assert "arguments" not in event.details
     assert required is False
+
+
+
+@pytest.mark.asyncio
+async def test_dispatch_does_not_audit_awaiting_approval_as_completed(setup):
+    context, dispatcher, request, _ = setup
+    audit_writer = AuditWriterFake()
+    dispatcher._audit_writer = audit_writer
+    tool = ToolDefinition(
+        tool_id="inventory.read",
+        version="1.0.0",
+        description="Read inventory",
+        organization_id=context.organization_id,
+        allowed_roles={"operator"},
+        risk_level=RiskLevel.MEDIUM,
+        approval_required=True,
+        execution_target_ref="local.inventory.read",
+        input_schema={"type": "object", "additionalProperties": False},
+    )
+    dispatcher._registry = InMemoryToolRegistry([tool])
+    dispatcher._execution_persistence = None
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.AWAITING_APPROVAL
+    assert audit_writer.events == []

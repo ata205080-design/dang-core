@@ -214,7 +214,7 @@ class SupabaseToolOperationHandler:
             )
 
         try:
-            result: ToolExecutionResult = await self._dispatcher.dispatch(request, context)
+            result: ToolExecutionResult = await self._dispatcher.dispatch(request, context, audit=False)
         except Exception:  # noqa: BLE001
             # Dispatch may have crossed the external side-effect boundary. Without
             # a definitive result, quarantine rather than blindly execute again.
