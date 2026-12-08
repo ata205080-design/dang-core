@@ -14,6 +14,7 @@ ALLOWED_EVENT_TYPES = frozenset(
         "agent.run.completed",
         "agent.run.failed",
         "agent.run.blocked",
+        "agent.run.awaiting_approval",
         "prompt_security.blocked",
         "prompt_security.unavailable",
         "tool.dispatch.completed",
