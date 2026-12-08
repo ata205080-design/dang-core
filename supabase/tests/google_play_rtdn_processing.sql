@@ -116,6 +116,15 @@ begin
         raise exception 'Expected two distinct RTDN state events, got %', v_event_count;
     end if;
 
+end;
+$rtdn$;
+
+reset role;
+
+do $rtdn_audit$
+declare
+    v_event_count integer;
+begin
     select count(*) into v_event_count
       from public.audit_events
      where organization_id = '66666666-6666-4666-8666-666666666666'
@@ -126,7 +135,6 @@ begin
         raise exception 'Expected exactly two non-replayed RTDN audit events, got %', v_event_count;
     end if;
 end;
-$rtdn$;
+$rtdn_audit$;
 
-reset role;
 rollback;
