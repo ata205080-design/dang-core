@@ -144,8 +144,9 @@ def test_audit_writer_migration_keeps_client_writes_disabled():
         / "20261208110000_dang_audit_writer_boundary.sql"
     ).read_text(encoding="utf-8").lower()
 
-    assert "revoke insert, update, delete on public.audit_events" in migration
+    assert "revoke insert, update, delete, truncate on public.audit_events" in migration
     assert "from public, anon, authenticated" in migration
     assert "grant insert on public.audit_events to service_role" in migration
     assert "grant update" not in migration
     assert "grant delete" not in migration
+    assert "from public, anon, authenticated, service_role" in migration
