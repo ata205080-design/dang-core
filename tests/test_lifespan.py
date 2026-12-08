@@ -22,7 +22,7 @@ class SchedulerFake:
         self.running = False
 
 
-def test_lifespan_starts_and_stops_both_schedulers():
+async def test_lifespan_starts_and_stops_both_schedulers():
     operation = SchedulerFake()
     knowledge = SchedulerFake()
     app = FastAPI(lifespan=build_lifespan(
@@ -30,7 +30,7 @@ def test_lifespan_starts_and_stops_both_schedulers():
         knowledge_scheduler=knowledge,
     ))
 
-    with app.router.lifespan_context(app):
+    async with app.router.lifespan_context(app):
         assert operation.running
         assert knowledge.running
 
@@ -40,7 +40,7 @@ def test_lifespan_starts_and_stops_both_schedulers():
     assert knowledge.stopped == 1
 
 
-def test_lifespan_does_not_stop_scheduler_that_failed_to_start():
+async def test_lifespan_does_not_stop_scheduler_that_failed_to_start():
     operation = SchedulerFake()
     knowledge = SchedulerFake(fail_start=True)
     app = FastAPI(lifespan=build_lifespan(
@@ -59,12 +59,12 @@ def test_lifespan_does_not_stop_scheduler_that_failed_to_start():
     assert knowledge.stopped == 0
 
 
-def test_lifespan_supports_no_optional_schedulers():
+async def test_lifespan_supports_no_optional_schedulers():
     app = FastAPI(lifespan=build_lifespan())
     with app.router.lifespan_context(app):
         assert app
 
-def test_lifespan_stops_operation_scheduler_even_if_knowledge_shutdown_fails():
+async def test_lifespan_stops_operation_scheduler_even_if_knowledge_shutdown_fails():
     operation = SchedulerFake()
     knowledge = SchedulerFake()
     original_shutdown = knowledge.shutdown
