@@ -30,13 +30,13 @@ This audit checks the implementation already present in the repository against `
 | Knowledge / RAG | `dang.knowledge` modules for API, ingestion, extraction, OCR, embeddings, retrieval, reranking, queue, workers, evaluation and persistence | Broad implementation exists; map naming differs. |
 | Conversation memory | `dang.conversations` contracts, store, service, summarizer, redaction and runtime factory | Existing implementation; no separate `memory/` package. |
 | Tools and MCP | `dang.tools` registry, dispatcher, policy, adapters, MCP adapter, approval, idempotency and execution persistence | Existing implementation. |
-| Operations | `dang.tools.operation_ledger`, `operation_worker`, `operation_scheduler`, operation routes in `dang.app`, and SQL migrations | Existing implementation, but not yet extracted to a dedicated `operations/` package. |
+| Operations | `dang.tools.operation_ledger`, `operation_worker`, `operation_scheduler`, `dang.api.v1.operations`, and SQL migrations | Existing implementation; routes are in a dedicated API module and are included by the single FastAPI composition root. |
 | Billing | `dang.billing` service, API, contracts, Google Play and RTDN | Existing implementation. |
 | Privacy and deletion | `dang.privacy` API, queue, worker, runner, finalizer, adapters and manifest | Existing implementation. |
 | Database access | `dang.integrations.supabase_rest`, domain repositories and `supabase/migrations` | Existing implementation; no single `db/repositories/` package. |
 | Workers | Knowledge worker entrypoint, privacy worker and operation worker | Domain workers exist; no unified root `worker/main.py`. |
 | Egress and deployment | `deploy/egress-proxy`, workflow checks and deployment documentation | Proxy implementation exists; `infra/cloud/render` and root `render.yaml` are not present in the inspected tree. |
-| API v1 composition | `dang.api.v1.router` currently includes approval, billing, privacy, knowledge and health routers | Partial composition; Agent and Operations endpoints still live in `dang.app`. |
+| API v1 composition | `dang.api.v1.router` includes approval, billing (including Google Play RTDN), privacy, knowledge and health; `dang.api.v1.agent` and `dang.api.v1.operations` are separately included by `dang.app.create_app` | All public routers are attached to the same FastAPI application and shared `RuntimeDependencies`; Agent and Operations handlers are not defined in `dang.app`. Consolidating the two routers into the v1 aggregator is optional structural cleanup, not a missing capability. |
 | Dedicated audit package | No `dang.audit/` package was found in the inspected tree | Structural gap; audit-event behavior and persistence need a separate source-level review before concluding functionality is absent. |
 | Dedicated workflows package | No `dang.workflows/` package was found in the inspected tree | Structural gap; do not assume operation outbox is a full workflow engine. |
 | API chat/voice/handoff/integration routers | No separate map-named router files were found | Structural/API gap to evaluate against existing product contracts; do not create placeholders or silently change scope. |
@@ -55,7 +55,7 @@ This audit checks the implementation already present in the repository against `
 ## Next audit/fix order
 
 1. Complete the latest CI run and fix any remaining test or lint failures.
-2. Build a route inventory (path, method, auth dependency, tenant scope, handler owner) before extracting Agent and Operations endpoints.
+2. Keep the route inventory current (path, method, auth dependency, tenant scope, handler owner); if desired, consolidate the existing Agent and Operations routers into the v1 aggregator without changing route contracts.
 3. Trace and test shared Identity/tenant/permission enforcement across all existing domain routers.
 4. Review the existing GuardrailEngine and AgentCore integration end-to-end; retain the dedicated security classifier and existing Android voice client contract.
 5. Review Knowledge, conversation memory, tools/MCP, operations, billing, privacy/deletion and egress as separate capability groups, with tests and SQL/RLS evidence.
