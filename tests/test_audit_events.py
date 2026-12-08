@@ -212,13 +212,14 @@ def test_approval_request_creation_writes_audit_only_for_new_pending_request():
         Path(__file__).parents[1]
         / "supabase"
         / "migrations"
-        / "20261126183000_dang_approval_request_creation.sql"
+        / "20261126210000_dang_private_approval_execution_payloads.sql"
     ).read_text(encoding="utf-8").lower()
 
-    assert "'approval.requested'" in migration
     assert "v_created := found" in migration
-    assert "if not v_created then" in migration
+    assert "if v_created then" in migration
+    assert "'approval.requested'" in migration
     assert "insert into public.audit_events" in migration
-    assert "jsonb_build_object(" in migration
+    assert "insert into public.approval_execution_payloads" in migration
+    assert "do nothing" in migration
     assert "set search_path = ''" in migration
 

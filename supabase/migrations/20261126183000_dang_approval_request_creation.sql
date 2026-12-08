@@ -1,4 +1,4 @@
--- Durable creation of approval requests with transactional audit coverage.
+-- Durable creation of approval requests.
 -- This migration is source-only until explicitly approved and applied.
 
 begin;
@@ -28,7 +28,6 @@ set search_path = ''
 as $$
 declare
     v_approval_id uuid;
-    v_created boolean := false;
 begin
     if p_payload_fingerprint !~ '^[a-f0-9]{64}$' then
         raise exception 'Invalid payload fingerprint';
@@ -63,38 +62,8 @@ begin
         tool_version,
         payload_fingerprint
     ) where status = 'pending'
-    do nothing
+    do update set updated_at = now()
     returning id into v_approval_id;
-
-    v_created := found;
-
-    if not v_created then
-        update public.approval_requests
-           set updated_at = now()
-         where organization_id = p_organization_id
-           and request_id = p_request_id
-           and tool_key = p_tool_key
-           and tool_version = p_tool_version
-           and payload_fingerprint = p_payload_fingerprint
-           and status = 'pending'
-        returning id into v_approval_id;
-
-        if v_approval_id is null then
-            raise exception 'Approval request conflict could not be resolved';
-        end if;
-    else
-        insert into public.audit_events (
-            organization_id, actor_user_id, event_type, target_type, target_id,
-            outcome, details
-        ) values (
-            p_organization_id, p_requester_id, 'approval.requested',
-            'approval', v_approval_id::text, 'success',
-            jsonb_build_object(
-                'approval_id', v_approval_id::text,
-                'status', 'pending'
-            )
-        );
-    end if;
 
     return v_approval_id;
 end;

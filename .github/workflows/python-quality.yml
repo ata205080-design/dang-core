@@ -66,8 +66,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126180000_dang_tool_execution_persistence.sql
       - name: Apply append-only audit writer boundary
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261208110000_dang_audit_writer_boundary.sql
-      - name: Apply idempotent approval request creation and audit
+      - name: Apply approval request creation migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126183000_dang_approval_request_creation.sql
+      - name: Apply approval execution snapshot and transactional audit migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126210000_dang_private_approval_execution_payloads.sql
       - name: Test transactional approval request audit, idempotency, and rollback
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/approval_request_audit.sql
       - name: Apply transactional operation ledger and outbox migration
