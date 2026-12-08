@@ -223,3 +223,23 @@ def test_approval_request_creation_writes_audit_only_for_new_pending_request():
     assert "do nothing" in migration
     assert "set search_path = ''" in migration
 
+
+
+def test_audit_event_accepts_bounded_membership_role_transition_metadata():
+    event = make_event(
+        event_type="organization.permission.changed",
+        target_type="user",
+        target_id=str(uuid4()),
+        details={
+            "previous_role": "viewer",
+            "new_role": "operator",
+            "status": "active",
+            "source": "database_trigger",
+        },
+    )
+
+    record = event.to_record()
+
+    assert record["event_type"] == "organization.permission.changed"
+    assert record["details"]["previous_role"] == "viewer"
+    assert record["details"]["new_role"] == "operator"

@@ -51,6 +51,8 @@ ALLOWED_DETAIL_KEYS = frozenset(
         "idempotency_key_hash",
         "source",
         "reason_code",
+        "previous_role",
+        "new_role",
     }
 )
 _SAFE_VALUE = re.compile(r"^[A-Za-z0-9._:/@+-]{1,160}$")
