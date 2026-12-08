@@ -263,10 +263,16 @@ def restore_resume_envelope(
             if not isinstance(raw, dict) or set(raw) != expected_step_fields:
                 raise ResumeContractError("RESUME_PLAN_STEP_INVALID")
             step_id = raw["step_id"]
+            kind = raw["kind"]
+            valid_tool_step_id = (
+                isinstance(step_id, str)
+                and re.fullmatch(r"step_[1-9][0-9]*", step_id) is not None
+            )
+            valid_response_step_id = kind == "respond" and step_id == "respond"
             if (
                 not isinstance(step_id, str)
                 or len(step_id) > 32
-                or re.fullmatch(r"step_[1-9][0-9]*", step_id) is None
+                or not (valid_tool_step_id or valid_response_step_id)
             ):
                 raise ResumeContractError("RESUME_PLAN_STEP_ID_INVALID")
             if step_id in seen_ids:
@@ -298,7 +304,6 @@ def restore_resume_envelope(
                 raise ResumeContractError("RESUME_PLAN_APPROVAL_FLAG_INVALID")
             if not isinstance(raw["bindings"], list) or len(raw["bindings"]) > 20:
                 raise ResumeContractError("RESUME_PLAN_BINDINGS_INVALID")
-            kind = raw["kind"]
             tool = None
             if kind == "tool":
                 if (
