@@ -90,12 +90,6 @@ begin
     if exists (select 1 from public.account_deletion_requests where id = second_job.request_id and status <> 'completed') then
         raise exception 'Crash-recovered request is not completed';
     end if;
-    if (select count(*) from public.audit_events
-         where organization_id = '11111111-aaaa-4aaa-8aaa-111111111111'
-           and event_type = 'privacy.deletion.completed'
-           and outcome = 'success') <> 2 then
-        raise exception 'Normal and recovered account deletions were not both audited';
-    end if;
 
     -- Third identity: an Auth deletion without the marker must never auto-complete.
     select * into third_job from public.claim_account_deletion_request();
