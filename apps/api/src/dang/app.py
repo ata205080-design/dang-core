@@ -162,7 +162,6 @@ def create_app(
         redoc_url=None,
         lifespan=build_lifespan(
             operation_scheduler=operation_scheduler,
-        operation_worker_webhook_key=operation_worker_key,
             knowledge_scheduler=knowledge_scheduler,
         ),
     )
