@@ -10,6 +10,7 @@ from fastapi import FastAPI, Header, HTTPException
 from dang.api.v1.agent import router as agent_router
 from dang.api.v1.operations import router as operations_router
 from dang.api.v1.router import router as v1_router
+from dang.audit.logger import AuditEventWriter
 from dang.billing.service import BillingService
 from dang.conversations.runtime_factory import build_conversation_memory_service
 from dang.conversations.service import ConversationMemoryService
@@ -166,8 +167,10 @@ def create_app(
         ),
     )
     billing_service = BillingService(supabase_client)
+    audit_writer = AuditEventWriter(supabase_client)
     runtime = RuntimeDependencies(
         supabase_rest=supabase_client,
+        audit_writer=audit_writer,
         identity_provider=identity_provider,
         billing_service=billing_service,
         recovery_batch_runner=recovery_batch_runner,
@@ -186,6 +189,7 @@ def create_app(
     # Preserve the established state attributes for existing domain routers and
     # integrations while new routers resolve the same instances via get_runtime.
     application.state.supabase_rest = runtime.supabase_rest
+    application.state.audit_writer = runtime.audit_writer
     application.state.identity_provider = runtime.identity_provider
     application.state.billing_service = runtime.billing_service
     application.state.recovery_batch_runner = runtime.recovery_batch_runner
