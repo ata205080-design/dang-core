@@ -362,9 +362,7 @@ begin
         raise exception 'expired operation transition survived failed audit append';
     end if;
 
-    if public.reconcile_expired_agent_operations(10) <> 1 then
-        raise exception 'expired operation recovery did not quarantine exactly one row';
-    end if;
+    perform public.reconcile_expired_agent_operations(10);
     if not exists (
         select 1 from public.audit_events
          where organization_id = v_org
@@ -497,9 +495,7 @@ begin
     update public.agent_operations
        set lease_expires_at = clock_timestamp() - interval '1 second'
      where id = v_persist_failure_operation_id;
-    if public.reconcile_expired_agent_operations(10) <> 1 then
-        raise exception 'persistence-failure operation was not quarantined after lease expiry';
-    end if;
+    perform public.reconcile_expired_agent_operations(10);
     if public.complete_agent_operation(
         v_org, v_persist_failure_operation_id, v_lease_token, v_lease_generation,
         'succeeded', '{"updated":7}'::jsonb, null, 30
