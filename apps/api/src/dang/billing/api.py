@@ -24,6 +24,7 @@ from dang.billing.google_play_service import (
     GooglePlaySubscriptionService,
     GooglePlaySubscriptionUnavailableError,
 )
+from dang.core.dependencies import get_runtime
 from dang.billing.service import (
     BillingAccessError,
     BillingConflictError,
@@ -66,7 +67,7 @@ class GooglePlayPurchaseBody(BaseModel):
 
 
 def get_billing_service(request: Request) -> BillingService:
-    service = getattr(request.app.state, "billing_service", None)
+    service = get_runtime(request).billing_service
     if not isinstance(service, BillingService):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -82,7 +83,7 @@ def get_google_play_subscription_service(request: Request) -> GooglePlaySubscrip
 
     package_name = os.getenv("GOOGLE_PLAY_PACKAGE_NAME", "").strip()
     service_account_json = os.getenv("GOOGLE_PLAY_SERVICE_ACCOUNT_JSON", "")
-    supabase_client = getattr(request.app.state, "supabase_rest", None)
+    supabase_client = get_runtime(request).supabase_rest
     if not package_name or not service_account_json or supabase_client is None:
         return None
 
@@ -114,7 +115,7 @@ async def get_active_billing_plans(
     request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
 ) -> dict:
-    identity_provider = getattr(request.app.state, "identity_provider", None)
+    identity_provider = get_runtime(request).identity_provider
     supabase = getattr(request.app.state, "supabase_rest", None)
     if identity_provider is None or supabase is None:
         raise HTTPException(status_code=503, detail="Billing identity provider is not configured")
