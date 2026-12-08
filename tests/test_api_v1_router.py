@@ -117,3 +117,37 @@ def test_public_api_route_method_contracts_are_preserved():
         ("/v1/billing/google-play/notifications", "POST"),
     }
     assert expected <= route_methods
+
+
+@pytest.mark.asyncio
+async def test_internal_recovery_route_is_callable_but_hidden_from_openapi():
+    @dataclass
+    class RecoveryReport:
+        completed: int
+
+    class RecoveryRunnerFake:
+        async def run_batch(self):
+            return RecoveryReport(completed=3)
+
+    recovery_key = "r" * 40
+    app = create_app(
+        supabase_client=object(),
+        recovery_batch_runner=RecoveryRunnerFake(),
+        recovery_webhook_key=recovery_key,
+    )
+
+    assert "/internal/recovery/run-batch" not in app.openapi()["paths"]
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+    ) as client:
+        unauthorized = await client.post("/internal/recovery/run-batch")
+        accepted = await client.post(
+            "/internal/recovery/run-batch",
+            headers={"X-Dang-Recovery-Key": recovery_key},
+        )
+
+    assert unauthorized.status_code == 401
+    assert accepted.status_code == 200
+    assert accepted.json() == {"completed": 3}
