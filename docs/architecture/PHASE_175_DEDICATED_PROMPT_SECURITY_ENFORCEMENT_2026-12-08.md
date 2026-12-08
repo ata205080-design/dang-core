@@ -1,0 +1,57 @@
+# Phase 175 — Dedicated Prompt Security Enforcement
+
+Date: 2026-12-08
+Branch: 'feat/dang-durable-runtime-wiring'
+Pull request: #33 (Draft; not merged)
+
+## Goal
+
+Preserve the existing Android two-stage security design while ensuring a caller cannot bypass prompt security by invoking the FastAPI Agent endpoint directly.
+
+## Backend implementation
+
+- Added 'dang.guardrails.prompt_security.GeminiPromptSecurityGuard'.
+- Stage 1 performs NFKC normalization, zero-width/bidi removal, Arabic/Persian character normalization, diacritic removal, whitespace normalization, and English/Persian prompt-injection phrase checks.
+- Stage 2 sends the original user message to an isolated Gemini provider with task 'security', temperature 0, and a 16-token output ceiling.
+- Only the exact normalized response 'SAFE' is accepted. 'BLOCKED', extra text, empty/ambiguous output, or provider failure is rejected.
+- Runtime creates a separate provider identity 'gemini_security', fixed to 'gemini-3.5-flash-lite', with only the 'security' task enabled.
+- The security route permits only 'gemini_security'; fallback is disabled. It cannot fall back to the general Gemini model, OpenAI-compatible providers, or Ollama.
+- Production Agent Core requires the classifier. Missing key/configuration or local-only policy conflicts fail startup rather than silently disabling security.
+- Agent Core calls the classifier before Knowledge search/RAG, planning, or tool dispatch. Security usage is recorded in the harness counters.
+- A blocked prompt transitions the harness to rejected/blocked; classifier unavailability transitions it to failed. API responses are 403 and 503 respectively.
+- Existing deterministic 'GuardrailEngine', tool authorization, RBAC, approval gates, RLS, and durable recovery remain unchanged and independently enforced.
+
+## Configuration
+
+- 'DANG_LLM_GEMINI_SECURITY_MODEL=gemini-3.5-flash-lite' (any other value is rejected).
+- 'DANG_LLM_GEMINI_SECURITY_API_KEY' is optional; the existing 'DANG_LLM_GEMINI_API_KEY' is used when the dedicated key is not supplied.
+- 'DANG_LLM_ALLOW_CLOUD=true' is required for this dedicated cloud classifier.
+- Requests marked 'restricted' are not sent to cloud providers by the shared router; with no eligible local security provider, the request fails closed.
+
+## Android source review and patch artifact
+
+The separate Android source archive was inspected read-only. The existing classifier chain is present and wired before Chat and Knowledge RAG calls. Two client hardening issues were corrected in a separate output archive (the uploaded original was not modified):
+
+1. 'GuardrailManager' now accepts only the exact classifier verdict 'SAFE'; phrases containing 'SAFE' are rejected.
+2. 'GeminiCapabilityResolver' now permits 'SECURITY_EVALUATION' only on 'gemini-3.5-flash-lite'; a main-model override is rejected.
+3. Android regression tests were updated to cover both restrictions.
+
+The hardened archive contains the same 350 original entries, with five source/test files changed. The Gradle unit-test run could not start because the wrapper attempted to download Gradle from 'services.gradle.org' and the environment could not resolve that host ('UnknownHostException'). No Android compile/test pass is claimed. The original uploaded archive remains unchanged.
+
+## Backend verification evidence
+
+Verified code commit: '4617adbd5ac28936e6e5f8e14e95cceb6e9124ad'
+
+- Full Python suite: **896 passed**, 2 warnings.
+- Focused operation tests: **63 passed**.
+- Ruff: all checks passed.
+- Baseline replay: success.
+- Squid egress proxy runtime: success.
+- Python Quality run: https://github.com/ata205080-design/dang-core/actions/runs/48037908800
+- Squid runtime run: https://github.com/ata205080-design/dang-core/actions/runs/48037908780
+
+The current PR head after the documentation update also has all three checks green. PR #33 remains Draft and unmerged.
+
+## Safety
+
+No live Supabase mutation or migration, no secrets changed, no worker/scheduler activation, no deployment, and no merge.
