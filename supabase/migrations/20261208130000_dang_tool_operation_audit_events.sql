@@ -87,20 +87,22 @@ begin
         v_details := v_details || jsonb_build_object('error_code', left(p_error_code, 160));
     end if;
 
-    insert into public.audit_events (
-        organization_id, actor_user_id, event_type, target_type, target_id,
-        outcome, trace_id, details
-    ) values (
-        p_organization_id,
-        v_actor_user_id,
-        case when p_status = 'succeeded'
-             then 'tool.dispatch.completed' else 'tool.dispatch.failed' end,
-        'tool',
-        v_tool_name,
-        case when p_status = 'succeeded' then 'success' else 'failure' end,
-        v_trace_id,
-        v_details
-    );
+    if v_operation_type = 'tool.execute.v1' or (v_payload ? 'tool') then
+        insert into public.audit_events (
+            organization_id, actor_user_id, event_type, target_type, target_id,
+            outcome, trace_id, details
+        ) values (
+            p_organization_id,
+            v_actor_user_id,
+            case when p_status = 'succeeded'
+                 then 'tool.dispatch.completed' else 'tool.dispatch.failed' end,
+            'tool',
+            v_tool_name,
+            case when p_status = 'succeeded' then 'success' else 'failure' end,
+            v_trace_id,
+            v_details
+        );
+    end if;
 
     return true;
 end;
@@ -184,9 +186,10 @@ begin
                 else '{}'::jsonb
             end
         from updated u
+        where u.operation_type = 'tool.execute.v1' or (u.payload ? 'tool')
         returning 1
     )
-    select count(*)::integer into v_count from audit_rows;
+    select count(*)::integer into v_count from updated;
 
     return v_count;
 end;

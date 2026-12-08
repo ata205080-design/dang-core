@@ -139,7 +139,7 @@ begin
     v_result := public.accept_agent_operation(
         v_org, v_actor, 'inventory.adjust', 'inventory-adjust-0000001',
         1::smallint, repeat('b', 64), 'request-1',
-        '{"warehouse_id":"WH-1","delta":3}'::jsonb, 5
+        '{"tool":{"tool_id":"inventory.adjust"},"warehouse_id":"WH-1","delta":3}'::jsonb, 5
     );
     if v_result->>'outcome' <> 'accepted' or v_result->>'created' <> 'true' then
         raise exception 'first acceptance did not create an operation: %', v_result;
@@ -170,7 +170,7 @@ begin
     v_result := public.accept_agent_operation(
         v_org, v_other_actor, 'inventory.adjust', 'inventory-adjust-0000001',
         1::smallint, repeat('b', 64), 'request-2',
-        '{"warehouse_id":"WH-1","delta":3}'::jsonb, 5
+        '{"tool":{"tool_id":"inventory.adjust"},"warehouse_id":"WH-1","delta":3}'::jsonb, 5
     );
     if v_result->>'outcome' <> 'accepted' then
         raise exception 'different actor could not use an independent key scope: %', v_result;
