@@ -32,12 +32,14 @@ def build_lifespan(
                 logger.info("DANG knowledge ingestion scheduler started")
             yield
         finally:
-            # Stop only schedulers successfully started by this lifespan.
-            if started_knowledge and knowledge_scheduler.running:
-                knowledge_scheduler.shutdown(wait=False)
-                logger.info("DANG knowledge ingestion scheduler stopped")
-            if started_operation and operation_scheduler.running:
-                operation_scheduler.shutdown(wait=False)
-                logger.info("DANG operation outbox scheduler stopped")
+            # A failure while stopping one scheduler must not skip the other.
+            try:
+                if started_knowledge and knowledge_scheduler.running:
+                    knowledge_scheduler.shutdown(wait=False)
+                    logger.info("DANG knowledge ingestion scheduler stopped")
+            finally:
+                if started_operation and operation_scheduler.running:
+                    operation_scheduler.shutdown(wait=False)
+                    logger.info("DANG operation outbox scheduler stopped")
 
     return lifespan
