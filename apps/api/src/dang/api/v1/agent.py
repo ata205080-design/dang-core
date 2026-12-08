@@ -238,34 +238,6 @@ async def run_agent(
             detail="Agent request failed",
         ) from exc
 
-    audit_event_type = None
-    audit_outcome = None
-    if result.status == "completed":
-        audit_event_type, audit_outcome = "agent.run.completed", "success"
-    elif result.status == "rejected":
-        audit_event_type, audit_outcome = "agent.run.blocked", "denied"
-    elif result.status == "failed":
-        audit_event_type, audit_outcome = "agent.run.failed", "failure"
-    if audit_event_type is not None:
-        audit_details = {
-            "request_id": str(request_id),
-            "status": result.status,
-        }
-        if result.error_code:
-            audit_details["error_code"] = result.error_code[:160]
-        await runtime.audit_writer.record(
-            AuditEvent(
-                organization_id=identity.organization_id,
-                actor_user_id=identity.user_id,
-                event_type=audit_event_type,
-                outcome=audit_outcome,
-                target_type="agent_run",
-                target_id=str(request_id),
-                trace_id=str(context.trace_id),
-                details=audit_details,
-            )
-        )
-
     if conversation_store is not None and conversation_id is not None and result.response:
         try:
             await conversation_store.append_message(
@@ -298,6 +270,8 @@ async def run_agent(
     audit_event_type = (
         "agent.run.completed"
         if run_status == "completed"
+        else "agent.run.in_progress"
+        if run_status == "in_progress"
         else "agent.run.awaiting_approval"
         if run_status == "awaiting_approval"
         else "agent.run.blocked"
@@ -308,7 +282,7 @@ async def run_agent(
         "success"
         if run_status == "completed"
         else "success"
-        if run_status == "awaiting_approval"
+        if run_status in {"in_progress", "awaiting_approval"}
         else "denied"
         if run_status == "rejected"
         else "failure"
@@ -320,6 +294,8 @@ async def run_agent(
     run_snapshot = getattr(result, "harness_snapshot", None)
     if run_snapshot is not None:
         audit_details["run_id"] = str(run_snapshot.run_id)
+    if getattr(result, "error_code", None):
+        audit_details["error_code"] = result.error_code[:160]
     await runtime.audit_writer.record(
         AuditEvent(
             organization_id=identity.organization_id,
