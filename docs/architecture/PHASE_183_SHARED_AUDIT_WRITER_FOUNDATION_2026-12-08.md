@@ -13,6 +13,7 @@ Pull request: #33 (Draft; not merged)
 - Added migration `20261208110000_dang_audit_writer_boundary.sql`: authenticated users remain read-only; only service_role can append; update/delete/truncate are revoked, including from service_role.
 - The Agent API now records completed, rejected, and failed run outcomes as best-effort audit events.
 - Prompt-security block and classifier-unavailable events are mandatory audit records. If durable audit persistence fails, the request remains blocked and the API returns 503 rather than silently proceeding without the required security record.
+- Approval decisions now append a metadata-only `approval.decided` event inside the same SQL transaction, including expiry; free-text decision reasons are deliberately excluded.
 - No prompt, raw tool arguments, provider response, credential, or free-text reason is included in audit details.
 
 ## Tests added
@@ -27,7 +28,7 @@ Pull request: #33 (Draft; not merged)
 ## Remaining audit coverage
 
 This is the foundation, not the finished audit subsystem. The current branch has not yet routed every domain through the writer. Follow-up integration remains for:
-- approval request/decision outcomes;
+- approval request creation (decision outcomes are now transactional);
 - tool dispatch and external side-effect outcomes;
 - billing and Google Play lifecycle changes;
 - account-deletion request/finalization outcomes;
