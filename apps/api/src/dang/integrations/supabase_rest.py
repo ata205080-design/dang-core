@@ -157,6 +157,49 @@ class SupabaseRestClient:
             raise ValueError("Supabase returned an invalid or oversized row set")
         return rows
 
+    async def insert_audit_event(self, record: dict[str, Any]) -> None:
+        """Insert one validated audit record using the server-only credential.
+
+        This deliberately has no access_token argument: user-scoped clients must
+        never be able to write immutable audit history directly.
+        """
+        required_fields = {
+            "organization_id",
+            "actor_user_id",
+            "event_type",
+            "target_type",
+            "target_id",
+            "outcome",
+            "trace_id",
+            "details",
+        }
+        if not isinstance(record, dict) or set(record) != required_fields:
+            raise ValueError("Audit record does not match the fixed persistence contract")
+        if not isinstance(record["organization_id"], str):
+            raise ValueError("Audit organization ID is required")
+        if not isinstance(record["event_type"], str) or not re.fullmatch(
+            r"[a-z][a-z0-9_.]{2,95}", record["event_type"]
+        ):
+            raise ValueError("Audit event type is invalid")
+        if record["outcome"] not in {"success", "denied", "failure"}:
+            raise ValueError("Audit outcome is invalid")
+        if not isinstance(record["details"], dict):
+            raise ValueError("Audit details must be an object")
+
+        url = urljoin(self._base_url, "rest/v1/audit_events")
+        headers = {
+            **self._headers,
+            "Content-Type": "application/json",
+            "Prefer": "return=minimal",
+        }
+        async with httpx.AsyncClient(
+            timeout=self._timeout,
+            transport=self._transport,
+            follow_redirects=False,
+        ) as client:
+            response = await client.post(url, json=record, headers=headers)
+            response.raise_for_status()
+
     async def rpc(
         self,
         function_name: str,
