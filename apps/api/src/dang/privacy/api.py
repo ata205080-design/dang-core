@@ -8,6 +8,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from dang.core.dependencies import get_runtime
 from dang.integrations.supabase_identity import (
     IdentityAuthenticationError,
     IdentityProviderUnavailableError,
@@ -50,8 +51,8 @@ async def create_account_deletion_request(
     request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
 ) -> dict:
-    identity_provider = getattr(request.app.state, "identity_provider", None)
-    supabase = getattr(request.app.state, "supabase_rest", None)
+    identity_provider = get_runtime(request).identity_provider
+    supabase = get_runtime(request).supabase_rest
     if identity_provider is None or supabase is None:
         raise HTTPException(status_code=503, detail="Privacy service is not configured")
     try:
