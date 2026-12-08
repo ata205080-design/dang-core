@@ -18,6 +18,7 @@ from dang.core.durable_run import DurableRunCoordinator
 from dang.core.durable_step_journal import DurableStepJournal
 from dang.core.harness import (
     HarnessPolicy,
+    TERMINAL_STATES,
     HarnessSnapshot,
     HarnessState,
     transition_run,
@@ -359,7 +360,7 @@ class AgentCore:
             update={"permissions": effective_permissions}
         )
 
-        if self._security_classifier is None and self._require_security_classifier:
+        if run_snapshot.state not in TERMINAL_STATES and self._security_classifier is None and self._require_security_classifier:
             security_error = PromptSecurityUnavailable("SECURITY_CLASSIFIER_NOT_CONFIGURED")
             failed, error_code = self._record_harness_error(
                 run_snapshot, context.trace_id, security_error
@@ -368,7 +369,7 @@ class AgentCore:
                 await durable_session.finish(status="failed", error_code=error_code)
             raise security_error
 
-        if self._security_classifier is not None:
+        if run_snapshot.state not in TERMINAL_STATES and self._security_classifier is not None:
             try:
                 with capture_model_usage() as security_usage:
                     await self._security_classifier.assert_safe(
