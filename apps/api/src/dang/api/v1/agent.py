@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from dang.api.v1.contracts import AgentRunBody
+from dang.audit.events import AuditEvent
 from dang.core.dependencies import get_runtime
 from dang.conversations.store import ConversationAccessError, ConversationIdempotencyConflict
 from dang.core.durable_recovery import DurableHarnessAdmissionError, DurableRecoveryOutcome
@@ -155,12 +156,36 @@ async def run_agent(
             access_token=access_token,
         )
     except PromptSecurityBlocked as exc:
+        await runtime.audit_writer.record(
+            AuditEvent(
+                organization_id=identity.organization_id,
+                actor_user_id=identity.user_id,
+                event_type="prompt_security.blocked",
+                outcome="denied",
+                target_type="agent_run",
+                target_id=str(request_id),
+                trace_id=str(context.trace_id),
+                details={"request_id": str(request_id), "reason_code": "prompt_security_block"},
+            )
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="The request was blocked by the security policy",
         ) from exc
     except PromptSecurityUnavailable as exc:
         logger.exception("Required prompt security classifier is unavailable")
+        await runtime.audit_writer.record(
+            AuditEvent(
+                organization_id=identity.organization_id,
+                actor_user_id=identity.user_id,
+                event_type="prompt_security.unavailable",
+                outcome="failure",
+                target_type="agent_run",
+                target_id=str(request_id),
+                trace_id=str(context.trace_id),
+                details={"request_id": str(request_id), "reason_code": "classifier_unavailable"},
+            )
+        )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Security verification is temporarily unavailable",
@@ -224,6 +249,43 @@ async def run_agent(
                     logger.warning("Conversation summary refresh failed", exc_info=True)
         except httpx.HTTPError:
             logger.exception("Assistant response could not be persisted")
+
+    run_status = str(result.status)
+    audit_event_type = (
+        "agent.run.completed"
+        if run_status == "completed"
+        else "agent.run.blocked"
+        if run_status in {"rejected", "awaiting_approval"}
+        else "agent.run.failed"
+    )
+    audit_outcome = (
+        "success"
+        if run_status == "completed"
+        else "denied"
+        if run_status in {"rejected", "awaiting_approval"}
+        else "failure"
+    )
+    audit_details: dict[str, object] = {
+        "request_id": str(request_id),
+        "status": run_status,
+    }
+    run_snapshot = getattr(result, "harness_snapshot", None)
+    if run_snapshot is not None:
+        audit_details["run_id"] = str(run_snapshot.run_id)
+    if result.error_code:
+        audit_details["error_code"] = result.error_code[:120]
+    await runtime.audit_writer.record(
+        AuditEvent(
+            organization_id=identity.organization_id,
+            actor_user_id=identity.user_id,
+            event_type=audit_event_type,
+            outcome=audit_outcome,
+            target_type="agent_run",
+            target_id=str(run_snapshot.run_id) if run_snapshot is not None else str(request_id),
+            trace_id=str(context.trace_id),
+            details=audit_details,
+        )
+    )
 
     harness_snapshot = getattr(result, "harness_snapshot", None)
     harness_payload = None
