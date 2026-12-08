@@ -6,6 +6,25 @@ values
     ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb')
 on conflict (id) do nothing;
 
+insert into public.organizations (id, created_by)
+values ('aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+insert into public.organization_members (organization_id, user_id, role, status)
+values ('aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','owner','active');
+
+create function public.test_fail_privacy_deletion_audit()
+returns trigger language plpgsql as $trigger$
+begin
+    if new.event_type in ('privacy.deletion.requested', 'privacy.deletion.completed')
+       and current_setting('test.fail_privacy_deletion_audit', true) = 'on' then
+        raise exception 'intentional privacy deletion audit failure';
+    end if;
+    return new;
+end;
+$trigger$;
+create trigger test_fail_privacy_deletion_audit
+    before insert on public.audit_events
+    for each row execute function public.test_fail_privacy_deletion_audit();
+
 set local role authenticated;
 select set_config(
     'request.jwt.claim.sub',
@@ -19,6 +38,19 @@ declare
     duplicate_request record;
     visible_request record;
 begin
+    begin
+        perform set_config('test.fail_privacy_deletion_audit', 'on', true);
+        perform public.request_account_deletion();
+        raise exception 'expected transactional privacy request audit failure';
+    exception when others then
+        if sqlerrm <> 'intentional privacy deletion audit failure' then
+            raise exception 'unexpected privacy audit failure: %', sqlerrm;
+        end if;
+    end;
+    perform set_config('test.fail_privacy_deletion_audit', 'off', true);
+    if exists (select 1 from public.account_deletion_requests where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') then
+        raise exception 'deletion request survived failed audit append';
+    end if;
     select * into first_request from public.request_account_deletion();
     select * into duplicate_request from public.request_account_deletion();
 
@@ -31,6 +63,13 @@ begin
     select * into visible_request from public.get_account_deletion_request();
     if visible_request.request_id <> first_request.request_id then
         raise exception 'User cannot read their own deletion request';
+    end if;
+    if (select count(*) from public.audit_events
+         where organization_id = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa'
+           and actor_user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+           and event_type = 'privacy.deletion.requested'
+           and target_id = first_request.request_id::text) <> 1 then
+        raise exception 'Deletion request was not audited exactly once';
     end if;
 
     perform set_config(
@@ -67,5 +106,5 @@ end;
 $direct_insert$;
 
 reset role;
-
+drop trigger test_fail_privacy_deletion_audit on public.audit_events;
 rollback;

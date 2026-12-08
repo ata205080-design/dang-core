@@ -166,8 +166,6 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127170000_dang_account_deletion_requests.sql
       - name: Apply account deletion direct-write guard migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127180000_dang_account_deletion_write_guard.sql
-      - name: Test account deletion request idempotency and user isolation
-        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_requests.sql
       - name: Apply account deletion worker lease migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128100000_dang_account_deletion_worker_leases.sql
       - name: Test account deletion worker lease security and recovery
@@ -178,6 +176,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_lease_lifecycle.sql
       - name: Apply account deletion identity finalization recovery migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128120000_dang_account_deletion_identity_finalization.sql
+      - name: Apply transactional account deletion audit migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261208150000_dang_account_deletion_audit_events.sql
+      - name: Test account deletion request idempotency, tenant audit, and user isolation
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_requests.sql
       - name: Test account deletion identity finalization crash recovery
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_identity_finalization.sql
       - name: Apply database-enforced account deletion preflight
