@@ -50,6 +50,7 @@ def test_fastapi_routers_share_one_application_runtime_graph():
 
     assert app.state.runtime is runtime
     assert runtime.supabase_rest is app.state.supabase_rest
+    assert runtime.audit_writer is app.state.audit_writer
     assert runtime.identity_provider is app.state.identity_provider
     assert runtime.billing_service is app.state.billing_service
     assert get_identity_provider(request) is runtime.identity_provider
