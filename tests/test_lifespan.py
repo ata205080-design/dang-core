@@ -63,3 +63,28 @@ def test_lifespan_supports_no_optional_schedulers():
     app = FastAPI(lifespan=build_lifespan())
     with app.router.lifespan_context(app):
         assert app
+
+def test_lifespan_stops_operation_scheduler_even_if_knowledge_shutdown_fails():
+    operation = SchedulerFake()
+    knowledge = SchedulerFake()
+    original_shutdown = knowledge.shutdown
+
+    def failing_shutdown(*, wait: bool):
+        original_shutdown(wait=wait)
+        raise RuntimeError("knowledge shutdown failed")
+
+    knowledge.shutdown = failing_shutdown
+    app = FastAPI(lifespan=build_lifespan(
+        operation_scheduler=operation,
+        knowledge_scheduler=knowledge,
+    ))
+
+    try:
+        with app.router.lifespan_context(app):
+            pass
+    except RuntimeError as exc:
+        assert "knowledge shutdown failed" in str(exc)
+
+    assert knowledge.stopped == 1
+    assert operation.stopped == 1
+    assert operation.running is False
