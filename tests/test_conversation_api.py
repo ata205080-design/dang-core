@@ -243,3 +243,45 @@ async def test_agent_api_rejects_conversation_fields_when_memory_is_not_configur
 
     assert response.status_code == 503
     assert core.calls == []
+
+
+def test_app_builds_conversation_memory_around_the_shared_store(monkeypatch):
+    import dang.app as app_module
+
+    organization_id, user_id = uuid4(), uuid4()
+    context = make_context(uuid4(), organization_id)
+    store = ConversationStoreFake(context)
+    captured = {}
+
+    class MemoryServiceFake:
+        pass
+
+    memory_service = MemoryServiceFake()
+
+    def build_memory_service(*, store):
+        captured["store"] = store
+        return memory_service
+
+    monkeypatch.setenv("DANG_CONVERSATION_MEMORY_ENABLED", "true")
+    monkeypatch.setattr(
+        app_module,
+        "build_conversation_memory_service",
+        build_memory_service,
+    )
+
+    app = create_app(
+        supabase_client=object(),
+        agent_core=AgentCoreFake(),
+        identity_provider=IdentityFake(
+            AuthenticatedOrganizationUser(
+                user_id=user_id,
+                organization_id=organization_id,
+                role="manager",
+            )
+        ),
+        conversation_store=store,
+    )
+
+    assert captured["store"] is store
+    assert app.state.runtime.conversation_store is store
+    assert app.state.runtime.conversation_memory_service is memory_service
