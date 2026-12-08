@@ -34,13 +34,10 @@ from dang.integrations.supabase_identity import (
     SupabaseIdentityProvider,
 )
 from dang.integrations.supabase_rest import SupabaseRestClient
-from dang.knowledge.api import router as knowledge_router
 from dang.knowledge.runtime import KnowledgeRuntime
 from dang.knowledge.runtime_factory import build_knowledge_runtime
 from dang.knowledge.scheduler import build_knowledge_scheduler
-from dang.privacy.api import router as privacy_router
 from dang.tools.recovery import ExecutionObserver
-from dang.tools.approval_api import router as approval_router
 from dang.tools.contracts import ToolExecutionRequest, TrustedExecutionContext
 from dang.tools.recovery_batch import RecoveryBatchRunner
 from dang.tools.recovery_runtime import build_recovery_batch_runner
