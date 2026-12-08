@@ -3,21 +3,19 @@ from __future__ import annotations
 import os
 from dataclasses import asdict
 from hmac import compare_digest
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from fastapi import FastAPI, Header, HTTPException, status
 
-from dang.api.v1.router import router as v1_router
 from dang.api.v1.agent import router as agent_router
 from dang.api.v1.operations import router as operations_router
+from dang.api.v1.router import router as v1_router
 from dang.billing.service import BillingService
 from dang.conversations.runtime_factory import build_conversation_memory_service
 from dang.conversations.service import ConversationMemoryService
-from dang.conversations.store import (
-    SupabaseConversationStore,
-)
-from dang.core.agent import AgentCore
+from dang.conversations.store import SupabaseConversationStore
 from dang.api.v1.contracts import AgentRunBody, OperationAcceptBody, OperationResolveBody
+from dang.core.agent import AgentCore
 from dang.core.dependencies import RuntimeDependencies
 from dang.lifespan import build_lifespan
 from dang.core.runtime_factory import build_agent_core_runtime
@@ -31,6 +29,8 @@ from dang.tools.recovery_batch import RecoveryBatchRunner
 from dang.tools.recovery_runtime import build_recovery_batch_runner
 from dang.tools.recovery_verifiers import ToolEffectVerifierRegistry
 from dang.tools.operation_scheduler import build_operation_scheduler
+
+__all__ = ["AgentRunBody", "OperationAcceptBody", "OperationResolveBody", "create_app"]
 
 def _configured_recovery_runner(
     supabase_client: SupabaseRestClient,
@@ -178,6 +178,7 @@ def create_app(
         operation_worker=operation_worker,
         operation_ledger=operation_ledger,
         operation_scheduler=operation_scheduler,
+        operation_worker_webhook_key=operation_worker_key,
         conversation_store=conversation_store,
         conversation_memory_service=conversation_memory_service,
     )
