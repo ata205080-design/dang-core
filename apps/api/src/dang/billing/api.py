@@ -116,7 +116,7 @@ async def get_active_billing_plans(
     credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
 ) -> dict:
     identity_provider = get_runtime(request).identity_provider
-    supabase = getattr(request.app.state, "supabase_rest", None)
+    supabase = get_runtime(request).supabase_rest
     if identity_provider is None or supabase is None:
         raise HTTPException(status_code=503, detail="Billing identity provider is not configured")
 
@@ -170,7 +170,7 @@ async def record_billing_usage(
     credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
     service: BillingService = Depends(get_billing_service),  # noqa: B008
 ) -> dict:
-    identity_provider = getattr(request.app.state, "identity_provider", None)
+    identity_provider = get_runtime(request).identity_provider
     if identity_provider is None:
         raise HTTPException(status_code=503, detail="Billing identity provider is not configured")
     try:
@@ -222,8 +222,8 @@ async def get_organization_subscription(
     request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
 ) -> dict:
-    identity_provider = getattr(request.app.state, "identity_provider", None)
-    supabase = getattr(request.app.state, "supabase_rest", None)
+    identity_provider = get_runtime(request).identity_provider
+    supabase = get_runtime(request).supabase_rest
     if identity_provider is None or supabase is None:
         raise HTTPException(status_code=503, detail="Billing identity provider is not configured")
 
@@ -281,7 +281,7 @@ async def get_google_play_account_binding(
     request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
 ) -> dict:
-    identity_provider = getattr(request.app.state, "identity_provider", None)
+    identity_provider = get_runtime(request).identity_provider
     if identity_provider is None:
         raise HTTPException(status_code=503, detail="Billing identity provider is not configured")
     try:
@@ -309,7 +309,7 @@ async def activate_google_play_purchase(
     request: Request,
     credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
 ) -> dict:
-    identity_provider = getattr(request.app.state, "identity_provider", None)
+    identity_provider = get_runtime(request).identity_provider
     service = get_google_play_subscription_service(request)
     if identity_provider is None:
         raise HTTPException(status_code=503, detail="Billing identity provider is not configured")
@@ -362,8 +362,8 @@ async def get_organization_billing_ledger(
     offset: int = Query(default=0, ge=0, le=10000),
     credentials: HTTPAuthorizationCredentials = Depends(bearer),  # noqa: B008
 ) -> dict:
-    identity_provider = getattr(request.app.state, "identity_provider", None)
-    supabase = getattr(request.app.state, "supabase_rest", None)
+    identity_provider = get_runtime(request).identity_provider
+    supabase = get_runtime(request).supabase_rest
     if identity_provider is None or supabase is None:
         raise HTTPException(status_code=503, detail="Billing identity provider is not configured")
 
