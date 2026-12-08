@@ -555,7 +555,14 @@ async def test_dispatch_does_not_audit_awaiting_approval_as_completed(setup):
         input_schema={"type": "object", "additionalProperties": False},
     )
     dispatcher._registry = InMemoryToolRegistry([tool])
-    dispatcher._execution_persistence = None
+    class ApprovalPersistence:
+        async def get_approval(self, **kwargs):
+            return None
+
+        async def create_approval_request(self, **kwargs):
+            return uuid4()
+
+    dispatcher._execution_persistence = ApprovalPersistence()
 
     result = await dispatcher.dispatch(request, context)
 
