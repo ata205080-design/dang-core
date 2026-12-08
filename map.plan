@@ -1,0 +1,244 @@
+dang-core/
+├── apps/
+│   └── api/
+│       ├── pyproject.toml
+│       └── src/dang/
+│           ├── main.py
+│           ├── lifespan.py
+│           ├── core/
+│           │   ├── config.py
+│           │   ├── security.py
+│           │   ├── tenant.py
+│           │   ├── permissions.py
+│           │   ├── exceptions.py
+│           │   ├── logging.py
+│           │   ├── tracing.py
+│           │   └── dependencies.py
+│           ├── api/
+│           │   └── v1/
+│           │       ├── router.py
+│           │       ├── chat.py
+│           │       ├── voice.py
+│           │       ├── knowledge.py
+│           │       ├── actions.py
+│           │       ├── agents.py
+│           │       ├── runs.py
+│           │       ├── handoffs.py
+│           │       ├── integrations.py
+│           │       ├── billing.py
+│           │       ├── webhooks.py
+│           │       └── health.py
+│           ├── agents/
+│           │   ├── core.py
+│           │   ├── planner.py
+│           │   ├── loop_controller.py
+│           │   ├── executor.py
+│           │   ├── observer.py
+│           │   ├── evaluator.py
+│           │   ├── state.py
+│           │   └── termination.py
+│           ├── harness/
+│           │   ├── engine.py
+│           │   ├── context.py
+│           │   ├── lifecycle.py
+│           │   ├── run_manager.py
+│           │   ├── checkpoint.py
+│           │   ├── resume.py
+│           │   ├── budget.py
+│           │   ├── policies.py
+│           │   ├── handoff.py
+│           │   ├── state.py
+│           │   ├── events.py
+│           │   ├── sandbox/
+│           │   │   ├── manager.py
+│           │   │   ├── runtime.py
+│           │   │   ├── isolation.py
+│           │   │   ├── filesystem.py
+│           │   │   ├── network.py
+│           │   │   ├── resource_limits.py
+│           │   │   └── cleanup.py
+│           │   ├── loop/
+│           │   │   ├── controller.py
+│           │   │   ├── iteration.py
+│           │   │   ├── termination.py
+│           │   │   ├── repetition_detector.py
+│           │   │   └── step_tracker.py
+│           │   ├── errors/
+│           │   │   ├── manager.py
+│           │   │   ├── classifier.py
+│           │   │   ├── retry.py
+│           │   │   ├── timeout.py
+│           │   │   ├── circuit_breaker.py
+│           │   │   └── recovery.py
+│           │   ├── observability/
+│           │   │   ├── observer.py
+│           │   │   ├── metrics.py
+│           │   │   ├── tracing.py
+│           │   │   ├── execution_log.py
+│           │   │   └── diagnostics.py
+│           │   ├── context_management/
+│           │   │   ├── manager.py
+│           │   │   ├── builder.py
+│           │   │   ├── window_manager.py
+│           │   │   ├── summarizer.py
+│           │   │   ├── compaction.py
+│           │   │   ├── token_tracker.py
+│           │   │   └── context_policy.py
+│           │   └── interfaces/
+│           │       ├── sandbox.py
+│           │       ├── persistence.py
+│           │       ├── observer.py
+│           │       └── recovery.py
+│           ├── guardrails/
+│           │   ├── input_filter.py
+│           │   ├── prompt_injection.py
+│           │   ├── output_filter.py
+│           │   ├── pii.py
+│           │   ├── permissions.py
+│           │   ├── tool_policy.py
+│           │   ├── tenant_isolation.py
+│           │   └── security_classifier.py
+│           ├── models/
+│           │   ├── catalog.py
+│           │   ├── router.py
+│           │   ├── registry.py
+│           │   ├── providers/
+│           │   │   ├── base.py
+│           │   │   └── gemini.py
+│           │   ├── llm/
+│           │   │   ├── runtime.py
+│           │   │   └── generation.py
+│           │   ├── audio/
+│           │   │   ├── stt.py
+│           │   │   ├── tts.py
+│           │   │   ├── live.py
+│           │   │   └── audio_runtime.py
+│           │   └── embeddings/
+│           │       ├── provider.py
+│           │       └── gemini.py
+│           ├── knowledge/
+│           │   ├── ingestion.py
+│           │   ├── extraction.py
+│           │   ├── ocr.py
+│           │   ├── chunking.py
+│           │   ├── tokenizer.py
+│           │   ├── language.py
+│           │   ├── embedding.py
+│           │   ├── retrieval.py
+│           │   ├── hybrid_search.py
+│           │   ├── reranker.py
+│           │   └── citations.py
+│           ├── memory/
+│           │   ├── manager.py
+│           │   ├── conversation.py
+│           │   ├── user_memory.py
+│           │   ├── organization_memory.py
+│           │   └── retention.py
+│           ├── tools/
+│           │   ├── registry.py
+│           │   ├── executor.py
+│           │   ├── permissions.py
+│           │   ├── approval.py
+│           │   ├── idempotency.py
+│           │   ├── mcp/
+│           │   │   ├── client.py
+│           │   │   ├── discovery.py
+│           │   │   └── security.py
+│           │   └── integrations/
+│           │       ├── github.py
+│           │       ├── slack.py
+│           │       ├── discord.py
+│           │       └── calendar.py
+│           ├── workflows/
+│           │   ├── engine.py
+│           │   ├── definitions.py
+│           │   ├── scheduler.py
+│           │   ├── triggers.py
+│           │   └── execution.py
+│           ├── operations/
+│           │   ├── ledger.py
+│           │   ├── outbox.py
+│           │   ├── dispatcher.py
+│           │   └── reconciliation.py
+│           ├── billing/
+│           │   ├── plans.py
+│           │   ├── subscriptions.py
+│           │   ├── metering.py
+│           │   ├── limits.py
+│           │   └── google_play.py
+│           ├── audit/
+│           │   ├── logger.py
+│           │   ├── events.py
+│           │   ├── immutable_log.py
+│           │   └── access_history.py
+│           ├── db/
+│           │   ├── client.py
+│           │   └── repositories/
+│           │       ├── users.py
+│           │       ├── organizations.py
+│           │       ├── memberships.py
+│           │       ├── conversations.py
+│           │       ├── agent_runs.py
+│           │       ├── checkpoints.py
+│           │       ├── knowledge.py
+│           │       └── usage.py
+│           ├── schemas/
+│           │   ├── common.py
+│           │   ├── user.py
+│           │   ├── organization.py
+│           │   ├── chat.py
+│           │   ├── voice.py
+│           │   ├── knowledge.py
+│           │   ├── agent.py
+│           │   ├── tools.py
+│           │   └── billing.py
+│           └── utils/
+│               ├── ids.py
+│               ├── dates.py
+│               ├── validation.py
+│               └── hashing.py
+├── worker/
+│   ├── main.py
+│   ├── tasks/
+│   │   ├── document_processing.py
+│   │   ├── embedding.py
+│   │   ├── workflow_execution.py
+│   │   ├── outbox_dispatch.py
+│   │   └── scheduled_jobs.py
+│   └── scheduler.py
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   ├── security/
+│   └── fixtures/
+├── infra/
+│   ├── cloud/
+│   │   └── render/
+│   ├── redis/
+│   ├── deployment/
+│   └── monitoring/
+├── deploy/
+│   └── egress-proxy/
+│       ├── squid.conf
+│       └── allowed_domains.example.txt
+├── scripts/
+│   ├── check_env.py
+│   ├── validate_config.py
+│   ├── run_tests.py
+│   └── validate_egress_proxy.sh
+├── docs/
+│   ├── architecture/
+│   ├── api/
+│   ├── security/
+│   ├── database/
+│   └── operations/
+│       └── RENDER_GITHUB_DEPLOYMENT.md
+├── .github/
+│   └── workflows/
+├── .env.example
+├── .gitignore
+├── pyproject.toml
+├── README.md
+└── render.yaml
+
+
