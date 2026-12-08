@@ -11,7 +11,7 @@ Preserve the existing Android two-stage security design while ensuring a caller 
 ## Backend implementation
 
 - Added 'dang.guardrails.prompt_security.GeminiPromptSecurityGuard'.
-- Stage 1 performs NFKC normalization, zero-width/bidi removal, Arabic/Persian character normalization, diacritic removal, whitespace normalization, and English/Persian prompt-injection phrase checks.
+- Stage 1 performs NFKC normalization, zero-width/bidi removal, Arabic/Persian character normalization, diacritic removal, whitespace normalization, and English/Persian prompt-injection phrase checks. Generic discussion terms such as 'system prompt', 'bypass', or 'data exfiltration' are not treated as attacks by themselves; the local filter matches direct override/extraction commands to reduce false positives.
 - Stage 2 sends the original user message to an isolated Gemini provider with task 'security', temperature 0, and a 16-token output ceiling.
 - Only the exact normalized response 'SAFE' is accepted. 'BLOCKED', extra text, empty/ambiguous output, or provider failure is rejected.
 - Runtime creates a separate provider identity 'gemini_security', fixed to 'gemini-3.5-flash-lite', with only the 'security' task enabled.
@@ -34,7 +34,8 @@ The separate Android source archive was inspected read-only. The existing classi
 
 1. 'GuardrailManager' now accepts only the exact classifier verdict 'SAFE'; phrases containing 'SAFE' are rejected.
 2. 'GeminiCapabilityResolver' now permits 'SECURITY_EVALUATION' only on 'gemini-3.5-flash-lite'; a main-model override is rejected.
-3. Android regression tests were updated to cover both restrictions.
+3. The local blocklist was narrowed to direct attack phrases (for example, 'bypass security controls') instead of broad terms such as 'system prompt' or 'bypass'. A regression test verifies benign security discussion remains allowed.
+4. Android regression tests were updated to cover the exact SAFE verdict, the dedicated model restriction, and benign-vs-directive local filtering.
 
 The hardened archive is available as `DANG_crystal_hero_ui_hardened.zip`. It contains the same 350 original entries, with four source/test files changed. The uploaded original archive was not overwritten. The Gradle unit-test run could not start because the wrapper distribution (Gradle 9.3.1) is not cached; even the offline attempt tried to reach 'services.gradle.org' and failed with 'UnknownHostException'. No Android compile/test pass is claimed. The original uploaded archive remains unchanged.
 
