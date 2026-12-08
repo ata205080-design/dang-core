@@ -56,19 +56,22 @@ def test_fastapi_routers_share_one_application_runtime_graph():
 
 def test_internal_worker_routes_remain_registered_but_hidden_from_openapi():
     app = create_app(supabase_client=object())
+    openapi_paths = _paths(app)
     recovery_route_methods = {
         (route.path, method)
         for route in app.routes
         if hasattr(route, "path")
         for method in (getattr(route, "methods", None) or set())
     }
+    operation_app = FastAPI()
+    operation_app.include_router(operations_router)
+    operation_app.openapi()
     operation_route_methods = {
         (route.path, method)
-        for route in operations_router.routes
+        for route in operation_app.routes
         if hasattr(route, "path")
         for method in (getattr(route, "methods", None) or set())
     }
-    openapi_paths = _paths(app)
 
     assert ("/internal/recovery/run-batch", "POST") in recovery_route_methods
     assert ("/internal/operations/run-batch", "POST") in operation_route_methods
