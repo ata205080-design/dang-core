@@ -7,7 +7,6 @@ from datetime import UTC, datetime
 from typing import Any, Protocol
 from uuid import UUID
 
-from dang.audit.events import AuditEvent
 from dang.tools.operation_ledger import (
     OperationClaimOutcome,
     OperationLease,
@@ -82,7 +81,6 @@ class OperationOutboxWorker:
         worker_id: str,
         retry_delay_seconds: int = 30,
         lease_seconds: int = 60,
-        audit_writer=None,
     ) -> None:
         if not worker_id.strip() or len(worker_id.strip()) > 128:
             raise ValueError("Worker ID must contain between 1 and 128 characters")
@@ -95,7 +93,6 @@ class OperationOutboxWorker:
         self._worker_id = worker_id.strip()
         self._retry_delay_seconds = retry_delay_seconds
         self._lease_seconds = lease_seconds
-        self._audit_writer = audit_writer
 
     async def run_once(self, *, limit: int = 25) -> OutboxBatchReport:
         if not 1 <= limit <= 100:
@@ -206,10 +203,6 @@ class OperationOutboxWorker:
                         error_code="OPERATION_LEASE_LOST_DURING_EXECUTION",
                     )
                     if saved:
-                        await self._record_operation_audit(
-                            operation, status="unknown_outcome",
-                            error_code="OPERATION_LEASE_LOST_DURING_EXECUTION",
-                        )
                         return await self._ack_event(event, "quarantined")
                     return await self._ack_event(event, "ignored")
                 handler_task.cancel()
@@ -226,10 +219,6 @@ class OperationOutboxWorker:
                     error_code="OPERATION_HEARTBEAT_STOPPED",
                 )
                 if saved:
-                    await self._record_operation_audit(
-                        operation, status="unknown_outcome",
-                        error_code="OPERATION_HEARTBEAT_STOPPED",
-                    )
                     return await self._ack_event(event, "quarantined")
                 return await self._ack_event(event, "ignored")
 
@@ -245,10 +234,6 @@ class OperationOutboxWorker:
                     error_code="HANDLER_OUTCOME_UNKNOWN",
                 )
                 if saved:
-                    await self._record_operation_audit(
-                        operation, status="unknown_outcome",
-                        error_code="HANDLER_OUTCOME_UNKNOWN",
-                    )
                     return await self._ack_event(event, "quarantined")
                 return await self._ack_event(event, "ignored")
         finally:
@@ -307,11 +292,6 @@ class OperationOutboxWorker:
             # The handler may already have caused an external side effect. The
             # current lease owner/reconciler is authoritative; never redeliver blindly.
             return await self._ack_event(event, "ignored")
-        await self._record_operation_audit(
-            operation,
-            status=execution.status,
-            error_code=execution.error_code,
-        )
         if execution.status == "retryable_failure":
             return await self._retry_event(
                 event,
@@ -321,46 +301,6 @@ class OperationOutboxWorker:
         if execution.status == "unknown_outcome":
             return await self._ack_event(event, "quarantined")
         return await self._ack_event(event, "succeeded")
-
-    async def _record_operation_audit(
-        self,
-        operation: OperationLease,
-        *,
-        status: str,
-        error_code: str | None,
-    ) -> None:
-        """Record the lease-fenced outcome after its database transition succeeds."""
-        if self._audit_writer is None:
-            return
-        tool = operation.payload.get("tool")
-        tool_name = tool.get("tool_id") if isinstance(tool, dict) else None
-        if not isinstance(tool_name, str) or not tool_name:
-            tool_name = operation.operation_type
-        details: dict[str, object] = {
-            "tool_name": tool_name,
-            "status": status,
-        }
-        request_id = operation.payload.get("request_id")
-        if isinstance(request_id, str):
-            details["request_id"] = request_id
-        if error_code:
-            details["error_code"] = error_code[:160]
-        trace_id = operation.payload.get("trace_id")
-        await self._audit_writer.record(
-            AuditEvent(
-                organization_id=operation.organization_id,
-                actor_user_id=operation.actor_user_id,
-                event_type=(
-                    "tool.dispatch.completed" if status == "succeeded"
-                    else "tool.dispatch.failed"
-                ),
-                outcome="success" if status == "succeeded" else "failure",
-                target_type="tool",
-                target_id=tool_name,
-                trace_id=trace_id if isinstance(trace_id, str) else None,
-                details=details,
-            )
-        )
 
     def _validate_claimed_operation(
         self,

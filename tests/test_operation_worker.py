@@ -11,7 +11,6 @@ from dang.tools.operation_ledger import (
     OperationLease,
     OutboxLease,
 )
-from dang.audit.events import AuditEvent
 from dang.tools.operation_worker import (
     OperationExecutionResult,
     OperationOutboxWorker,
@@ -71,12 +70,7 @@ class FakeLedger:
             ),
             lease_expires_at=datetime.now(UTC) + timedelta(seconds=60),
             attempt_count=1,
-            payload={
-                "delta": 3,
-                "tool": {"tool_id": "inventory.adjust"},
-                "request_id": str(uuid4()),
-                "trace_id": str(uuid4()),
-            },
+            payload={"delta": 3},
         )
 
     async def renew_operation_lease(self, **kwargs):
@@ -410,75 +404,3 @@ async def test_worker_refuses_to_dispatch_with_invalid_claimed_lease(
     assert handler.calls == 0
     assert ledger.completed_operations == []
     assert ledger.failed_outbox[0]["error_code"] == expected_error
-
-
-
-class AuditWriterFake:
-    def __init__(self):
-        self.events = []
-
-    async def record(self, event, *, required=False):
-        self.events.append((event, required))
-        return True
-
-
-@pytest.mark.asyncio
-async def test_worker_audits_only_after_lease_fenced_success_is_saved():
-    ledger = FakeLedger()
-    handler = FakeHandler()
-    audit_writer = AuditWriterFake()
-
-    report = await OperationOutboxWorker(
-        ledger=ledger, handler=handler, worker_id="worker-1",
-        audit_writer=audit_writer,
-    ).run_once()
-
-    assert report.succeeded == 1
-    assert len(audit_writer.events) == 1
-    event, required = audit_writer.events[0]
-    assert isinstance(event, AuditEvent)
-    assert event.event_type == "tool.dispatch.completed"
-    assert event.outcome == "success"
-    assert event.organization_id == ledger.organization_id
-    assert event.actor_user_id == ledger.actor_id
-    assert event.target_type == "tool"
-    assert event.target_id == "inventory.adjust"
-    assert event.details["status"] == "succeeded"
-    assert required is False
-
-
-@pytest.mark.asyncio
-async def test_worker_audits_unknown_outcome_after_persisted_quarantine():
-    ledger = FakeLedger()
-    handler = FakeHandler(error=RuntimeError("ambiguous external effect"))
-    audit_writer = AuditWriterFake()
-
-    report = await OperationOutboxWorker(
-        ledger=ledger, handler=handler, worker_id="worker-1",
-        audit_writer=audit_writer,
-    ).run_once()
-
-    assert report.quarantined == 1
-    assert len(audit_writer.events) == 1
-    event, required = audit_writer.events[0]
-    assert event.event_type == "tool.dispatch.failed"
-    assert event.outcome == "failure"
-    assert event.details["status"] == "unknown_outcome"
-    assert event.details["error_code"] == "HANDLER_OUTCOME_UNKNOWN"
-    assert required is False
-
-
-@pytest.mark.asyncio
-async def test_worker_does_not_audit_when_lease_fenced_completion_is_not_saved():
-    ledger = FakeLedger()
-    ledger.complete_result = False
-    handler = FakeHandler()
-    audit_writer = AuditWriterFake()
-
-    report = await OperationOutboxWorker(
-        ledger=ledger, handler=handler, worker_id="worker-1",
-        audit_writer=audit_writer,
-    ).run_once()
-
-    assert report.ignored == 1
-    assert audit_writer.events == []

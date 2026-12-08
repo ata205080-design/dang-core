@@ -606,7 +606,6 @@ def build_agent_core_runtime(
             ledger=operation_ledger,
             handler=operation_handler,
             worker_id=worker_id,
-            audit_writer=dispatcher._audit_writer,
         )
     responder = LLMFinalResponseGenerator(
         model_router=model_router,

@@ -519,19 +519,3 @@ def test_agent_runtime_factory_injects_shared_audit_writer(monkeypatch):
     )
 
     assert isinstance(runtime._dispatcher._audit_writer, AuditEventWriter)
-
-
-
-def test_agent_runtime_factory_shares_audit_writer_with_operation_worker(monkeypatch):
-    configure_gemini(monkeypatch)
-    monkeypatch.setenv("DANG_OPERATION_WORKER_ENABLED", "true")
-    monkeypatch.setenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", "x" * 40)
-    from dang.audit.logger import AuditEventWriter
-
-    runtime = build_agent_core_runtime(
-        supabase_client=object(),
-        knowledge_runtime=KnowledgeRuntimeFake(),
-    )
-
-    assert isinstance(runtime._operation_worker._audit_writer, AuditEventWriter)
-    assert runtime._operation_worker._audit_writer is runtime._dispatcher._audit_writer

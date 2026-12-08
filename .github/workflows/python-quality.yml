@@ -74,6 +74,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/approval_request_audit.sql
       - name: Apply transactional operation ledger and outbox migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129100000_dang_operation_ledger_transactional_outbox.sql
+      - name: Apply transactional tool operation audit migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261208130000_dang_tool_operation_audit_events.sql
       - name: Test operation acceptance atomicity, actor scope, outbox delivery, and lease fencing
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/operation_ledger_outbox.sql
       - name: Test concurrent operation acceptance, operation claims, and outbox delivery
