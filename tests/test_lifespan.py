@@ -30,7 +30,7 @@ async def test_lifespan_starts_and_stops_both_schedulers():
         knowledge_scheduler=knowledge,
     ))
 
-    async with app.router.lifespan_context(app):
+    async async with app.router.lifespan_context(app):
         assert operation.running
         assert knowledge.running
 
@@ -49,7 +49,7 @@ async def test_lifespan_does_not_stop_scheduler_that_failed_to_start():
     ))
 
     try:
-        with app.router.lifespan_context(app):
+        async with app.router.lifespan_context(app):
             raise AssertionError("startup should have failed")
     except RuntimeError as exc:
         assert "scheduler failed to start" in str(exc)
@@ -61,7 +61,7 @@ async def test_lifespan_does_not_stop_scheduler_that_failed_to_start():
 
 async def test_lifespan_supports_no_optional_schedulers():
     app = FastAPI(lifespan=build_lifespan())
-    with app.router.lifespan_context(app):
+    async with app.router.lifespan_context(app):
         assert app
 
 async def test_lifespan_stops_operation_scheduler_even_if_knowledge_shutdown_fails():
@@ -80,7 +80,7 @@ async def test_lifespan_stops_operation_scheduler_even_if_knowledge_shutdown_fai
     ))
 
     try:
-        with app.router.lifespan_context(app):
+        async with app.router.lifespan_context(app):
             pass
     except RuntimeError as exc:
         assert "knowledge shutdown failed" in str(exc)
