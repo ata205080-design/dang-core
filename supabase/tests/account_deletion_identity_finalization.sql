@@ -3,11 +3,12 @@ begin;
 insert into auth.users (id) values
     ('11111111-1111-4111-8111-111111111111'),
     ('22222222-2222-4222-8222-222222222222'),
-    ('33333333-3333-4333-8333-333333333333')
+    ('33333333-3333-4333-8333-333333333333'),
+    ('44444444-4444-4444-8444-444444444444')
 on conflict (id) do nothing;
 
 insert into public.organizations (id, created_by)
-values ('11111111-aaaa-4aaa-8aaa-111111111111', '11111111-1111-4111-8111-111111111111');
+values ('11111111-aaaa-4aaa-8aaa-111111111111', '44444444-4444-4444-8444-444444444444');
 
 insert into public.account_deletion_requests (user_id, status, requested_at, processed_at)
 values
