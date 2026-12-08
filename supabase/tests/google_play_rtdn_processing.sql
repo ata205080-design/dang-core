@@ -115,6 +115,16 @@ begin
     if v_event_count <> 2 then
         raise exception 'Expected two distinct RTDN state events, got %', v_event_count;
     end if;
+
+    select count(*) into v_event_count
+      from public.audit_events
+     where organization_id = '66666666-6666-4666-8666-666666666666'
+       and actor_user_id is null
+       and event_type = 'billing.subscription.changed'
+       and details->>'source' = 'google_play_rtdn';
+    if v_event_count <> 2 then
+        raise exception 'Expected exactly two non-replayed RTDN audit events, got %', v_event_count;
+    end if;
 end;
 $rtdn$;
 
