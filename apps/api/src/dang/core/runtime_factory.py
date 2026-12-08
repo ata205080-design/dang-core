@@ -7,7 +7,12 @@ from collections.abc import Mapping
 from uuid import UUID
 
 from dang.core.agent import AgentCore
+from dang.core.durable_recovery import DurableHarnessRecoveryHandler
+from dang.core.durable_resume import DurableHarnessResumeCoordinator
+from dang.core.durable_run import DurableRunCoordinator
 from dang.core.harness import HarnessPolicy
+from dang.core.harness_persistence import SupabaseHarnessCheckpointStore
+from dang.core.durable_step_journal import DurableStepJournal
 from dang.core.harness_runtime import LoggingHarnessEventSink
 from dang.core.responder import LLMFinalResponseGenerator
 from dang.guardrails.engine import GuardrailEngine
@@ -32,6 +37,7 @@ from dang.tools.operation_handler import SupabaseToolOperationHandler
 from dang.tools.operation_ledger import SupabaseOperationLedger
 from dang.tools.operation_worker import OperationOutboxWorker
 from dang.tools.registry import ToolRegistry
+from dang.tools.recovery import ExternalExecutionState, RunRecoveryCoordinator
 from dang.tools.supabase_execution_persistence import SupabaseExecutionPersistence
 from dang.tools.supabase_registry import SupabaseToolRegistry
 
@@ -41,6 +47,19 @@ class _UnavailableApprovalStore(ApprovalStore):
 
     async def get_valid(self, approval_id):
         return None
+
+
+class _UnverifiedExternalExecutionObserver:
+    """Fail-closed observer until provider-specific evidence adapters are configured.
+
+    Unknown external outcomes are quarantined for manual review by the recovery planner;
+    this observer never authorizes replay or fabricates successful execution evidence.
+    """
+
+    async def get_execution_state(
+        self, *, execution_target_ref: str, execution_id: str
+    ) -> ExternalExecutionState:
+        return ExternalExecutionState(status="unknown")
 
 
 def _csv_setting(name: str) -> frozenset[str]:
@@ -523,6 +542,44 @@ def build_agent_core_runtime(
         model_router=model_router,
         routing_policy=routing_policy,
     )
+
+    durable_dependencies = {}
+    if _bool_setting("DANG_DURABLE_HARNESS_ENABLED", False):
+        worker_id = os.getenv(
+            "DANG_DURABLE_HARNESS_WORKER_ID", "dang-agent-core"
+        ).strip()
+        if not worker_id or len(worker_id) > 128:
+            raise RuntimeError(
+                "DANG_DURABLE_HARNESS_WORKER_ID must contain 1 to 128 characters"
+            )
+        run_coordinator = DurableRunCoordinator(
+            store=persistence,
+            worker_id=worker_id,
+            lease_seconds=_bounded_int_setting(
+                "DANG_DURABLE_HARNESS_LEASE_SECONDS",
+                default=120,
+                minimum=15,
+                maximum=300,
+            ),
+        )
+        checkpoint_store = SupabaseHarnessCheckpointStore(persistence)
+        resume_coordinator = DurableHarnessResumeCoordinator(checkpoint_store)
+        recovery_coordinator = RunRecoveryCoordinator(
+            persistence=persistence,
+            observer=_UnverifiedExternalExecutionObserver(),
+        )
+        durable_dependencies = {
+            "durable_run_coordinator": run_coordinator,
+            "durable_step_journal": DurableStepJournal(persistence),
+            "durable_resume_coordinator": resume_coordinator,
+            "durable_recovery_handler": DurableHarnessRecoveryHandler(
+                run_coordinator=run_coordinator,
+                recovery_coordinator=recovery_coordinator,
+                resume_coordinator=resume_coordinator,
+                persistence=persistence,
+            ),
+        }
+
     return AgentCore(
         tool_registry=registry,
         planner=planner,
@@ -534,4 +591,5 @@ def build_agent_core_runtime(
         knowledge_search=knowledge_runtime.search,
         harness_policy=build_harness_policy_from_environment(),
         harness_observer=LoggingHarnessEventSink(),
+        **durable_dependencies,
     )
