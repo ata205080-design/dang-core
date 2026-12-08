@@ -36,7 +36,7 @@ The separate Android source archive was inspected read-only. The existing classi
 2. 'GeminiCapabilityResolver' now permits 'SECURITY_EVALUATION' only on 'gemini-3.5-flash-lite'; a main-model override is rejected.
 3. Android regression tests were updated to cover both restrictions.
 
-The hardened archive contains the same 350 original entries, with five source/test files changed. The Gradle unit-test run could not start because the wrapper attempted to download Gradle from 'services.gradle.org' and the environment could not resolve that host ('UnknownHostException'). No Android compile/test pass is claimed. The original uploaded archive remains unchanged.
+The hardened archive contains the same 350 original entries, with four source/test files changed. The Gradle unit-test run could not start because the wrapper attempted to download Gradle from 'services.gradle.org' and the environment could not resolve that host ('UnknownHostException'). No Android compile/test pass is claimed. The original uploaded archive remains unchanged.
 
 ## Backend verification evidence
 
