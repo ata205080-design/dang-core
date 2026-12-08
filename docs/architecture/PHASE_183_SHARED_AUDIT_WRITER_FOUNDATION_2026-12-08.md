@@ -11,7 +11,7 @@ Pull request: #33 (Draft; not merged)
 - Added `SupabaseRestClient.insert_audit_event`, a fixed-table server-credential-only insert method. It has no user access-token argument and rejects extra record fields.
 - Wired one writer into the shared `RuntimeDependencies` graph and retained the same application-state alias for compatibility.
 - Added migration `20261208110000_dang_audit_writer_boundary.sql`: authenticated users remain read-only; only service_role can append; update/delete/truncate are revoked, including from service_role.
-- The Agent API now records completed, rejected, and failed run outcomes as best-effort audit events.
+- The Agent API records one best-effort lifecycle event per run: completed, in-progress, awaiting-approval, blocked, or failed. The event includes only bounded request/run IDs, status, and safe error code metadata.
 - Prompt-security block and classifier-unavailable events are mandatory audit records. If durable audit persistence fails, the request remains blocked and the API returns 503 rather than silently proceeding without the required security record.
 - Approval decisions now append a metadata-only `approval.decided` event inside the same SQL transaction, including expiry; free-text decision reasons are deliberately excluded.
 - No prompt, raw tool arguments, provider response, credential, or free-text reason is included in audit details.
