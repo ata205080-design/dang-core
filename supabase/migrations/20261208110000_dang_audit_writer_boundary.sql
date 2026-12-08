@@ -3,8 +3,8 @@
 -- Trusted server-side components may append; no role receives update/delete.
 begin;
 
-revoke insert, update, delete on public.audit_events
-    from public, anon, authenticated;
+revoke insert, update, delete, truncate on public.audit_events
+    from public, anon, authenticated, service_role;
 
 grant insert on public.audit_events to service_role;
 
