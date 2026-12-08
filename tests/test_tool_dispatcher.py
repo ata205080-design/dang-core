@@ -552,9 +552,15 @@ async def test_dispatch_does_not_audit_awaiting_approval_as_completed(setup):
         risk_level=RiskLevel.MEDIUM,
         approval_required=True,
         execution_target_ref="local.inventory.read",
-        input_schema={"type": "object", "additionalProperties": False},
+        input_schema={
+            "type": "object",
+            "properties": {"warehouse_id": {"type": "string"}},
+            "required": ["warehouse_id"],
+            "additionalProperties": False,
+        },
     )
     dispatcher._registry = InMemoryToolRegistry([tool])
+
     class ApprovalPersistence:
         async def get_approval(self, **kwargs):
             return None
