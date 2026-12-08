@@ -12,6 +12,7 @@ AuditOutcome = Literal["success", "denied", "failure"]
 ALLOWED_EVENT_TYPES = frozenset(
     {
         "agent.run.completed",
+        "agent.run.in_progress",
         "agent.run.failed",
         "agent.run.blocked",
         "agent.run.awaiting_approval",
