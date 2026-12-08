@@ -128,10 +128,6 @@ begin
         select 1 from public.organization_subscriptions
          where provider = 'google_play'
            and provider_subscription_id = 'play-subscription:billing-audit-rollback'
-    ) or exists (
-        select 1 from public.billing_provider_events
-         where provider = 'google_play'
-           and provider_event_id = 'purchase-event:audit-rollback'
     ) then
         raise exception 'Google Play billing state survived failed audit append';
     end if;

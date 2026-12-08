@@ -225,7 +225,7 @@ begin
                updated_at = now()
          where id = p_request_id;
     else
-        v_resulting_status := 'manual_review';
+        v_resulting_status := 'manual_review_required';
         update public.account_deletion_requests
            set lease_token = null,
                lease_expires_at = null,
