@@ -342,3 +342,44 @@ async def test_agent_endpoint_fails_closed_when_mandatory_security_audit_is_unav
 
     assert response.status_code == 503
     assert response.json()["detail"] == "Security audit is temporarily unavailable"
+
+
+@pytest.mark.asyncio
+async def test_agent_endpoint_records_completed_run_without_prompt_content():
+    organization_id = uuid4()
+    request_id = uuid4()
+    identity = IdentityFake(
+        AuthenticatedOrganizationUser(
+            user_id=uuid4(),
+            organization_id=organization_id,
+            role="manager",
+        )
+    )
+    app = create_app(
+        supabase_client=object(),
+        agent_core=AgentCoreFake(),
+        identity_provider=identity,
+    )
+    audit_writer = AuditWriterFake()
+    set_audit_writer(app, audit_writer)
+
+    async with await make_client(app) as client:
+        response = await client.post(
+            "/v1/agent/run",
+            headers={"Authorization": "Bearer verified-token"},
+            json={
+                "organization_id": str(organization_id),
+                "request_id": str(request_id),
+                "message": "Confidential user prompt text",
+            },
+        )
+
+    assert response.status_code == 200
+    assert len(audit_writer.events) == 1
+    event = audit_writer.events[0]
+    assert event.event_type == "agent.run.completed"
+    assert event.outcome == "success"
+    assert event.target_id == str(request_id)
+    assert event.details == {"request_id": str(request_id), "status": "completed"}
+    assert "Confidential user prompt text" not in repr(event.to_record())
+    assert audit_writer.required_flags == [False]
