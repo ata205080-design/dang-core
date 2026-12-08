@@ -150,3 +150,20 @@ def test_audit_writer_migration_keeps_client_writes_disabled():
     assert "grant update" not in migration
     assert "grant delete" not in migration
     assert "from public, anon, authenticated, service_role" in migration
+
+
+@pytest.mark.asyncio
+async def test_audit_writer_best_effort_mode_handles_invalid_event_contract():
+    writer = AuditEventWriter(AuditRepositoryFake())
+    invalid_event = make_event(event_type="unapproved.event")
+
+    assert await writer.record(invalid_event) is False
+
+
+@pytest.mark.asyncio
+async def test_audit_writer_required_mode_rejects_invalid_event_contract():
+    writer = AuditEventWriter(AuditRepositoryFake())
+    invalid_event = make_event(event_type="unapproved.event")
+
+    with pytest.raises(ValueError, match="event type is not allowlisted"):
+        await writer.record(invalid_event, required=True)
