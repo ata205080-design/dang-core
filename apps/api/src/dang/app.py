@@ -23,6 +23,7 @@ from dang.conversations.store import (
     SupabaseConversationStore,
 )
 from dang.core.agent import AgentCore
+from dang.core.dependencies import RuntimeDependencies
 from dang.lifespan import build_lifespan
 from dang.core.durable_recovery import DurableHarnessAdmissionError, DurableRecoveryOutcome
 from dang.core.runtime_factory import build_agent_core_runtime
@@ -208,18 +209,37 @@ def create_app(
             knowledge_scheduler=knowledge_scheduler,
         ),
     )
-    application.state.supabase_rest = supabase_client
-    application.state.identity_provider = identity_provider
-    application.state.billing_service = BillingService(supabase_client)
-    application.state.recovery_batch_runner = recovery_batch_runner
-    application.state.knowledge_runtime = knowledge_runtime
-    application.state.knowledge_scheduler = knowledge_scheduler
-    application.state.agent_core = agent_core
-    application.state.operation_worker = operation_worker
-    application.state.operation_ledger = operation_ledger
-    application.state.operation_scheduler = operation_scheduler
-    application.state.conversation_store = conversation_store
-    application.state.conversation_memory_service = conversation_memory_service
+    billing_service = BillingService(supabase_client)
+    runtime = RuntimeDependencies(
+        supabase_rest=supabase_client,
+        identity_provider=identity_provider,
+        billing_service=billing_service,
+        recovery_batch_runner=recovery_batch_runner,
+        knowledge_runtime=knowledge_runtime,
+        knowledge_scheduler=knowledge_scheduler,
+        agent_core=agent_core,
+        operation_worker=operation_worker,
+        operation_ledger=operation_ledger,
+        operation_scheduler=operation_scheduler,
+        conversation_store=conversation_store,
+        conversation_memory_service=conversation_memory_service,
+    )
+    application.state.runtime = runtime
+
+    # Preserve the established state attributes for existing domain routers and
+    # integrations while new routers resolve the same instances via get_runtime.
+    application.state.supabase_rest = runtime.supabase_rest
+    application.state.identity_provider = runtime.identity_provider
+    application.state.billing_service = runtime.billing_service
+    application.state.recovery_batch_runner = runtime.recovery_batch_runner
+    application.state.knowledge_runtime = runtime.knowledge_runtime
+    application.state.knowledge_scheduler = runtime.knowledge_scheduler
+    application.state.agent_core = runtime.agent_core
+    application.state.operation_worker = runtime.operation_worker
+    application.state.operation_ledger = runtime.operation_ledger
+    application.state.operation_scheduler = runtime.operation_scheduler
+    application.state.conversation_store = runtime.conversation_store
+    application.state.conversation_memory_service = runtime.conversation_memory_service
     application.include_router(v1_router)
 
     @application.post("/v1/agent/run", tags=["agent"])
