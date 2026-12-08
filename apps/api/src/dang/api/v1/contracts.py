@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from dang.tools.contracts import ToolExecutionRequest
+
 
 class AgentRunBody(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
