@@ -177,7 +177,7 @@ begin
         where u.operation_type = 'tool.execute.v1' or (u.payload ? 'tool')
         returning 1
     )
-    select count(*)::integer into v_count from audit_rows;
+    select count(*)::integer into v_count from updated;
     return v_count;
 end;
 $function$;
