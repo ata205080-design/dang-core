@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
+from dang.core.dependencies import get_runtime
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.tools.supabase_execution_persistence import SupabaseExecutionPersistence
 
@@ -23,7 +24,7 @@ class ApprovalDecisionBody(BaseModel):
 
 
 def get_supabase_client(request: Request) -> SupabaseRestClient:
-    client = getattr(request.app.state, "supabase_rest", None)
+    client = get_runtime(request).supabase_rest
     if not isinstance(client, SupabaseRestClient):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
