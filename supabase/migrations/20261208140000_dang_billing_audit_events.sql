@@ -167,7 +167,7 @@ begin
 end;
 $function$;
 
-create function public.apply_google_play_rtdn(
+create or replace function public.apply_google_play_rtdn(
     p_product_id text,
     p_provider_subscription_id text,
     p_provider_event_id text,
