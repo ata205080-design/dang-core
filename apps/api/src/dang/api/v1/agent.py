@@ -9,6 +9,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from dang.api.v1.contracts import AgentRunBody
 from dang.core.dependencies import get_runtime
+from dang.conversations.store import ConversationAccessError, ConversationIdempotencyConflict
 from dang.core.durable_recovery import DurableHarnessAdmissionError, DurableRecoveryOutcome
 from dang.integrations.supabase_identity import (
     AuthenticatedOrganizationUser,
