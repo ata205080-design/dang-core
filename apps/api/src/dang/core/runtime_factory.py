@@ -6,6 +6,7 @@ import re
 from collections.abc import Mapping
 from uuid import UUID
 
+from dang.audit.logger import AuditEventWriter
 from dang.core.agent import AgentCore
 from dang.core.durable_recovery import DurableHarnessRecoveryHandler
 from dang.core.durable_resume import DurableHarnessResumeCoordinator
@@ -578,6 +579,7 @@ def build_agent_core_runtime(
         approvals=_UnavailableApprovalStore(),
         executor=executor,
         execution_persistence=persistence,
+        audit_writer=AuditEventWriter(supabase_client),
     )
     planner = Planner(
         model_router=model_router,

@@ -506,3 +506,16 @@ def test_agent_runtime_factory_requires_and_wires_prompt_security_classifier(mon
     )
     assert runtime._require_security_classifier is True
     assert runtime._security_classifier is not None
+
+
+
+def test_agent_runtime_factory_injects_shared_audit_writer(monkeypatch):
+    configure_gemini(monkeypatch)
+    from dang.audit.logger import AuditEventWriter
+
+    runtime = build_agent_core_runtime(
+        supabase_client=object(),
+        knowledge_runtime=KnowledgeRuntimeFake(),
+    )
+
+    assert isinstance(runtime._dispatcher._audit_writer, AuditEventWriter)

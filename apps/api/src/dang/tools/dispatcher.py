@@ -9,6 +9,8 @@ from jsonschema import ValidationError as JsonSchemaValidationError
 from jsonschema import validate
 from pydantic import ValidationError
 
+from dang.audit.events import AuditEvent
+
 from dang.tools.approvals import ApprovalStore, validate_approval
 from dang.core.harness_runtime import SandboxViolation, ToolExecutionSandbox
 from dang.tools.contracts import (
@@ -102,6 +104,7 @@ class ToolDispatcher:
         executor: ToolExecutor,
         execution_persistence: SupabaseExecutionPersistence | None = None,
         sandbox: ToolExecutionSandbox | None = None,
+        audit_writer=None,
     ) -> None:
         self._registry = registry
         self._idempotency = idempotency
@@ -109,6 +112,7 @@ class ToolDispatcher:
         self._executor = executor
         self._execution_persistence = execution_persistence
         self._sandbox = sandbox or ToolExecutionSandbox()
+        self._audit_writer = audit_writer
 
     async def accept_operation(
         self,
@@ -363,6 +367,75 @@ class ToolDispatcher:
         )
 
     async def dispatch(
+        self,
+        request: ToolExecutionRequest,
+        context: TrustedExecutionContext,
+    ) -> ToolExecutionResult:
+        """Dispatch a tool and append bounded, best-effort accountability metadata."""
+        if self._audit_writer is None:
+            return await self._dispatch(request, context)
+
+        try:
+            result = await self._dispatch(request, context)
+        except Exception:
+            await self._record_dispatch_audit(
+                request=request,
+                context=context,
+                event_type="tool.dispatch.failed",
+                outcome="failure",
+                status="exception",
+                error_code="DISPATCH_EXCEPTION",
+            )
+            raise
+
+        if result.status == ExecutionStatus.REJECTED:
+            event_type, outcome = "tool.dispatch.denied", "denied"
+        elif result.status == ExecutionStatus.FAILED:
+            event_type, outcome = "tool.dispatch.failed", "failure"
+        else:
+            event_type, outcome = "tool.dispatch.completed", "success"
+
+        await self._record_dispatch_audit(
+            request=request,
+            context=context,
+            event_type=event_type,
+            outcome=outcome,
+            status=result.status.value,
+            error_code=result.error_code,
+        )
+        return result
+
+    async def _record_dispatch_audit(
+        self,
+        *,
+        request: ToolExecutionRequest,
+        context: TrustedExecutionContext,
+        event_type: str,
+        outcome: str,
+        status: str,
+        error_code: str | None,
+    ) -> None:
+        details: dict[str, object] = {
+            "request_id": str(context.request_id),
+            "tool_name": request.tool_id,
+            "status": status,
+        }
+        if error_code:
+            details["error_code"] = error_code[:160]
+        await self._audit_writer.record(
+            AuditEvent(
+                organization_id=context.organization_id,
+                actor_user_id=context.user_id,
+                event_type=event_type,
+                outcome=outcome,
+                target_type="tool",
+                target_id=request.tool_id,
+                trace_id=str(context.trace_id),
+                details=details,
+            )
+        )
+
+    async def _dispatch(
         self,
         request: ToolExecutionRequest,
         context: TrustedExecutionContext,
