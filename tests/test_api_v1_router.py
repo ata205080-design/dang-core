@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from starlette.requests import Request
 
 from dang.api.v1.router import router as v1_router
+from dang.api.v1.operations import router as operations_router
 from dang.app import create_app
 from dang.core.dependencies import (
     get_agent_core,
@@ -55,15 +56,22 @@ def test_fastapi_routers_share_one_application_runtime_graph():
 
 def test_internal_worker_routes_remain_registered_but_hidden_from_openapi():
     app = create_app(supabase_client=object())
-    route_methods = {
+    recovery_route_methods = {
         (route.path, method)
         for route in app.routes
+        if hasattr(route, "path")
+        for method in (getattr(route, "methods", None) or set())
+    }
+    operation_route_methods = {
+        (route.path, method)
+        for route in operations_router.routes
+        if hasattr(route, "path")
         for method in (getattr(route, "methods", None) or set())
     }
     openapi_paths = _paths(app)
 
-    assert ("/internal/recovery/run-batch", "POST") in route_methods
-    assert ("/internal/operations/run-batch", "POST") in route_methods
+    assert ("/internal/recovery/run-batch", "POST") in recovery_route_methods
+    assert ("/internal/operations/run-batch", "POST") in operation_route_methods
     assert "/internal/recovery/run-batch" not in openapi_paths
     assert "/internal/operations/run-batch" not in openapi_paths
 
@@ -71,9 +79,9 @@ def test_internal_worker_routes_remain_registered_but_hidden_from_openapi():
 def test_public_api_route_method_contracts_are_preserved():
     app = create_app(supabase_client=object())
     route_methods = {
-        (route.path, method)
-        for route in app.routes
-        for method in (getattr(route, "methods", None) or set())
+        (path, method.upper())
+        for path, path_item in app.openapi()["paths"].items()
+        for method in path_item
     }
 
     expected = {
