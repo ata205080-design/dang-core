@@ -496,10 +496,10 @@ def build_security_classifier_from_environment() -> GeminiPromptSecurityGuard:
         cost_rank=1,
         latency_rank=1,
         input_cost_microusd_per_1k_tokens=_optional_cost_setting(
-            "DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K"
+            "DANG_LLM_GEMINI_SECURITY_INPUT_COST_MICROUSD_PER_1K"
         ),
         output_cost_microusd_per_1k_tokens=_optional_cost_setting(
-            "DANG_LLM_GEMINI_OUTPUT_COST_MICROUSD_PER_1K"
+            "DANG_LLM_GEMINI_SECURITY_OUTPUT_COST_MICROUSD_PER_1K"
         ),
     )
     provider = GeminiProvider(
