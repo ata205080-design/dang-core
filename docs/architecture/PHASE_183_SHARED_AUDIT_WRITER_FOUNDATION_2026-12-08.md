@@ -36,6 +36,14 @@ This is the foundation, not the finished audit subsystem. The current branch has
 
 Where the source operation already uses a transactional SQL RPC, prefer writing its audit row in the same SQL transaction rather than emitting a separate best-effort API event. This prevents a committed privileged action from losing its audit record.
 
+## Verification
+
+- Full Python suite: **921 passed**, 2 warnings.
+- Ruff: all checks passed.
+- Baseline replay: success.
+- Squid egress proxy runtime: success.
+- Verified code commit: `da7d15bbe1fbbe891cc745cc518e61793102760b`.
+
 ## Safety
 
 The migration is committed only to the unmerged PR branch. It has not been applied to any live Supabase project. No audit data, secrets, worker state, deployment, or merge was changed.
