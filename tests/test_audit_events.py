@@ -1,0 +1,135 @@
+from __future__ import annotations
+
+from uuid import uuid4
+
+import httpx
+import pytest
+
+from dang.audit.events import AuditEvent
+from dang.audit.logger import AuditEventWriter
+from dang.integrations.supabase_rest import SupabaseRestClient
+
+
+class AuditRepositoryFake:
+    def __init__(self, *, error: Exception | None = None) -> None:
+        self.records: list[dict[str, object]] = []
+        self.error = error
+
+    async def insert_audit_event(self, record: dict[str, object]) -> None:
+        if self.error is not None:
+            raise self.error
+        self.records.append(record)
+
+
+def make_event(**overrides) -> AuditEvent:
+    values = {
+        "organization_id": uuid4(),
+        "actor_user_id": uuid4(),
+        "event_type": "agent.run.completed",
+        "outcome": "success",
+        "target_type": "agent_run",
+        "target_id": "run-123",
+        "trace_id": "trace-123",
+        "details": {"request_id": "request-123", "latency_ms": 42},
+    }
+    values.update(overrides)
+    return AuditEvent(**values)
+
+
+def test_audit_event_serializes_only_allowlisted_metadata():
+    event = make_event()
+
+    record = event.to_record()
+
+    assert record["event_type"] == "agent.run.completed"
+    assert record["outcome"] == "success"
+    assert record["details"] == {"request_id": "request-123", "latency_ms": 42}
+    assert "message" not in record["details"]
+
+
+@pytest.mark.parametrize(
+    "details",
+    [
+        {"prompt": "private user prompt"},
+        {"access_token": "secret"},
+        {"provider_response": "raw response"},
+        {"unknown": "value"},
+    ],
+)
+def test_audit_event_rejects_raw_or_unknown_detail_fields(details):
+    with pytest.raises(ValueError):
+        make_event(details=details).to_record()
+
+
+def test_audit_event_rejects_free_text_and_oversized_values():
+    with pytest.raises(ValueError):
+        make_event(details={"status": "user asked to delete all my data"}).to_record()
+    with pytest.raises(ValueError):
+        make_event(target_id="x" * 161).to_record()
+
+
+@pytest.mark.asyncio
+async def test_audit_writer_persists_valid_event():
+    repository = AuditRepositoryFake()
+    writer = AuditEventWriter(repository)
+
+    assert await writer.record(make_event()) is True
+    assert len(repository.records) == 1
+
+
+@pytest.mark.asyncio
+async def test_audit_writer_returns_false_for_best_effort_failure():
+    repository = AuditRepositoryFake(error=RuntimeError("database unavailable"))
+    writer = AuditEventWriter(repository)
+
+    assert await writer.record(make_event()) is False
+
+
+@pytest.mark.asyncio
+async def test_audit_writer_propagates_required_persistence_failure():
+    repository = AuditRepositoryFake(error=RuntimeError("database unavailable"))
+    writer = AuditEventWriter(repository)
+
+    with pytest.raises(RuntimeError, match="database unavailable"):
+        await writer.record(make_event(), required=True)
+
+
+@pytest.mark.asyncio
+async def test_supabase_audit_insert_uses_server_credential_and_fixed_table():
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(201)
+
+    client = SupabaseRestClient(
+        project_url="https://example.supabase.co",
+        secret_key="server-secret",
+        transport=httpx.MockTransport(handler),
+    )
+    event = make_event().to_record()
+
+    await client.insert_audit_event(event)
+
+    assert len(requests) == 1
+    request = requests[0]
+    assert request.method == "POST"
+    assert request.url.path == "/rest/v1/audit_events"
+    assert request.headers["authorization"] == "Bearer server-secret"
+    assert request.headers["prefer"] == "return=minimal"
+
+
+@pytest.mark.asyncio
+async def test_supabase_audit_insert_rejects_extra_fields_before_network():
+    client = SupabaseRestClient(
+        project_url="https://example.supabase.co",
+        secret_key="server-secret",
+        transport=httpx.MockTransport(
+            lambda request: httpx.Response(201)
+        ),
+    )
+    record = make_event().to_record()
+    record["raw_prompt"] = "must never be persisted"
+
+    with pytest.raises(ValueError, match="fixed persistence contract"):
+        await client.insert_audit_event(record)
