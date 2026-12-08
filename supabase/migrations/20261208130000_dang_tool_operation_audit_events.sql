@@ -111,4 +111,90 @@ revoke all on function public.complete_agent_operation(uuid, uuid, uuid, bigint,
 grant execute on function public.complete_agent_operation(uuid, uuid, uuid, bigint, text, jsonb, text, integer)
     to service_role;
 
+create or replace function public.reconcile_expired_agent_operations(
+    p_limit integer default 100
+) returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+    v_count integer;
+begin
+    if p_limit is null or p_limit not between 1 and 1000 then
+        raise exception 'Invalid expired-operation reconciliation limit';
+    end if;
+
+    with expired as (
+        select id
+          from public.agent_operations
+         where status = 'running'
+           and (lease_expires_at is null or lease_expires_at <= clock_timestamp())
+         order by lease_expires_at nulls first, created_at
+         for update skip locked
+         limit p_limit
+    ),
+    updated as (
+        update public.agent_operations o
+           set status = 'unknown_outcome',
+               error_code = 'WORKER_LEASE_EXPIRED_OUTCOME_UNKNOWN',
+               lease_token = null,
+               lease_worker_id = null,
+               lease_expires_at = null,
+               completed_at = clock_timestamp(),
+               updated_at = clock_timestamp()
+          from expired e
+         where o.id = e.id
+        returning o.organization_id, o.actor_user_id, o.id,
+                  o.operation_type, o.payload, o.error_code
+    ),
+    audit_rows as (
+        insert into public.audit_events (
+            organization_id, actor_user_id, event_type, target_type, target_id,
+            outcome, trace_id, details
+        )
+        select
+            u.organization_id,
+            u.actor_user_id,
+            'tool.dispatch.failed',
+            'tool',
+            coalesce(
+                case when u.payload #>> '{tool,tool_id}'
+                    ~ '^[A-Za-z0-9._:/@+-]{1,160}
+                    then u.payload #>> '{tool,tool_id}' end,
+                u.operation_type
+            ),
+            'failure',
+            case when u.payload ->> 'trace_id'
+                ~ '^[A-Za-z0-9._:/@+-]{1,160}
+                then u.payload ->> 'trace_id' end,
+            jsonb_build_object(
+                'tool_name', coalesce(
+                    case when u.payload #>> '{tool,tool_id}'
+                        ~ '^[A-Za-z0-9._:/@+-]{1,160}
+                        then u.payload #>> '{tool,tool_id}' end,
+                    u.operation_type
+                ),
+                'status', 'unknown_outcome',
+                'error_code', u.error_code
+            ) || case
+                when u.payload ->> 'request_id'
+                    ~ '^[A-Za-z0-9._:/@+-]{1,160}
+                then jsonb_build_object('request_id', u.payload ->> 'request_id')
+                else '{}'::jsonb
+            end
+        from updated u
+        returning 1
+    )
+    select count(*)::integer into v_count from audit_rows;
+
+    return v_count;
+end;
+$;
+
+revoke all on function public.reconcile_expired_agent_operations(integer)
+    from public, anon, authenticated;
+grant execute on function public.reconcile_expired_agent_operations(integer)
+    to service_role;
+
 commit;

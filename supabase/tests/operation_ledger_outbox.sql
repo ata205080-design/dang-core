@@ -347,8 +347,35 @@ begin
     update public.agent_operations
        set lease_expires_at = now() - interval '1 second'
      where id = v_other_operation_id;
+    begin
+        perform set_config('test.fail_tool_dispatch_audit', 'on', true);
+        perform public.reconcile_expired_agent_operations(10);
+        raise exception 'expected transactional reconciliation audit failure';
+    exception when others then
+        if sqlerrm <> 'intentional tool dispatch audit failure' then
+            raise exception 'unexpected reconciliation audit failure: %', sqlerrm;
+        end if;
+    end;
+    perform set_config('test.fail_tool_dispatch_audit', 'off', true);
+
+    if (select status from public.agent_operations where id = v_other_operation_id) <> 'running' then
+        raise exception 'expired operation transition survived failed audit append';
+    end if;
+
     if public.reconcile_expired_agent_operations(10) <> 1 then
         raise exception 'expired operation recovery did not quarantine exactly one row';
+    end if;
+    if not exists (
+        select 1 from public.audit_events
+         where organization_id = v_org
+           and actor_user_id = v_other_actor
+           and event_type = 'tool.dispatch.failed'
+           and target_type = 'tool'
+           and target_id = 'inventory.adjust'
+           and details->>'status' = 'unknown_outcome'
+           and details->>'error_code' = 'WORKER_LEASE_EXPIRED_OUTCOME_UNKNOWN'
+    ) then
+        raise exception 'expired operation reconciliation was not audited';
     end if;
     if public.complete_agent_operation(
         v_org, v_other_operation_id, v_lease_token, v_lease_generation,
