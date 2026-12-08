@@ -254,15 +254,19 @@ async def run_agent(
     audit_event_type = (
         "agent.run.completed"
         if run_status == "completed"
+        else "agent.run.awaiting_approval"
+        if run_status == "awaiting_approval"
         else "agent.run.blocked"
-        if run_status in {"rejected", "awaiting_approval"}
+        if run_status == "rejected"
         else "agent.run.failed"
     )
     audit_outcome = (
         "success"
         if run_status == "completed"
+        else "success"
+        if run_status == "awaiting_approval"
         else "denied"
-        if run_status in {"rejected", "awaiting_approval"}
+        if run_status == "rejected"
         else "failure"
     )
     audit_details: dict[str, object] = {
@@ -272,8 +276,6 @@ async def run_agent(
     run_snapshot = getattr(result, "harness_snapshot", None)
     if run_snapshot is not None:
         audit_details["run_id"] = str(run_snapshot.run_id)
-    if result.error_code:
-        audit_details["error_code"] = result.error_code[:120]
     await runtime.audit_writer.record(
         AuditEvent(
             organization_id=identity.organization_id,
