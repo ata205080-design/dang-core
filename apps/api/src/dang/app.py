@@ -5,7 +5,7 @@ from dataclasses import asdict
 from hmac import compare_digest
 from uuid import uuid4
 
-from fastapi import FastAPI, Header, HTTPException, status
+from fastapi import FastAPI, Header, HTTPException
 
 from dang.api.v1.agent import router as agent_router
 from dang.api.v1.operations import router as operations_router
