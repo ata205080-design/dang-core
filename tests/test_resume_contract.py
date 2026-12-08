@@ -553,6 +553,7 @@ def test_restore_accepts_only_the_reserved_response_step_id_for_respond_kind():
         actor_id=ACTOR_ID,
         request_id=REQUEST_ID,
     )
+    payload["plan"]["steps"][-1]["step_id"] = "respond"
     restored_plan, _ = restore_resume_envelope(
         payload,
         current_tools=[tool],
