@@ -3,5 +3,4 @@
 from dang.audit.events import AuditEvent, AuditOutcome
 from dang.audit.logger import AuditEventWriter
 
-__all__ = ["AuditEvent", "AuditEventOutcome", "AuditEventWriter"]
-AuditEventOutcome = AuditOutcome
+__all__ = ["AuditEvent", "AuditOutcome", "AuditEventWriter"]
