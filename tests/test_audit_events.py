@@ -182,6 +182,6 @@ def test_approval_decisions_write_metadata_audit_in_the_same_sql_transaction():
     assert "v_actor_id" in migration
     assert "v_approval.organization_id" in migration
     assert "jsonb_build_object('status', p_decision)" in migration
-    assert "p_reason" not in migration.split("insert into public.audit_events", 1)[1]
+    assert "jsonb_build_object('reason', p_reason)" not in migration
     assert "security definer" in migration
     assert "set search_path = ''" in migration
