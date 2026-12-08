@@ -119,34 +119,27 @@ create or replace function public.reconcile_expired_agent_operations(
 language plpgsql
 security definer
 set search_path = ''
-as $audit_reconcile$
+as $function$
 declare
     v_count integer;
 begin
     if p_limit is null or p_limit not between 1 and 1000 then
         raise exception 'Invalid expired-operation reconciliation limit';
     end if;
-
     with expired as (
-        select id
-          from public.agent_operations
+        select id from public.agent_operations
          where status = 'running'
            and (lease_expires_at is null or lease_expires_at <= clock_timestamp())
          order by lease_expires_at nulls first, created_at
-         for update skip locked
-         limit p_limit
+         for update skip locked limit p_limit
     ),
     updated as (
         update public.agent_operations o
            set status = 'unknown_outcome',
                error_code = 'WORKER_LEASE_EXPIRED_OUTCOME_UNKNOWN',
-               lease_token = null,
-               lease_worker_id = null,
-               lease_expires_at = null,
-               completed_at = clock_timestamp(),
-               updated_at = clock_timestamp()
-          from expired e
-         where o.id = e.id
+               lease_token = null, lease_worker_id = null, lease_expires_at = null,
+               completed_at = clock_timestamp(), updated_at = clock_timestamp()
+          from expired e where o.id = e.id
         returning o.organization_id, o.actor_user_id, o.id,
                   o.operation_type, o.payload, o.error_code
     ),
@@ -155,30 +148,25 @@ begin
             organization_id, actor_user_id, event_type, target_type, target_id,
             outcome, trace_id, details
         )
-        select
-            u.organization_id,
-            u.actor_user_id,
-            'tool.dispatch.failed',
-            'tool',
+        select u.organization_id, u.actor_user_id, 'tool.dispatch.failed', 'tool',
             coalesce(
                 case when length(u.payload #>> '{tool,tool_id}') between 1 and 160
                           and (u.payload #>> '{tool,tool_id}') !~ '[^A-Za-z0-9._:/@+-]'
-                    then u.payload #>> '{tool,tool_id}' end,
+                     then u.payload #>> '{tool,tool_id}' end,
                 u.operation_type
             ),
             'failure',
             case when length(u.payload ->> 'trace_id') between 1 and 160
                       and (u.payload ->> 'trace_id') !~ '[^A-Za-z0-9._:/@+-]'
-                then u.payload ->> 'trace_id' end,
+                 then u.payload ->> 'trace_id' end,
             jsonb_build_object(
                 'tool_name', coalesce(
                     case when length(u.payload #>> '{tool,tool_id}') between 1 and 160
                               and (u.payload #>> '{tool,tool_id}') !~ '[^A-Za-z0-9._:/@+-]'
-                        then u.payload #>> '{tool,tool_id}' end,
+                         then u.payload #>> '{tool,tool_id}' end,
                     u.operation_type
                 ),
-                'status', 'unknown_outcome',
-                'error_code', u.error_code
+                'status', 'unknown_outcome', 'error_code', u.error_code
             ) || case
                 when length(u.payload ->> 'request_id') between 1 and 160
                      and (u.payload ->> 'request_id') !~ '[^A-Za-z0-9._:/@+-]'
@@ -189,11 +177,11 @@ begin
         where u.operation_type = 'tool.execute.v1' or (u.payload ? 'tool')
         returning 1
     )
-    select count(*)::integer into v_count from updated;
-
+    select count(*)::integer into v_count from audit_rows;
     return v_count;
 end;
-$audit_reconcile$;
+$function$;
+
 revoke all on function public.reconcile_expired_agent_operations(integer)
     from public, anon, authenticated;
 grant execute on function public.reconcile_expired_agent_operations(integer)
