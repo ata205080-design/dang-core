@@ -64,6 +64,12 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_knowledge_schema.sql
       - name: Apply tool execution persistence migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126180000_dang_tool_execution_persistence.sql
+      - name: Apply append-only audit writer boundary
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261208110000_dang_audit_writer_boundary.sql
+      - name: Apply idempotent approval request creation and audit
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126183000_dang_approval_request_creation.sql
+      - name: Test transactional approval request audit, idempotency, and rollback
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/approval_request_audit.sql
       - name: Apply transactional operation ledger and outbox migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129100000_dang_operation_ledger_transactional_outbox.sql
       - name: Test operation acceptance atomicity, actor scope, outbox delivery, and lease fencing

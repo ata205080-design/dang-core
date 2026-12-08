@@ -205,3 +205,20 @@ async def test_supabase_audit_insert_revalidates_canonical_event_before_network(
         await client.insert_audit_event(record)
 
     assert requests == []
+
+
+def test_approval_request_creation_writes_audit_only_for_new_pending_request():
+    migration = (
+        Path(__file__).parents[1]
+        / "supabase"
+        / "migrations"
+        / "20261126183000_dang_approval_request_creation.sql"
+    ).read_text(encoding="utf-8").lower()
+
+    assert "'approval.requested'" in migration
+    assert "v_created := found" in migration
+    assert "if not v_created then" in migration
+    assert "insert into public.audit_events" in migration
+    assert "jsonb_build_object(" in migration
+    assert "set search_path = ''" in migration
+
