@@ -51,3 +51,44 @@ def test_fastapi_routers_share_one_application_runtime_graph():
     assert get_identity_provider(request) is runtime.identity_provider
     assert get_billing_service(request) is runtime.billing_service
     assert get_agent_core(request) is runtime.agent_core
+
+
+def test_internal_worker_routes_remain_registered_but_hidden_from_openapi():
+    app = create_app(supabase_client=object())
+    route_methods = {
+        (route.path, method)
+        for route in app.routes
+        for method in (getattr(route, "methods", None) or set())
+    }
+    openapi_paths = _paths(app)
+
+    assert ("/internal/recovery/run-batch", "POST") in route_methods
+    assert ("/internal/operations/run-batch", "POST") in route_methods
+    assert "/internal/recovery/run-batch" not in openapi_paths
+    assert "/internal/operations/run-batch" not in openapi_paths
+
+
+def test_public_api_route_method_contracts_are_preserved():
+    app = create_app(supabase_client=object())
+    route_methods = {
+        (route.path, method)
+        for route in app.routes
+        for method in (getattr(route, "methods", None) or set())
+    }
+
+    expected = {
+        ("/health", "GET"),
+        ("/v1/agent/run", "POST"),
+        ("/v1/operations/accept", "POST"),
+        ("/v1/operations/{operation_id}", "GET"),
+        ("/v1/operations/{operation_id}/resolve", "POST"),
+        ("/v1/approvals", "GET"),
+        ("/v1/approvals/{approval_id}/decision", "POST"),
+        ("/v1/billing/plans", "GET"),
+        ("/v1/billing/usage", "POST"),
+        ("/v1/knowledge/search", "POST"),
+        ("/v1/privacy/account-deletion", "POST"),
+        ("/v1/privacy/account-deletion", "GET"),
+        ("/v1/billing/google-play/notifications", "POST"),
+    }
+    assert expected <= route_methods
