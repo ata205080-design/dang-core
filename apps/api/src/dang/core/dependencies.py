@@ -26,6 +26,7 @@ class RuntimeDependencies:
     operation_worker: Any | None
     operation_ledger: Any | None
     operation_scheduler: Any | None
+    operation_worker_webhook_key: str
     conversation_store: Any | None
     conversation_memory_service: Any | None
 
