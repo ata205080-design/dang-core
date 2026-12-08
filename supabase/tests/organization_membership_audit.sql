@@ -22,7 +22,6 @@ create trigger test_fail_membership_audit_insert
     for each row execute function public.test_fail_membership_audit_insert();
 
 
-set local role authenticated;
 select set_config('request.jwt.claim.sub', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', true);
 
 do $membership_audit$
@@ -110,6 +109,5 @@ begin
 end;
 $membership_audit$;
 
-reset role;
 drop trigger test_fail_membership_audit_insert on public.audit_events;
 rollback;
