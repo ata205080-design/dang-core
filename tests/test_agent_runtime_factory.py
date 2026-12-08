@@ -7,6 +7,7 @@ from dang.core.runtime_factory import (
     build_agent_core_runtime,
     build_harness_policy_from_environment,
     build_model_router_from_environment,
+    build_security_classifier_from_environment,
 )
 from dang.tools.adapters.api import ApiFunctionExecutor
 from dang.tools.adapters.local import LocalFunctionExecutor
@@ -445,3 +446,45 @@ def test_durable_harness_runtime_rejects_invalid_lease_duration(monkeypatch):
             supabase_client=object(),
             knowledge_runtime=KnowledgeRuntimeFake(),
         )
+
+
+def test_security_classifier_factory_uses_dedicated_gemini_flash_lite_without_fallback(monkeypatch):
+    configure_gemini(monkeypatch)
+    classifier = build_security_classifier_from_environment()
+    router = classifier._model_router
+    assert set(router._providers) == {"gemini_security"}
+    provider = router._providers["gemini_security"]
+    assert provider.capabilities.model_id == "gemini-3.5-flash-lite"
+    assert provider.capabilities.supported_tasks == frozenset({"security"})
+    assert classifier._routing_policy.allowed_provider_ids == frozenset({"gemini_security"})
+    assert classifier._routing_policy.allow_fallback is False
+
+
+def test_security_classifier_factory_rejects_any_non_dedicated_model(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv("DANG_LLM_GEMINI_SECURITY_MODEL", "gemini-3.8-flash")
+    with pytest.raises(RuntimeError, match="restricted to gemini-3.5-flash-lite"):
+        build_security_classifier_from_environment()
+
+
+def test_security_classifier_factory_requires_gemini_key_and_cloud_policy(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.delenv("DANG_LLM_GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("DANG_LLM_GEMINI_SECURITY_API_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="required for the fail-closed security classifier"):
+        build_security_classifier_from_environment()
+
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv("DANG_LLM_ALLOW_CLOUD", "false")
+    with pytest.raises(RuntimeError, match="requires DANG_LLM_ALLOW_CLOUD=true"):
+        build_security_classifier_from_environment()
+
+
+def test_agent_runtime_factory_requires_and_wires_prompt_security_classifier(monkeypatch):
+    configure_gemini(monkeypatch)
+    runtime = build_agent_core_runtime(
+        supabase_client=object(),
+        knowledge_runtime=KnowledgeRuntimeFake(),
+    )
+    assert runtime._require_security_classifier is True
+    assert runtime._security_classifier is not None
