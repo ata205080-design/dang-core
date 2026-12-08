@@ -163,6 +163,8 @@ class SupabaseRestClient:
         This deliberately has no access_token argument: user-scoped clients must
         never be able to write immutable audit history directly.
         """
+        from dang.audit.events import AuditEvent
+
         required_fields = {
             "organization_id",
             "actor_user_id",
@@ -175,16 +177,25 @@ class SupabaseRestClient:
         }
         if not isinstance(record, dict) or set(record) != required_fields:
             raise ValueError("Audit record does not match the fixed persistence contract")
-        if not isinstance(record["organization_id"], str):
-            raise ValueError("Audit organization ID is required")
-        if not isinstance(record["event_type"], str) or not re.fullmatch(
-            r"[a-z][a-z0-9_.]{2,95}", record["event_type"]
-        ):
-            raise ValueError("Audit event type is invalid")
-        if record["outcome"] not in {"success", "denied", "failure"}:
-            raise ValueError("Audit outcome is invalid")
-        if not isinstance(record["details"], dict):
-            raise ValueError("Audit details must be an object")
+        try:
+            validated_record = AuditEvent(
+                organization_id=UUID(record["organization_id"]),
+                actor_user_id=(
+                    UUID(record["actor_user_id"])
+                    if record["actor_user_id"] is not None
+                    else None
+                ),
+                event_type=record["event_type"],
+                outcome=record["outcome"],
+                target_type=record["target_type"],
+                target_id=record["target_id"],
+                trace_id=record["trace_id"],
+                details=record["details"],
+            ).to_record()
+        except (TypeError, ValueError, AttributeError) as exc:
+            raise ValueError("Audit record failed the canonical event contract") from exc
+        if validated_record != record:
+            raise ValueError("Audit record failed canonical normalization")
 
         url = urljoin(self._base_url, "rest/v1/audit_events")
         headers = {
@@ -197,7 +208,7 @@ class SupabaseRestClient:
             transport=self._transport,
             follow_redirects=False,
         ) as client:
-            response = await client.post(url, json=record, headers=headers)
+            response = await client.post(url, json=validated_record, headers=headers)
             response.raise_for_status()
 
     async def rpc(
