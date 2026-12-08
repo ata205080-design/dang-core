@@ -159,13 +159,13 @@ async def run_agent(
         try:
             await runtime.audit_writer.record(
                 AuditEvent(
-                organization_id=identity.organization_id,
-                actor_user_id=identity.user_id,
-                event_type="prompt_security.blocked",
-                outcome="denied",
-                target_type="agent_run",
-                target_id=str(request_id),
-                trace_id=str(context.trace_id),
+                    organization_id=identity.organization_id,
+                    actor_user_id=identity.user_id,
+                    event_type="prompt_security.blocked",
+                    outcome="denied",
+                    target_type="agent_run",
+                    target_id=str(request_id),
+                    trace_id=str(context.trace_id),
                     details={"request_id": str(request_id), "reason_code": "prompt_security_block"},
                 ),
                 required=True,
@@ -185,13 +185,13 @@ async def run_agent(
         try:
             await runtime.audit_writer.record(
                 AuditEvent(
-                organization_id=identity.organization_id,
-                actor_user_id=identity.user_id,
-                event_type="prompt_security.unavailable",
-                outcome="failure",
-                target_type="agent_run",
-                target_id=str(request_id),
-                trace_id=str(context.trace_id),
+                    organization_id=identity.organization_id,
+                    actor_user_id=identity.user_id,
+                    event_type="prompt_security.unavailable",
+                    outcome="failure",
+                    target_type="agent_run",
+                    target_id=str(request_id),
+                    trace_id=str(context.trace_id),
                     details={"request_id": str(request_id), "reason_code": "classifier_unavailable"},
                 ),
                 required=True,
