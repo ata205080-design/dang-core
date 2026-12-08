@@ -120,7 +120,7 @@ def create_app(
             conversation_store = SupabaseConversationStore(supabase_client)
         if conversation_memory_service is None:
             conversation_memory_service = build_conversation_memory_service(
-                supabase_client=supabase_client,
+                store=conversation_store,
             )
 
     if identity_provider is None:
