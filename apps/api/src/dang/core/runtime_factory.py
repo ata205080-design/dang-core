@@ -16,6 +16,7 @@ from dang.core.durable_step_journal import DurableStepJournal
 from dang.core.harness_runtime import LoggingHarnessEventSink
 from dang.core.responder import LLMFinalResponseGenerator
 from dang.guardrails.engine import GuardrailEngine
+from dang.guardrails.prompt_security import GeminiPromptSecurityGuard
 from dang.integrations.supabase_identity import SupabaseIdentityProvider
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.runtime import KnowledgeRuntime
@@ -456,6 +457,71 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
     return router, policy
 
 
+
+def build_security_classifier_from_environment() -> GeminiPromptSecurityGuard:
+    """Build an isolated, no-fallback Gemini security route."""
+    if _bool_setting("DANG_LLM_REQUIRE_LOCAL", False) or not _bool_setting(
+        "DANG_LLM_ALLOW_CLOUD", True
+    ):
+        raise RuntimeError(
+            "The dedicated Gemini security classifier requires DANG_LLM_ALLOW_CLOUD=true"
+        )
+
+    api_key = (
+        os.getenv("DANG_LLM_GEMINI_SECURITY_API_KEY", "").strip()
+        or os.getenv("DANG_LLM_GEMINI_API_KEY", "").strip()
+    )
+    if not api_key:
+        raise RuntimeError(
+            "DANG_LLM_GEMINI_API_KEY or DANG_LLM_GEMINI_SECURITY_API_KEY "
+            "is required for the fail-closed security classifier"
+        )
+
+    model = os.getenv(
+        "DANG_LLM_GEMINI_SECURITY_MODEL", "gemini-3.5-flash-lite"
+    ).strip()
+    if model != "gemini-3.5-flash-lite":
+        raise RuntimeError(
+            "DANG_LLM_GEMINI_SECURITY_MODEL is restricted to gemini-3.5-flash-lite"
+        )
+
+    capabilities = ProviderCapabilities(
+        provider_id="gemini_security",
+        model_id=model,
+        local=False,
+        supported_tasks=frozenset({"security"}),
+        supported_languages=_csv_setting("DANG_LLM_LANGUAGES"),
+        supports_json_schema=False,
+        max_output_tokens=16,
+        cost_rank=1,
+        latency_rank=1,
+        input_cost_microusd_per_1k_tokens=_optional_cost_setting(
+            "DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K"
+        ),
+        output_cost_microusd_per_1k_tokens=_optional_cost_setting(
+            "DANG_LLM_GEMINI_OUTPUT_COST_MICROUSD_PER_1K"
+        ),
+    )
+    provider = GeminiProvider(
+        model=model,
+        api_key=api_key,
+        capabilities=capabilities,
+        provider_id="gemini_security",
+    )
+    router = ModelRouter({"gemini_security": provider})
+    policy = ModelRoutingPolicy(
+        preferred_provider_ids=("gemini_security",),
+        allowed_provider_ids=frozenset({"gemini_security"}),
+        allow_cloud=True,
+        require_local=False,
+        allow_fallback=False,
+    )
+    return GeminiPromptSecurityGuard(
+        model_router=router,
+        routing_policy=policy,
+    )
+
+
 def build_agent_core_runtime(
     *,
     supabase_client: SupabaseRestClient,
@@ -478,6 +544,7 @@ def build_agent_core_runtime(
         )
 
     model_router, routing_policy = build_model_router_from_environment()
+    security_classifier = build_security_classifier_from_environment()
     if tool_registry is None:
         registry = SupabaseToolRegistry(supabase_client)
         api_targets = build_api_targets_from_environment()
@@ -591,5 +658,7 @@ def build_agent_core_runtime(
         knowledge_search=knowledge_runtime.search,
         harness_policy=build_harness_policy_from_environment(),
         harness_observer=LoggingHarnessEventSink(),
+        security_classifier=security_classifier,
+        require_security_classifier=True,
         **durable_dependencies,
     )
