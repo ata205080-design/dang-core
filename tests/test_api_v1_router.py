@@ -1,8 +1,11 @@
+from dataclasses import dataclass
+
+import httpx
+import pytest
 from fastapi import FastAPI
 from starlette.requests import Request
 
 from dang.api.v1.router import router as v1_router
-from dang.api.v1.operations import router as operations_router
 from dang.app import create_app
 from dang.core.dependencies import (
     get_agent_core,
@@ -54,29 +57,40 @@ def test_fastapi_routers_share_one_application_runtime_graph():
     assert get_agent_core(request) is runtime.agent_core
 
 
-def test_internal_worker_routes_remain_registered_but_hidden_from_openapi():
-    app = create_app(supabase_client=object())
-    openapi_paths = _paths(app)
-    recovery_route_methods = {
-        (route.path, method)
-        for route in app.routes
-        if hasattr(route, "path")
-        for method in (getattr(route, "methods", None) or set())
-    }
-    operation_app = FastAPI()
-    operation_app.include_router(operations_router)
-    operation_app.openapi()
-    operation_route_methods = {
-        (route.path, method)
-        for route in operation_app.routes
-        if hasattr(route, "path")
-        for method in (getattr(route, "methods", None) or set())
-    }
+@pytest.mark.asyncio
+async def test_internal_worker_route_is_callable_but_hidden_from_openapi(monkeypatch):
+    @dataclass
+    class WorkerReport:
+        processed: int
 
-    assert ("/internal/recovery/run-batch", "POST") in recovery_route_methods
-    assert ("/internal/operations/run-batch", "POST") in operation_route_methods
-    assert "/internal/recovery/run-batch" not in openapi_paths
-    assert "/internal/operations/run-batch" not in openapi_paths
+    class WorkerFake:
+        async def run_once(self, *, limit):
+            return WorkerReport(processed=limit)
+
+    class AgentCoreStub:
+        _operation_worker = WorkerFake()
+        _operation_ledger = object()
+
+    worker_key = "w" * 40
+    monkeypatch.setenv("DANG_OPERATION_WORKER_WEBHOOK_KEY", worker_key)
+    app = create_app(supabase_client=object(), agent_core=AgentCoreStub())
+
+    assert "/internal/operations/run-batch" not in app.openapi()["paths"]
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+    ) as client:
+        unauthorized = await client.post("/internal/operations/run-batch")
+        accepted = await client.post(
+            "/internal/operations/run-batch",
+            headers={"X-DANG-Operation-Worker-Key": worker_key},
+            params={"limit": 7},
+        )
+
+    assert unauthorized.status_code == 401
+    assert accepted.status_code == 200
+    assert accepted.json() == {"processed": 7}
 
 
 def test_public_api_route_method_contracts_are_preserved():
