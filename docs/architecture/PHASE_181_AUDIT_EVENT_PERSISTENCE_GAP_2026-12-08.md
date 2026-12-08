@@ -33,7 +33,11 @@ This does not mean the underlying controls are absent. It means their audit even
 6. Integrate in small steps with Agent Core, approvals, tool execution, Billing, and Privacy, retaining existing event sources and schema compatibility.
 7. Add SQL/RLS, redaction, idempotency, trace-correlation, and failure-policy tests before enabling the writer.
 
-## Decision
+## Subsequent progress
+
+The initial gap recorded here was partially addressed in Phase 183: a shared audit writer, append-only service-role persistence boundary, mandatory prompt-security events, Agent run outcome events, and transactional approval-decision events are now implemented. The remaining coverage gaps are listed in the Phase 183 record.
+
+## Decision at the time of this audit
 
 Do not create empty target files or a decorative package just to match `map.plan`. The unified audit subsystem is a genuine remaining capability and should be implemented as a connected runtime service in a separate, test-backed phase. No migration or source implementation was added in this audit phase.
 
