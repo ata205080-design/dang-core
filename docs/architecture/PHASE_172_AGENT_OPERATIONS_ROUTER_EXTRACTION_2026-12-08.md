@@ -31,17 +31,18 @@ Move the existing Agent and Operations HTTP handlers out of `dang.app` without c
 - Unknown-outcome resolution still restricts the action to owner/admin/manager and records the authenticated resolver identity.
 - The internal operation worker endpoint remains hidden from OpenAPI and retains the existing minimum credential-length check, constant-time key comparison, batch limit validation, and worker execution behavior.
 - Existing paths and methods are locked by `tests/test_api_route_inventory.py`; existing Agent and Operations endpoint tests continue to exercise their authorization and response behavior.
+- New tests verify the hidden operation worker endpoint is excluded from OpenAPI, rejects an incorrect key, accepts the configured key, and fails closed when no key is configured.
 
 ## Verification evidence
 
-Latest verified commit: `d84228e6129e5c26e6e5f8e14e95cceb6e9124ad`
+Latest verified code commit: `cec7e23db13c791cf4b424e4282c42ded22c8c1a`
 
-- Python test suite: **879 passed**, 2 existing deprecation warnings.
+- Python test suite: **881 passed**, 2 existing deprecation warnings.
 - Ruff: **All checks passed**.
 - Baseline replay: success.
 - Squid egress proxy runtime: success.
-- CI run: [Python Quality](https://github.com/ata205080-design/dang-core/actions/runs/48034348476)
-- CI run: [Squid Egress Proxy Runtime](https://github.com/ata205080-design/dang-core/actions/runs/48034348415)
+- CI run: [Python Quality](https://github.com/ata205080-design/dang-core/actions/runs/48034748942)
+- CI run: [Squid Egress Proxy Runtime](https://github.com/ata205080-design/dang-core/actions/runs/48034749058)
 
 ## Scope and safety
 
