@@ -185,3 +185,22 @@ def test_approval_decisions_write_metadata_audit_in_the_same_sql_transaction():
     assert "jsonb_build_object('reason', p_reason)" not in migration
     assert "security definer" in migration
     assert "set search_path = ''" in migration
+
+
+@pytest.mark.asyncio
+async def test_supabase_audit_insert_revalidates_canonical_event_before_network():
+    requests: list[httpx.Request] = []
+    client = SupabaseRestClient(
+        project_url="https://example.supabase.co",
+        secret_key="server-secret",
+        transport=httpx.MockTransport(
+            lambda request: (requests.append(request), httpx.Response(201))[1]
+        ),
+    )
+    record = make_event().to_record()
+    record["details"] = {"prompt": "must not pass repository boundary"}
+
+    with pytest.raises(ValueError, match="canonical event contract"):
+        await client.insert_audit_event(record)
+
+    assert requests == []
