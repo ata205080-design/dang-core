@@ -15,12 +15,13 @@ Implemented and covered by tests:
 - Shared FastAPI runtime composition reuses the existing Supabase client, AgentCore, and identity provider. `DANG_WORKFLOW_ENGINE_ENABLED` defaults to false; no worker or scheduler starts from this gate.
 - Privileged `agent.run` and `tool.execute` nodes re-resolve active tenant membership immediately before execution; the current membership role replaces the stale role captured when the workflow was admitted. Revoked membership and identity-provider outages fail closed.
 - Transactional workflow lifecycle audit writes through the existing append-only audit table.
+- Typed `wait` nodes persist timezone-aware `resume_at` deadlines; a bounded service-role RPC releases due waits exactly once as completed steps, marks the run runnable, and records the completion audit in the same transaction. The release RPC is exposed through the repository/coordinator but is not yet polled by an enabled worker.
 - Unit and disposable PostgreSQL tests cover tenant isolation, idempotency, trigger-context requirements, dependency gating, lease fencing, output references, completion, cancellation, audit, safe node mappings, and boundary reuse.
 
 Not implemented or enabled yet:
 - Public/API trigger routes and trusted internal event subscriptions.
 - Workflow worker polling, scheduler, operation/approval reconciliation, durable wait release, bounded retry scheduling, and expired-lease recovery.
-- Wait nodes return a resume time from the typed adapter, but that time is not yet durably scheduled by the persistence layer.
+- The durable wait deadline and due-release transition are implemented; periodic polling, worker lifecycle, and production scheduling remain unimplemented and disabled.
 - Expired running steps fail closed and require a reconciliation path; side-effect nodes are never blindly replayed.
 - No live migration, deployment, worker activation, or merge has occurred.
 
