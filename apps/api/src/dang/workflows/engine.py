@@ -11,7 +11,11 @@ from dang.workflows.definitions import (
     WorkflowDefinition,
     validate_workflow_definition,
 )
-from dang.workflows.persistence import SupabaseWorkflowRepository, WorkflowStepLease
+from dang.workflows.persistence import (
+    SupabaseWorkflowRepository,
+    WorkflowRecoveryReport,
+    WorkflowStepLease,
+)
 
 
 TriggerKind = Literal["manual", "event"]
@@ -243,6 +247,17 @@ class WorkflowEngine:
 
     async def release_due_waits(self, *, limit: int = 100) -> int:
         return await self._repository.release_due_waits(limit=limit)
+
+    async def reconcile_expired_steps(
+        self, *, limit: int = 100, max_attempts: int = 3
+    ) -> WorkflowRecoveryReport:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise WorkflowAdmissionError("WORKFLOW_RECOVERY_LIMIT_INVALID")
+        if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or not 1 <= max_attempts <= 10:
+            raise WorkflowAdmissionError("WORKFLOW_RECOVERY_ATTEMPTS_INVALID")
+        return await self._repository.reconcile_expired_steps(
+            limit=limit, max_attempts=max_attempts
+        )
 
     async def cancel_run(
         self,
