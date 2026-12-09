@@ -36,6 +36,7 @@ class WorkflowRepositoryFake:
         self.claim_calls = []
         self.complete_calls = []
         self.cancel_calls = []
+        self.recovery_calls = []
 
     async def create_definition_version(self, **kwargs):
         self.definition_calls.append(kwargs)
@@ -56,6 +57,11 @@ class WorkflowRepositoryFake:
     async def complete_step(self, **kwargs):
         self.complete_calls.append(kwargs)
         return kwargs["status"]
+
+    async def reconcile_expired_steps(self, **kwargs):
+        from dang.workflows.persistence import WorkflowRecoveryReport
+        self.recovery_calls.append(kwargs)
+        return WorkflowRecoveryReport(1, 0, 0)
 
     async def cancel_run(self, **kwargs):
         self.cancel_calls.append(kwargs)
@@ -319,3 +325,17 @@ async def test_publish_definition_rejects_invalid_tenant_identity():
             payload=definition_payload(),
         )
     assert repository.definition_calls == []
+
+
+@pytest.mark.asyncio
+async def test_engine_recovery_uses_bounded_policy_and_validates_limits():
+    repository = WorkflowRepositoryFake()
+    engine = WorkflowEngine(repository)
+
+    report = await engine.reconcile_expired_steps(limit=12, max_attempts=4)
+
+    assert report.retried_steps == 1
+    assert repository.recovery_calls == [{"limit": 12, "max_attempts": 4}]
+    with pytest.raises(WorkflowAdmissionError, match="RECOVERY_ATTEMPTS_INVALID"):
+        await engine.reconcile_expired_steps(max_attempts=0)
+    assert len(repository.recovery_calls) == 1
