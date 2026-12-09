@@ -18,6 +18,7 @@ dang-core/
 │           │   └── v1/
 │           │       ├── router.py
 │           │       ├── chat.py
+│           │       ├── customer_chat.py    # planned: separate customer-facing text entry point
 │           │       ├── voice.py
 │           │       ├── knowledge.py
 │           │       ├── actions.py
@@ -149,6 +150,10 @@ dang-core/
 │           │       ├── slack.py
 │           │       ├── discord.py
 │           │       └── calendar.py
+│           ├── customer_responder/       # planned: customer scope; reuse the shared agent runtime
+│           │   ├── policy.py              # server-resolved business/channel and permissions
+│           │   ├── service.py             # answers, permitted lookups and human handoff
+│           │   └── knowledge.py           # customer-visible knowledge only; no staff memory
 │           ├── workflows/
 │           │   ├── __init__.py
 │           │   ├── definitions.py
@@ -213,6 +218,7 @@ dang-core/
 │   ├── unit/
 │   ├── integration/
 │   ├── security/
+│   ├── customer_responder/               # planned: scope, safe fallback and handoff tests
 │   └── fixtures/
 ├── infra/
 │   ├── cloud/
@@ -244,4 +250,18 @@ dang-core/
 ├── README.md
 └── render.yaml
 
-
+# Product scope: customer responder (planned; not implemented or enabled)
+# - DANG serves businesses with two distinct entry points: customer text and the
+#   existing in-app voice/text assistant for owners and staff. Reuse AgentCore,
+#   guardrails and tool policy; keep identity, data access and sessions separate.
+# - First pilot: one business, one text channel, one authoritative inventory/order
+#   source. Answer approved FAQs, prices and hours; read current availability.
+#   Provide order status only after verifying the customer may see that order.
+# - Default deny access to internal documents, employee chats and memory, costs,
+#   margins, staff tools and other businesses' data. Route unanswerable requests
+#   to a person instead of inventing an answer.
+# - Read-only in the initial pilot. Later customer-facing changes must use the
+#   existing confirmation, idempotency and audit boundaries. Inbound telephone
+#   answering is later scope; no outbound calling in the pilot.
+# - Acceptance: prove customer/staff and cross-business isolation, order ownership,
+#   accurate live lookups, and handoff when the answer is unknown or data is unavailable.
