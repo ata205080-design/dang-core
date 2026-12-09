@@ -200,7 +200,7 @@ begin
     select count(*) into v_count from public.audit_events
      where organization_id = v_org
        and event_type in (
-           'workflow.definition.versioned', 'workflow.run.admitted',
+           'workflow.definition.created', 'workflow.run.admitted',
            'workflow.step.started', 'workflow.step.completed',
            'workflow.run.completed', 'workflow.run.cancelled'
        );
