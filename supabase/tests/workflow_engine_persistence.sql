@@ -20,6 +20,8 @@ declare
     }'::jsonb;
     v_version_id uuid;
     v_version2_id uuid;
+    v_other_version_id uuid;
+    v_other_run_id uuid;
     v_run_id uuid;
     v_replay_id uuid;
     v_claim record;
@@ -241,6 +243,31 @@ begin
        );
     if v_count <> 10 then
         raise exception 'WORKFLOW_TEST_AUDIT_EVENT_COUNT_MISMATCH: %', v_count;
+    end if;
+
+    -- Tenant deletion must cascade through registry, definitions, runs, and steps.
+    insert into public.organization_members(organization_id, user_id, role, status)
+    values (v_other_org, v_actor, 'owner', 'active');
+
+    v_other_version_id := public.create_workflow_definition_version(
+        v_other_org, v_other_registry, 1, v_definition, repeat('d', 64), v_actor
+    );
+    v_other_run_id := public.create_workflow_run(
+        v_other_org, v_other_registry, v_other_version_id, 'manual',
+        'manual:tenant-delete', v_actor, repeat('5', 64), repeat('6', 64)
+    );
+
+    delete from public.organizations where id = v_other_org;
+
+    if exists (
+        select 1 from public.workflow_definition_versions
+         where organization_id = v_other_org
+    ) or exists (
+        select 1 from public.workflow_runs where organization_id = v_other_org
+    ) or exists (
+        select 1 from public.workflow_step_runs where organization_id = v_other_org
+    ) then
+        raise exception 'WORKFLOW_TEST_TENANT_DELETE_DID_NOT_CASCADE';
     end if;
 
     if has_table_privilege('authenticated', 'public.workflow_runs', 'INSERT') then
