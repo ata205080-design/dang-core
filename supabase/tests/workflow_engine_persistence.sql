@@ -100,7 +100,7 @@ begin
 
     v_failed := false;
     begin
-        perform public.create_workflow_run_with_context(
+        perform public.create_workflow_run(
             v_org, v_registry, v_version_id, 'event', 'event:missing-context',
             null, repeat('6', 64), repeat('7', 64), null
         );
@@ -200,11 +200,11 @@ begin
         raise exception 'WORKFLOW_TEST_STALE_LEASE_ACCEPTED';
     end if;
 
-    v_finished_status := public.complete_workflow_step_with_ref(
+    v_finished_status := public.complete_workflow_step(
         v_org, v_run_id, 'start',
         '88888888-8888-4888-8888-888888888888',
         v_claim.lease_generation, 'completed', repeat('a', 64),
-        'workflow-output:run/start', null
+        null, 'workflow-output:run/start'
     );
     if v_finished_status <> 'running' then
         raise exception 'WORKFLOW_TEST_INTERMEDIATE_RUN_STATUS_INVALID';
@@ -218,7 +218,7 @@ begin
         v_org, v_run_id, 'finish',
         'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
         v_claim.lease_generation, 'completed', repeat('b', 64),
-        'workflow-output:run/finish', null
+        null, 'workflow-output:run/finish'
     );
     if v_finished_status <> 'completed' then
         raise exception 'WORKFLOW_TEST_RUN_NOT_COMPLETED';
@@ -303,7 +303,7 @@ begin
     end if;
     if has_function_privilege(
         'authenticated',
-        'public.create_workflow_run(uuid,uuid,uuid,text,text,uuid,text,text)',
+        'public.create_workflow_run(uuid,uuid,uuid,text,text,uuid,text,text,text)',
         'EXECUTE'
     ) then
         raise exception 'WORKFLOW_TEST_AUTHENTICATED_RPC_GRANT_PRESENT';
