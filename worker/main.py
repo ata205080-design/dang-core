@@ -84,8 +84,9 @@ async def run_worker_service(
         finally:
             stop_event.set()
             if deletion_task is not None:
-                if not deletion_task.done():
-                    deletion_task.cancel()
+                # The runner observes the stop event between jobs and during idle
+                # waits. Let an in-flight deletion step finish under its own
+                # bounded timeout rather than cancelling a destructive operation.
                 await asyncio.gather(deletion_task, return_exceptions=True)
 
 
