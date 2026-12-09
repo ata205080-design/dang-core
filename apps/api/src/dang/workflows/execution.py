@@ -164,6 +164,12 @@ class WorkflowNodeExecutor:
         node: WorkflowNode,
         context: WorkflowExecutionContext,
     ) -> WorkflowNodeResult:
+        if node.run_if is not None:
+            should_run = _resolve_value(node.run_if, context)
+            if not isinstance(should_run, bool):
+                raise WorkflowNodeExecutionError("WORKFLOW_RUN_IF_NOT_BOOLEAN")
+            if not should_run:
+                return _result("completed", output={"skipped": True})
         if node.kind == "condition":
             return self._condition(node, context)
         if node.kind == "transform":
