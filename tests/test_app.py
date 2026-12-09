@@ -524,3 +524,36 @@ def test_knowledge_worker_scheduler_poll_uses_configured_batch_size(monkeypatch)
     assert job is not None
     asyncio.run(job.func())
     assert worker.calls == [7]
+
+
+
+def test_workflow_engine_coordinator_is_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("DANG_WORKFLOW_ENGINE_ENABLED", raising=False)
+
+    application = create_app(supabase_client=object())
+
+    assert application.state.runtime.workflow_engine is None
+    assert application.state.workflow_engine is None
+
+
+def test_workflow_engine_coordinator_reuses_the_shared_supabase_client(monkeypatch):
+    class RpcClientFake:
+        async def rpc(self, function_name, payload):
+            raise AssertionError("Runtime composition must not call RPCs")
+
+    client = RpcClientFake()
+    monkeypatch.setenv("DANG_WORKFLOW_ENGINE_ENABLED", "true")
+
+    application = create_app(supabase_client=client)
+    engine = application.state.runtime.workflow_engine
+
+    assert engine is not None
+    assert application.state.workflow_engine is engine
+    assert engine._repository._client is client
+
+
+def test_workflow_engine_gate_rejects_invalid_values(monkeypatch):
+    monkeypatch.setenv("DANG_WORKFLOW_ENGINE_ENABLED", "yes")
+
+    with pytest.raises(RuntimeError, match="DANG_WORKFLOW_ENGINE_ENABLED"):
+        create_app(supabase_client=object())
