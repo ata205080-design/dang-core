@@ -633,24 +633,30 @@ begin
                and s.node_kind = 'wait'
                and s.resume_at is not null
                and s.resume_at <= now()
-               and r.status = 'waiting'
+               and r.status in ('waiting', 'running')
              order by s.resume_at, s.created_at
              for update of s skip locked
              limit p_limit
         )
         update public.workflow_step_runs s
-           set status = 'pending', resume_at = null, updated_at = now()
+           set status = 'completed', resume_at = null,
+               finished_at = now(), updated_at = now()
           from due
          where s.id = due.id
         returning due.organization_id, due.workflow_run_id, due.node_id, due.actor_user_id
     loop
         v_count := v_count + 1;
+        update public.workflow_runs
+           set status = 'running', finished_at = null, updated_at = now()
+         where organization_id = v_step.organization_id
+           and id = v_step.workflow_run_id
+           and status in ('waiting', 'running');
         insert into public.audit_events (
             organization_id, actor_user_id, event_type, target_type, target_id, outcome, details
         ) values (
             v_step.organization_id, v_step.actor_user_id, 'workflow.step.resumed',
             'workflow_step', v_step.workflow_run_id::text, 'success',
-            jsonb_build_object('run_id', v_step.workflow_run_id::text, 'node_id', v_step.node_id)
+            jsonb_build_object('run_id', v_step.workflow_run_id::text, 'node_id', v_step.node_id, 'reason', 'delay_elapsed')
         );
     end loop;
     return v_count;
