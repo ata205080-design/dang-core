@@ -91,3 +91,30 @@ def test_definition_size_is_bounded():
     data["display_name"] = "x" * 70_000
     with pytest.raises(WorkflowDefinitionError):
         validate_workflow_definition(data)
+
+
+def test_terminal_node_cannot_have_dependants():
+    data = valid_definition()
+    data["nodes"].append(
+        {
+            "node_id": "after_terminal",
+            "kind": "terminal",
+            "depends_on": ["done"],
+            "config": {"outcome": "success"},
+        }
+    )
+    with pytest.raises(WorkflowDefinitionError, match="Terminal nodes"):
+        validate_workflow_definition(data)
+
+
+def test_definition_rejects_multiple_roots():
+    data = valid_definition()
+    data["nodes"].append(
+        {
+            "node_id": "second_root",
+            "kind": "transform",
+            "config": {"mapping": {"other": "value"}},
+        }
+    )
+    with pytest.raises(WorkflowDefinitionError, match="exactly one entry"):
+        validate_workflow_definition(data)
