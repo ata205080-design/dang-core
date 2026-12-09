@@ -54,10 +54,16 @@ class WorkflowEngine:
         _require_uuid(actor_user_id, "WORKFLOW_ACTOR_ID_INVALID")
         if isinstance(version, bool) or not isinstance(version, int) or version < 1:
             raise WorkflowAdmissionError("WORKFLOW_VERSION_INVALID")
+        _require_uuid(organization_id, "WORKFLOW_ORGANIZATION_ID_INVALID")
+        _require_uuid(workflow_registry_id, "WORKFLOW_REGISTRY_ID_INVALID")
+        _require_uuid(actor_user_id, "WORKFLOW_ACTOR_ID_INVALID")
         definition = validate_workflow_definition(payload)
-        if definition.workflow_key != expected_workflow_key:
+        if not isinstance(expected_workflow_key, str) or definition.workflow_key != expected_workflow_key:
             raise WorkflowAdmissionError("WORKFLOW_REGISTRY_KEY_MISMATCH")
-        if version < 1 or definition.version != version:
+        if (
+            isinstance(version, bool) or not isinstance(version, int)
+            or version < 1 or definition.version != version
+        ):
             raise WorkflowAdmissionError("WORKFLOW_VERSION_INVALID")
         definition_id = await self._repository.create_definition_version(
             organization_id=organization_id,
@@ -90,6 +96,8 @@ class WorkflowEngine:
             raise WorkflowAdmissionError("WORKFLOW_TRIGGER_UNSUPPORTED")
         if trigger_kind == "manual" and actor_user_id is None:
             raise WorkflowAdmissionError("WORKFLOW_ACTOR_REQUIRED")
+        if actor_user_id is not None:
+            _require_uuid(actor_user_id, "WORKFLOW_ACTOR_ID_INVALID")
         if trigger_kind == "event" and trigger_context_digest is None:
             raise WorkflowAdmissionError("WORKFLOW_EVENT_CONTEXT_DIGEST_REQUIRED")
         if not isinstance(idempotency_key, str) or not idempotency_key.strip():
