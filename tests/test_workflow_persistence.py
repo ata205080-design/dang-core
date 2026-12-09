@@ -49,7 +49,7 @@ async def test_create_definition_version_uses_the_validated_rpc_contract():
 @pytest.mark.asyncio
 async def test_create_run_sends_only_hashed_idempotency_and_trigger_fingerprints():
     run_id = uuid4()
-    client = RpcClientFake({"create_workflow_run_with_context": str(run_id)})
+    client = RpcClientFake({"create_workflow_run": str(run_id)})
     repository = SupabaseWorkflowRepository(client)
 
     result = await repository.create_run(
@@ -66,7 +66,7 @@ async def test_create_run_sends_only_hashed_idempotency_and_trigger_fingerprints
 
     assert result == run_id
     name, payload = client.calls[0]
-    assert name == "create_workflow_run_with_context"
+    assert name == "create_workflow_run"
     assert payload["p_actor_user_id"] is None
     assert payload["p_idempotency_key_hash"] == "b" * 64
     assert payload["p_trigger_context_digest"] == "f" * 64
@@ -119,7 +119,7 @@ async def test_claim_step_rejects_boolean_fencing_counters():
 @pytest.mark.asyncio
 async def test_complete_and_cancel_preserve_rpc_results():
     client = RpcClientFake({
-        "complete_workflow_step_with_ref": "completed",
+        "complete_workflow_step": "completed",
         "cancel_workflow_run": True,
     })
     repository = SupabaseWorkflowRepository(client)
@@ -144,7 +144,7 @@ async def test_complete_and_cancel_preserve_rpc_results():
     assert state == "completed"
     assert cancelled is True
     assert [call[0] for call in client.calls] == [
-        "complete_workflow_step_with_ref",
+        "complete_workflow_step",
         "cancel_workflow_run",
     ]
 
@@ -211,8 +211,8 @@ async def test_repository_rejects_non_string_rpc_inputs_without_type_errors():
 @pytest.mark.asyncio
 async def test_complete_step_unwraps_context_aware_rpc_object_response():
     client = RpcClientFake({
-        "complete_workflow_step_with_ref": {
-            "complete_workflow_step_with_ref": "running"
+        "complete_workflow_step": {
+            "complete_workflow_step": "running"
         }
     })
     repository = SupabaseWorkflowRepository(client)
