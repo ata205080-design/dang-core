@@ -343,7 +343,7 @@ begin
     for v_node in select value from jsonb_array_elements(v_definition -> 'nodes')
     loop
         if v_node ->> 'node_id' is null
-           or v_node ->> 'kind' not in (
+           or coalesce(v_node ->> 'kind', '') not in (
                 'condition', 'transform', 'agent.run', 'tool.execute', 'wait', 'terminal'
            )
            or jsonb_typeof(coalesce(v_node -> 'depends_on', '[]'::jsonb)) <> 'array' then
@@ -497,7 +497,9 @@ declare
     v_node jsonb;
     v_run_status text;
 begin
-    if p_status not in ('completed', 'failed', 'waiting', 'unknown_outcome', 'quarantined')
+    if p_status is null
+       or p_status not in ('completed', 'failed', 'waiting', 'unknown_outcome', 'quarantined')
+       or p_organization_id is null or p_workflow_run_id is null or p_node_id is null
        or p_lease_token is null or p_lease_generation is null
        or (p_output_digest is not null and p_output_digest !~ '^[0-9a-f]{64}$')
        or (p_status in ('failed', 'unknown_outcome', 'quarantined')
