@@ -7,6 +7,12 @@ from dang.workflows.definitions import (
     validate_workflow_definition,
 )
 from dang.workflows.engine import WorkflowAdmissionError, WorkflowEngine
+from dang.workflows.execution import (
+    WorkflowExecutionContext,
+    WorkflowNodeExecutionError,
+    WorkflowNodeExecutor,
+    WorkflowNodeResult,
+)
 from dang.workflows.persistence import (
     SupabaseWorkflowRepository,
     WorkflowPersistenceError,
@@ -19,6 +25,10 @@ __all__ = [
     "WorkflowDefinition",
     "WorkflowDefinitionError",
     "WorkflowEngine",
+    "WorkflowExecutionContext",
+    "WorkflowNodeExecutionError",
+    "WorkflowNodeExecutor",
+    "WorkflowNodeResult",
     "WorkflowNode",
     "WorkflowPersistenceError",
     "WorkflowStepLease",
