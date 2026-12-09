@@ -38,7 +38,7 @@ _CONDITION_OPERATORS = frozenset(
     {"eq", "ne", "gt", "gte", "lt", "lte", "contains", "exists"}
 )
 _REFERENCE_PATH = re.compile(
-    r"^(?:input|steps\\.[A-Za-z][A-Za-z0-9_-]{0,47})(?:\\.[A-Za-z0-9_-]{1,64})*$"
+    r"^(?:input|steps\.[A-Za-z][A-Za-z0-9_-]{0,47})(?:\.[A-Za-z0-9_-]{1,64})*$"
 )
 
 
