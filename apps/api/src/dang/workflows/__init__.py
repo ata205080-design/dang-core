@@ -22,6 +22,7 @@ from dang.workflows.persistence import (
     SupabaseWorkflowRepository,
     WorkflowPersistenceError,
     WorkflowStepLease,
+    WorkflowRecoveryReport,
 )
 
 __all__ = [
