@@ -144,7 +144,7 @@ class SupabaseWorkflowRepository:
         ):
             raise ValueError("trigger_context_digest must be a SHA-256 digest")
         result = await self._client.rpc(
-            "create_workflow_run_with_context",
+            "create_workflow_run",
             {
                 "p_organization_id": str(organization_id),
                 "p_workflow_registry_id": str(workflow_registry_id),
@@ -245,7 +245,7 @@ class SupabaseWorkflowRepository:
         ):
             raise ValueError("error_code is invalid")
         result = await self._client.rpc(
-            "complete_workflow_step_with_ref",
+            "complete_workflow_step",
             {
                 "p_organization_id": str(organization_id),
                 "p_workflow_run_id": str(workflow_run_id),
