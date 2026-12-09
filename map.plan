@@ -156,8 +156,8 @@ dang-core/
 │           │   ├── execution.py
 │           │   ├── persistence.py
 │           │   ├── runtime.py
-│           │   ├── scheduler.py        # planned: gated durable polling
-│           │   └── triggers.py         # planned: authenticated/manual + trusted events
+│           │   ├── scheduler.py        # implemented: gated durable wait polling
+│           │   └── triggers.py         # implemented: trusted manual + internal event admission
 │           ├── operations/
 │           │   ├── ledger.py
 │           │   ├── outbox.py
