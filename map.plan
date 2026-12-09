@@ -278,3 +278,27 @@ dang-core/
 # - The isolated customer text endpoint and staff voice endpoint have initial
 #   server-side implementations, off by default. The Android cutover, actual
 #   speech provider, live shop data adapter and end-to-end rollout gates remain open.
+
+# Gemini model catalog (discovery implemented; off by default)
+# - FastAPI lists all Gemini-family entries reported by the configured Google
+#   Gemini Developer API credential; no list or provider key ships in Android.
+# - Only verified organization operators can read model metadata. Discovery is
+#   not proof of generation access, role compatibility, or free-tier availability.
+# - Keep existing default/fallback model routing and the dedicated security model.
+# - Keep Live, speech, image, embedding and text paths distinct. Before exposing
+#   a selector, validate adapter compatibility, region/quota, tenant/role policy,
+#   pricing permissions and actual availability. Never enable billing from discovery.
+# - Android consumes the server list; the final UI and per-task model selection
+#   still require integration; do not allow arbitrary client model IDs to route.
+
+# Gemini 4 live voice tracks (setup contract implemented; integration pending)
+# - gemini-4-live: live in-app assistant audio in a dedicated session. Staff
+#   tools, when wired, must pass through the existing AgentCore approval boundary.
+# - gemini-3.8-live: additional in-app voice option, only while supported by
+#   the configured account; never silently reroute a live session.
+# - gemini-4-live-translate: independent speech-to-speech interpreter with an
+#   explicit output language; first validate fa/en/ar/tr. No staff tools or RAG.
+# - Android only streams audio to/from FastAPI; no Google WebSocket or key
+#   on-device. Keep the existing turn-based path as a separate fallback.
+# - Both require authenticated streaming, per-tenant limits, consent,
+#   account availability and staging audio tests before activation.

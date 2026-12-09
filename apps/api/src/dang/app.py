@@ -13,6 +13,8 @@ from dang.audio.runtime import StaffVoiceRuntime, configured_staff_voice
 from dang.customer_responder.service import CustomerResponder
 
 from dang.api.v1.agent import router as agent_router
+from dang.api.v1.model_catalog import router as model_catalog_router
+from dang.providers.gemini_catalog import GeminiCatalog, configured_gemini_catalog
 from dang.api.v1.operations import router as operations_router
 from dang.api.v1.router import router as v1_router
 from dang.audit.logger import AuditEventWriter
@@ -83,6 +85,7 @@ def create_app(
     conversation_memory_service: ConversationMemoryService | None = None,
     customer_responder: CustomerResponder | None = None,
     staff_voice: StaffVoiceRuntime | None = None,
+    gemini_catalog: GeminiCatalog | None = None,
 ) -> FastAPI:
     """Create the DANG API application with explicit optional runtime wiring."""
     if supabase_client is None:
@@ -205,6 +208,9 @@ def create_app(
     if owns_staff_voice:
         staff_voice = configured_staff_voice()
 
+    if gemini_catalog is None:
+        gemini_catalog = configured_gemini_catalog()
+
     application = FastAPI(
         title="DANG Core API",
         version="0.1.0",
@@ -240,6 +246,7 @@ def create_app(
         workflow_scheduler=workflow_scheduler,
         customer_responder=customer_responder,
         staff_voice=staff_voice,
+        gemini_catalog=gemini_catalog,
     )
     application.state.runtime = runtime
 
@@ -264,6 +271,8 @@ def create_app(
     application.state.workflow_trigger_service = runtime.workflow_trigger_service
     application.include_router(v1_router)
     application.include_router(agent_router)
+    if gemini_catalog is not None:
+        application.include_router(model_catalog_router)
     application.include_router(operations_router)
     if customer_responder is not None:
         application.include_router(customer_chat_router)

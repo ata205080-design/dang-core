@@ -14,6 +14,7 @@ from fastapi import HTTPException, Request, status
 if TYPE_CHECKING:
     from dang.audio.runtime import StaffVoiceRuntime
     from dang.customer_responder.service import CustomerResponder
+    from dang.providers.gemini_catalog import GeminiCatalog
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +41,7 @@ class RuntimeDependencies:
     workflow_scheduler: Any | None = None
     customer_responder: CustomerResponder | None = None
     staff_voice: StaffVoiceRuntime | None = None
+    gemini_catalog: GeminiCatalog | None = None
 
 
 def get_runtime(request: Request) -> RuntimeDependencies:
