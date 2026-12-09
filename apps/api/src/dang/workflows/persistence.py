@@ -231,7 +231,7 @@ class SupabaseWorkflowRepository:
         )
         if isinstance(result, dict):
             result = result.get("complete_workflow_step")
-        if result not in {
+        if not isinstance(result, str) or result not in {
             "running", "waiting", "completed", "failed", "unknown_outcome", "quarantined"
         }:
             raise WorkflowPersistenceError("complete_workflow_step returned an invalid state")
