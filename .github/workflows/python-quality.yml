@@ -59,7 +59,7 @@ jobs:
       - name: Run tests
         run: pytest -q
       - name: Run lint checks
-        run: ruff check apps tests scripts
+        run: ruff check apps tests scripts worker
       - name: Bootstrap disposable PostgreSQL schema
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_knowledge_schema.sql
       - name: Apply tool execution persistence migration
