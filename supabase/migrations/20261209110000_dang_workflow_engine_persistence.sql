@@ -76,7 +76,7 @@ create table public.workflow_step_runs (
     lease_generation bigint not null default 0 check (lease_generation >= 0),
     lease_expires_at timestamptz,
     output_digest text check (output_digest is null or output_digest ~ '^[0-9a-f]{64}$'),
-    output_ref text check (output_ref is null or output_ref ~ '^[A-Za-z0-9][A-Za-z0-9._:/-]{0,511}$'),
+    output_ref text check (output_ref is null or (length(output_ref) <= 512 and output_ref ~ '^[A-Za-z0-9][A-Za-z0-9._:/-]*$')),
     error_code text check (error_code is null or error_code ~ '^[A-Z0-9_]{1,96}$'),
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
@@ -487,7 +487,7 @@ begin
        or p_organization_id is null or p_workflow_run_id is null or p_node_id is null
        or p_lease_token is null or p_lease_generation is null
        or (p_output_digest is not null and p_output_digest !~ '^[0-9a-f]{64}$')
-       or (p_output_ref is not null and p_output_ref !~ '^[A-Za-z0-9][A-Za-z0-9._:/-]{0,511}$')
+       or (p_output_ref is not null and (length(p_output_ref) > 512 or p_output_ref !~ '^[A-Za-z0-9][A-Za-z0-9._:/-]*$'))
        or (p_status in ('failed', 'unknown_outcome', 'quarantined')
            and (p_error_code is null or p_error_code !~ '^[A-Z0-9_]{1,96}$')) then
         raise exception 'WORKFLOW_COMPLETION_INPUT_INVALID' using errcode = '22023';
