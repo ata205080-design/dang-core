@@ -8,6 +8,10 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
+from dang.integrations.supabase_identity import (
+    IdentityAuthorizationError,
+    IdentityProviderUnavailableError,
+)
 from dang.tools.contracts import ExecutionStatus, ToolExecutionRequest, TrustedExecutionContext
 from dang.workflows.definitions import WorkflowNode
 
@@ -155,9 +159,11 @@ class WorkflowNodeExecutor:
         agent_core: Any | None = None,
         *,
         default_agent_key: str = "default",
+        identity_provider: Any | None = None,
     ) -> None:
         self._agent_core = agent_core
         self._default_agent_key = default_agent_key
+        self._identity_provider = identity_provider
 
     async def execute(
         self,
@@ -243,6 +249,39 @@ class WorkflowNodeExecutor:
         output = {key: _resolve_value(value, context) for key, value in mapping.items()}
         return _result("completed", output=output)
 
+    async def _resolve_current_trusted_context(
+        self,
+        context: WorkflowExecutionContext,
+    ) -> TrustedExecutionContext:
+        """Revalidate active tenant membership immediately before privileged work."""
+        if context.actor_user_id is None or not context.actor_role:
+            raise WorkflowNodeExecutionError("WORKFLOW_ACTOR_REQUIRED_FOR_EXECUTION")
+        if self._identity_provider is None:
+            raise WorkflowNodeExecutionError("WORKFLOW_IDENTITY_PROVIDER_UNAVAILABLE")
+        try:
+            membership = await self._identity_provider.resolve_active_membership(
+                organization_id=context.organization_id,
+                user_id=context.actor_user_id,
+            )
+        except IdentityAuthorizationError as exc:
+            raise WorkflowNodeExecutionError("WORKFLOW_ACTOR_MEMBERSHIP_REVOKED") from exc
+        except IdentityProviderUnavailableError as exc:
+            raise WorkflowNodeExecutionError("WORKFLOW_IDENTITY_VERIFICATION_UNAVAILABLE") from exc
+        if (
+            membership.organization_id != context.organization_id
+            or membership.user_id != context.actor_user_id
+            or membership.role not in {"owner", "admin", "manager", "operator", "viewer"}
+        ):
+            raise WorkflowNodeExecutionError("WORKFLOW_ACTOR_MEMBERSHIP_INVALID")
+        return TrustedExecutionContext(
+            request_id=context.request_id,
+            trace_id=context.trace_id,
+            organization_id=context.organization_id,
+            user_id=context.actor_user_id,
+            role=membership.role,
+            permissions=set(),
+        )
+
     async def _run_agent(
         self,
         node: WorkflowNode,
@@ -254,7 +293,7 @@ class WorkflowNodeExecutor:
             raise WorkflowNodeExecutionError("WORKFLOW_AGENT_HARNESS_NOT_DURABLE")
         if node.config["agent_key"] != self._default_agent_key:
             raise WorkflowNodeExecutionError("WORKFLOW_AGENT_KEY_NOT_REGISTERED")
-        trusted_context = context.trusted_tool_context()
+        trusted_context = await self._resolve_current_trusted_context(context)
         mapping = _resolve_value(node.config["input_mapping"], context)
         message = mapping.get("message")
         if not isinstance(message, str) or not message.strip() or len(message) > 8000:
@@ -314,7 +353,7 @@ class WorkflowNodeExecutor:
     ) -> WorkflowNodeResult:
         if self._agent_core is None:
             raise WorkflowNodeExecutionError("WORKFLOW_AGENT_CORE_UNAVAILABLE")
-        trusted_context = context.trusted_tool_context()
+        trusted_context = await self._resolve_current_trusted_context(context)
         mapping = _resolve_value(node.config["input_mapping"], context)
         arguments = mapping.get("arguments")
         tool_version = mapping.get("tool_version")
