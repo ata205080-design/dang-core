@@ -1,0 +1,203 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
+
+import pytest
+
+from dang.workflows.engine import WorkflowAdmissionError, WorkflowEngine
+from dang.workflows.persistence import WorkflowStepLease
+
+
+def definition_payload():
+    return {
+        "schema_version": 1,
+        "workflow_key": "orders.follow_up",
+        "display_name": "Orders follow up",
+        "trigger": "manual",
+        "risk_level": "low",
+        "required_roles": ["owner", "admin"],
+        "nodes": [
+            {"node_id": "start", "kind": "transform", "config": {"mapping": {"state": "new"}}},
+            {
+                "node_id": "finish",
+                "kind": "terminal",
+                "depends_on": ["start"],
+                "config": {"outcome": "success"},
+            },
+        ],
+    }
+
+
+class WorkflowRepositoryFake:
+    def __init__(self):
+        self.definition_calls = []
+        self.run_calls = []
+        self.claim_calls = []
+        self.complete_calls = []
+        self.cancel_calls = []
+
+    async def create_definition_version(self, **kwargs):
+        self.definition_calls.append(kwargs)
+        return uuid4()
+
+    async def create_run(self, **kwargs):
+        self.run_calls.append(kwargs)
+        return uuid4()
+
+    async def claim_step(self, **kwargs):
+        self.claim_calls.append(kwargs)
+        return WorkflowStepLease(
+            lease_generation=1,
+            attempt=1,
+            lease_expires_at=datetime.now(UTC) + timedelta(seconds=60),
+        )
+
+    async def complete_step(self, **kwargs):
+        self.complete_calls.append(kwargs)
+        return kwargs["status"]
+
+    async def cancel_run(self, **kwargs):
+        self.cancel_calls.append(kwargs)
+        return True
+
+
+@pytest.mark.asyncio
+async def test_publish_definition_validates_registry_key_and_sends_canonical_digest():
+    repository = WorkflowRepositoryFake()
+    engine = WorkflowEngine(repository)
+    organization_id = uuid4()
+    registry_id = uuid4()
+    actor_id = uuid4()
+
+    definition_id, definition = await engine.publish_definition(
+        organization_id=organization_id,
+        workflow_registry_id=registry_id,
+        expected_workflow_key="orders.follow_up",
+        version=1,
+        actor_user_id=actor_id,
+        payload=definition_payload(),
+    )
+
+    assert isinstance(definition_id, type(uuid4()))
+    assert definition.definition_digest() == repository.definition_calls[0]["definition_digest"]
+    assert repository.definition_calls[0]["organization_id"] == organization_id
+
+
+@pytest.mark.asyncio
+async def test_publish_definition_rejects_registry_key_mismatch_before_persistence():
+    repository = WorkflowRepositoryFake()
+    engine = WorkflowEngine(repository)
+
+    with pytest.raises(WorkflowAdmissionError, match="REGISTRY_KEY_MISMATCH"):
+        await engine.publish_definition(
+            organization_id=uuid4(),
+            workflow_registry_id=uuid4(),
+            expected_workflow_key="different.workflow",
+            version=1,
+            actor_user_id=uuid4(),
+            payload=definition_payload(),
+        )
+    assert repository.definition_calls == []
+
+
+@pytest.mark.asyncio
+async def test_manual_run_requires_actor_and_uses_hashed_idempotency_context():
+    repository = WorkflowRepositoryFake()
+    engine = WorkflowEngine(repository)
+    ids = {
+        "organization_id": uuid4(),
+        "workflow_registry_id": uuid4(),
+        "definition_version_id": uuid4(),
+    }
+
+    with pytest.raises(WorkflowAdmissionError, match="ACTOR_REQUIRED"):
+        await engine.start_run(
+            **ids,
+            trigger_kind="manual",
+            trigger_ref="manual:one",
+            actor_user_id=None,
+            idempotency_key="same-key",
+        )
+
+    await engine.start_run(
+        **ids,
+        trigger_kind="manual",
+        trigger_ref="manual:one",
+        actor_user_id=uuid4(),
+        idempotency_key="same-key",
+        trigger_context_digest="a" * 64,
+    )
+    call = repository.run_calls[0]
+    assert call["idempotency_key_hash"] != "same-key"
+    assert len(call["idempotency_key_hash"]) == 64
+    assert len(call["trigger_fingerprint"]) == 64
+
+
+@pytest.mark.asyncio
+async def test_run_fingerprint_is_deterministic_for_same_trusted_context():
+    repository = WorkflowRepositoryFake()
+    engine = WorkflowEngine(repository)
+    ids = {
+        "organization_id": uuid4(),
+        "workflow_registry_id": uuid4(),
+        "definition_version_id": uuid4(),
+    }
+    context = {
+        **ids,
+        "trigger_kind": "event",
+        "trigger_ref": "internal:orders:42",
+        "actor_user_id": None,
+        "idempotency_key": "event-42",
+        "trigger_context_digest": "b" * 64,
+    }
+
+    await engine.start_run(**context)
+    await engine.start_run(**context)
+
+    assert repository.run_calls[0]["idempotency_key_hash"] == repository.run_calls[1]["idempotency_key_hash"]
+    assert repository.run_calls[0]["trigger_fingerprint"] == repository.run_calls[1]["trigger_fingerprint"]
+
+
+@pytest.mark.asyncio
+async def test_claim_and_completion_validate_fenced_lease_contract():
+    repository = WorkflowRepositoryFake()
+    engine = WorkflowEngine(repository)
+    ids = {
+        "organization_id": uuid4(),
+        "workflow_run_id": uuid4(),
+        "node_id": "step_one",
+        "lease_token": uuid4(),
+    }
+
+    lease = await engine.claim_step(**ids)
+    assert lease.lease_generation == 1
+    assert lease.attempt == 1
+
+    with pytest.raises(WorkflowAdmissionError, match="ERROR_CODE_REQUIRED"):
+        await engine.complete_step(
+            **ids,
+            lease_generation=lease.lease_generation,
+            status="failed",
+        )
+
+    assert await engine.complete_step(
+        **ids,
+        lease_generation=lease.lease_generation,
+        status="completed",
+        output_digest="c" * 64,
+    ) == "completed"
+
+
+@pytest.mark.asyncio
+async def test_cancel_run_delegates_to_transactional_rpc_boundary():
+    repository = WorkflowRepositoryFake()
+    engine = WorkflowEngine(repository)
+    ids = {
+        "organization_id": uuid4(),
+        "workflow_run_id": uuid4(),
+        "actor_user_id": uuid4(),
+    }
+
+    assert await engine.cancel_run(**ids) is True
+    assert repository.cancel_calls == [ids]
