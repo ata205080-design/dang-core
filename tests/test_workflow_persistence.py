@@ -9,6 +9,7 @@ from dang.workflows.persistence import (
     SupabaseWorkflowRepository,
     WorkflowPersistenceError,
     WorkflowStepLease,
+    WorkflowRecoveryReport,
 )
 
 
@@ -261,3 +262,41 @@ async def test_release_due_waits_rejects_unbounded_batch_size():
     with pytest.raises(ValueError, match="between 1 and 500"):
         await repository.release_due_waits(limit=501)
     assert client.calls == []
+
+
+@pytest.mark.asyncio
+async def test_reconcile_expired_steps_returns_bounded_recovery_report():
+    client = RpcClientFake({
+        "reconcile_expired_workflow_steps": [{
+            "retried_steps": 2,
+            "failed_steps": 1,
+            "quarantined_runs": 3,
+        }]
+    })
+    repository = SupabaseWorkflowRepository(client)
+
+    report = await repository.reconcile_expired_steps(limit=8, max_attempts=4)
+
+    assert report == WorkflowRecoveryReport(2, 1, 3)
+    assert client.calls == [("reconcile_expired_workflow_steps", {
+        "p_limit": 8,
+        "p_max_attempts": 4,
+    })]
+
+
+@pytest.mark.asyncio
+async def test_reconcile_expired_steps_rejects_malformed_counts_and_limits():
+    client = RpcClientFake({
+        "reconcile_expired_workflow_steps": [{
+            "retried_steps": True,
+            "failed_steps": 0,
+            "quarantined_runs": 0,
+        }]
+    })
+    repository = SupabaseWorkflowRepository(client)
+
+    with pytest.raises(WorkflowPersistenceError, match="invalid counters"):
+        await repository.reconcile_expired_steps()
+    with pytest.raises(ValueError, match="max_attempts"):
+        await repository.reconcile_expired_steps(max_attempts=11)
+    assert len(client.calls) == 1
