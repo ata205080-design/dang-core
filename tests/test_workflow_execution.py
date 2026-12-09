@@ -265,3 +265,79 @@ async def test_agent_run_fails_closed_without_durable_harness():
     with pytest.raises(WorkflowNodeExecutionError, match="HARNESS_NOT_DURABLE"):
         await WorkflowNodeExecutor(agent_core).execute(node, execution_context())
     assert agent_core.handle_calls == []
+
+
+@pytest.mark.asyncio
+async def test_run_if_false_skips_tool_without_dispatching_side_effect():
+    agent_core = AgentCoreFake(
+        operation_result=ToolExecutionResult(
+            request_id=uuid4(),
+            status=ExecutionStatus.ACCEPTED,
+            operation_id=uuid4(),
+        )
+    )
+    node = WorkflowNode.model_validate(
+        {
+            "node_id": "update_inventory",
+            "kind": "tool.execute",
+            "run_if": {"$ref": "steps.check.matched"},
+            "config": {
+                "tool_id": "inventory.update",
+                "input_mapping": {
+                    "tool_version": "1",
+                    "arguments": {"sku": "ABC-1"},
+                },
+            },
+        }
+    )
+    context = execution_context()
+    context = WorkflowExecutionContext(
+        organization_id=context.organization_id,
+        workflow_run_id=context.workflow_run_id,
+        node_id=node.node_id,
+        actor_user_id=context.actor_user_id,
+        actor_role=context.actor_role,
+        request_id=context.request_id,
+        trace_id=context.trace_id,
+        input_data=context.input_data,
+        step_outputs={"check": {"matched": False}},
+    )
+
+    result = await WorkflowNodeExecutor(agent_core).execute(node, context)
+
+    assert result.status == "completed"
+    assert result.output == {"skipped": True}
+    assert agent_core.operation_calls == []
+
+
+@pytest.mark.asyncio
+async def test_run_if_reference_must_resolve_to_a_boolean():
+    node = WorkflowNode.model_validate(
+        {
+            "node_id": "update_inventory",
+            "kind": "tool.execute",
+            "run_if": {"$ref": "steps.check.matched"},
+            "config": {
+                "tool_id": "inventory.update",
+                "input_mapping": {
+                    "tool_version": "1",
+                    "arguments": {"sku": "ABC-1"},
+                },
+            },
+        }
+    )
+    context = execution_context()
+    context = WorkflowExecutionContext(
+        organization_id=context.organization_id,
+        workflow_run_id=context.workflow_run_id,
+        node_id=node.node_id,
+        actor_user_id=context.actor_user_id,
+        actor_role=context.actor_role,
+        request_id=context.request_id,
+        trace_id=context.trace_id,
+        input_data=context.input_data,
+        step_outputs={"check": {"matched": "false"}},
+    )
+
+    with pytest.raises(WorkflowNodeExecutionError, match="RUN_IF_NOT_BOOLEAN"):
+        await WorkflowNodeExecutor(AgentCoreFake()).execute(node, context)
