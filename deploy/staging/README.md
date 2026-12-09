@@ -22,3 +22,15 @@ branch, and explicitly select `deploy/staging/render.yaml`; if setting up a web
 service manually, use the commands and health path in that file and select the
 Free compute plan with no payment method. Real Gemini, live shop data and
 actual user login are separate follow-on stages, not parts of this fixture.
+
+Run a self-contained smoke test on a cloud development machine without opening
+a public port:
+
+```sh
+python -m deploy.staging.verify_fixture
+```
+
+It starts an ephemeral loopback-only FastAPI server and checks health, the
+synthetic customer responder, authentication rejection and each of the three
+audio-mode contracts over real local WebSockets. The test stops the process
+afterward. It requires the `[live]` extra, but makes zero external model calls.
