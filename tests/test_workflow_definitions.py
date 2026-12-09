@@ -152,3 +152,45 @@ def test_canonical_digest_ignores_dependency_and_role_order():
         validate_workflow_definition(first).definition_digest()
         == validate_workflow_definition(second).definition_digest()
     )
+
+
+
+def test_definition_accepts_bounded_input_and_prior_step_references():
+    data = valid_definition()
+    data["nodes"][0]["config"]["mapping"] = {
+        "status": {"$ref": "input.order.status"}
+    }
+    data["nodes"][1]["config"]["left"] = {"$ref": "steps.start.status"}
+
+    definition = validate_workflow_definition(data)
+
+    assert definition.nodes[0].config["mapping"]["status"]["$ref"] == "input.order.status"
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "steps..status",
+        "steps.start.",
+        "steps.start.status.extra.",
+        "steps.this_node_name_is_far_too_long_to_be_valid_12345678901234567890.status",
+        "../secrets",
+        "input..token",
+    ],
+)
+def test_definition_rejects_malformed_or_unsafe_reference_paths(reference):
+    data = valid_definition()
+    data["nodes"][0]["config"]["mapping"] = {"status": {"$ref": reference}}
+
+    with pytest.raises(WorkflowDefinitionError):
+        validate_workflow_definition(data)
+
+
+def test_definition_rejects_reference_objects_with_extra_keys():
+    data = valid_definition()
+    data["nodes"][0]["config"]["mapping"] = {
+        "status": {"$ref": "input.order.status", "fallback": "private"}
+    }
+
+    with pytest.raises(WorkflowDefinitionError, match="single"):
+        validate_workflow_definition(data)
