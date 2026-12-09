@@ -156,6 +156,7 @@ class WorkflowEngine:
             actor_user_id=actor_user_id,
             idempotency_key_hash=idempotency_hash,
             trigger_fingerprint=fingerprint,
+            trigger_context_digest=trigger_context_digest,
         )
 
     async def claim_step(
@@ -197,6 +198,7 @@ class WorkflowEngine:
         lease_generation: int,
         status: str,
         output_digest: str | None = None,
+        output_ref: str | None = None,
         error_code: str | None = None,
     ) -> str:
         _require_uuid(organization_id, "WORKFLOW_ORGANIZATION_ID_INVALID")
@@ -217,6 +219,11 @@ class WorkflowEngine:
             not isinstance(output_digest, str) or not _SHA256.fullmatch(output_digest)
         ):
             raise WorkflowAdmissionError("WORKFLOW_OUTPUT_DIGEST_INVALID")
+        if output_ref is not None and (
+            not isinstance(output_ref, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,511}", output_ref)
+        ):
+            raise WorkflowAdmissionError("WORKFLOW_OUTPUT_REF_INVALID")
         if status in {"failed", "unknown_outcome", "quarantined"}:
             if not isinstance(error_code, str) or not re.fullmatch(
                 r"[A-Z0-9_]{1,96}", error_code
@@ -235,6 +242,7 @@ class WorkflowEngine:
             lease_generation=lease_generation,
             status=status,
             output_digest=output_digest,
+            output_ref=output_ref,
             error_code=error_code,
         )
 
