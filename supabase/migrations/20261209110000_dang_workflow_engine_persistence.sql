@@ -493,7 +493,8 @@ begin
        or (p_output_digest is not null and p_output_digest !~ '^[0-9a-f]{64}$')
        or (p_output_ref is not null and (length(p_output_ref) > 512 or p_output_ref !~ '^[A-Za-z0-9][A-Za-z0-9._:/-]*$'))
        or (p_status in ('failed', 'unknown_outcome', 'quarantined')
-           and (p_error_code is null or p_error_code !~ '^[A-Z0-9_]{1,96}$'))       or (p_resume_at is not null and (p_status <> 'waiting' or p_resume_at <= now())) then
+           and (p_error_code is null or p_error_code !~ '^[A-Z0-9_]{1,96}$'))
+       or (p_resume_at is not null and (p_status <> 'waiting' or p_resume_at <= now())) then
         raise exception 'WORKFLOW_COMPLETION_INPUT_INVALID' using errcode = '22023';
     end if;
 
