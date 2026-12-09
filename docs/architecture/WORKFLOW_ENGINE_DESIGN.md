@@ -21,7 +21,7 @@ Implemented and covered by tests:
 Not implemented or enabled yet:
 - Public/API trigger routes and trusted internal event subscriptions.
 - Workflow worker polling, scheduler, operation/approval reconciliation, durable wait release, bounded retry scheduling, and expired-lease recovery.
-- The durable wait deadline and due-release transition are implemented; periodic polling, worker lifecycle, and production scheduling remain unimplemented and disabled.
+- The durable wait deadline and transactional due-release transition are implemented. `workflows/scheduler.py` now provides a separate opt-in APScheduler poller, wired into the shared FastAPI lifespan and runtime; `DANG_WORKFLOW_SCHEDULER_ENABLED=false` by default. It releases due waits only and does not execute downstream workflow nodes. The standalone workflow execution worker and production activation remain unimplemented/disabled.
 - Expired running steps fail closed and require a reconciliation path; side-effect nodes are never blindly replayed.
 - No live migration, deployment, worker activation, or merge has occurred.
 
