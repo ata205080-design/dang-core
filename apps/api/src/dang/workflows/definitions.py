@@ -207,7 +207,6 @@ class WorkflowDefinition(BaseModel):
                 indegree[node.node_id] += 1
                 edge_count += 1
         if edge_count > 200:
-
             raise ValueError("Workflow graph exceeds 200 dependency edges")
 
         if any(node.kind == "terminal" and outgoing[node.node_id] for node in self.nodes):
