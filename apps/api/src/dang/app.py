@@ -30,6 +30,7 @@ from dang.tools.recovery_batch import RecoveryBatchRunner
 from dang.tools.recovery_runtime import build_recovery_batch_runner
 from dang.tools.recovery_verifiers import ToolEffectVerifierRegistry
 from dang.tools.operation_scheduler import build_operation_scheduler
+from dang.workflows.runtime import build_workflow_engine
 
 __all__ = ["AgentRunBody", "OperationAcceptBody", "OperationResolveBody", "create_app"]
 
@@ -93,6 +94,17 @@ def create_app(
             execution_observer=recovery_execution_observer,
         )
         recovery_webhook_key = recovery_webhook_key or configured_key
+
+    workflow_engine_enabled_raw = os.getenv(
+        "DANG_WORKFLOW_ENGINE_ENABLED", "false"
+    ).strip().lower()
+    if workflow_engine_enabled_raw not in {"true", "false"}:
+        raise RuntimeError("DANG_WORKFLOW_ENGINE_ENABLED must be true or false")
+    workflow_engine = (
+        build_workflow_engine(supabase_client)
+        if workflow_engine_enabled_raw == "true"
+        else None
+    )
 
     knowledge_enabled = os.getenv("DANG_KNOWLEDGE_ENABLED", "").lower() == "true"
     if knowledge_runtime is None and knowledge_enabled:
@@ -183,6 +195,7 @@ def create_app(
         operation_worker_webhook_key=operation_worker_key,
         conversation_store=conversation_store,
         conversation_memory_service=conversation_memory_service,
+        workflow_engine=workflow_engine,
     )
     application.state.runtime = runtime
 
@@ -201,6 +214,7 @@ def create_app(
     application.state.operation_scheduler = runtime.operation_scheduler
     application.state.conversation_store = runtime.conversation_store
     application.state.conversation_memory_service = runtime.conversation_memory_service
+    application.state.workflow_engine = runtime.workflow_engine
     application.include_router(v1_router)
     application.include_router(agent_router)
     application.include_router(operations_router)
