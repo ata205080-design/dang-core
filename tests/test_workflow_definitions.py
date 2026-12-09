@@ -55,6 +55,7 @@ def test_definition_has_stable_topological_order_and_digest():
         lambda data: data["nodes"][0].update(config={"mapping": {"x": "y"}, "python": "print(1)"}),
         lambda data: data["nodes"][0].update(config={"mapping": {"x": "y"}, "api_key": "secret"}),
         lambda data: data["nodes"][2].update(config={"outcome": "success", "sql": "select 1"}),
+        lambda data: data["nodes"][0].update(config={"mapping": {"expression": "unsafe"}}),
         lambda data: data["nodes"][0].update(kind="http"),
         lambda data: data["nodes"][1].update(config={"operator": "eval", "left": "x", "right": "y"}),
     ],
@@ -118,3 +119,36 @@ def test_definition_rejects_multiple_roots():
     )
     with pytest.raises(WorkflowDefinitionError, match="exactly one entry"):
         validate_workflow_definition(data)
+
+
+
+def test_definition_version_is_part_of_the_immutable_digest():
+    first = valid_definition()
+    first["version"] = 1
+    second = valid_definition()
+    second["version"] = 2
+
+    assert (
+        validate_workflow_definition(first).definition_digest()
+        != validate_workflow_definition(second).definition_digest()
+    )
+
+
+def test_canonical_digest_ignores_dependency_and_role_order():
+    first = valid_definition()
+    first["nodes"] = [
+        {"node_id": "start", "kind": "transform", "config": {"mapping": {"status": "new"}}},
+        {"node_id": "left", "kind": "transform", "depends_on": ["start"], "config": {"mapping": {"a": 1}}},
+        {"node_id": "right", "kind": "transform", "depends_on": ["start"], "config": {"mapping": {"b": 2}}},
+        {"node_id": "done", "kind": "terminal", "depends_on": ["left", "right"], "config": {"outcome": "success"}},
+    ]
+    second = copy.deepcopy(first)
+    second["nodes"] = list(reversed(second["nodes"]))
+    second["nodes"][0]["depends_on"] = ["right", "left"]
+    first["required_roles"] = ["owner", "admin"]
+    second["required_roles"] = ["admin", "owner"]
+
+    assert (
+        validate_workflow_definition(first).definition_digest()
+        == validate_workflow_definition(second).definition_digest()
+    )
