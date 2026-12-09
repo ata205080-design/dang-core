@@ -4,7 +4,8 @@ Private source repository for the DANG enterprise AI platform.
 
 ## Workflow Engine foundation
 
-The tenant-scoped workflow coordinator and typed node adapters are composed over
+The tenant-scoped workflow coordinator, typed node adapters, and trusted manual/internal-event
+trigger service are composed over
 the existing shared Supabase client and AgentCore. The feature remains disabled by default:
 
 ```env
