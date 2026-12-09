@@ -2,12 +2,26 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+import re
 from typing import Any, Protocol
 from uuid import UUID
 
 
 class WorkflowRpcClient(Protocol):
     async def rpc(self, function_name: str, payload: dict[str, Any]) -> Any: ...
+
+
+ _DIGEST = re.compile(r"^[0-9a-f]{64}$")
+_NODE_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,47}$")
+_TRIGGER_REF = re.compile(r"^[A-Za-z0-9._:/@+-]{1,160}$")
+_ERROR_CODE = re.compile(r"^[A-Z0-9_]{1,96}$")
+_STEP_STATES = frozenset({"completed", "failed", "waiting", "unknown_outcome", "quarantined"})
+_FAILURE_STATES = frozenset({"failed", "unknown_outcome", "quarantined"})
+
+
+def _require_uuid(value: UUID, field: str) -> None:
+    if not isinstance(value, UUID) or value.int == 0:
+        raise ValueError(f"{field} must be a non-zero UUID")
 
 
 class WorkflowPersistenceError(RuntimeError):
@@ -29,7 +43,10 @@ def _scalar_uuid(value: Any, *, function_name: str) -> UUID:
         if isinstance(row, dict):
             value = row.get(function_name) or row.get("id")
     try:
-        return UUID(str(value))
+        parsed = UUID(str(value))
+        if parsed.int == 0:
+            raise ValueError("empty UUID")
+        return parsed
     except (TypeError, ValueError, AttributeError) as exc:
         raise WorkflowPersistenceError(
             f"{function_name} returned an invalid workflow identifier"
@@ -64,6 +81,13 @@ class SupabaseWorkflowRepository:
         definition_digest: str,
         actor_user_id: UUID,
     ) -> UUID:
+        _require_uuid(organization_id, "organization_id")
+        _require_uuid(workflow_registry_id, "workflow_registry_id")
+        _require_uuid(actor_user_id, "actor_user_id")
+        if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+            raise ValueError("version must be a positive integer")
+        if not isinstance(definition, dict) or not _DIGEST.fullmatch(definition_digest):
+            raise ValueError("definition and SHA-256 digest are required")
         result = await self._client.rpc(
             "create_workflow_definition_version",
             {
@@ -89,6 +113,19 @@ class SupabaseWorkflowRepository:
         idempotency_key_hash: str,
         trigger_fingerprint: str,
     ) -> UUID:
+        _require_uuid(organization_id, "organization_id")
+        _require_uuid(workflow_registry_id, "workflow_registry_id")
+        _require_uuid(definition_version_id, "definition_version_id")
+        if trigger_kind not in {"manual", "event"}:
+            raise ValueError("trigger_kind must be manual or event")
+        if trigger_kind == "manual" and actor_user_id is None:
+            raise ValueError("manual runs require an actor")
+        if actor_user_id is not None:
+            _require_uuid(actor_user_id, "actor_user_id")
+        if trigger_ref is not None and (not isinstance(trigger_ref, str) or not _TRIGGER_REF.fullmatch(trigger_ref)):
+            raise ValueError("trigger_ref is invalid")
+        if not _DIGEST.fullmatch(idempotency_key_hash) or not _DIGEST.fullmatch(trigger_fingerprint):
+            raise ValueError("idempotency and trigger fingerprints must be SHA-256 digests")
         result = await self._client.rpc(
             "create_workflow_run",
             {
@@ -113,6 +150,13 @@ class SupabaseWorkflowRepository:
         lease_token: UUID,
         lease_seconds: int = 60,
     ) -> WorkflowStepLease:
+        _require_uuid(organization_id, "organization_id")
+        _require_uuid(workflow_run_id, "workflow_run_id")
+        _require_uuid(lease_token, "lease_token")
+        if not isinstance(node_id, str) or not _NODE_ID.fullmatch(node_id):
+            raise ValueError("node_id is invalid")
+        if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int) or not 5 <= lease_seconds <= 300:
+            raise ValueError("lease_seconds must be between 5 and 300")
         result = await self._client.rpc(
             "claim_workflow_step",
             {
@@ -128,8 +172,12 @@ class SupabaseWorkflowRepository:
             expires = datetime.fromisoformat(
                 str(row["lease_expires_at"]).replace("Z", "+00:00")
             )
-            generation = int(row["lease_generation"])
-            attempt = int(row["attempt"])
+            generation = row["lease_generation"]
+            attempt = row["attempt"]
+            if isinstance(generation, bool) or not isinstance(generation, int):
+                raise ValueError("invalid lease generation")
+            if isinstance(attempt, bool) or not isinstance(attempt, int):
+                raise ValueError("invalid lease attempt")
         except (KeyError, TypeError, ValueError) as exc:
             raise WorkflowPersistenceError(
                 "claim_workflow_step returned malformed lease fields"
@@ -152,6 +200,22 @@ class SupabaseWorkflowRepository:
         output_digest: str | None = None,
         error_code: str | None = None,
     ) -> str:
+        _require_uuid(organization_id, "organization_id")
+        _require_uuid(workflow_run_id, "workflow_run_id")
+        _require_uuid(lease_token, "lease_token")
+        if not isinstance(node_id, str) or not _NODE_ID.fullmatch(node_id):
+            raise ValueError("node_id is invalid")
+        if status not in _STEP_STATES:
+            raise ValueError("step status is invalid")
+        if isinstance(lease_generation, bool) or not isinstance(lease_generation, int) or lease_generation < 1:
+            raise ValueError("lease_generation must be positive")
+        if output_digest is not None and not _DIGEST.fullmatch(output_digest):
+            raise ValueError("output_digest must be a SHA-256 digest")
+        if status in _FAILURE_STATES:
+            if error_code is None or not _ERROR_CODE.fullmatch(error_code):
+                raise ValueError("failure states require a bounded error_code")
+        elif error_code is not None and not _ERROR_CODE.fullmatch(error_code):
+            raise ValueError("error_code is invalid")
         result = await self._client.rpc(
             "complete_workflow_step",
             {
@@ -180,6 +244,9 @@ class SupabaseWorkflowRepository:
         workflow_run_id: UUID,
         actor_user_id: UUID,
     ) -> bool:
+        _require_uuid(organization_id, "organization_id")
+        _require_uuid(workflow_run_id, "workflow_run_id")
+        _require_uuid(actor_user_id, "actor_user_id")
         result = await self._client.rpc(
             "cancel_workflow_run",
             {
