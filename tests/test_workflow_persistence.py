@@ -167,3 +167,63 @@ async def test_repository_rejects_malformed_identifiers_and_digests_before_rpc()
             trigger_context_digest=None,
         )
     assert client.calls == []
+
+
+@pytest.mark.asyncio
+async def test_repository_rejects_non_string_rpc_inputs_without_type_errors():
+    client = RpcClientFake({})
+    repository = SupabaseWorkflowRepository(client)
+
+    with pytest.raises(ValueError, match="trigger_kind"):
+        await repository.create_run(
+            organization_id=uuid4(),
+            workflow_registry_id=uuid4(),
+            definition_version_id=uuid4(),
+            trigger_kind=None,
+            trigger_ref=None,
+            actor_user_id=uuid4(),
+            idempotency_key_hash="a" * 64,
+            trigger_fingerprint="b" * 64,
+        )
+
+    with pytest.raises(ValueError, match="definition and SHA-256"):
+        await repository.create_definition_version(
+            organization_id=uuid4(),
+            workflow_registry_id=uuid4(),
+            version=1,
+            definition={"schema_version": 1},
+            definition_digest=None,
+            actor_user_id=uuid4(),
+        )
+
+    with pytest.raises(ValueError, match="step status"):
+        await repository.complete_step(
+            organization_id=uuid4(),
+            workflow_run_id=uuid4(),
+            node_id="step_one",
+            lease_token=uuid4(),
+            lease_generation=1,
+            status=[],
+        )
+    assert client.calls == []
+
+
+@pytest.mark.asyncio
+async def test_complete_step_unwraps_context_aware_rpc_object_response():
+    client = RpcClientFake({
+        "complete_workflow_step_with_ref": {
+            "complete_workflow_step_with_ref": "running"
+        }
+    })
+    repository = SupabaseWorkflowRepository(client)
+
+    result = await repository.complete_step(
+        organization_id=uuid4(),
+        workflow_run_id=uuid4(),
+        node_id="step_one",
+        lease_token=uuid4(),
+        lease_generation=1,
+        status="completed",
+    )
+
+    assert result == "running"
