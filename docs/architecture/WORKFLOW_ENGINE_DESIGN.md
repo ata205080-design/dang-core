@@ -45,7 +45,7 @@ Validation must reject duplicate/invalid node IDs, unknown node kinds, missing d
 
 ## 3. Persistence model (additive migration)
 
-Do not repurpose `workflow_registry.config` as execution state. Preserve the existing registry table and its tenant/key uniqueness. The current schema is a registry/configuration row only; its RLS policies allow member reads and owner/admin writes. The legacy `n8n_workflow_id` column has already been removed by a forward-only migration. Preserve the existing `credential_ref` field's current semantics and do not resolve it directly in workflow code.
+Do not repurpose `workflow_registry.config` as execution state. Preserve the existing registry table and its tenant/key uniqueness. The current schema is a registry/configuration row only; its RLS policies allow member reads and owner/admin writes. The legacy external-provider workflow identifier column has already been removed by a forward-only migration. Preserve the existing `credential_ref` field's current semantics and do not resolve it directly in workflow code.
 
 Introduce separate tenant-scoped persistence, after checking every existing migration, RLS policy, grant, and SQL test:
 
@@ -142,4 +142,4 @@ CI must run the new migrations and SQL tests in the disposable PostgreSQL test j
 
 ## 10. Explicit non-goals
 
-No n8n/Node-RED dependency, arbitrary code execution, duplicate agent harness, duplicate outbox, live migration, deployment, secret change, worker activation, or merge is authorized by this design.
+No external automation-orchestrator dependency, arbitrary code execution, duplicate agent harness, duplicate outbox, live migration, deployment, secret change, worker activation, or merge is authorized by this design.
