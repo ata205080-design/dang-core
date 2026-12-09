@@ -8,6 +8,7 @@ from uuid import uuid4
 from fastapi import FastAPI, Header, HTTPException
 
 from dang.api.v1.customer_chat import router as customer_chat_router
+from dang.api.v1.staff_messaging import router as staff_messaging_router
 from dang.api.v1.voice import router as staff_voice_router
 from dang.audio.runtime import StaffVoiceRuntime, configured_staff_voice
 from dang.customer_responder.service import CustomerResponder
@@ -283,6 +284,11 @@ def create_app(
     if gemini_catalog is not None:
         application.include_router(model_catalog_router)
     application.include_router(operations_router)
+    staff_messaging = os.getenv("DANG_STAFF_MESSAGING_ENABLED", "false").strip().lower()
+    if staff_messaging not in {"true", "false"}:
+        raise RuntimeError("DANG_STAFF_MESSAGING_ENABLED must be true or false")
+    if staff_messaging == "true":
+        application.include_router(staff_messaging_router)
     if customer_responder is not None:
         application.include_router(customer_chat_router)
     if staff_voice is not None:

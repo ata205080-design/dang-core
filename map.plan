@@ -307,3 +307,12 @@ dang-core/
 #   No tools/RAG or durable storage; small per-process stream and byte limits.
 # - Production needs distributed admission and quotas, transport-size caps at the
 #   edge, account/cost approval, and Android audio/background/reconnect tests.
+
+# Staff messenger (private one-to-one text backend; disabled by default)
+# - Reuse the Android Messages screen. Use FastAPI for same-organization
+#   staff message send and inbox/thread history; no direct client database access.
+# - Only active staff can send; only sender/recipient can read. Managers cannot
+#   read other pairs' messages. No visibility from customers, the agent or RAG.
+# - Durable storage, request idempotency, and bounded paginated history.
+# - Android sign-in, recipient discovery, unread state, notifications, media,
+#   groups and voice dictation require separate staged integration.
