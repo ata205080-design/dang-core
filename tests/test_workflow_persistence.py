@@ -49,7 +49,7 @@ async def test_create_definition_version_uses_the_validated_rpc_contract():
 @pytest.mark.asyncio
 async def test_create_run_sends_only_hashed_idempotency_and_trigger_fingerprints():
     run_id = uuid4()
-    client = RpcClientFake({"create_workflow_run": str(run_id)})
+    client = RpcClientFake({"create_workflow_run_with_context": str(run_id)})
     repository = SupabaseWorkflowRepository(client)
 
     result = await repository.create_run(
@@ -65,7 +65,8 @@ async def test_create_run_sends_only_hashed_idempotency_and_trigger_fingerprints
     )
 
     assert result == run_id
-    _, payload = client.calls[0]
+    name, payload = client.calls[0]
+    assert name == "create_workflow_run_with_context"
     assert payload["p_actor_user_id"] is None
     assert payload["p_idempotency_key_hash"] == "b" * 64
     assert payload["p_trigger_context_digest"] == "f" * 64
