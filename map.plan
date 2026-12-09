@@ -325,3 +325,12 @@ dang-core/
 #   separately reviewed linking flow if continuing with the legacy Android login.
 #   Server can require both credentials and their existing reviewed mapping.
 #   Provisioning the mapping, credential issuance, real staging sign-in and device test are open.
+
+### Model routing: free text and separate live modes (2026-12-09)
+- Use `gemini-3.5-flash-lite` for the opt-in, plain public/synthetic text channel, behind
+  server route `POST /v1/chat/free`. Do not silently downgrade/upgrade or route confidential
+  org chat, files, tools, or knowledge through that key. No paid fallback.
+- Conversation choices stay `gemini-4-live` and `gemini-3.8-live`; verify each before live rollout.
+- Use `gemini-4-live-translate` only for speech translation with an explicit target language.
+- Activate any use on a separately verified billing-disabled Gemini project before live testing.
+  Keep customer demo on synthetic data; no provisioning or provider calls are implied here.

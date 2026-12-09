@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from dang.audio.runtime import StaffVoiceRuntime
     from dang.customer_responder.service import CustomerResponder
     from dang.providers.gemini_catalog import GeminiCatalog
+    from dang.providers.gemini_free_chat import GeminiFreeChat
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,6 +45,7 @@ class RuntimeDependencies:
     staff_voice: StaffVoiceRuntime | None = None
     gemini_catalog: GeminiCatalog | None = None
     live_gateway: LiveGateway | None = None
+    gemini_free_chat: GeminiFreeChat | None = None
 
 
 def get_runtime(request: Request) -> RuntimeDependencies:

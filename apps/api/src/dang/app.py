@@ -16,9 +16,11 @@ from dang.customer_responder.service import CustomerResponder
 from dang.api.v1.agent import router as agent_router
 from dang.api.v1.live_voice import router as live_voice_router
 from dang.audio.live_gateway import LiveGateway, configured_live_gateway
+from dang.api.v1.free_chat import router as free_chat_router
 from dang.api.v1.mobile_session import router as mobile_session_router
 from dang.api.v1.model_catalog import router as model_catalog_router
 from dang.providers.gemini_catalog import GeminiCatalog, configured_gemini_catalog
+from dang.providers.gemini_free_chat import GeminiFreeChat, configured_gemini_free_chat
 from dang.api.v1.operations import router as operations_router
 from dang.api.v1.router import router as v1_router
 from dang.audit.logger import AuditEventWriter
@@ -91,6 +93,7 @@ def create_app(
     customer_responder: CustomerResponder | None = None,
     staff_voice: StaffVoiceRuntime | None = None,
     gemini_catalog: GeminiCatalog | None = None,
+    gemini_free_chat: GeminiFreeChat | None = None,
     live_gateway: LiveGateway | None = None,
     mobile_link_verifier: FirebaseUidVerifier | None = None,
 ) -> FastAPI:
@@ -218,6 +221,9 @@ def create_app(
     if gemini_catalog is None:
         gemini_catalog = configured_gemini_catalog()
 
+    if gemini_free_chat is None:
+        gemini_free_chat = configured_gemini_free_chat()
+
     if live_gateway is None:
         live_gateway = configured_live_gateway()
 
@@ -257,6 +263,7 @@ def create_app(
         customer_responder=customer_responder,
         staff_voice=staff_voice,
         gemini_catalog=gemini_catalog,
+        gemini_free_chat=gemini_free_chat,
         live_gateway=live_gateway,
     )
     application.state.runtime = runtime
@@ -292,6 +299,8 @@ def create_app(
         application.include_router(live_voice_router)
     if gemini_catalog is not None:
         application.include_router(model_catalog_router)
+    if gemini_free_chat is not None:
+        application.include_router(free_chat_router)
     application.include_router(operations_router)
     staff_messaging = os.getenv("DANG_STAFF_MESSAGING_ENABLED", "false").strip().lower()
     if staff_messaging not in {"true", "false"}:
