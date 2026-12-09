@@ -28,6 +28,25 @@ def execution_context(*, actor_user_id=None):
     )
 
 
+class IdentityProviderFake:
+    def __init__(self, *, role="operator", active=True):
+        self.role = role
+        self.active = active
+        self.calls = []
+
+    async def resolve_active_membership(self, *, organization_id, user_id):
+        from dang.integrations.supabase_identity import IdentityAuthorizationError
+
+        self.calls.append((organization_id, user_id))
+        if not self.active:
+            raise IdentityAuthorizationError("membership revoked")
+        return SimpleNamespace(organization_id=organization_id, user_id=user_id, role=self.role)
+
+
+def executor_for(agent_core):
+    return WorkflowNodeExecutor(agent_core, identity_provider=IdentityProviderFake())
+
+
 class AgentCoreFake:
     def __init__(self, *, agent_result=None, operation_result=None):
         self.agent_result = agent_result
@@ -137,7 +156,7 @@ async def test_agent_run_uses_existing_agent_core_with_trusted_context():
     )
     context = execution_context()
 
-    result = await WorkflowNodeExecutor(agent_core).execute(node, context)
+    result = await executor_for(agent_core).execute(node, context)
 
     assert result.status == "completed"
     assert result.output["response"] == "Order summary"
@@ -174,8 +193,8 @@ async def test_tool_execute_uses_existing_durable_operation_acceptance():
     )
     context = execution_context()
 
-    first = await WorkflowNodeExecutor(agent_core).execute(node, context)
-    second = await WorkflowNodeExecutor(agent_core).execute(node, context)
+    first = await executor_for(agent_core).execute(node, context)
+    second = await executor_for(agent_core).execute(node, context)
 
     assert first.status == "waiting"
     assert first.output_ref == f"operation:{operation_id}"
@@ -216,7 +235,7 @@ async def test_agent_and_tool_nodes_fail_closed_without_actor_identity():
     )
 
     with pytest.raises(WorkflowNodeExecutionError, match="ACTOR_REQUIRED"):
-        await WorkflowNodeExecutor(agent_core).execute(node, context)
+        await executor_for(agent_core).execute(node, context)
     assert agent_core.handle_calls == []
 
 
@@ -235,7 +254,7 @@ async def test_unregistered_agent_key_is_rejected_before_agent_core_call():
     )
 
     with pytest.raises(WorkflowNodeExecutionError, match="AGENT_KEY_NOT_REGISTERED"):
-        await WorkflowNodeExecutor(agent_core).execute(node, execution_context())
+        await executor_for(agent_core).execute(node, execution_context())
     assert agent_core.handle_calls == []
 
 
@@ -263,7 +282,7 @@ async def test_agent_run_fails_closed_without_durable_harness():
     )
 
     with pytest.raises(WorkflowNodeExecutionError, match="HARNESS_NOT_DURABLE"):
-        await WorkflowNodeExecutor(agent_core).execute(node, execution_context())
+        await executor_for(agent_core).execute(node, execution_context())
     assert agent_core.handle_calls == []
 
 
@@ -303,7 +322,7 @@ async def test_run_if_false_skips_tool_without_dispatching_side_effect():
         step_outputs={"check": {"matched": False}},
     )
 
-    result = await WorkflowNodeExecutor(agent_core).execute(node, context)
+    result = await executor_for(agent_core).execute(node, context)
 
     assert result.status == "completed"
     assert result.output == {"skipped": True}
@@ -341,3 +360,46 @@ async def test_run_if_reference_must_resolve_to_a_boolean():
 
     with pytest.raises(WorkflowNodeExecutionError, match="RUN_IF_NOT_BOOLEAN"):
         await WorkflowNodeExecutor(AgentCoreFake()).execute(node, context)
+
+
+@pytest.mark.asyncio
+async def test_privileged_workflow_node_fails_closed_when_membership_is_revoked():
+    agent_core = AgentCoreFake(
+        agent_result=SimpleNamespace(
+            status="completed", response="must not run",
+            plan=SimpleNamespace(plan_id=uuid4()),
+            harness_snapshot=SimpleNamespace(run_id=uuid4()), error_code=None,
+        )
+    )
+    identity = IdentityProviderFake(active=False)
+    node = WorkflowNode.model_validate(
+        {"node_id": "summarize", "kind": "agent.run",
+         "config": {"agent_key": "default", "input_mapping": {"message": "Summarize"}}}
+    )
+    with pytest.raises(WorkflowNodeExecutionError, match="MEMBERSHIP_REVOKED"):
+        await WorkflowNodeExecutor(agent_core, identity_provider=identity).execute(
+            node, execution_context()
+        )
+    assert len(identity.calls) == 1
+    assert agent_core.handle_calls == []
+
+
+@pytest.mark.asyncio
+async def test_privileged_workflow_node_uses_current_membership_role():
+    agent_result = SimpleNamespace(
+        status="completed", response="Order summary",
+        plan=SimpleNamespace(plan_id=uuid4()),
+        harness_snapshot=SimpleNamespace(run_id=uuid4()), error_code=None,
+    )
+    agent_core = AgentCoreFake(agent_result=agent_result)
+    identity = IdentityProviderFake(role="manager")
+    node = WorkflowNode.model_validate(
+        {"node_id": "summarize", "kind": "agent.run",
+         "config": {"agent_key": "default", "input_mapping": {"message": "Summarize"}}}
+    )
+    result = await WorkflowNodeExecutor(agent_core, identity_provider=identity).execute(
+        node, execution_context()
+    )
+    assert result.status == "completed"
+    assert agent_core.handle_calls[0]["context"].role == "manager"
+    assert len(identity.calls) == 1
