@@ -235,10 +235,7 @@ class WorkflowNodeExecutor:
                     matched = left <= right
             else:
                 raise WorkflowNodeExecutionError("WORKFLOW_CONDITION_OPERATOR_INVALID")
-        return _result(
-            "completed",
-            output={"matched": matched, "not_matched": not matched},
-        )
+        return _result("completed", output={"matched": matched})
 
     def _transform(
         self,
@@ -289,11 +286,11 @@ class WorkflowNodeExecutor:
     ) -> WorkflowNodeResult:
         if self._agent_core is None:
             raise WorkflowNodeExecutionError("WORKFLOW_AGENT_CORE_UNAVAILABLE")
-        if not getattr(self._agent_core, "durable_harness_configured", False):
-            raise WorkflowNodeExecutionError("WORKFLOW_AGENT_HARNESS_NOT_DURABLE")
+        trusted_context = await self._resolve_current_trusted_context(context)
         if node.config["agent_key"] != self._default_agent_key:
             raise WorkflowNodeExecutionError("WORKFLOW_AGENT_KEY_NOT_REGISTERED")
-        trusted_context = await self._resolve_current_trusted_context(context)
+        if not getattr(self._agent_core, "durable_harness_configured", False):
+            raise WorkflowNodeExecutionError("WORKFLOW_AGENT_HARNESS_NOT_DURABLE")
         mapping = _resolve_value(node.config["input_mapping"], context)
         message = mapping.get("message")
         if not isinstance(message, str) or not message.strip() or len(message) > 8000:
