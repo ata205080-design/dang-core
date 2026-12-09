@@ -7,9 +7,13 @@ service instances and avoids constructing parallel service graphs per route.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from fastapi import HTTPException, Request, status
+
+if TYPE_CHECKING:
+    from dang.audio.runtime import StaffVoiceRuntime
+    from dang.customer_responder.service import CustomerResponder
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +38,8 @@ class RuntimeDependencies:
     workflow_node_executor: Any | None = None
     workflow_trigger_service: Any | None = None
     workflow_scheduler: Any | None = None
+    customer_responder: CustomerResponder | None = None
+    staff_voice: StaffVoiceRuntime | None = None
 
 
 def get_runtime(request: Request) -> RuntimeDependencies:

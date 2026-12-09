@@ -7,6 +7,11 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Header, HTTPException
 
+from dang.api.v1.customer_chat import router as customer_chat_router
+from dang.api.v1.voice import router as staff_voice_router
+from dang.audio.runtime import StaffVoiceRuntime, configured_staff_voice
+from dang.customer_responder.service import CustomerResponder
+
 from dang.api.v1.agent import router as agent_router
 from dang.api.v1.operations import router as operations_router
 from dang.api.v1.router import router as v1_router
@@ -76,6 +81,8 @@ def create_app(
     identity_provider: SupabaseIdentityProvider | None = None,
     conversation_store: SupabaseConversationStore | None = None,
     conversation_memory_service: ConversationMemoryService | None = None,
+    customer_responder: CustomerResponder | None = None,
+    staff_voice: StaffVoiceRuntime | None = None,
 ) -> FastAPI:
     """Create the DANG API application with explicit optional runtime wiring."""
     if supabase_client is None:
@@ -194,6 +201,10 @@ def create_app(
         enabled=knowledge_worker_enabled_raw == "true",
     )
 
+    owns_staff_voice = staff_voice is None
+    if owns_staff_voice:
+        staff_voice = configured_staff_voice()
+
     application = FastAPI(
         title="DANG Core API",
         version="0.1.0",
@@ -203,6 +214,7 @@ def create_app(
             operation_scheduler=operation_scheduler,
             knowledge_scheduler=knowledge_scheduler,
             workflow_scheduler=workflow_scheduler,
+            close_staff_voice=staff_voice.close if owns_staff_voice and staff_voice is not None else None,
         ),
     )
     billing_service = BillingService(supabase_client)
@@ -226,6 +238,8 @@ def create_app(
         workflow_node_executor=workflow_node_executor,
         workflow_trigger_service=workflow_trigger_service,
         workflow_scheduler=workflow_scheduler,
+        customer_responder=customer_responder,
+        staff_voice=staff_voice,
     )
     application.state.runtime = runtime
 
@@ -251,6 +265,10 @@ def create_app(
     application.include_router(v1_router)
     application.include_router(agent_router)
     application.include_router(operations_router)
+    if customer_responder is not None:
+        application.include_router(customer_chat_router)
+    if staff_voice is not None:
+        application.include_router(staff_voice_router)
 
     @application.post(
         "/internal/recovery/run-batch",

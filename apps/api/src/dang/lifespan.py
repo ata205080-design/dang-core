@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -15,6 +15,7 @@ def build_lifespan(
     operation_scheduler: Any | None = None,
     knowledge_scheduler: Any | None = None,
     workflow_scheduler: Any | None = None,
+    close_staff_voice: Callable[[], Awaitable[None]] | None = None,
 ) -> Callable[[FastAPI], Any]:
     """Build the API lifespan while keeping scheduler ownership explicit."""
 
@@ -49,8 +50,12 @@ def build_lifespan(
                         knowledge_scheduler.shutdown(wait=False)
                         logger.info("DANG knowledge ingestion scheduler stopped")
                 finally:
-                    if started_operation and operation_scheduler.running:
-                        operation_scheduler.shutdown(wait=False)
-                        logger.info("DANG operation outbox scheduler stopped")
+                    try:
+                        if started_operation and operation_scheduler.running:
+                            operation_scheduler.shutdown(wait=False)
+                            logger.info("DANG operation outbox scheduler stopped")
+                    finally:
+                        if close_staff_voice is not None:
+                            await close_staff_voice()
 
     return lifespan

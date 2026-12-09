@@ -18,7 +18,7 @@ dang-core/
 │           │   └── v1/
 │           │       ├── router.py
 │           │       ├── chat.py
-│           │       ├── customer_chat.py    # planned: separate customer-facing text entry point
+│           │       ├── customer_chat.py    # implemented: isolated customer text route; off by default
 │           │       ├── voice.py
 │           │       ├── knowledge.py
 │           │       ├── actions.py
@@ -150,7 +150,7 @@ dang-core/
 │           │       ├── slack.py
 │           │       ├── discord.py
 │           │       └── calendar.py
-│           ├── customer_responder/       # planned: customer scope; reuse the shared agent runtime
+│           ├── customer_responder/       # first slice: isolated read-only customer scope
 │           │   ├── policy.py              # server-resolved business/channel and permissions
 │           │   ├── service.py             # answers, permitted lookups and human handoff
 │           │   └── knowledge.py           # customer-visible knowledge only; no staff memory
@@ -218,7 +218,7 @@ dang-core/
 │   ├── unit/
 │   ├── integration/
 │   ├── security/
-│   ├── customer_responder/               # planned: scope, safe fallback and handoff tests
+│   ├── customer_responder/               # target: expand pilot coverage and live handoff tests
 │   └── fixtures/
 ├── infra/
 │   ├── cloud/
@@ -250,7 +250,7 @@ dang-core/
 ├── README.md
 └── render.yaml
 
-# Product scope: customer responder (planned; not implemented or enabled)
+# Product scope: customer responder (first slice implemented; off by default)
 # - DANG serves businesses with two distinct entry points: customer text and the
 #   existing in-app voice/text assistant for owners and staff. Reuse AgentCore,
 #   guardrails and tool policy; keep identity, data access and sessions separate.
@@ -265,3 +265,15 @@ dang-core/
 #   answering is later scope; no outbound calling in the pilot.
 # - Acceptance: prove customer/staff and cross-business isolation, order ownership,
 #   accurate live lookups, and handoff when the answer is unknown or data is unavailable.
+
+# Thin Android boundary (target architecture)
+# - Android: microphone capture, playback, display, sign-in/token handling and
+#   local UI state only. Preserve the current interface and crystal orb.
+# - FastAPI owns STT/TTS, model inference, RAG, identity and authorization,
+#   approvals, integrations, workflow execution, retries and audit.
+# - Do not ship model provider credentials or a direct-provider fallback in Android.
+# - Staff voice: authenticated, bounded PCM/WAV turns reuse the staff AgentCore and
+#   keep approval state in the response. The provider and model are server-selected.
+# - The isolated customer text endpoint and staff voice endpoint have initial
+#   server-side implementations, off by default. The Android cutover, actual
+#   speech provider, live shop data adapter and end-to-end rollout gates remain open.

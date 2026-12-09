@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -26,36 +26,22 @@ router = APIRouter()
 agent_bearer = HTTPBearer(auto_error=False)
 
 
-@router.post("/v1/agent/run", tags=["agent"])
-async def run_agent(
+async def authenticate_staff(
     request: Request,
-    body: AgentRunBody,
-    credentials: HTTPAuthorizationCredentials | None = Depends(agent_bearer),  # noqa: B008
-) -> dict:
-    runtime = get_runtime(request)
-    agent_core = runtime.agent_core
-    identity_provider = runtime.identity_provider
-    conversation_store = runtime.conversation_store
-    conversation_memory_service = runtime.conversation_memory_service
-    if agent_core is None:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Agent Core is not configured",
-        )
-    if body.conversation_id is not None and conversation_store is None:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Conversation memory is not configured",
-        )
+    *,
+    organization_id: UUID,
+    credentials: HTTPAuthorizationCredentials | None,
+) -> AuthenticatedOrganizationUser:
     if credentials is None or not credentials.credentials:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Bearer access token is required",
         )
+    identity_provider = get_runtime(request).identity_provider
     try:
-        identity: AuthenticatedOrganizationUser = await identity_provider.authenticate(
+        return await identity_provider.authenticate(
             access_token=credentials.credentials,
-            organization_id=body.organization_id,
+            organization_id=organization_id,
         )
     except IdentityAuthenticationError as exc:
         raise HTTPException(
@@ -74,10 +60,50 @@ async def run_agent(
             detail="Identity verification service is unavailable",
         ) from exc
 
+
+@router.post("/v1/agent/run", tags=["agent"])
+async def run_agent(
+    request: Request,
+    body: AgentRunBody,
+    credentials: HTTPAuthorizationCredentials | None = Depends(agent_bearer),  # noqa: B008
+) -> dict:
+    if get_runtime(request).agent_core is None:
+        raise HTTPException(status_code=503, detail="Agent Core is not configured")
+    identity = await authenticate_staff(
+        request, organization_id=body.organization_id, credentials=credentials
+    )
+    return await execute_staff_turn(
+        request, body, identity=identity, access_token=credentials.credentials
+    )
+
+
+async def execute_staff_turn(
+    request: Request,
+    body: AgentRunBody,
+    *,
+    identity: AuthenticatedOrganizationUser,
+    access_token: str,
+) -> dict:
+    if identity.organization_id != body.organization_id:
+        raise HTTPException(status_code=403, detail="Active organization membership is required")
+    runtime = get_runtime(request)
+    agent_core = runtime.agent_core
+    conversation_store = runtime.conversation_store
+    conversation_memory_service = runtime.conversation_memory_service
+    if agent_core is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Agent Core is not configured",
+        )
+    if body.conversation_id is not None and conversation_store is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Conversation memory is not configured",
+        )
+
     request_id = body.request_id or uuid4()
     conversation_id = body.conversation_id
     conversation_context = ""
-    access_token = credentials.credentials
 
     if conversation_store is not None:
         try:
