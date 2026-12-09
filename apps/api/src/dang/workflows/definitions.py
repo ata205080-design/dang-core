@@ -160,6 +160,7 @@ class WorkflowDefinition(BaseModel):
     schema_version: Literal[1] = 1
     workflow_key: str = Field(min_length=2, max_length=96)
     display_name: str = Field(min_length=1, max_length=120)
+    version: int = Field(default=1, ge=1, le=2_147_483_647)
     trigger: WorkflowTriggerKind
     risk_level: WorkflowRiskLevel = "low"
     required_roles: tuple[Literal["owner", "admin", "manager", "operator"], ...] = (
@@ -260,8 +261,17 @@ class WorkflowDefinition(BaseModel):
         return tuple(ordered)
 
     def canonical_json(self) -> str:
+        payload = self.model_dump(mode="json")
+        nodes_by_id = {node["node_id"]: node for node in payload["nodes"]}
+        canonical_nodes = []
+        for node_id in self.topological_order():
+            node = dict(nodes_by_id[node_id])
+            node["depends_on"] = sorted(node["depends_on"])
+            canonical_nodes.append(node)
+        payload["nodes"] = canonical_nodes
+        payload["required_roles"] = sorted(payload["required_roles"])
         return json.dumps(
-            self.model_dump(mode="json"),
+            payload,
             ensure_ascii=False,
             allow_nan=False,
             sort_keys=True,
