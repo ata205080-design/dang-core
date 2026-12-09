@@ -1,0 +1,228 @@
+begin;
+
+do $$
+declare
+    v_org uuid := '11111111-1111-4111-8111-111111111111';
+    v_other_org uuid := '22222222-2222-4222-8222-222222222222';
+    v_actor uuid := '33333333-3333-4333-8333-333333333333';
+    v_viewer uuid := '44444444-4444-4444-8444-444444444444';
+    v_registry uuid := '55555555-5555-4555-8555-555555555555';
+    v_other_registry uuid := '66666666-6666-4666-8666-666666666666';
+    v_definition jsonb := '{
+      "schema_version": 1,
+      "workflow_key": "orders.follow_up",
+      "nodes": [
+        {"node_id":"start","kind":"transform","depends_on":[],"config":{"mapping":{"status":"new"}}},
+        {"node_id":"finish","kind":"terminal","depends_on":["start"],"config":{"outcome":"success"}}
+      ]
+    }'::jsonb;
+    v_version_id uuid;
+    v_run_id uuid;
+    v_replay_id uuid;
+    v_claim record;
+    v_finished_status text;
+    v_failed boolean;
+    v_count integer;
+begin
+    insert into auth.users(id) values (v_actor), (v_viewer);
+    insert into public.organizations(id) values (v_org), (v_other_org);
+    insert into public.organization_members(organization_id, user_id, role, status)
+    values
+        (v_org, v_actor, 'owner', 'active'),
+        (v_org, v_viewer, 'viewer', 'active');
+    insert into public.workflow_registry(
+        id, organization_id, workflow_key, display_name, is_enabled, required_roles
+    ) values
+        (v_registry, v_org, 'orders.follow_up', 'Orders follow up', true,
+         array['owner', 'admin']::text[]),
+        (v_other_registry, v_other_org, 'orders.follow_up', 'Other org workflow', true,
+         array['owner', 'admin']::text[]);
+
+    v_version_id := public.create_workflow_definition_version(
+        v_org, v_registry, 1, v_definition, repeat('a', 64), v_actor
+    );
+    if v_version_id is null then
+        raise exception 'WORKFLOW_TEST_VERSION_NOT_CREATED';
+    end if;
+    if public.create_workflow_definition_version(
+        v_org, v_registry, 1, v_definition, repeat('a', 64), v_actor
+    ) <> v_version_id then
+        raise exception 'WORKFLOW_TEST_VERSION_REPLAY_NOT_IDEMPOTENT';
+    end if;
+
+    v_failed := false;
+    begin
+        perform public.create_workflow_definition_version(
+            v_org, v_registry, 1, v_definition, repeat('b', 64), v_actor
+        );
+    exception when unique_violation then
+        v_failed := true;
+    end;
+    if not v_failed then
+        raise exception 'WORKFLOW_TEST_VERSION_MUTATION_WAS_ACCEPTED';
+    end if;
+
+    v_failed := false;
+    begin
+        perform public.create_workflow_definition_version(
+            v_org, v_registry, 2, v_definition, repeat('c', 64), v_viewer
+        );
+    exception when insufficient_privilege then
+        v_failed := true;
+    end;
+    if not v_failed then
+        raise exception 'WORKFLOW_TEST_VIEWER_CREATED_DEFINITION';
+    end if;
+
+    v_run_id := public.create_workflow_run(
+        v_org, v_registry, v_version_id, 'manual', 'manual:test-1',
+        v_actor, repeat('d', 64), repeat('e', 64)
+    );
+    if v_run_id is null then
+        raise exception 'WORKFLOW_TEST_RUN_NOT_CREATED';
+    end if;
+    v_replay_id := public.create_workflow_run(
+        v_org, v_registry, v_version_id, 'manual', 'manual:test-1',
+        v_actor, repeat('d', 64), repeat('e', 64)
+    );
+    if v_replay_id <> v_run_id then
+        raise exception 'WORKFLOW_TEST_RUN_REPLAY_NOT_IDEMPOTENT';
+    end if;
+
+    v_failed := false;
+    begin
+        perform public.create_workflow_run(
+            v_org, v_registry, v_version_id, 'manual', 'manual:test-1',
+            v_actor, repeat('d', 64), repeat('f', 64)
+        );
+    exception when unique_violation then
+        v_failed := true;
+    end;
+    if not v_failed then
+        raise exception 'WORKFLOW_TEST_IDEMPOTENCY_CONFLICT_NOT_REJECTED';
+    end if;
+
+    v_failed := false;
+    begin
+        perform public.create_workflow_run(
+            v_other_org, v_registry, v_version_id, 'manual', 'manual:cross-tenant',
+            v_actor, repeat('1', 64), repeat('2', 64)
+        );
+    exception when insufficient_privilege or no_data_found then
+        v_failed := true;
+    end;
+    if not v_failed then
+        raise exception 'WORKFLOW_TEST_CROSS_TENANT_RUN_ACCEPTED';
+    end if;
+
+    v_failed := false;
+    begin
+        perform * from public.claim_workflow_step(
+            v_org, v_run_id, 'finish',
+            '77777777-7777-4777-8777-777777777777', 60
+        );
+    exception when sqlstate '55000' then
+        v_failed := true;
+    end;
+    if not v_failed then
+        raise exception 'WORKFLOW_TEST_DEPENDENCY_BYPASS_ACCEPTED';
+    end if;
+
+    select * into v_claim from public.claim_workflow_step(
+        v_org, v_run_id, 'start',
+        '88888888-8888-4888-8888-888888888888', 60
+    );
+    if v_claim.lease_generation <> 1 or v_claim.attempt <> 1 then
+        raise exception 'WORKFLOW_TEST_INITIAL_LEASE_INVALID';
+    end if;
+
+    v_failed := false;
+    begin
+        perform public.complete_workflow_step(
+            v_org, v_run_id, 'start',
+            '99999999-9999-4999-8999-999999999999',
+            v_claim.lease_generation, 'completed', repeat('a', 64), null
+        );
+    exception when sqlstate '55000' then
+        v_failed := true;
+    end;
+    if not v_failed then
+        raise exception 'WORKFLOW_TEST_STALE_LEASE_ACCEPTED';
+    end if;
+
+    v_finished_status := public.complete_workflow_step(
+        v_org, v_run_id, 'start',
+        '88888888-8888-4888-8888-888888888888',
+        v_claim.lease_generation, 'completed', repeat('a', 64), null
+    );
+    if v_finished_status <> 'running' then
+        raise exception 'WORKFLOW_TEST_INTERMEDIATE_RUN_STATUS_INVALID';
+    end if;
+
+    select * into v_claim from public.claim_workflow_step(
+        v_org, v_run_id, 'finish',
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 60
+    );
+    v_finished_status := public.complete_workflow_step(
+        v_org, v_run_id, 'finish',
+        'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        v_claim.lease_generation, 'completed', repeat('b', 64), null
+    );
+    if v_finished_status <> 'completed' then
+        raise exception 'WORKFLOW_TEST_RUN_NOT_COMPLETED';
+    end if;
+
+    select count(*) into v_count from public.workflow_step_runs
+     where organization_id = v_org and workflow_run_id = v_run_id
+       and status = 'completed';
+    if v_count <> 2 then
+        raise exception 'WORKFLOW_TEST_STEP_COMPLETION_MISMATCH';
+    end if;
+
+    if not exists (
+        select 1 from public.workflow_runs
+         where organization_id = v_org and id = v_run_id and status = 'completed'
+    ) then
+        raise exception 'WORKFLOW_TEST_RUN_COMPLETION_NOT_PERSISTED';
+    end if;
+
+    v_replay_id := public.create_workflow_run(
+        v_org, v_registry, v_version_id, 'manual', 'manual:test-cancel',
+        v_actor, repeat('3', 64), repeat('4', 64)
+    );
+    if not public.cancel_workflow_run(v_org, v_replay_id, v_actor) then
+        raise exception 'WORKFLOW_TEST_CANCEL_FAILED';
+    end if;
+    if (select status from public.workflow_runs where id = v_replay_id) <> 'cancelled' then
+        raise exception 'WORKFLOW_TEST_CANCEL_STATUS_NOT_PERSISTED';
+    end if;
+
+    select count(*) into v_count from public.audit_events
+     where organization_id = v_org
+       and event_type in (
+           'workflow.definition.versioned', 'workflow.run.admitted',
+           'workflow.step.started', 'workflow.step.completed',
+           'workflow.run.completed', 'workflow.run.cancelled'
+       );
+    if v_count <> 9 then
+        raise exception 'WORKFLOW_TEST_AUDIT_EVENT_COUNT_MISMATCH: %', v_count;
+    end if;
+
+    if has_table_privilege('authenticated', 'public.workflow_runs', 'INSERT') then
+        raise exception 'WORKFLOW_TEST_AUTHENTICATED_WRITE_GRANT_PRESENT';
+    end if;
+    if has_function_privilege(
+        'authenticated',
+        'public.create_workflow_run(uuid,uuid,uuid,text,text,uuid,text,text)',
+        'EXECUTE'
+    ) then
+        raise exception 'WORKFLOW_TEST_AUTHENTICATED_RPC_GRANT_PRESENT';
+    end if;
+    if not (select relrowsecurity and relforcerowsecurity
+              from pg_class where oid = 'public.workflow_runs'::regclass) then
+        raise exception 'WORKFLOW_TEST_RLS_NOT_FORCED';
+    end if;
+end;
+$$;
+
+rollback;
