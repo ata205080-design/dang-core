@@ -244,10 +244,10 @@ begin
     end if;
     if (select output_ref from public.workflow_step_runs
          where organization_id = v_org and workflow_run_id = v_run_id and node_id = 'start')
-       <> 'workflow-output:run/start'
+       is distinct from 'workflow-output:run/start'
        or (select output_ref from public.workflow_step_runs
          where organization_id = v_org and workflow_run_id = v_run_id and node_id = 'finish')
-       <> 'workflow-output:run/finish' then
+       is distinct from 'workflow-output:run/finish' then
         raise exception 'WORKFLOW_TEST_OUTPUT_REFERENCE_NOT_PERSISTED';
     end if;
 
