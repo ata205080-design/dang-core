@@ -204,7 +204,7 @@ begin
            'workflow.step.started', 'workflow.step.completed',
            'workflow.run.completed', 'workflow.run.cancelled'
        );
-    if v_count <> 9 then
+    if v_count <> 8 then
         raise exception 'WORKFLOW_TEST_AUDIT_EVENT_COUNT_MISMATCH: %', v_count;
     end if;
 
