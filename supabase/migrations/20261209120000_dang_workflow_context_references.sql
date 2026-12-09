@@ -101,21 +101,6 @@ begin
             using errcode = '22023';
     end if;
 
-    update public.workflow_step_runs
-       set output_ref = p_output_ref,
-           updated_at = now()
-     where organization_id = p_organization_id
-       and workflow_run_id = p_workflow_run_id
-       and node_id = p_node_id
-       and status = 'running'
-       and lease_token = p_lease_token
-       and lease_generation = p_lease_generation
-       and lease_expires_at > now();
-    if not found then
-        raise exception 'WORKFLOW_STEP_LEASE_STALE'
-            using errcode = '55000';
-    end if;
-
     return public.complete_workflow_step(
         p_organization_id,
         p_workflow_run_id,
@@ -124,7 +109,8 @@ begin
         p_lease_generation,
         p_status,
         p_output_digest,
-        p_error_code
+        p_error_code,
+        p_output_ref
     );
 end;
 $function$;
