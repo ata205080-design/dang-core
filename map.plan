@@ -323,4 +323,5 @@ dang-core/
 #   Verify active server-side membership and the exact chosen organization.
 # - Supabase access token and Firebase ID token are not interchangeable. Use the
 #   separately reviewed linking flow if continuing with the legacy Android login.
-#   Credential issuance/linking, real staging sign-in, and device test are open.
+#   Server can require both credentials and their existing reviewed mapping.
+#   Provisioning the mapping, credential issuance, real staging sign-in and device test are open.

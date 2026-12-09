@@ -31,6 +31,7 @@ from dang.core.agent import AgentCore
 from dang.core.dependencies import RuntimeDependencies
 from dang.lifespan import build_lifespan
 from dang.core.runtime_factory import build_agent_core_runtime
+from dang.integrations.mobile_identity_link import FirebaseUidVerifier, configured_mobile_link
 from dang.integrations.supabase_identity import SupabaseIdentityProvider
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.runtime import KnowledgeRuntime
@@ -91,6 +92,7 @@ def create_app(
     staff_voice: StaffVoiceRuntime | None = None,
     gemini_catalog: GeminiCatalog | None = None,
     live_gateway: LiveGateway | None = None,
+    mobile_link_verifier: FirebaseUidVerifier | None = None,
 ) -> FastAPI:
     """Create the DANG API application with explicit optional runtime wiring."""
     if supabase_client is None:
@@ -284,6 +286,7 @@ def create_app(
     if mobile_sessions not in {"true", "false"}:
         raise RuntimeError("DANG_MOBILE_SESSION_ENABLED must be true or false")
     if mobile_sessions == "true":
+        application.state.mobile_link_verifier = mobile_link_verifier or configured_mobile_link()
         application.include_router(mobile_session_router)
     if live_gateway is not None:
         application.include_router(live_voice_router)
