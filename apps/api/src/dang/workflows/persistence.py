@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import datetime
-import re
 from typing import Any, Protocol
 from uuid import UUID
 
@@ -11,7 +11,7 @@ class WorkflowRpcClient(Protocol):
     async def rpc(self, function_name: str, payload: dict[str, Any]) -> Any: ...
 
 
- _DIGEST = re.compile(r"^[0-9a-f]{64}$")
+_DIGEST = re.compile(r"^[0-9a-f]{64}$")
 _NODE_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,47}$")
 _TRIGGER_REF = re.compile(r"^[A-Za-z0-9._:/@+-]{1,160}$")
 _ERROR_CODE = re.compile(r"^[A-Z0-9_]{1,96}$")
