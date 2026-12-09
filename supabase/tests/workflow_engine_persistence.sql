@@ -98,16 +98,16 @@ begin
         raise exception 'WORKFLOW_TEST_TRIGGER_KIND_MISMATCH_ACCEPTED';
     end if;
 
-    v_run_id := public.create_workflow_run(
+    v_run_id := public.create_workflow_run_with_context(
         v_org, v_registry, v_version_id, 'manual', 'manual:test-1',
-        v_actor, repeat('d', 64), repeat('e', 64)
+        v_actor, repeat('d', 64), repeat('e', 64), repeat('9', 64)
     );
     if v_run_id is null then
         raise exception 'WORKFLOW_TEST_RUN_NOT_CREATED';
     end if;
-    v_replay_id := public.create_workflow_run(
+    v_replay_id := public.create_workflow_run_with_context(
         v_org, v_registry, v_version_id, 'manual', 'manual:test-1',
-        v_actor, repeat('d', 64), repeat('e', 64)
+        v_actor, repeat('d', 64), repeat('e', 64), repeat('9', 64)
     );
     if v_replay_id <> v_run_id then
         raise exception 'WORKFLOW_TEST_RUN_REPLAY_NOT_IDEMPOTENT';
@@ -115,9 +115,9 @@ begin
 
     v_failed := false;
     begin
-        perform public.create_workflow_run(
+        perform public.create_workflow_run_with_context(
             v_org, v_registry, v_version2_id, 'manual', 'manual:test-version-conflict',
-            v_actor, repeat('d', 64), repeat('e', 64)
+            v_actor, repeat('d', 64), repeat('e', 64), repeat('9', 64)
         );
     exception when unique_violation then
         v_failed := true;
@@ -128,9 +128,9 @@ begin
 
     v_failed := false;
     begin
-        perform public.create_workflow_run(
+        perform public.create_workflow_run_with_context(
             v_org, v_registry, v_version_id, 'manual', 'manual:test-1',
-            v_actor, repeat('d', 64), repeat('f', 64)
+            v_actor, repeat('d', 64), repeat('f', 64), repeat('9', 64)
         );
     exception when unique_violation then
         v_failed := true;
@@ -187,10 +187,11 @@ begin
         raise exception 'WORKFLOW_TEST_STALE_LEASE_ACCEPTED';
     end if;
 
-    v_finished_status := public.complete_workflow_step(
+    v_finished_status := public.complete_workflow_step_with_ref(
         v_org, v_run_id, 'start',
         '88888888-8888-4888-8888-888888888888',
-        v_claim.lease_generation, 'completed', repeat('a', 64), null
+        v_claim.lease_generation, 'completed', repeat('a', 64),
+        'workflow-output:run/start', null
     );
     if v_finished_status <> 'running' then
         raise exception 'WORKFLOW_TEST_INTERMEDIATE_RUN_STATUS_INVALID';
@@ -200,10 +201,11 @@ begin
         v_org, v_run_id, 'finish',
         'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 60
     );
-    v_finished_status := public.complete_workflow_step(
+    v_finished_status := public.complete_workflow_step_with_ref(
         v_org, v_run_id, 'finish',
         'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-        v_claim.lease_generation, 'completed', repeat('b', 64), null
+        v_claim.lease_generation, 'completed', repeat('b', 64),
+        'workflow-output:run/finish', null
     );
     if v_finished_status <> 'completed' then
         raise exception 'WORKFLOW_TEST_RUN_NOT_COMPLETED';
@@ -223,9 +225,22 @@ begin
         raise exception 'WORKFLOW_TEST_RUN_COMPLETION_NOT_PERSISTED';
     end if;
 
-    v_replay_id := public.create_workflow_run(
+    if (select trigger_context_digest from public.workflow_runs
+         where organization_id = v_org and id = v_run_id) <> repeat('9', 64) then
+        raise exception 'WORKFLOW_TEST_TRIGGER_CONTEXT_DIGEST_NOT_PERSISTED';
+    end if;
+    if (select output_ref from public.workflow_step_runs
+         where organization_id = v_org and workflow_run_id = v_run_id and node_id = 'start')
+       <> 'workflow-output:run/start'
+       or (select output_ref from public.workflow_step_runs
+         where organization_id = v_org and workflow_run_id = v_run_id and node_id = 'finish')
+       <> 'workflow-output:run/finish' then
+        raise exception 'WORKFLOW_TEST_OUTPUT_REFERENCE_NOT_PERSISTED';
+    end if;
+
+    v_replay_id := public.create_workflow_run_with_context(
         v_org, v_registry, v_version_id, 'manual', 'manual:test-cancel',
-        v_actor, repeat('3', 64), repeat('4', 64)
+        v_actor, repeat('3', 64), repeat('4', 64), repeat('7', 64)
     );
     if not public.cancel_workflow_run(v_org, v_replay_id, v_actor) then
         raise exception 'WORKFLOW_TEST_CANCEL_FAILED';
@@ -280,6 +295,18 @@ begin
     ) then
         raise exception 'WORKFLOW_TEST_AUTHENTICATED_RPC_GRANT_PRESENT';
     end if;
+    if has_function_privilege(
+        'authenticated',
+        'public.create_workflow_run_with_context(uuid,uuid,uuid,text,text,uuid,text,text,text)',
+        'EXECUTE'
+    ) or has_function_privilege(
+        'authenticated',
+        'public.complete_workflow_step_with_ref(uuid,uuid,text,uuid,bigint,text,text,text,text)',
+        'EXECUTE'
+    ) then
+        raise exception 'WORKFLOW_TEST_AUTHENTICATED_CONTEXT_RPC_GRANT_PRESENT';
+    end if;
+
     if not (select relrowsecurity and relforcerowsecurity
               from pg_class where oid = 'public.workflow_runs'::regclass) then
         raise exception 'WORKFLOW_TEST_RLS_NOT_FORCED';
