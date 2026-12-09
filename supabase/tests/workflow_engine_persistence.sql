@@ -28,6 +28,20 @@ declare
     v_finished_status text;
     v_failed boolean;
     v_count integer;
+    v_wait_definition jsonb := '{
+      "schema_version": 1,
+      "workflow_key": "orders.follow_up",
+      "version": 3,
+      "trigger": "manual",
+      "nodes": [
+        {"node_id":"pause","kind":"wait","depends_on":[],"config":{"delay_seconds":5}},
+        {"node_id":"finish","kind":"terminal","depends_on":["pause"],"config":{"outcome":"success"}}
+      ]
+    }'::jsonb;
+    v_wait_version_id uuid;
+    v_wait_run_id uuid;
+    v_wait_claim record;
+    v_wait_status text;
 begin
     insert into auth.users(id) values (v_actor), (v_viewer);
     insert into public.organizations(id) values (v_org), (v_other_org);
@@ -298,6 +312,78 @@ begin
         raise exception 'WORKFLOW_TEST_TENANT_DELETE_DID_NOT_CASCADE';
     end if;
 
+
+    -- Durable wait deadlines are persisted and released only after they are due.
+    v_wait_version_id := public.create_workflow_definition_version(
+        v_org, v_registry, 3, v_wait_definition, repeat('c', 64), v_actor
+    );
+    v_wait_run_id := public.create_workflow_run(
+        v_org, v_registry, v_wait_version_id, 'manual', 'manual:durable-wait',
+        v_actor, repeat('8', 64), repeat('7', 64), repeat('6', 64)
+    );
+    select * into v_wait_claim from public.claim_workflow_step(
+        v_org, v_wait_run_id, 'pause',
+        'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 60
+    );
+    v_wait_status := public.complete_workflow_step(
+        v_org, v_wait_run_id, 'pause',
+        'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        v_wait_claim.lease_generation, 'waiting', repeat('c', 64), null, null,
+        now() + interval '30 seconds'
+    );
+    if v_wait_status <> 'waiting' or not exists (
+        select 1 from public.workflow_step_runs
+         where organization_id = v_org and workflow_run_id = v_wait_run_id
+           and node_id = 'pause' and status = 'waiting'
+           and resume_at > now()
+    ) then
+        raise exception 'WORKFLOW_TEST_WAIT_DEADLINE_NOT_PERSISTED';
+    end if;
+    if public.release_due_workflow_waits(10) <> 0 then
+        raise exception 'WORKFLOW_TEST_FUTURE_WAIT_RELEASED_EARLY';
+    end if;
+    update public.workflow_step_runs
+       set resume_at = now() - interval '1 second'
+     where organization_id = v_org and workflow_run_id = v_wait_run_id and node_id = 'pause';
+    if public.release_due_workflow_waits(10) <> 1 then
+        raise exception 'WORKFLOW_TEST_DUE_WAIT_NOT_RELEASED';
+    end if;
+    if not exists (
+        select 1 from public.workflow_step_runs
+         where organization_id = v_org and workflow_run_id = v_wait_run_id
+           and node_id = 'pause' and status = 'pending' and resume_at is null
+    ) then
+        raise exception 'WORKFLOW_TEST_WAIT_RELEASE_STATE_INVALID';
+    end if;
+    select * into v_wait_claim from public.claim_workflow_step(
+        v_org, v_wait_run_id, 'pause',
+        'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 60
+    );
+    v_wait_status := public.complete_workflow_step(
+        v_org, v_wait_run_id, 'pause',
+        'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        v_wait_claim.lease_generation, 'completed', repeat('d', 64), null, null
+    );
+    select * into v_wait_claim from public.claim_workflow_step(
+        v_org, v_wait_run_id, 'finish',
+        'dddddddd-dddd-4ddd-8ddd-dddddddddddd', 60
+    );
+    v_wait_status := public.complete_workflow_step(
+        v_org, v_wait_run_id, 'finish',
+        'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+        v_wait_claim.lease_generation, 'completed', repeat('e', 64), null, null
+    );
+    if v_wait_status <> 'completed' then
+        raise exception 'WORKFLOW_TEST_WAIT_RUN_DID_NOT_COMPLETE';
+    end if;
+    if not exists (
+        select 1 from public.audit_events
+         where organization_id = v_org and event_type = 'workflow.step.resumed'
+           and target_id = v_wait_run_id::text
+    ) then
+        raise exception 'WORKFLOW_TEST_WAIT_RESUME_AUDIT_MISSING';
+    end if;
+
     if has_table_privilege('authenticated', 'public.workflow_runs', 'INSERT') then
         raise exception 'WORKFLOW_TEST_AUTHENTICATED_WRITE_GRANT_PRESENT';
     end if;
@@ -314,7 +400,7 @@ begin
         'EXECUTE'
     ) or has_function_privilege(
         'authenticated',
-        'public.complete_workflow_step(uuid,uuid,text,uuid,bigint,text,text,text,text)',
+        'public.complete_workflow_step(uuid,uuid,text,uuid,bigint,text,text,text,text,timestamp with time zone)',
         'EXECUTE'
     ) then
         raise exception 'WORKFLOW_TEST_AUTHENTICATED_CONTEXT_RPC_GRANT_PRESENT';
