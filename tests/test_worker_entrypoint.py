@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from worker.main import _account_deletion_worker_enabled, _boolean_setting
+from dang.worker_main import _account_deletion_worker_enabled, _boolean_setting
 
 
 def test_boolean_setting_defaults_to_disabled(monkeypatch):
@@ -45,7 +45,7 @@ def test_account_deletion_worker_requires_both_true(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_worker_service_waits_for_shutdown_without_starting_deletion(monkeypatch):
-    from worker import main as worker_module
+    import dang.worker_main as worker_module
 
     monkeypatch.delenv("DANG_ACCOUNT_DELETION_WORKER_ENABLED", raising=False)
     monkeypatch.delenv("DANG_ACCOUNT_DELETION_EXECUTION_ENABLED", raising=False)
