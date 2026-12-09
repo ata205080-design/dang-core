@@ -407,7 +407,7 @@ begin
     end if;
 
     update public.workflow_step_runs
-       set status = 'running', attempt = attempt + 1,
+       set status = 'running', attempt = v_step.attempt + 1,
            lease_token = p_lease_token, lease_generation = lease_generation + 1,
            lease_expires_at = now() + make_interval(secs => p_lease_seconds),
            started_at = coalesce(started_at, now()), updated_at = now()
