@@ -31,6 +31,7 @@ from dang.tools.recovery_runtime import build_recovery_batch_runner
 from dang.tools.recovery_verifiers import ToolEffectVerifierRegistry
 from dang.tools.operation_scheduler import build_operation_scheduler
 from dang.workflows.runtime import build_workflow_engine, build_workflow_node_executor
+from dang.workflows.scheduler import build_workflow_scheduler
 
 __all__ = ["AgentRunBody", "OperationAcceptBody", "OperationResolveBody", "create_app"]
 
@@ -138,6 +139,16 @@ def create_app(
     if identity_provider is None:
         identity_provider = SupabaseIdentityProvider(supabase_client)
 
+    workflow_scheduler_enabled_raw = os.getenv(
+        "DANG_WORKFLOW_SCHEDULER_ENABLED", "false"
+    ).strip().lower()
+    if workflow_scheduler_enabled_raw not in {"true", "false"}:
+        raise RuntimeError("DANG_WORKFLOW_SCHEDULER_ENABLED must be true or false")
+    workflow_scheduler = build_workflow_scheduler(
+        engine=workflow_engine,
+        enabled=workflow_scheduler_enabled_raw == "true",
+    )
+
     workflow_node_executor = (
         build_workflow_node_executor(agent_core, identity_provider)
         if workflow_engine is not None and agent_core is not None
@@ -181,6 +192,7 @@ def create_app(
         lifespan=build_lifespan(
             operation_scheduler=operation_scheduler,
             knowledge_scheduler=knowledge_scheduler,
+            workflow_scheduler=workflow_scheduler,
         ),
     )
     billing_service = BillingService(supabase_client)
@@ -202,6 +214,7 @@ def create_app(
         conversation_memory_service=conversation_memory_service,
         workflow_engine=workflow_engine,
         workflow_node_executor=workflow_node_executor,
+        workflow_scheduler=workflow_scheduler,
     )
     application.state.runtime = runtime
 
@@ -221,6 +234,7 @@ def create_app(
     application.state.conversation_store = runtime.conversation_store
     application.state.conversation_memory_service = runtime.conversation_memory_service
     application.state.workflow_engine = runtime.workflow_engine
+    application.state.workflow_scheduler = runtime.workflow_scheduler
     application.state.workflow_node_executor = runtime.workflow_node_executor
     application.include_router(v1_router)
     application.include_router(agent_router)
