@@ -8,7 +8,6 @@ from uuid import UUID
 
 from dang.workflows.definitions import (
     WorkflowDefinition,
-    WorkflowDefinitionError,
     validate_workflow_definition,
 )
 from dang.workflows.persistence import SupabaseWorkflowRepository, WorkflowStepLease
