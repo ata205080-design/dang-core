@@ -243,3 +243,35 @@ def test_audit_event_accepts_bounded_membership_role_transition_metadata():
     assert record["event_type"] == "organization.permission.changed"
     assert record["details"]["previous_role"] == "viewer"
     assert record["details"]["new_role"] == "operator"
+
+
+
+def test_workflow_audit_events_accept_only_bounded_lifecycle_metadata():
+    event = make_event(
+        event_type="workflow.run.admitted",
+        target_type="workflow_run",
+        target_id="run-123",
+        details={
+            "workflow_key": "order.follow_up",
+            "definition_version": 2,
+            "trigger_kind": "manual",
+            "status": "accepted",
+            "idempotency_key_hash": "a" * 64,
+        },
+    )
+
+    record = event.to_record()
+
+    assert record["event_type"] == "workflow.run.admitted"
+    assert record["target_type"] == "workflow_run"
+    assert record["details"]["definition_version"] == 2
+
+
+def test_workflow_audit_event_rejects_raw_workflow_payload():
+    event = make_event(
+        event_type="workflow.run.admitted",
+        target_type="workflow_run",
+        details={"workflow_key": "order.follow_up", "prompt": "private payload"},
+    )
+    with pytest.raises(ValueError, match="not allowlisted"):
+        event.to_record()
