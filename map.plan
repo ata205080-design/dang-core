@@ -150,11 +150,14 @@ dang-core/
 │           │       ├── discord.py
 │           │       └── calendar.py
 │           ├── workflows/
-│           │   ├── engine.py
+│           │   ├── __init__.py
 │           │   ├── definitions.py
-│           │   ├── scheduler.py
-│           │   ├── triggers.py
-│           │   └── execution.py
+│           │   ├── engine.py
+│           │   ├── execution.py
+│           │   ├── persistence.py
+│           │   ├── runtime.py
+│           │   ├── scheduler.py        # planned: gated durable polling
+│           │   └── triggers.py         # planned: authenticated/manual + trusted events
 │           ├── operations/
 │           │   ├── ledger.py
 │           │   ├── outbox.py
