@@ -264,3 +264,103 @@ def test_agent_nodes_reject_incomplete_or_unsafe_input_mappings(config):
 
     with pytest.raises(WorkflowDefinitionError):
         validate_workflow_definition(data)
+
+
+def test_step_reference_must_target_a_declared_dependency_ancestor():
+    data = valid_definition()
+    data["nodes"][1]["config"]["left"] = {"$ref": "steps.done.status"}
+
+    with pytest.raises(WorkflowDefinitionError, match="dependency ancestor"):
+        validate_workflow_definition(data)
+
+
+def test_transitive_ancestor_reference_is_allowed():
+    data = valid_definition()
+    data["nodes"] = [
+        {
+            "node_id": "start",
+            "kind": "transform",
+            "config": {"mapping": {"status": "new"}},
+        },
+        {
+            "node_id": "middle",
+            "kind": "transform",
+            "depends_on": ["start"],
+            "config": {"mapping": {"normalized": {"$ref": "steps.start.status"}}},
+        },
+        {
+            "node_id": "check",
+            "kind": "condition",
+            "depends_on": ["middle"],
+            "config": {
+                "operator": "eq",
+                "left": {"$ref": "steps.start.status"},
+                "right": "new",
+            },
+        },
+        {
+            "node_id": "done",
+            "kind": "terminal",
+            "depends_on": ["check"],
+            "config": {"outcome": "success"},
+        },
+    ]
+
+    assert validate_workflow_definition(data).topological_order() == (
+        "start", "middle", "check", "done"
+    )
+
+
+def test_sibling_step_reference_is_rejected():
+    data = valid_definition()
+    data["nodes"] = [
+        {
+            "node_id": "start",
+            "kind": "transform",
+            "config": {"mapping": {"status": "new"}},
+        },
+        {
+            "node_id": "left",
+            "kind": "transform",
+            "depends_on": ["start"],
+            "config": {"mapping": {"left": "value"}},
+        },
+        {
+            "node_id": "right",
+            "kind": "transform",
+            "depends_on": ["start"],
+            "config": {"mapping": {"right": {"$ref": "steps.left.left"}}},
+        },
+        {
+            "node_id": "done",
+            "kind": "terminal",
+            "depends_on": ["left", "right"],
+            "config": {"outcome": "success"},
+        },
+    ]
+
+    with pytest.raises(WorkflowDefinitionError, match="dependency ancestor"):
+        validate_workflow_definition(data)
+
+
+def test_every_branch_must_end_at_a_terminal_node():
+    data = valid_definition()
+    data["nodes"].append(
+        {
+            "node_id": "dangling",
+            "kind": "transform",
+            "depends_on": ["start"],
+            "config": {"mapping": {"unused": "value"}},
+        }
+    )
+
+    with pytest.raises(WorkflowDefinitionError, match="terminal node"):
+        validate_workflow_definition(data)
+
+
+def test_definition_version_rejects_boolean_values():
+    data = valid_definition()
+    data["version"] = True
+
+    with pytest.raises(WorkflowDefinitionError):
+        validate_workflow_definition(data)
