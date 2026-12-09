@@ -86,7 +86,11 @@ class SupabaseWorkflowRepository:
         _require_uuid(actor_user_id, "actor_user_id")
         if isinstance(version, bool) or not isinstance(version, int) or version < 1:
             raise ValueError("version must be a positive integer")
-        if not isinstance(definition, dict) or not _DIGEST.fullmatch(definition_digest):
+        if (
+            not isinstance(definition, dict)
+            or not isinstance(definition_digest, str)
+            or not _DIGEST.fullmatch(definition_digest)
+        ):
             raise ValueError("definition and SHA-256 digest are required")
         result = await self._client.rpc(
             "create_workflow_definition_version",
@@ -117,7 +121,7 @@ class SupabaseWorkflowRepository:
         _require_uuid(organization_id, "organization_id")
         _require_uuid(workflow_registry_id, "workflow_registry_id")
         _require_uuid(definition_version_id, "definition_version_id")
-        if trigger_kind not in {"manual", "event"}:
+        if not isinstance(trigger_kind, str) or trigger_kind not in {"manual", "event"}:
             raise ValueError("trigger_kind must be manual or event")
         if trigger_kind == "manual" and actor_user_id is None:
             raise ValueError("manual runs require an actor")
@@ -125,7 +129,12 @@ class SupabaseWorkflowRepository:
             _require_uuid(actor_user_id, "actor_user_id")
         if trigger_ref is not None and (not isinstance(trigger_ref, str) or not _TRIGGER_REF.fullmatch(trigger_ref)):
             raise ValueError("trigger_ref is invalid")
-        if not _DIGEST.fullmatch(idempotency_key_hash) or not _DIGEST.fullmatch(trigger_fingerprint):
+        if (
+            not isinstance(idempotency_key_hash, str)
+            or not isinstance(trigger_fingerprint, str)
+            or not _DIGEST.fullmatch(idempotency_key_hash)
+            or not _DIGEST.fullmatch(trigger_fingerprint)
+        ):
             raise ValueError("idempotency and trigger fingerprints must be SHA-256 digests")
         if trigger_kind == "event" and trigger_context_digest is None:
             raise ValueError("event runs require a trigger context digest")
@@ -215,7 +224,7 @@ class SupabaseWorkflowRepository:
         _require_uuid(lease_token, "lease_token")
         if not isinstance(node_id, str) or not _NODE_ID.fullmatch(node_id):
             raise ValueError("node_id is invalid")
-        if status not in _STEP_STATES:
+        if not isinstance(status, str) or status not in _STEP_STATES:
             raise ValueError("step status is invalid")
         if isinstance(lease_generation, bool) or not isinstance(lease_generation, int) or lease_generation < 1:
             raise ValueError("lease_generation must be positive")
@@ -229,9 +238,11 @@ class SupabaseWorkflowRepository:
         ):
             raise ValueError("output_ref must be a bounded opaque reference")
         if status in _FAILURE_STATES:
-            if error_code is None or not _ERROR_CODE.fullmatch(error_code):
+            if not isinstance(error_code, str) or not _ERROR_CODE.fullmatch(error_code):
                 raise ValueError("failure states require a bounded error_code")
-        elif error_code is not None and not _ERROR_CODE.fullmatch(error_code):
+        elif error_code is not None and (
+            not isinstance(error_code, str) or not _ERROR_CODE.fullmatch(error_code)
+        ):
             raise ValueError("error_code is invalid")
         result = await self._client.rpc(
             "complete_workflow_step_with_ref",
@@ -248,7 +259,7 @@ class SupabaseWorkflowRepository:
             },
         )
         if isinstance(result, dict):
-            result = result.get("complete_workflow_step")
+            result = result.get("complete_workflow_step_with_ref")
         if not isinstance(result, str) or result not in {
             "running", "waiting", "completed", "failed", "unknown_outcome", "quarantined"
         }:
