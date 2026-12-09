@@ -351,19 +351,11 @@ begin
     if not exists (
         select 1 from public.workflow_step_runs
          where organization_id = v_org and workflow_run_id = v_wait_run_id
-           and node_id = 'pause' and status = 'pending' and resume_at is null
+           and node_id = 'pause' and status = 'completed' and resume_at is null
+           and finished_at is not null
     ) then
         raise exception 'WORKFLOW_TEST_WAIT_RELEASE_STATE_INVALID';
     end if;
-    select * into v_wait_claim from public.claim_workflow_step(
-        v_org, v_wait_run_id, 'pause',
-        'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 60
-    );
-    v_wait_status := public.complete_workflow_step(
-        v_org, v_wait_run_id, 'pause',
-        'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
-        v_wait_claim.lease_generation, 'completed', repeat('d', 64), null, null
-    );
     select * into v_wait_claim from public.claim_workflow_step(
         v_org, v_wait_run_id, 'finish',
         'dddddddd-dddd-4ddd-8ddd-dddddddddddd', 60
@@ -378,7 +370,7 @@ begin
     end if;
     if not exists (
         select 1 from public.audit_events
-         where organization_id = v_org and event_type = 'workflow.step.resumed'
+         where organization_id = v_org and event_type = 'workflow.step.completed'
            and target_id = v_wait_run_id::text
     ) then
         raise exception 'WORKFLOW_TEST_WAIT_RESUME_AUDIT_MISSING';
