@@ -1,8 +1,26 @@
 # DANG Workflow Engine — Architecture Contract
 
-Status: DESIGN ONLY (not implemented or enabled)
+Status: IMPLEMENTATION IN PROGRESS (definition, persistence, and admission layers implemented; execution remains disabled)
 Scope: `apps/api/src/dang/workflows/` in `map.plan`
 Target branch: `feat/dang-durable-runtime-wiring`
+
+## Implementation status
+
+Implemented and covered by tests:
+- Bounded immutable definition models, allowlisted node kinds, graph validation, deterministic topological ordering, and canonical digest.
+- Additive tenant-scoped definition-version, workflow-run, and step-run tables with forced RLS and composite tenant foreign keys.
+- Server-only RPCs for immutable definition admission, idempotent run admission, dependency-aware step claim, fenced completion, and cooperative cancellation.
+- Supabase RPC repository adapter and a coordinator for definition publication, trusted trigger admission, lease claim, completion, and cancellation.
+- Transactional workflow lifecycle audit writes through the existing append-only audit table.
+- Disposable PostgreSQL tests for tenant-bound admission, idempotency, dependency gating, lease fencing, completion, cancellation, and audit.
+
+Not implemented or enabled yet:
+- Node executors and adapters to AgentCore/Harness, ToolDispatcher, approval, and Operations Outbox.
+- Public/API trigger routes, internal event subscriptions, scheduler, durable wait release, bounded retry scheduling, and expired-lease recovery.
+- Shared FastAPI runtime injection and worker polling.
+- Expired running steps are not automatically reclaimed. Claim fails closed and requires a reconciliation path; side-effect nodes are never blindly replayed.
+- No live migration, deployment, or worker activation has occurred.
+
 
 ## 1. Purpose and boundaries
 
