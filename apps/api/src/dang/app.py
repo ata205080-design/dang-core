@@ -16,6 +16,7 @@ from dang.customer_responder.service import CustomerResponder
 from dang.api.v1.agent import router as agent_router
 from dang.api.v1.live_voice import router as live_voice_router
 from dang.audio.live_gateway import LiveGateway, configured_live_gateway
+from dang.api.v1.mobile_session import router as mobile_session_router
 from dang.api.v1.model_catalog import router as model_catalog_router
 from dang.providers.gemini_catalog import GeminiCatalog, configured_gemini_catalog
 from dang.api.v1.operations import router as operations_router
@@ -279,6 +280,11 @@ def create_app(
     application.state.workflow_trigger_service = runtime.workflow_trigger_service
     application.include_router(v1_router)
     application.include_router(agent_router)
+    mobile_sessions = os.getenv("DANG_MOBILE_SESSION_ENABLED", "false").strip().lower()
+    if mobile_sessions not in {"true", "false"}:
+        raise RuntimeError("DANG_MOBILE_SESSION_ENABLED must be true or false")
+    if mobile_sessions == "true":
+        application.include_router(mobile_session_router)
     if live_gateway is not None:
         application.include_router(live_voice_router)
     if gemini_catalog is not None:
