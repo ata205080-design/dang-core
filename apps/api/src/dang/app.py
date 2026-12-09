@@ -105,12 +105,6 @@ def create_app(
         if workflow_engine_enabled_raw == "true"
         else None
     )
-    workflow_node_executor = (
-        build_workflow_node_executor(agent_core)
-        if workflow_engine is not None and agent_core is not None
-        else None
-    )
-
     knowledge_enabled = os.getenv("DANG_KNOWLEDGE_ENABLED", "").lower() == "true"
     if knowledge_runtime is None and knowledge_enabled:
         knowledge_runtime = build_knowledge_runtime(supabase_client=supabase_client)
@@ -125,6 +119,12 @@ def create_app(
             supabase_client=supabase_client,
             knowledge_runtime=knowledge_runtime,
         )
+
+    workflow_node_executor = (
+        build_workflow_node_executor(agent_core)
+        if workflow_engine is not None and agent_core is not None
+        else None
+    )
 
     conversation_enabled = (
         os.getenv("DANG_CONVERSATION_MEMORY_ENABLED", "").lower() == "true"
