@@ -1,25 +1,27 @@
 # DANG Workflow Engine — Architecture Contract
 
-Status: IMPLEMENTATION IN PROGRESS (definition, persistence, and admission layers implemented; execution remains disabled)
+Status: IMPLEMENTATION IN PROGRESS (definition, persistence, admission, typed node adapters, and gated runtime composition implemented; worker execution remains disabled)
 Scope: `apps/api/src/dang/workflows/` in `map.plan`
 Target branch: `feat/dang-durable-runtime-wiring`
 
 ## Implementation status
 
 Implemented and covered by tests:
-- Bounded immutable definition models, allowlisted node kinds, graph validation, deterministic topological ordering, and canonical digest.
-- Additive tenant-scoped definition-version, workflow-run, and step-run tables with forced RLS and composite tenant foreign keys.
-- Server-only RPCs for immutable definition admission, idempotent run admission, dependency-aware step claim, fenced completion, and cooperative cancellation.
+- Bounded immutable definition models, allowlisted node kinds, safe reference grammar, graph validation, deterministic topological ordering, and canonical digest.
+- Additive tenant-scoped definition-version, workflow-run, and step-run tables with forced RLS and composite tenant foreign keys; run context digests and bounded step output references are persisted.
+- Server-only RPCs for immutable definition admission, tenant/actor/version-bound idempotent run admission, dependency-aware step claim, fenced completion, and cooperative cancellation.
 - Supabase RPC repository adapter and a coordinator for definition publication, trusted trigger admission, lease claim, completion, and cancellation.
+- Typed node adapters for condition, transform, wait result, terminal, `agent.run`, and `tool.execute`; agent/tool nodes reuse the existing AgentCore and its Harness, approval, ToolDispatcher, and Operations Ledger boundaries.
+- Shared FastAPI runtime composition reuses the existing Supabase client and AgentCore. `DANG_WORKFLOW_ENGINE_ENABLED` defaults to false; no worker or scheduler starts from this gate.
 - Transactional workflow lifecycle audit writes through the existing append-only audit table.
-- Disposable PostgreSQL tests for tenant-bound admission, idempotency, dependency gating, lease fencing, completion, cancellation, and audit.
+- Unit and disposable PostgreSQL tests cover tenant isolation, idempotency, trigger-context requirements, dependency gating, lease fencing, output references, completion, cancellation, audit, safe node mappings, and boundary reuse.
 
 Not implemented or enabled yet:
-- Node executors and adapters to AgentCore/Harness, ToolDispatcher, approval, and Operations Outbox.
-- Public/API trigger routes, internal event subscriptions, scheduler, durable wait release, bounded retry scheduling, and expired-lease recovery.
-- Shared FastAPI runtime injection and worker polling.
-- Expired running steps are not automatically reclaimed. Claim fails closed and requires a reconciliation path; side-effect nodes are never blindly replayed.
-- No live migration, deployment, or worker activation has occurred.
+- Public/API trigger routes and trusted internal event subscriptions.
+- Workflow worker polling, scheduler, operation/approval reconciliation, durable wait release, bounded retry scheduling, and expired-lease recovery.
+- Wait nodes return a resume time from the typed adapter, but that time is not yet durably scheduled by the persistence layer.
+- Expired running steps fail closed and require a reconciliation path; side-effect nodes are never blindly replayed.
+- No live migration, deployment, worker activation, or merge has occurred.
 
 
 ## 1. Purpose and boundaries
@@ -153,10 +155,10 @@ CI must run the new migrations and SQL tests in the disposable PostgreSQL test j
 3. Add additive migration + SQL regression tests.
 4. Add pure definition models/validator and unit tests.
 5. Add persistence adapter/RPC contracts and integration tests.
-6. Add typed executor adapters and test boundary reuse.
-7. Compose into shared runtime behind `DANG_WORKFLOW_ENGINE_ENABLED=false`.
-8. Add opt-in worker polling only after all persistence and recovery tests pass.
-9. Update `map.plan`, README/runbook, and PR evidence; keep PR Draft until gates pass.
+6. Add typed executor adapters and test boundary reuse. **Implemented.**
+7. Compose into shared runtime behind `DANG_WORKFLOW_ENGINE_ENABLED=false`. **Implemented; gate remains off by default.**
+8. Add opt-in worker polling only after durable wait/retry, operation/approval reconciliation, and expired-lease recovery are implemented and tested.
+9. Add trigger routes, update `map.plan`, README/runbook, and PR evidence; keep PR Draft until gates pass.
 
 ## 10. Explicit non-goals
 
