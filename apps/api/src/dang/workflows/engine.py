@@ -47,7 +47,7 @@ class WorkflowEngine:
         definition = validate_workflow_definition(payload)
         if definition.workflow_key != expected_workflow_key:
             raise WorkflowAdmissionError("WORKFLOW_REGISTRY_KEY_MISMATCH")
-        if version < 1:
+        if version < 1 or definition.version != version:
             raise WorkflowAdmissionError("WORKFLOW_VERSION_INVALID")
         definition_id = await self._repository.create_definition_version(
             organization_id=organization_id,
@@ -80,7 +80,8 @@ class WorkflowEngine:
         if len(idempotency_key) > 512:
             raise WorkflowAdmissionError("DAG_IDEMPOTENCY_KEY_TOO_LONG")
         if trigger_ref is not None and (
-            len(trigger_ref) > 160
+            not isinstance(trigger_ref, str)
+            or len(trigger_ref) > 160
             or not re.fullmatch(r"[A-Za-z0-9._:/@+-]{1,160}", trigger_ref)
         ):
             raise WorkflowAdmissionError("WORKFLOW_TRIGGER_REF_INVALID")
@@ -89,7 +90,20 @@ class WorkflowEngine:
         ):
             raise WorkflowAdmissionError("WORKFLOW_TRIGGER_DIGEST_INVALID")
 
-        idempotency_hash = hashlib.sha256(idempotency_key.encode("utf-8")).hexdigest()
+        idempotency_material = {
+            "organization_id": str(organization_id),
+            "workflow_registry_id": str(workflow_registry_id),
+            "actor_user_id": str(actor_user_id) if actor_user_id else None,
+            "idempotency_key": idempotency_key.strip(),
+        }
+        idempotency_hash = hashlib.sha256(
+            json.dumps(
+                idempotency_material,
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=True,
+            ).encode("utf-8")
+        ).hexdigest()
         fingerprint_input = {
             "organization_id": str(organization_id),
             "workflow_registry_id": str(workflow_registry_id),
@@ -127,7 +141,9 @@ class WorkflowEngine:
         lease_token: UUID,
         lease_seconds: int = 60,
     ) -> WorkflowStepLease:
-        if not node_id or len(node_id) > 48:
+        if not isinstance(node_id, str) or not re.fullmatch(
+            r"[A-Za-z][A-Za-z0-9_-]{0,47}", node_id
+        ):
             raise WorkflowAdmissionError("WORKFLOW_NODE_ID_INVALID")
         if not 5 <= lease_seconds <= 300:
             raise WorkflowAdmissionError("WORKFLOW_LEASE_DURATION_INVALID")
@@ -160,6 +176,8 @@ class WorkflowEngine:
         if status in {"failed", "unknown_outcome", "quarantined"}:
             if error_code is None or not re.fullmatch(r"[A-Z0-9_]{1,96}", error_code):
                 raise WorkflowAdmissionError("WORKFLOW_ERROR_CODE_REQUIRED")
+        elif error_code is not None and not re.fullmatch(r"[A-Z0-9_]{1,96}", error_code):
+            raise WorkflowAdmissionError("WORKFLOW_ERROR_CODE_INVALID")
         return await self._repository.complete_step(
             organization_id=organization_id,
             workflow_run_id=workflow_run_id,
