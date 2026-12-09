@@ -148,7 +148,7 @@ class SupabaseWorkflowRepository:
                 "p_trigger_context_digest": trigger_context_digest,
             },
         )
-        return _scalar_uuid(result, function_name="create_workflow_run")
+        return _scalar_uuid(result, function_name="create_workflow_run_with_context")
 
     async def claim_step(
         self,
