@@ -11,6 +11,8 @@ declare
     v_definition jsonb := '{
       "schema_version": 1,
       "workflow_key": "orders.follow_up",
+      "version": 1,
+      "trigger": "manual",
       "nodes": [
         {"node_id":"start","kind":"transform","depends_on":[],"config":{"mapping":{"status":"new"}}},
         {"node_id":"finish","kind":"terminal","depends_on":["start"],"config":{"outcome":"success"}}
@@ -54,7 +56,9 @@ begin
     v_failed := false;
     begin
         perform public.create_workflow_definition_version(
-            v_org, v_registry, 1, v_definition, repeat('b', 64), v_actor
+            v_org, v_registry, 1,
+            jsonb_set(v_definition, '{display_name}', '"mutated"'::jsonb),
+            repeat('a', 64), v_actor
         );
     exception when unique_violation then
         v_failed := true;
@@ -64,7 +68,7 @@ begin
     end if;
 
     v_version2_id := public.create_workflow_definition_version(
-        v_org, v_registry, 2, v_definition, repeat('b', 64), v_actor
+        v_org, v_registry, 2, jsonb_set(v_definition, '{version}', '2'::jsonb), repeat('b', 64), v_actor
     );
 
     v_failed := false;
