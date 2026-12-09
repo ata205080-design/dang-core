@@ -33,6 +33,7 @@ class AgentCoreFake:
     def __init__(self, *, agent_result=None, operation_result=None):
         self.agent_result = agent_result
         self.operation_result = operation_result
+        self.durable_harness_configured = True
         self.handle_calls = []
         self.operation_calls = []
 
@@ -85,22 +86,18 @@ def test_condition_uses_allowlisted_typed_comparison():
         WorkflowNodeExecutor().execute(node, execution_context())
     )
 
-    assert result.output == {"matched": True}
+    assert result.output == {"matched": True, "not_matched": False}
 
 
-def test_wait_node_returns_durable_resume_time_without_sleeping():
+def test_wait_node_fails_closed_until_durable_scheduler_exists():
     node = WorkflowNode.model_validate(
         {"node_id": "wait", "kind": "wait", "config": {"delay_seconds": 30}}
     )
-    before = datetime.now(UTC)
 
-    result = __import__("asyncio").run(
-        WorkflowNodeExecutor().execute(node, execution_context())
-    )
-
-    assert result.status == "waiting"
-    assert result.resume_at is not None
-    assert result.resume_at >= before + timedelta(seconds=29)
+    with pytest.raises(WorkflowNodeExecutionError, match="WAIT_SCHEDULER_NOT_CONFIGURED"):
+        __import__("asyncio").run(
+            WorkflowNodeExecutor().execute(node, execution_context())
+        )
 
 
 def test_terminal_failure_is_a_typed_failure():
@@ -122,7 +119,7 @@ async def test_agent_run_uses_existing_agent_core_with_trusted_context():
         status="completed",
         response="Order summary",
         plan=SimpleNamespace(plan_id=uuid4()),
-        harness_snapshot=None,
+        harness_snapshot=SimpleNamespace(run_id=uuid4()),
         error_code=None,
     )
     agent_core = AgentCoreFake(agent_result=agent_result)
@@ -239,5 +236,33 @@ async def test_unregistered_agent_key_is_rejected_before_agent_core_call():
     )
 
     with pytest.raises(WorkflowNodeExecutionError, match="AGENT_KEY_NOT_REGISTERED"):
+        await WorkflowNodeExecutor(agent_core).execute(node, execution_context())
+    assert agent_core.handle_calls == []
+
+
+@pytest.mark.asyncio
+async def test_agent_run_fails_closed_without_durable_harness():
+    agent_core = AgentCoreFake(
+        agent_result=SimpleNamespace(
+            status="completed",
+            response="not persisted",
+            plan=SimpleNamespace(plan_id=uuid4()),
+            harness_snapshot=SimpleNamespace(run_id=uuid4()),
+            error_code=None,
+        )
+    )
+    agent_core.durable_harness_configured = False
+    node = WorkflowNode.model_validate(
+        {
+            "node_id": "summarize",
+            "kind": "agent.run",
+            "config": {
+                "agent_key": "default",
+                "input_mapping": {"message": "Summarize"},
+            },
+        }
+    )
+
+    with pytest.raises(WorkflowNodeExecutionError, match="HARNESS_NOT_DURABLE"):
         await WorkflowNodeExecutor(agent_core).execute(node, execution_context())
     assert agent_core.handle_calls == []
