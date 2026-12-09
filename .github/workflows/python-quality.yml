@@ -195,6 +195,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261208160000_dang_organization_membership_audit.sql
       - name: Test organization membership audit and transactional rollback
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/organization_membership_audit.sql
+      - name: Apply durable workflow persistence and fenced execution RPCs
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261209100000_dang_workflow_engine_persistence.sql
+      - name: Test workflow tenant isolation, idempotency, lease fencing, cancellation, and audit
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/workflow_engine_persistence.sql
       - name: Report canonical baseline migration source status
         if: always()
         run: python scripts/check_migration_baseline.py --strict --expected-project-ref xxcofgrqofonjqrckkze
