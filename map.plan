@@ -314,5 +314,6 @@ dang-core/
 # - Only active staff can send; only sender/recipient can read. Managers cannot
 #   read other pairs' messages. No visibility from customers, the agent or RAG.
 # - Durable storage, request idempotency, and bounded paginated history.
-# - Android sign-in, recipient discovery, unread state, notifications, media,
+# - Server provides the staff contact directory, unread count and recipient-only
+#   read acknowledgment. Android sign-in, screen wiring, notifications, media,
 #   groups and voice dictation require separate staged integration.

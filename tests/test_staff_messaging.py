@@ -74,3 +74,29 @@ async def test_unrelated_database_reply_is_not_returned(monkeypatch):
                                   headers={"Authorization": "Bearer token"})
     assert result.status_code == 503
     assert "سلام" not in result.text
+
+
+async def test_staff_inbox_and_acknowledgment_use_verified_actor(monkeypatch):
+    monkeypatch.setenv("DANG_STAFF_MESSAGING_ENABLED", "true")
+    org, actor, buddy, message = [uuid4() for _ in range(4)]
+    calls = []
+
+    class InboxDb:
+        async def rpc(self, function, payload):
+            calls.append((function, payload))
+            if function == "dang_staff_dm_inbox":
+                return {"contacts": [{"user_id": str(buddy), "display_name": "همکار"}], "unread_count": 1}
+            return payload["p_message"] == str(message)
+
+    app = create_app(supabase_client=InboxDb(), identity_provider=IdentityFake(
+        AuthenticatedOrganizationUser(actor, org, "operator"),
+    ))
+    headers, params = {"Authorization": "Bearer token"}, {"organization_id": str(org)}
+    async with await make_client(app) as client:
+        inbox = await client.get("/v1/staff/messages/inbox", headers=headers, params=params)
+        assert inbox.status_code == 200 and inbox.json()["unread_count"] == 1
+        assert inbox.json()["user_id"] == str(actor)
+        assert inbox.json()["contacts"][0]["user_id"] == str(buddy)
+        assert (await client.post(f"/v1/staff/messages/{message}/read", params=params, headers=headers)).status_code == 204
+        assert (await client.post(f"/v1/staff/messages/{uuid4()}/read", params=params, headers=headers)).status_code == 404
+    assert all(payload["p_actor"] == str(actor) for _, payload in calls)

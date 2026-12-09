@@ -6,7 +6,7 @@ from uuid import UUID
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials
-from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from dang.api.v1.agent import agent_bearer, authenticate_staff
 from dang.core.dependencies import get_runtime
@@ -30,6 +30,7 @@ class Message(BaseModel):
     recipient_id: UUID
     body: str
     created_at: datetime
+    read_at: datetime | None = None
 
 
 class MessagePage(BaseModel):
@@ -112,3 +113,65 @@ async def list_messages(
         raise HTTPException(503, "Staff messaging is unavailable") from None
     response.headers["Cache-Control"] = "no-store"
     return MessagePage(messages=rows, next_before=rows[-1].id if len(rows) == limit else None)
+
+
+class StaffContact(BaseModel):
+    user_id: UUID
+    display_name: str | None
+
+
+class InboxProfile(BaseModel):
+    user_id: UUID
+    organization_id: UUID
+    contacts: list[StaffContact]
+    unread_count: int = Field(ge=0)
+    next_after: UUID | None
+
+
+@router.get("/inbox", response_model=InboxProfile)
+async def inbox_profile(
+    request: Request, response: Response, organization_id: UUID, credentials: StaffBearer,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25, after: UUID | None = None,
+):
+    actor = await _staff(request, organization_id, credentials)
+    data = await _rpc(request, "dang_staff_dm_inbox", {
+        "p_org": str(organization_id), "p_actor": str(actor.user_id),
+        "p_limit": limit, "p_after": str(after) if after else None,
+    })
+    try:
+        if not isinstance(data, dict) or type(data.get("unread_count")) is not int:
+            raise ValueError
+        raw = data.get("contacts")
+        if not isinstance(raw, list) or len(raw) > limit:
+            raise ValueError
+        contacts = [StaffContact.model_validate(row) for row in raw]
+        if (
+            any(x.user_id == actor.user_id for x in contacts)
+            or (after and any(x.user_id <= after for x in contacts))
+            or len({x.user_id for x in contacts}) != len(contacts)
+            or any(b.user_id <= a.user_id for a, b in zip(contacts, contacts[1:]))
+        ):
+            raise ValueError
+        profile = InboxProfile(
+            user_id=actor.user_id, organization_id=organization_id, contacts=contacts,
+            unread_count=data["unread_count"], next_after=contacts[-1].user_id if len(contacts) == limit else None,
+        )
+    except (ValidationError, ValueError):
+        raise HTTPException(503, "Staff messaging is unavailable") from None
+    response.headers["Cache-Control"] = "no-store"
+    return profile
+
+
+@router.post("/{message_id}/read", status_code=204)
+async def acknowledge_message(
+    request: Request, message_id: UUID, organization_id: UUID, credentials: StaffBearer,
+):
+    actor = await _staff(request, organization_id, credentials)
+    changed = await _rpc(request, "dang_acknowledge_staff_dm", {
+        "p_org": str(organization_id), "p_actor": str(actor.user_id), "p_message": str(message_id),
+    })
+    if changed is False:
+        raise HTTPException(404, "Message not found")
+    if changed is not True:
+        raise HTTPException(503, "Staff messaging is unavailable")
+    return Response(status_code=204, headers={"Cache-Control": "no-store"})

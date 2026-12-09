@@ -36,6 +36,14 @@ begin
  if msg <> public.dang_send_staff_dm(org,alice,bob,req,'سلام') then raise exception 'Replay changed'; end if;
  if jsonb_array_length(public.dang_list_staff_dm(org,bob,alice,25,null)) <> 1 then raise exception 'Missing recipient delivery'; end if;
  if public.dang_list_staff_dm(org,manager,null,25,null) <> '[]'::jsonb then raise exception 'Manager saw a private pair'; end if;
+ if (public.dang_staff_dm_inbox(org,bob,25,null)->>'unread_count')::int <> 1 then raise exception 'Unread not counted'; end if;
+ if jsonb_array_length(public.dang_staff_dm_inbox(org,bob,25,null)->'contacts') <> 2 then raise exception 'Wrong directory'; end if;
+ if public.dang_acknowledge_staff_dm(org,alice,(msg->>'id')::uuid) then raise exception 'Sender marked recipient message read'; end if;
+ if public.dang_acknowledge_staff_dm(org,manager,(msg->>'id')::uuid) then raise exception 'Manager marked unrelated message'; end if;
+ if not public.dang_acknowledge_staff_dm(org,bob,(msg->>'id')::uuid) then raise exception 'Recipient could not acknowledge'; end if;
+ if (public.dang_staff_dm_inbox(org,bob,25,null)->>'unread_count')::int <> 0 then raise exception 'Unread not cleared'; end if;
+ if (public.dang_list_staff_dm(org,bob,alice,25,null)->0->>'read_at') is null then raise exception 'Read timestamp not persisted'; end if;
+
  if public.dang_list_staff_dm(org,bob,alice,25,(msg->>'id')::uuid) <> '[]'::jsonb then raise exception 'Pagination replayed row'; end if;
  begin
    perform public.dang_send_staff_dm(org,alice,outsider,gen_random_uuid(),'deny');
