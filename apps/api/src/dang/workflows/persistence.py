@@ -218,6 +218,7 @@ class SupabaseWorkflowRepository:
         output_digest: str | None = None,
         output_ref: str | None = None,
         error_code: str | None = None,
+        resume_at: datetime | None = None,
     ) -> str:
         _require_uuid(organization_id, "organization_id")
         _require_uuid(workflow_run_id, "workflow_run_id")
@@ -237,6 +238,13 @@ class SupabaseWorkflowRepository:
             or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,511}", output_ref)
         ):
             raise ValueError("output_ref must be a bounded opaque reference")
+        if resume_at is not None and (
+            not isinstance(resume_at, datetime)
+            or resume_at.tzinfo is None
+            or resume_at.utcoffset() is None
+            or status != "waiting"
+        ):
+            raise ValueError("resume_at must be timezone-aware and only used for waiting steps")
         if status in _FAILURE_STATES:
             if not isinstance(error_code, str) or not _ERROR_CODE.fullmatch(error_code):
                 raise ValueError("failure states require a bounded error_code")
@@ -256,6 +264,7 @@ class SupabaseWorkflowRepository:
                 "p_output_digest": output_digest,
                 "p_output_ref": output_ref,
                 "p_error_code": error_code,
+                "p_resume_at": resume_at.isoformat() if resume_at is not None else None,
             },
         )
         if isinstance(result, dict):
@@ -265,6 +274,18 @@ class SupabaseWorkflowRepository:
         }:
             raise WorkflowPersistenceError("complete_workflow_step returned an invalid state")
         return str(result)
+
+    async def release_due_waits(self, *, limit: int = 100) -> int:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        result = await self._client.rpc(
+            "release_due_workflow_waits", {"p_limit": limit}
+        )
+        if isinstance(result, dict):
+            result = result.get("release_due_workflow_waits")
+        if isinstance(result, bool) or not isinstance(result, int) or not 0 <= result <= limit:
+            raise WorkflowPersistenceError("release_due_workflow_waits returned an invalid count")
+        return result
 
     async def cancel_run(
         self,
