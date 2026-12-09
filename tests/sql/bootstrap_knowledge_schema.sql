@@ -81,7 +81,8 @@ create table public.agents (
 create table public.workflow_registry (
     id uuid primary key default gen_random_uuid(),
     organization_id uuid not null references public.organizations(id) on delete cascade,
-    workflow_key text not null check (workflow_key ~ '^[a-z0-9][a-z0-9._-]{1,100}
+    workflow_key text not null
+        check (workflow_key ~ '^[a-z0-9][a-z0-9._-]{1,100}
     id uuid primary key default gen_random_uuid(),
     organization_id uuid not null references public.organizations(id) on delete cascade,
     agent_id uuid references public.agents(id) on delete set null,
@@ -357,7 +358,8 @@ grant select, insert, update, delete on storage.buckets to service_role;
     display_name text not null,
     description text,
     is_enabled boolean not null default false,
-    risk_level text not null default 'low' check (risk_level in ('low', 'medium', 'high', 'critical')),
+    risk_level text not null default 'low'
+        check (risk_level in ('low', 'medium', 'high', 'critical')),
     required_roles text[] not null default array['owner', 'admin']::text[],
     config jsonb not null default '{}'::jsonb,
     created_at timestamptz not null default now(),
@@ -371,12 +373,20 @@ grant select, insert, update, delete on public.workflow_registry to authenticate
 create policy workflow_registry_select_member on public.workflow_registry
 for select to authenticated using (private.is_org_member(organization_id));
 create policy workflow_registry_insert_manage on public.workflow_registry
-for insert to authenticated with check (private.has_org_role(organization_id, array['owner', 'admin']::text[]));
+for insert to authenticated with check (
+    private.has_org_role(organization_id, array['owner', 'admin']::text[])
+);
 create policy workflow_registry_update_manage on public.workflow_registry
-for update to authenticated using (private.has_org_role(organization_id, array['owner', 'admin']::text[]))
-with check (private.has_org_role(organization_id, array['owner', 'admin']::text[]));
+for update to authenticated using (
+    private.has_org_role(organization_id, array['owner', 'admin']::text[])
+) with check (
+    private.has_org_role(organization_id, array['owner', 'admin']::text[])
+);
 create policy workflow_registry_delete_manage on public.workflow_registry
-for delete to authenticated using (private.has_org_role(organization_id, array['owner', 'admin']::text[]));
+for delete to authenticated using (
+    private.has_org_role(organization_id, array['owner', 'admin']::text[])
+);
+
 create table public.agent_runs (
     id uuid primary key default gen_random_uuid(),
     organization_id uuid not null references public.organizations(id) on delete cascade,
