@@ -30,7 +30,11 @@ from dang.tools.recovery_batch import RecoveryBatchRunner
 from dang.tools.recovery_runtime import build_recovery_batch_runner
 from dang.tools.recovery_verifiers import ToolEffectVerifierRegistry
 from dang.tools.operation_scheduler import build_operation_scheduler
-from dang.workflows.runtime import build_workflow_engine, build_workflow_node_executor
+from dang.workflows.runtime import (
+    build_workflow_engine,
+    build_workflow_node_executor,
+    build_workflow_trigger_service,
+)
 from dang.workflows.scheduler import build_workflow_scheduler
 
 __all__ = ["AgentRunBody", "OperationAcceptBody", "OperationResolveBody", "create_app"]
@@ -149,6 +153,12 @@ def create_app(
         enabled=workflow_scheduler_enabled_raw == "true",
     )
 
+    workflow_trigger_service = (
+        build_workflow_trigger_service(workflow_engine)
+        if workflow_engine is not None
+        else None
+    )
+
     workflow_node_executor = (
         build_workflow_node_executor(agent_core, identity_provider)
         if workflow_engine is not None and agent_core is not None
@@ -214,6 +224,7 @@ def create_app(
         conversation_memory_service=conversation_memory_service,
         workflow_engine=workflow_engine,
         workflow_node_executor=workflow_node_executor,
+        workflow_trigger_service=workflow_trigger_service,
         workflow_scheduler=workflow_scheduler,
     )
     application.state.runtime = runtime
@@ -236,6 +247,7 @@ def create_app(
     application.state.workflow_engine = runtime.workflow_engine
     application.state.workflow_scheduler = runtime.workflow_scheduler
     application.state.workflow_node_executor = runtime.workflow_node_executor
+    application.state.workflow_trigger_service = runtime.workflow_trigger_service
     application.include_router(v1_router)
     application.include_router(agent_router)
     application.include_router(operations_router)
