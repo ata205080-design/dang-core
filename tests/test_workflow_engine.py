@@ -214,7 +214,7 @@ async def test_publish_definition_rejects_mismatched_version_before_persistence(
     payload = definition_payload()
     payload["version"] = 2
 
-    with pytest.raises(WorkflowAdmissionError, match="VERSION_INVALID"):
+    with pytest.raises(WorkflowAdmissionError, match="VERSION_MISMATCH"):
         await engine.publish_definition(
             organization_id=uuid4(),
             workflow_registry_id=uuid4(),
