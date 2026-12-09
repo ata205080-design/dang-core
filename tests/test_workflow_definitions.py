@@ -194,3 +194,73 @@ def test_definition_rejects_reference_objects_with_extra_keys():
 
     with pytest.raises(WorkflowDefinitionError, match="single"):
         validate_workflow_definition(data)
+
+
+
+@pytest.mark.parametrize(
+    "kind,config",
+    [
+        (
+            "agent.run",
+            {
+                "agent_key": "default",
+                "input_mapping": {"message": {"$ref": "input.message"}},
+            },
+        ),
+        (
+            "tool.execute",
+            {
+                "tool_id": "inventory.update",
+                "input_mapping": {
+                    "tool_version": "1",
+                    "arguments": {"sku": {"$ref": "input.order.sku"}},
+                },
+            },
+        ),
+    ],
+)
+def test_agent_and_tool_nodes_require_closed_typed_input_mappings(kind, config):
+    data = valid_definition()
+    data["nodes"] = [
+        {"node_id": "start", "kind": kind, "config": config},
+        {
+            "node_id": "done",
+            "kind": "terminal",
+            "depends_on": ["start"],
+            "config": {"outcome": "success"},
+        },
+    ]
+
+    definition = validate_workflow_definition(data)
+
+    assert definition.nodes[0].kind == kind
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"agent_key": "default"},
+        {
+            "agent_key": "default",
+            "input_mapping": {"message": "run", "shell": "unsafe"},
+        },
+        {
+            "agent_key": "default",
+            "input_mapping": {"message": {"$ref": "input.message", "fallback": "x"}},
+        },
+    ],
+)
+def test_agent_nodes_reject_incomplete_or_unsafe_input_mappings(config):
+    data = valid_definition()
+    data["nodes"] = [
+        {"node_id": "start", "kind": "agent.run", "config": config},
+        {
+            "node_id": "done",
+            "kind": "terminal",
+            "depends_on": ["start"],
+            "config": {"outcome": "success"},
+        },
+    ]
+
+    with pytest.raises(WorkflowDefinitionError):
+        validate_workflow_definition(data)
