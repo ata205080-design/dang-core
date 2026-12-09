@@ -275,3 +275,34 @@ def test_workflow_audit_event_rejects_raw_workflow_payload():
     )
     with pytest.raises(ValueError, match="not allowlisted"):
         event.to_record()
+
+
+@pytest.mark.parametrize(
+    ("event_type", "target_type", "details"),
+    [
+        (
+            "workflow.step.started",
+            "workflow_step",
+            {"run_id": "run-123", "node_id": "check", "status": "running"},
+        ),
+        (
+            "workflow.run.completed",
+            "workflow_run",
+            {"run_id": "run-123", "status": "completed"},
+        ),
+    ],
+)
+def test_workflow_step_and_run_lifecycle_audit_is_allowlisted(
+    event_type, target_type, details
+):
+    event = make_event(
+        event_type=event_type,
+        target_type=target_type,
+        target_id="run-123",
+        details=details,
+    )
+
+    record = event.to_record()
+
+    assert record["event_type"] == event_type
+    assert record["target_type"] == target_type
