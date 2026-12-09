@@ -254,7 +254,7 @@ class WorkflowNodeExecutor:
         context: WorkflowExecutionContext,
     ) -> TrustedExecutionContext:
         """Revalidate active tenant membership immediately before privileged work."""
-        if context.actor_user_id is None or not context.actor_role:
+        if context.actor_user_id is None:
             raise WorkflowNodeExecutionError("WORKFLOW_ACTOR_REQUIRED_FOR_EXECUTION")
         if self._identity_provider is None:
             raise WorkflowNodeExecutionError("WORKFLOW_IDENTITY_PROVIDER_UNAVAILABLE")
