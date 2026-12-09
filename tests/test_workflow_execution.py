@@ -107,15 +107,18 @@ def test_condition_uses_allowlisted_typed_comparison():
     assert result.output == {"matched": True, "not_matched": False}
 
 
-def test_wait_node_fails_closed_until_durable_scheduler_exists():
+def test_wait_node_returns_a_durable_resume_deadline():
     node = WorkflowNode.model_validate(
         {"node_id": "wait", "kind": "wait", "config": {"delay_seconds": 30}}
     )
 
-    with pytest.raises(WorkflowNodeExecutionError, match="WAIT_SCHEDULER_NOT_CONFIGURED"):
-        __import__("asyncio").run(
-            WorkflowNodeExecutor().execute(node, execution_context())
-        )
+    result = __import__("asyncio").run(
+        WorkflowNodeExecutor().execute(node, execution_context())
+    )
+    assert result.status == "waiting"
+    assert result.resume_at is not None
+    assert result.resume_at.tzinfo is not None
+    assert result.output["resume_at"] == result.resume_at.isoformat()
 
 
 def test_terminal_failure_is_a_typed_failure():
