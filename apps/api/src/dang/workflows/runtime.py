@@ -1,6 +1,7 @@
 from dang.workflows.engine import WorkflowEngine
 from dang.workflows.persistence import SupabaseWorkflowRepository
 from dang.workflows.execution import WorkflowNodeExecutor
+from dang.workflows.triggers import WorkflowTriggerService
 
 
 def build_workflow_engine(client) -> WorkflowEngine:
@@ -13,4 +14,13 @@ def build_workflow_node_executor(agent_core, identity_provider) -> WorkflowNodeE
     return WorkflowNodeExecutor(agent_core, identity_provider=identity_provider)
 
 
-__all__ = ["build_workflow_engine", "build_workflow_node_executor"]
+def build_workflow_trigger_service(engine: WorkflowEngine) -> WorkflowTriggerService:
+    """Compose manual and trusted internal triggers over the shared coordinator."""
+    return WorkflowTriggerService(engine)
+
+
+__all__ = [
+    "build_workflow_engine",
+    "build_workflow_node_executor",
+    "build_workflow_trigger_service",
+]
