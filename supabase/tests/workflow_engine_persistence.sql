@@ -83,6 +83,19 @@ begin
         raise exception 'WORKFLOW_TEST_VIEWER_CREATED_DEFINITION';
     end if;
 
+    v_failed := false;
+    begin
+        perform public.create_workflow_run(
+            v_org, v_registry, v_version_id, 'event', 'event:test-mismatch',
+            v_actor, repeat('9', 64), repeat('8', 64)
+        );
+    exception when invalid_parameter_value then
+        v_failed := true;
+    end;
+    if not v_failed then
+        raise exception 'WORKFLOW_TEST_TRIGGER_KIND_MISMATCH_ACCEPTED';
+    end if;
+
     v_run_id := public.create_workflow_run(
         v_org, v_registry, v_version_id, 'manual', 'manual:test-1',
         v_actor, repeat('d', 64), repeat('e', 64)
