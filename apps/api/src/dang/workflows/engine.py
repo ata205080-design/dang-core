@@ -49,6 +49,11 @@ class WorkflowEngine:
         actor_user_id: UUID,
         payload: dict[str, Any],
     ) -> tuple[UUID, WorkflowDefinition]:
+        _require_uuid(organization_id, "WORKFLOW_ORGANIZATION_ID_INVALID")
+        _require_uuid(workflow_registry_id, "WORKFLOW_REGISTRY_ID_INVALID")
+        _require_uuid(actor_user_id, "WORKFLOW_ACTOR_ID_INVALID")
+        if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+            raise WorkflowAdmissionError("WORKFLOW_VERSION_INVALID")
         definition = validate_workflow_definition(payload)
         if definition.workflow_key != expected_workflow_key:
             raise WorkflowAdmissionError("WORKFLOW_REGISTRY_KEY_MISMATCH")
@@ -81,7 +86,7 @@ class WorkflowEngine:
         _require_uuid(definition_version_id, "WORKFLOW_DEFINITION_VERSION_ID_INVALID")
         if actor_user_id is not None:
             _require_uuid(actor_user_id, "WORKFLOW_ACTOR_ID_INVALID")
-        if trigger_kind not in {"manual", "event"}:
+        if not isinstance(trigger_kind, str) or trigger_kind not in {"manual", "event"}:
             raise WorkflowAdmissionError("WORKFLOW_TRIGGER_UNSUPPORTED")
         if trigger_kind == "manual" and actor_user_id is None:
             raise WorkflowAdmissionError("WORKFLOW_ACTOR_REQUIRED")
@@ -154,11 +159,17 @@ class WorkflowEngine:
         lease_token: UUID,
         lease_seconds: int = 60,
     ) -> WorkflowStepLease:
+        _require_uuid(organization_id, "WORKFLOW_ORGANIZATION_ID_INVALID")
+        _require_uuid(workflow_run_id, "WORKFLOW_RUN_ID_INVALID")
+        _require_uuid(lease_token, "WORKFLOW_LEASE_TOKEN_INVALID")
         if not isinstance(node_id, str) or not re.fullmatch(
             r"[A-Za-z][A-Za-z0-9_-]{0,47}", node_id
         ):
             raise WorkflowAdmissionError("WORKFLOW_NODE_ID_INVALID")
-        if not 5 <= lease_seconds <= 300:
+        if (
+            isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int)
+            or not 5 <= lease_seconds <= 300
+        ):
             raise WorkflowAdmissionError("WORKFLOW_LEASE_DURATION_INVALID")
         return await self._repository.claim_step(
             organization_id=organization_id,
@@ -187,7 +198,7 @@ class WorkflowEngine:
             r"[A-Za-z][A-Za-z0-9_-]{0,47}", node_id
         ):
             raise WorkflowAdmissionError("WORKFLOW_NODE_ID_INVALID")
-        if status not in _STEP_COMPLETION_STATES:
+        if not isinstance(status, str) or status not in _STEP_COMPLETION_STATES:
             raise WorkflowAdmissionError("WORKFLOW_STEP_RESULT_INVALID")
         if (
             isinstance(lease_generation, bool) or not isinstance(lease_generation, int)
@@ -203,7 +214,10 @@ class WorkflowEngine:
                 r"[A-Z0-9_]{1,96}", error_code
             ):
                 raise WorkflowAdmissionError("WORKFLOW_ERROR_CODE_REQUIRED")
-        elif error_code is not None and not re.fullmatch(r"[A-Z0-9_]{1,96}", error_code):
+        elif error_code is not None and (
+            not isinstance(error_code, str)
+            or not re.fullmatch(r"[A-Z0-9_]{1,96}", error_code)
+        ):
             raise WorkflowAdmissionError("WORKFLOW_ERROR_CODE_INVALID")
         return await self._repository.complete_step(
             organization_id=organization_id,
