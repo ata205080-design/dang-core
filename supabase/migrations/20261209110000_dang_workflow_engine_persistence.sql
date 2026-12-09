@@ -416,7 +416,8 @@ begin
 
     update public.workflow_step_runs
        set status = 'running', attempt = v_step.attempt + 1,
-           lease_token = p_lease_token, lease_generation = lease_generation + 1,
+           lease_token = p_lease_token,
+           lease_generation = public.workflow_step_runs.lease_generation + 1,
            lease_expires_at = now() + make_interval(secs => p_lease_seconds),
            started_at = coalesce(started_at, now()), updated_at = now()
      where id = v_step.id
