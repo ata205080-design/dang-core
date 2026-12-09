@@ -235,7 +235,10 @@ class WorkflowNodeExecutor:
                     matched = left <= right
             else:
                 raise WorkflowNodeExecutionError("WORKFLOW_CONDITION_OPERATOR_INVALID")
-        return _result("completed", output={"matched": matched})
+        return _result(
+            "completed",
+            output={"matched": matched, "not_matched": not matched},
+        )
 
     def _transform(
         self,
