@@ -14,7 +14,7 @@ alter table public.workflow_step_runs
     add column output_ref text
         check (
             output_ref is null
-            or output_ref ~ '^[A-Za-z0-9][A-Za-z0-9._:/-]{0,511}$'
+            or (length(output_ref) <= 512 and output_ref ~ '^[A-Za-z0-9][A-Za-z0-9._:/-]*$')
         );
 
 create or replace function public.create_workflow_run_with_context(
@@ -93,7 +93,10 @@ set search_path = pg_catalog, public
 as $function$
 begin
     if p_output_ref is not null
-       and p_output_ref !~ '^[A-Za-z0-9][A-Za-z0-9._:/-]{0,511}$' then
+       and (
+           length(p_output_ref) > 512
+           or p_output_ref !~ '^[A-Za-z0-9][A-Za-z0-9._:/-]*$'
+       ) then
         raise exception 'WORKFLOW_OUTPUT_REF_INVALID'
             using errcode = '22023';
     end if;
