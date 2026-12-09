@@ -13,10 +13,12 @@ DANG_WORKFLOW_ENGINE_ENABLED=false
 
 When enabled, the API constructs the persistence/admission coordinator. If the existing
 AgentCore is also configured, it composes the typed executor adapters over that same
-instance. This flag does not start a scheduler, poll workflow runs, execute nodes, or
-activate external side effects. Trigger routes, durable wait/retry scheduling, approval
-and operation reconciliation, expired-lease recovery, and a separately gated worker
-remain required before workflow execution is available.
+instance. This flag alone does not start a scheduler or execute nodes. The separate
+`DANG_WORKFLOW_SCHEDULER_ENABLED=false` gate controls the durable wait-deadline poller;
+when explicitly enabled alongside the engine, it releases due wait nodes through the
+transactional Supabase RPC. It does not execute workflow nodes. The separately gated
+workflow worker, retry/lease recovery, approval and operation reconciliation, and
+end-to-end recovery tests remain required before workflow execution is available.
 
 ## Coordinated worker service
 
