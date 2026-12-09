@@ -248,3 +248,71 @@ async def test_idempotency_hash_is_scoped_to_tenant_workflow_and_actor():
         repository.run_calls[0]["idempotency_key_hash"]
         != repository.run_calls[1]["idempotency_key_hash"]
     )
+
+
+@pytest.mark.asyncio
+async def test_event_run_requires_payload_digest():
+    repository = WorkflowRepositoryFake()
+    engine = WorkflowEngine(repository)
+
+    with pytest.raises(WorkflowAdmissionError, match="CONTEXT_DIGEST_REQUIRED"):
+        await engine.start_run(
+            organization_id=uuid4(),
+            workflow_registry_id=uuid4(),
+            definition_version_id=uuid4(),
+            trigger_kind="event",
+            trigger_ref="internal:orders:43",
+            actor_user_id=None,
+            idempotency_key="event-43",
+        )
+    assert repository.run_calls == []
+
+
+@pytest.mark.asyncio
+async def test_claim_rejects_boolean_lease_duration_before_repository():
+    repository = WorkflowRepositoryFake()
+    engine = WorkflowEngine(repository)
+
+    with pytest.raises(WorkflowAdmissionError, match="LEASE_DURATION_INVALID"):
+        await engine.claim_step(
+            organization_id=uuid4(),
+            workflow_run_id=uuid4(),
+            node_id="step_one",
+            lease_token=uuid4(),
+            lease_seconds=True,
+        )
+    assert repository.claim_calls == []
+
+
+@pytest.mark.asyncio
+async def test_complete_rejects_boolean_lease_generation():
+    repository = WorkflowRepositoryFake()
+    engine = WorkflowEngine(repository)
+
+    with pytest.raises(WorkflowAdmissionError, match="LEASE_GENERATION_INVALID"):
+        await engine.complete_step(
+            organization_id=uuid4(),
+            workflow_run_id=uuid4(),
+            node_id="step_one",
+            lease_token=uuid4(),
+            lease_generation=True,
+            status="completed",
+        )
+    assert repository.complete_calls == []
+
+
+@pytest.mark.asyncio
+async def test_publish_definition_rejects_invalid_tenant_identity():
+    repository = WorkflowRepositoryFake()
+    engine = WorkflowEngine(repository)
+
+    with pytest.raises(WorkflowAdmissionError, match="ORGANIZATION_ID_INVALID"):
+        await engine.publish_definition(
+            organization_id="not-a-uuid",
+            workflow_registry_id=uuid4(),
+            expected_workflow_key="orders.follow_up",
+            version=1,
+            actor_user_id=uuid4(),
+            payload=definition_payload(),
+        )
+    assert repository.definition_calls == []
