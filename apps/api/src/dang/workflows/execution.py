@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 from uuid import UUID
 
@@ -181,8 +181,13 @@ class WorkflowNodeExecutor:
         if node.kind == "transform":
             return self._transform(node, context)
         if node.kind == "wait":
-            raise WorkflowNodeExecutionError(
-                "WORKFLOW_WAIT_SCHEDULER_NOT_CONFIGURED"
+            resume_at = datetime.now(timezone.utc) + timedelta(
+                seconds=node.config["delay_seconds"]
+            )
+            return _result(
+                "waiting",
+                output={"resume_at": resume_at.isoformat()},
+                resume_at=resume_at,
             )
         if node.kind == "terminal":
             if node.config["outcome"] == "success":
