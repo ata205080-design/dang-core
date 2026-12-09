@@ -89,7 +89,7 @@ begin
     begin
         perform public.create_workflow_run(
             v_org, v_registry, v_version_id, 'event', 'event:test-mismatch',
-            v_actor, repeat('9', 64), repeat('8', 64)
+            v_actor, repeat('9', 64), repeat('8', 64), repeat('8', 64)
         );
     exception when invalid_parameter_value then
         v_failed := true;
@@ -156,7 +156,7 @@ begin
     begin
         perform public.create_workflow_run(
             v_other_org, v_registry, v_version_id, 'manual', 'manual:cross-tenant',
-            v_actor, repeat('1', 64), repeat('2', 64)
+            v_actor, repeat('1', 64), repeat('2', 64), repeat('2', 64)
         );
     exception when insufficient_privilege or no_data_found then
         v_failed := true;
@@ -282,7 +282,7 @@ begin
     );
     v_other_run_id := public.create_workflow_run(
         v_other_org, v_other_registry, v_other_version_id, 'manual',
-        'manual:tenant-delete', v_actor, repeat('5', 64), repeat('6', 64)
+        'manual:tenant-delete', v_actor, repeat('5', 64), repeat('6', 64), repeat('6', 64)
     );
 
     delete from public.organizations where id = v_other_org;
