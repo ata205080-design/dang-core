@@ -101,9 +101,9 @@ class WorkflowEngine:
         if trigger_kind == "event" and trigger_context_digest is None:
             raise WorkflowAdmissionError("WORKFLOW_EVENT_CONTEXT_DIGEST_REQUIRED")
         if not isinstance(idempotency_key, str) or not idempotency_key.strip():
-            raise WorkflowAdmissionError("DAG_IDEMPOTENCY_KEY_REQUIRED")
+            raise WorkflowAdmissionError("WORKFLOW_IDEMPOTENCY_KEY_REQUIRED")
         if len(idempotency_key) > 512:
-            raise WorkflowAdmissionError("DAG_IDEMPOTENCY_KEY_TOO_LONG")
+            raise WorkflowAdmissionError("WORKFLOW_IDEMPOTENCY_KEY_TOO_LONG")
         if trigger_ref is not None and (
             not isinstance(trigger_ref, str)
             or len(trigger_ref) > 160
