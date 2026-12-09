@@ -12,7 +12,8 @@ Implemented and covered by tests:
 - Server-only RPCs for immutable definition admission, tenant/actor/version-bound idempotent run admission, dependency-aware step claim, fenced completion, and cooperative cancellation.
 - Supabase RPC repository adapter and a coordinator for definition publication, trusted trigger admission, lease claim, completion, and cancellation.
 - Typed node adapters for condition, transform, wait result, terminal, `agent.run`, and `tool.execute`; agent/tool nodes reuse the existing AgentCore and its Harness, approval, ToolDispatcher, and Operations Ledger boundaries.
-- Shared FastAPI runtime composition reuses the existing Supabase client and AgentCore. `DANG_WORKFLOW_ENGINE_ENABLED` defaults to false; no worker or scheduler starts from this gate.
+- Shared FastAPI runtime composition reuses the existing Supabase client, AgentCore, and identity provider. `DANG_WORKFLOW_ENGINE_ENABLED` defaults to false; no worker or scheduler starts from this gate.
+- Privileged `agent.run` and `tool.execute` nodes re-resolve active tenant membership immediately before execution; the current membership role replaces the stale role captured when the workflow was admitted. Revoked membership and identity-provider outages fail closed.
 - Transactional workflow lifecycle audit writes through the existing append-only audit table.
 - Unit and disposable PostgreSQL tests cover tenant isolation, idempotency, trigger-context requirements, dependency gating, lease fencing, output references, completion, cancellation, audit, safe node mappings, and boundary reuse.
 
