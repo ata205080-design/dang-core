@@ -157,7 +157,7 @@ class SupabaseWorkflowRepository:
                 "p_trigger_context_digest": trigger_context_digest,
             },
         )
-        return _scalar_uuid(result, function_name="create_workflow_run_with_context")
+        return _scalar_uuid(result, function_name="create_workflow_run")
 
     async def claim_step(
         self,
@@ -259,7 +259,7 @@ class SupabaseWorkflowRepository:
             },
         )
         if isinstance(result, dict):
-            result = result.get("complete_workflow_step_with_ref")
+            result = result.get("complete_workflow_step")
         if not isinstance(result, str) or result not in {
             "running", "waiting", "completed", "failed", "unknown_outcome", "quarantined"
         }:
