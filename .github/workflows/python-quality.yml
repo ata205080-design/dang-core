@@ -52,7 +52,7 @@ jobs:
           pip install -e ".[dev]"
       - name: Verify removed automation-provider references
         run: |
-      if grep -RniIE --exclude=python-quality.yml --exclude=20261207071014_dang_drop_legacy_workflow_provider_column.sql --exclude-dir=docs --exclude-dir=.git --exclude-dir=.venv --exclude-dir=__pycache__ '(n8n|DANG_N8N|\bworkflow_id\b|\bp_workflow_id\b|\bworkflow_execution_id\b|N8nAdapter|n8n_observer)' apps worker tests scripts; then
+          if grep -RniIE --exclude=python-quality.yml --exclude=20261207071014_dang_drop_legacy_workflow_provider_column.sql --exclude-dir=docs --exclude-dir=.git --exclude-dir=.venv --exclude-dir=__pycache__ '(n8n|DANG_N8N|\bworkflow_id\b|\bp_workflow_id\b|\bworkflow_execution_id\b|N8nAdapter|n8n_observer)' apps worker tests scripts; then
             echo "Removed automation-provider references remain in the DANG source tree."
             exit 1
           fi
