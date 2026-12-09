@@ -74,7 +74,7 @@ begin
     v_failed := false;
     begin
         perform public.create_workflow_definition_version(
-            v_org, v_registry, 2, v_definition, repeat('c', 64), v_viewer
+            v_org, v_registry, 2, jsonb_set(v_definition, '{version}', '2'::jsonb), repeat('c', 64), v_viewer
         );
     exception when insufficient_privilege then
         v_failed := true;
