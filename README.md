@@ -17,9 +17,10 @@ AgentCore is also configured, it composes the typed executor adapters over that 
 instance. This flag alone does not start a scheduler or execute nodes. The separate
 `DANG_WORKFLOW_SCHEDULER_ENABLED=false` gate controls the durable wait-deadline poller;
 when explicitly enabled alongside the engine, it releases due wait nodes through the
-transactional Supabase RPC. It does not execute workflow nodes. The separately gated
-workflow worker, retry/lease recovery, approval and operation reconciliation, and
-end-to-end recovery tests remain required before workflow execution is available.
+transactional Supabase RPC. It does not execute workflow nodes. The bounded lease-recovery RPC is implemented and tested: deterministic pure nodes may retry
+within a fixed attempt budget, while expired agent/tool nodes are quarantined as unknown outcomes
+and never replayed. The separately gated workflow worker, approval/operation reconciliation,
+and end-to-end recovery execution remain required before workflow execution is available.
 
 ## Coordinated worker service
 
