@@ -197,6 +197,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/organization_membership_audit.sql
       - name: Apply durable workflow persistence and fenced execution RPCs
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261209110000_dang_workflow_engine_persistence.sql
+      - name: Apply durable workflow trigger and output reference migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261209120000_dang_workflow_context_references.sql
       - name: Test workflow tenant isolation, idempotency, lease fencing, cancellation, and audit
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/workflow_engine_persistence.sql
       - name: Report canonical baseline migration source status
