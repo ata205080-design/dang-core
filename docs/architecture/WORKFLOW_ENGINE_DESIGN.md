@@ -12,14 +12,14 @@ Implemented and covered by tests:
 - Server-only RPCs for immutable definition admission, tenant/actor/version-bound idempotent run admission, dependency-aware step claim, fenced completion, and cooperative cancellation.
 - Supabase RPC repository adapter and a coordinator for definition publication, trusted trigger admission, lease claim, completion, and cancellation.
 - Typed node adapters for condition, transform, wait result, terminal, `agent.run`, and `tool.execute`; agent/tool nodes reuse the existing AgentCore and its Harness, approval, ToolDispatcher, and Operations Ledger boundaries.
-- Shared FastAPI runtime composition reuses the existing Supabase client, AgentCore, and identity provider. `DANG_WORKFLOW_ENGINE_ENABLED` defaults to false; no worker or scheduler starts from this gate.
+- Shared FastAPI runtime composition reuses the existing Supabase client, AgentCore, and identity provider. The manual/trusted-event trigger service is composed over the same coordinator and exposed in `RuntimeDependencies`; `DANG_WORKFLOW_ENGINE_ENABLED` defaults to false.
 - Privileged `agent.run` and `tool.execute` nodes re-resolve active tenant membership immediately before execution; the current membership role replaces the stale role captured when the workflow was admitted. Revoked membership and identity-provider outages fail closed.
 - Transactional workflow lifecycle audit writes through the existing append-only audit table.
 - Typed `wait` nodes persist timezone-aware `resume_at` deadlines; a bounded service-role RPC releases due waits exactly once as completed steps, marks the run runnable, and records the completion audit in the same transaction. The release RPC is exposed through the repository/coordinator but is not yet polled by an enabled worker.
 - Unit and disposable PostgreSQL tests cover tenant isolation, idempotency, trigger-context requirements, dependency gating, lease fencing, output references, completion, cancellation, audit, safe node mappings, and boundary reuse.
 
 Not implemented or enabled yet:
-- Public/API trigger routes and trusted internal event subscriptions.
+- Public/API trigger routes and trusted internal event subscriptions. The trigger service itself is implemented and composed; HTTP route contracts remain gated on durable input-context persistence.
 - Workflow worker polling, scheduler, operation/approval reconciliation, durable wait release, bounded retry scheduling, and expired-lease recovery.
 - The durable wait deadline and transactional due-release transition are implemented. `workflows/scheduler.py` now provides a separate opt-in APScheduler poller, wired into the shared FastAPI lifespan and runtime; `DANG_WORKFLOW_SCHEDULER_ENABLED=false` by default. It releases due waits only and does not execute downstream workflow nodes. The standalone workflow execution worker and production activation remain unimplemented/disabled.
 - Expired running steps fail closed and require a reconciliation path; side-effect nodes are never blindly replayed.
@@ -160,7 +160,7 @@ CI must run the new migrations and SQL tests in the disposable PostgreSQL test j
 6. Add typed executor adapters and test boundary reuse. **Implemented.**
 7. Compose into shared runtime behind `DANG_WORKFLOW_ENGINE_ENABLED=false`. **Implemented; gate remains off by default.**
 8. Add opt-in worker polling only after durable wait/retry, operation/approval reconciliation, and expired-lease recovery are implemented and tested.
-9. Add trigger routes, update `map.plan`, README/runbook, and PR evidence; keep PR Draft until gates pass.
+9. Compose trusted trigger service into shared runtime; add trigger routes only after durable input-context storage and authorization contracts are complete. Update `map.plan`, README/runbook, and PR evidence; keep PR Draft until gates pass.
 
 ## 10. Explicit non-goals
 
