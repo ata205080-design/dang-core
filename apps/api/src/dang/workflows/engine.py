@@ -1,0 +1,189 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from typing import Any, Literal
+from uuid import UUID
+
+from dang.workflows.definitions import (
+    WorkflowDefinition,
+    WorkflowDefinitionError,
+    validate_workflow_definition,
+)
+from dang.workflows.persistence import SupabaseWorkflowRepository, WorkflowStepLease
+
+
+TriggerKind = Literal["manual", "event"]
+_STEP_COMPLETION_STATES = frozenset(
+    {"completed", "failed", "waiting", "unknown_outcome", "quarantined"}
+)
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+class WorkflowAdmissionError(ValueError):
+    """Raised when a workflow request fails trusted admission validation."""
+
+
+class WorkflowEngine:
+    """Coordinates definition validation and durable workflow state admission.
+
+    Node execution, public triggers, scheduling, and runtime composition are deliberately
+    separate phases. This class never executes Python, calls providers, or dispatches tools.
+    """
+
+    def __init__(self, repository: SupabaseWorkflowRepository) -> None:
+        self._repository = repository
+
+    async def publish_definition(
+        self,
+        *,
+        organization_id: UUID,
+        workflow_registry_id: UUID,
+        expected_workflow_key: str,
+        version: int,
+        actor_user_id: UUID,
+        payload: dict[str, Any],
+    ) -> tuple[UUID, WorkflowDefinition]:
+        definition = validate_workflow_definition(payload)
+        if definition.workflow_key != expected_workflow_key:
+            raise WorkflowAdmissionError("WORKFLOW_REGISTRY_KEY_MISMATCH")
+        if version < 1:
+            raise WorkflowAdmissionError("WORKFLOW_VERSION_INVALID")
+        definition_id = await self._repository.create_definition_version(
+            organization_id=organization_id,
+            workflow_registry_id=workflow_registry_id,
+            version=version,
+            definition=definition.model_dump(mode="json"),
+            definition_digest=definition.definition_digest(),
+            actor_user_id=actor_user_id,
+        )
+        return definition_id, definition
+
+    async def start_run(
+        self,
+        *,
+        organization_id: UUID,
+        workflow_registry_id: UUID,
+        definition_version_id: UUID,
+        trigger_kind: TriggerKind,
+        trigger_ref: str | None,
+        actor_user_id: UUID | None,
+        idempotency_key: str,
+        trigger_context_digest: str | None = None,
+    ) -> UUID:
+        if trigger_kind not in {"manual", "event"}:
+            raise WorkflowAdmissionError("WORKFLOW_TRIGGER_UNSUPPORTED")
+        if trigger_kind == "manual" and actor_user_id is None:
+            raise WorkflowAdmissionError("WORKFLOW_ACTOR_REQUIRED")
+        if not isinstance(idempotency_key, str) or not idempotency_key.strip():
+            raise WorkflowAdmissionError("WORKFLOW_IDEMPOTENCY_KEY_REQUIRED")
+        if len(idempotency_key) > 512:
+            raise WorkflowAdmissionError("WORKFLOW_IDEMPOTENCY_KEY_TOO_LONG")
+        if trigger_ref is not None and (
+            len(trigger_ref) > 160
+            or not re.fullmatch(r"[A-Za-z0-9._:/@+-]{1,160}", trigger_ref)
+        ):
+            raise WorkflowAdmissionError("WORKFLOW_TRIGGER_REF_INVALID")
+        if trigger_context_digest is not None and not _SHA256.fullmatch(
+            trigger_context_digest
+        ):
+            raise WorkflowAdmissionError("WORKFLOW_TRIGGER_DIGEST_INVALID")
+
+        idempotency_hash = hashlib.sha256(idempotency_key.encode("utf-8")).hexdigest()
+        fingerprint_input = {
+            "organization_id": str(organization_id),
+            "workflow_registry_id": str(workflow_registry_id),
+            "definition_version_id": str(definition_version_id),
+            "trigger_kind": trigger_kind,
+            "trigger_ref": trigger_ref,
+            "actor_user_id": str(actor_user_id) if actor_user_id else None,
+            "trigger_context_digest": trigger_context_digest,
+        }
+        fingerprint = hashlib.sha256(
+            json.dumps(
+                fingerprint_input,
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=True,
+            ).encode("utf-8")
+        ).hexdigest()
+        return await self._repository.create_run(
+            organization_id=organization_id,
+            workflow_registry_id=workflow_registry_id,
+            definition_version_id=definition_version_id,
+            trigger_kind=trigger_kind,
+            trigger_ref=trigger_ref,
+            actor_user_id=actor_user_id,
+            idempotency_key_hash=idempotency_hash,
+            trigger_fingerprint=fingerprint,
+        )
+
+    async def claim_step(
+        self,
+        *,
+        organization_id: UUID,
+        workflow_run_id: UUID,
+        node_id: str,
+        lease_token: UUID,
+        lease_seconds: int = 60,
+    ) -> WorkflowStepLease:
+        if not node_id or len(node_id) > 48:
+            raise WorkflowAdmissionError("WORKFLOW_NODE_ID_INVALID")
+        if not 5 <= lease_seconds <= 300:
+            raise WorkflowAdmissionError("WORKFLOW_LEASE_DURATION_INVALID")
+        return await self._repository.claim_step(
+            organization_id=organization_id,
+            workflow_run_id=workflow_run_id,
+            node_id=node_id,
+            lease_token=lease_token,
+            lease_seconds=lease_seconds,
+        )
+
+    async def complete_step(
+        self,
+        *,
+        organization_id: UUID,
+        workflow_run_id: UUID,
+        node_id: str,
+        lease_token: UUID,
+        lease_generation: int,
+        status: str,
+        output_digest: str | None = None,
+        error_code: str | None = None,
+    ) -> str:
+        if status not in _STEP_COMPLETION_STATES:
+            raise WorkflowAdmissionError("WORKFLOW_STEP_RESULT_INVALID")
+        if lease_generation < 1:
+            raise WorkflowAdmissionError("WORKFLOW_LEASE_GENERATION_INVALID")
+        if output_digest is not None and not _SHA256.fullmatch(output_digest):
+            raise WorkflowAdmissionError("WORKFLOW_OUTPUT_DIGEST_INVALID")
+        if status in {"failed", "unknown_outcome", "quarantined"}:
+            if error_code is None or not re.fullmatch(r"[A-Z0-9_]{1,96}", error_code):
+                raise WorkflowAdmissionError("WORKFLOW_ERROR_CODE_REQUIRED")
+        return await self._repository.complete_step(
+            organization_id=organization_id,
+            workflow_run_id=workflow_run_id,
+            node_id=node_id,
+            lease_token=lease_token,
+            lease_generation=lease_generation,
+            status=status,
+            output_digest=output_digest,
+            error_code=error_code,
+        )
+
+    async def cancel_run(
+        self,
+        *,
+        organization_id: UUID,
+        workflow_run_id: UUID,
+        actor_user_id: UUID,
+    ) -> bool:
+        return await self._repository.cancel_run(
+            organization_id=organization_id,
+            workflow_run_id=workflow_run_id,
+            actor_user_id=actor_user_id,
+        )
+
+
+__all__ = ["WorkflowAdmissionError", "WorkflowEngine", "TriggerKind"]
