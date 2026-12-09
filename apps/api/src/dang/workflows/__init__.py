@@ -36,7 +36,7 @@ __all__ = [
     "WorkflowNodeResult",
     "WorkflowNode",
     "WorkflowPersistenceError",
-    "WorkflowStepLease",
+    "WorkflowStepLease",\n    "WorkflowRecoveryReport",
     "InternalWorkflowEvent",
     "TrustedWorkflowPrincipal",
     "WorkflowTriggerService",
