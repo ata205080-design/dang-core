@@ -1,0 +1,145 @@
+# DANG Workflow Engine — Architecture Contract
+
+Status: DESIGN ONLY (not implemented or enabled)
+Scope: `apps/api/src/dang/workflows/` in `map.plan`
+Target branch: `feat/dang-durable-runtime-wiring`
+
+## 1. Purpose and boundaries
+
+The workflow engine coordinates tenant-owned, versioned business processes. It is not a second agent loop, tool dispatcher, operation ledger, or outbox.
+
+Existing components remain authoritative:
+
+- **Agent Harness** owns agent request execution, checkpoints, tool-intent journaling, run leases, resume validation, and recovery.
+- **ToolDispatcher / approval policy** owns tool authorization, provider routing, approval enforcement, idempotency, and tool-level audit.
+- **Operations Ledger / Outbox** owns accepted external side effects, operation leases, retry/dead-letter behavior, and ambiguous-outcome quarantine.
+- **Workflow Engine** owns workflow definition validation/versioning, workflow-run coordination, trigger admission, dependency scheduling, and workflow-level state.
+
+A workflow step that invokes an agent must call the existing AgentCore/Harness boundary. A step that causes an external side effect must use the existing typed tool/approval/operation path. Workflow code must never call providers directly, execute arbitrary Python, accept raw SQL, or bypass approvals.
+
+## 2. Definition contract
+
+A workflow definition is a bounded, JSON-compatible declarative DAG. It contains:
+
+- stable tenant-scoped workflow key;
+- immutable positive definition version;
+- display metadata and enabled state;
+- explicit trigger declarations (manual and event initially; scheduled only after a separately gated scheduler exists);
+- a finite list of typed nodes with stable node IDs;
+- explicit dependency edges;
+- typed input/output schemas and bounded configuration;
+- risk classification and required tenant roles.
+
+Initial allowlisted node kinds should be deliberately small:
+
+1. `condition` — deterministic comparison over validated prior outputs;
+2. `transform` — deterministic, bounded field mapping (no code evaluation);
+3. `agent.run` — invoke the existing AgentCore/Harness contract;
+4. `tool.execute` — invoke an existing registered tool through authorization/approval/operation boundaries;
+5. `wait` — durable delay only; no in-process sleep;
+6. `terminal` — explicit success/failure outcome.
+
+Do not add arbitrary HTTP, shell, Python, SQL, MCP, or provider-specific nodes. External integration access must remain a registered tool with its existing policy and egress controls.
+
+Validation must reject duplicate/invalid node IDs, unknown node kinds, missing dependencies, cycles, unreachable nodes, invalid references, oversized definitions, excessive node/edge counts, unsupported schema versions, and undeclared outputs. Execution order must be deterministic.
+
+## 3. Persistence model (additive migration)
+
+Do not repurpose `workflow_registry.config` as execution state. Preserve the existing registry table and its tenant/key uniqueness.
+
+Introduce separate tenant-scoped persistence, after checking every existing migration, RLS policy, grant, and SQL test:
+
+- `workflow_definition_versions`: immutable validated definition JSON, version, digest, creator, and timestamps; unique by organization/workflow/version.
+- `workflow_runs`: tenant, workflow/version, trigger kind/reference, actor, idempotency digest, status, bounded input digest, timestamps, and terminal error code; unique tenant-scoped idempotency key.
+- `workflow_step_runs`: run/node identity, status, attempt, bounded output digest/reference, error code, and timestamps; unique by run/node.
+- `workflow_run_events` (only if the existing audit/event model cannot represent workflow lifecycle safely): append-only, metadata-only lifecycle events.
+
+All tenant-owned rows must have organization-scoped foreign keys and composite uniqueness/FKs where needed to prevent cross-tenant references. Enable and FORCE RLS where consistent with the repository's existing security contract; define explicit policies and grants, default deny. Workers use the existing trusted server-side persistence boundary, never a browser/service-role credential.
+
+Use SQL RPCs for atomic state transitions, idempotent admission, step claim/lease fencing, completion, cancellation, and retry scheduling. Each RPC must validate tenant scope and expected prior state. Required audit writes belong in the same SQL transaction as the state change.
+
+## 4. Runtime composition
+
+The workflow engine is a coordinator, not a second execution runtime:
+
+- definition repository loads immutable, tenant-scoped versions;
+- validator produces a canonical validated representation and digest;
+- run coordinator admits/replays runs idempotently;
+- scheduler selects only dependency-ready steps;
+- executor maps each allowlisted node kind to an existing application boundary;
+- persistence adapter uses the workflow-specific RPC contract;
+- event/trigger adapter validates trusted tenant and actor identity before admission.
+
+Use the shared FastAPI runtime/dependency composition. Do not instantiate a second Supabase client, FastAPI app, AgentCore, ToolDispatcher, or operation worker. Keep the existing worker entrypoint as the single process entry; workflow polling is a separate opt-in task composed into its lifespan.
+
+## 5. Reliability contract
+
+- Persist intent/state before executing a node.
+- Use tenant-scoped idempotency keys for trigger and step admission.
+- Use database leases with token + monotonically increasing generation (fencing); local locks are insufficient.
+- A lease loss must stop further state writes and must not cause blind replay of a side effect.
+- Retry only explicitly retryable, known pre-effect failures with bounded exponential backoff and jitter.
+- Ambiguous side-effect outcomes become quarantined/manual-review states and are never blindly retried.
+- A workflow retry must not override the operation ledger's own retry/unknown-outcome decision.
+- Cancellation is cooperative and durable; never cancel a destructive operation halfway through merely to stop a worker.
+- Enforce per-tenant concurrency, run duration, node count, payload size, retry count, and execution budget limits.
+
+## 6. Authorization, audit, and data handling
+
+- Resolve organization and actor from trusted authenticated context; never accept them from workflow JSON as authority.
+- Check membership, role, workflow enabled state, node policy, and current tool permissions at execution time.
+- Revalidate permissions before each privileged node; definition-time authorization is not sufficient.
+- High/critical workflows require the existing approval path for risky actions.
+- Audit definition create/update/enable/disable, run admitted/replayed/started/completed/failed/cancelled, step denied/failed, approval transitions, and manual recovery.
+- Audit metadata is allowlisted and bounded. Do not store prompts, secrets, credentials, raw tool arguments/results, or full business payloads in audit.
+- Credential references remain opaque references resolved only by existing secret/provider adapters.
+
+## 7. Trigger and scheduler rollout
+
+Initial release: manual trigger and trusted internal event trigger only.
+
+Scheduled triggers remain disabled until:
+- a durable due-time claim RPC and scheduler lease/fencing exist;
+- tenant quotas and timezone/DST semantics are tested;
+- missed-run and overlap policies are explicit;
+- scheduler activation has its own environment gate, default false;
+- operational monitoring and recovery runbooks exist.
+
+No public webhook or arbitrary external trigger is included in the first implementation.
+
+## 8. Required tests and release gates
+
+Unit:
+- definition schema bounds, deterministic canonical digest, graph validation, cycle detection, and deterministic topological ordering;
+- node allowlist and rejection of executable/raw-code fields;
+- tenant/actor identity cannot be overridden by definition or event payload;
+- executor adapters call only existing AgentCore/tool/operation boundaries.
+
+Disposable PostgreSQL integration/security:
+- cross-tenant definition/run/step reference rejection;
+- RLS default-deny and grants;
+- idempotent trigger/run replay;
+- atomic step claim and stale lease-generation rejection;
+- crash after persisted intent does not duplicate side effects;
+- approval-required node cannot execute without approval;
+- operation UNKNOWN_OUTCOME is never re-dispatched;
+- audit failure rolls back required state transition;
+- cancellation, retry bounds, dead-letter/quarantine, and recovery behavior.
+
+CI must run the new migrations and SQL tests in the disposable PostgreSQL test job, not baseline replay. Run Ruff, unit tests, SQL integration tests, and existing full regression suite. No live Supabase migration is part of this phase.
+
+## 9. Implementation sequence
+
+1. Re-audit all migrations, RLS/grants, workflow registry usage, audit schema, approval path, and operation contracts on the target branch.
+2. Finalize SQL state machine and threat model before writing migrations.
+3. Add additive migration + SQL regression tests.
+4. Add pure definition models/validator and unit tests.
+5. Add persistence adapter/RPC contracts and integration tests.
+6. Add typed executor adapters and test boundary reuse.
+7. Compose into shared runtime behind `DANG_WORKFLOW_ENGINE_ENABLED=false`.
+8. Add opt-in worker polling only after all persistence and recovery tests pass.
+9. Update `map.plan`, README/runbook, and PR evidence; keep PR Draft until gates pass.
+
+## 10. Explicit non-goals
+
+No n8n/Node-RED dependency, arbitrary code execution, duplicate agent harness, duplicate outbox, live migration, deployment, secret change, worker activation, or merge is authorized by this design.
