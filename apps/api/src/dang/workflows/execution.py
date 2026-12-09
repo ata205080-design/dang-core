@@ -16,7 +16,7 @@ WorkflowStepResultStatus = Literal[
     "completed", "failed", "waiting", "unknown_outcome", "quarantined"
 ]
 _MISSING = object()
-_OUTPUT_REF = re.compile(r"^[A-Za-z0-9._:/-]{1,512}$")
+_OUTPUT_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,511}$")
 _ERROR_CODE = re.compile(r"^[A-Z0-9_]{1,96}$")
 
 
@@ -169,11 +169,8 @@ class WorkflowNodeExecutor:
         if node.kind == "transform":
             return self._transform(node, context)
         if node.kind == "wait":
-            delay = node.config["delay_seconds"]
-            return _result(
-                "waiting",
-                output={"resume_after_seconds": delay},
-                resume_at=datetime.now(UTC) + timedelta(seconds=delay),
+            raise WorkflowNodeExecutionError(
+                "WORKFLOW_WAIT_SCHEDULER_NOT_CONFIGURED"
             )
         if node.kind == "terminal":
             if node.config["outcome"] == "success":
@@ -201,9 +198,9 @@ class WorkflowNodeExecutor:
         else:
             right = _resolve_value(node.config["right"], context)
             if operator == "eq":
-                matched = left == right
+                matched = type(left) is type(right) and left == right
             elif operator == "ne":
-                matched = left != right
+                matched = type(left) is not type(right) or left != right
             elif operator == "contains":
                 if not isinstance(left, (str, list, dict)):
                     raise WorkflowNodeExecutionError("WORKFLOW_CONDITION_TYPE_INVALID")
@@ -226,7 +223,10 @@ class WorkflowNodeExecutor:
                     matched = left <= right
             else:
                 raise WorkflowNodeExecutionError("WORKFLOW_CONDITION_OPERATOR_INVALID")
-        return _result("completed", output={"matched": matched})
+        return _result(
+            "completed",
+            output={"matched": matched, "not_matched": not matched},
+        )
 
     def _transform(
         self,
@@ -244,6 +244,8 @@ class WorkflowNodeExecutor:
     ) -> WorkflowNodeResult:
         if self._agent_core is None:
             raise WorkflowNodeExecutionError("WORKFLOW_AGENT_CORE_UNAVAILABLE")
+        if not getattr(self._agent_core, "durable_harness_configured", False):
+            raise WorkflowNodeExecutionError("WORKFLOW_AGENT_HARNESS_NOT_DURABLE")
         if node.config["agent_key"] != self._default_agent_key:
             raise WorkflowNodeExecutionError("WORKFLOW_AGENT_KEY_NOT_REGISTERED")
         trusted_context = context.trusted_tool_context()
@@ -270,10 +272,10 @@ class WorkflowNodeExecutor:
             access_token=context.access_token,
         )
         status = getattr(result.status, "value", result.status)
-        run_id = (
-            getattr(getattr(result, "harness_snapshot", None), "run_id", None)
-            or context.request_id
-        )
+        harness_snapshot = getattr(result, "harness_snapshot", None)
+        run_id = getattr(harness_snapshot, "run_id", None)
+        if not isinstance(run_id, UUID) or run_id.int == 0:
+            raise WorkflowNodeExecutionError("WORKFLOW_AGENT_RUN_NOT_DURABLE")
         output = {
             "status": str(status),
             "response": result.response or "",
