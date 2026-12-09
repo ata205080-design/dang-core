@@ -57,6 +57,20 @@ def _validate_reference_syntax(value: Any) -> None:
             _validate_reference_syntax(child)
 
 
+def _step_reference_ids(value: Any):
+    if isinstance(value, dict):
+        if "$ref" in value and set(value) == {"$ref"}:
+            reference = value["$ref"]
+            if isinstance(reference, str) and reference.startswith("steps."):
+                yield reference.split(".", 2)[1]
+            return
+        for child in value.values():
+            yield from _step_reference_ids(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from _step_reference_ids(child)
+
+
 class WorkflowDefinitionError(ValueError):
     """Raised when a workflow definition is invalid or unsafe."""
 
@@ -211,7 +225,7 @@ class WorkflowDefinition(BaseModel):
     schema_version: Literal[1] = 1
     workflow_key: str = Field(min_length=2, max_length=96)
     display_name: str = Field(min_length=1, max_length=120)
-    version: int = Field(default=1, ge=1, le=2_147_483_647)
+    version: int = Field(default=1, ge=1, le=2_147_483_647, strict=True)
     trigger: WorkflowTriggerKind
     risk_level: WorkflowRiskLevel = "low"
     required_roles: tuple[Literal["owner", "admin", "manager", "operator"], ...] = Field(
@@ -287,6 +301,24 @@ class WorkflowDefinition(BaseModel):
             raise ValueError("Workflow graph contains a cycle or unreachable component")
         if not terminal_ids.intersection(visited):
             raise ValueError("Workflow terminal node is unreachable")
+        if any(
+            not outgoing[node_id] and nodes[node_id].kind != "terminal"
+            for node_id in nodes
+        ):
+            raise ValueError("Every workflow branch must end at a terminal node")
+
+        ancestors: dict[str, set[str]] = {}
+        for node_id in visited:
+            ancestor_ids: set[str] = set()
+            for dependency in nodes[node_id].depends_on:
+                ancestor_ids.add(dependency)
+                ancestor_ids.update(ancestors[dependency])
+            ancestors[node_id] = ancestor_ids
+            for reference_id in _step_reference_ids(nodes[node_id].config):
+                if reference_id not in ancestor_ids:
+                    raise ValueError(
+                        "Workflow step references must target a dependency ancestor"
+                    )
         return self
 
     def topological_order(self) -> tuple[str, ...]:
