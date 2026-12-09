@@ -76,9 +76,9 @@ class WorkflowEngine:
         if trigger_kind == "manual" and actor_user_id is None:
             raise WorkflowAdmissionError("WORKFLOW_ACTOR_REQUIRED")
         if not isinstance(idempotency_key, str) or not idempotency_key.strip():
-            raise WorkflowAdmissionError("WORKFLOW_IDEMPOTENCY_KEY_REQUIRED")
+            raise WorkflowAdmissionError("DAG_IDEMPOTENCY_KEY_REQUIRED")
         if len(idempotency_key) > 512:
-            raise WorkflowAdmissionError("WORKFLOW_IDEMPOTENCY_KEY_TOO_LONG")
+            raise WorkflowAdmissionError("DAG_IDEMPOTENCY_KEY_TOO_LONG")
         if trigger_ref is not None and (
             len(trigger_ref) > 160
             or not re.fullmatch(r"[A-Za-z0-9._:/@+-]{1,160}", trigger_ref)
