@@ -295,6 +295,32 @@ class SupabaseRestClient:
             response.raise_for_status()
         return response.json()
 
+    async def upload_private_workflow_context(
+        self,
+        *,
+        object_path: str,
+        content: bytes,
+    ) -> Any:
+        """Upload bounded JSON context with the trusted server credential only."""
+        if not isinstance(content, bytes) or not content or len(content) > 1024 * 1024:
+            raise ValueError("Workflow context must be between 1 byte and 1 MiB")
+        url = self._storage_url(
+            self._base_url, "dang-workflow-context", object_path
+        )
+        headers = {
+            **self._headers,
+            "Content-Type": "application/json",
+            "x-upsert": "false",
+        }
+        async with httpx.AsyncClient(
+            timeout=self._storage_timeout,
+            transport=self._transport,
+            follow_redirects=False,
+        ) as client:
+            response = await client.post(url, content=content, headers=headers)
+            response.raise_for_status()
+        return response.json()
+
     async def download_storage_object(
         self,
         *,
