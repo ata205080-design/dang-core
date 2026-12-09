@@ -38,3 +38,31 @@ Firebase/Supabase user (200 with `firebase_link_verified=true`), different pair
 provider (503). Verify the existing app signs out/clears the session and sees
 only its own organization. Repeat on a physical phone for text and all enabled
 voice modes before issuing a final APK.
+
+## Android in-app pilot entry
+Use a debug build of the existing DANG Android app. The Gemini control on the
+Assistant opens the pilot only when:
+- All four build settings are supplied: `DANG_PILOT_API_ORIGIN` (the linked
+  HTTPS FastAPI origin, not the public demo), `DANG_PILOT_SUPABASE_PUBLISHABLE_KEY`,
+  `DANG_PILOT_FIREBASE_PROJECT_ID`, and `DANG_PILOT_ORGANIZATION_ID`.
+- The Firebase SDK is initialized to that isolated Firebase project, and the
+  selected Firebase workspace is the assigned UUID-backed staging organization.
+- Supabase sign-in succeeds against the dedicated staging project and the
+  mobile session endpoint verifies that the Supabase and Firebase users match.
+
+Use only non-production test users. The app never embeds passwords, Firebase
+Admin credentials, Gemini keys, or a Supabase service credential. The pilot
+keeps access tokens in memory, rechecks pairing before protected operations,
+and clears the session and stops audio on navigation/backgrounding. Release
+builds do not expose the pilot entry. Before shipping a final release, test
+pairing, two-user send/read, both voice models, and translation on a physical
+phone against the isolated server. The public demo Worker cannot perform those
+tests.
+
+### Staging identity resolver
+`deploy/staging/mobile_firebase_link_fixture.sql` adds a read-only server RPC
+on the dedicated staging database. Its private table has no client write
+or read grant. `verify_mobile_firebase_link_fixture.sql` rolls back all
+synthetic rows and checks role permissions, exact matching, and revocation.
+The route still separately verifies Firebase and active Supabase membership.
+Do not import this fixture schema into production.
