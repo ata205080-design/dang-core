@@ -37,6 +37,24 @@ _CONFIG_KEYS: dict[str, frozenset[str]] = {
 _CONDITION_OPERATORS = frozenset(
     {"eq", "ne", "gt", "gte", "lt", "lte", "contains", "exists"}
 )
+_REFERENCE_PATH = re.compile(
+    r"^(?:input|steps\\.[A-Za-z][A-Za-z0-9_-]{0,47})(?:\\.[A-Za-z0-9_-]{1,64})*$"
+)
+
+
+def _validate_reference_syntax(value: Any) -> None:
+    if isinstance(value, dict):
+        if "$ref" in value:
+            if set(value) != {"$ref"} or not isinstance(value["$ref"], str):
+                raise ValueError("Workflow references must use a single $ref string")
+            if not _REFERENCE_PATH.fullmatch(value["$ref"]):
+                raise ValueError("Workflow reference path is invalid")
+            return
+        for child in value.values():
+            _validate_reference_syntax(child)
+    elif isinstance(value, list):
+        for child in value:
+            _validate_reference_syntax(child)
 
 
 class WorkflowDefinitionError(ValueError):
@@ -104,6 +122,7 @@ class WorkflowNode(BaseModel):
     @classmethod
     def validate_config(cls, value: dict[str, Any]) -> dict[str, Any]:
         _validate_json_value(value)
+        _validate_reference_syntax(value)
         encoded = json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=True)
         if len(encoded.encode("utf-8")) > 8192:
             raise ValueError("Workflow node config exceeds 8 KiB")
@@ -138,6 +157,37 @@ class WorkflowNode(BaseModel):
             ref = self.config[ref_key]
             if not isinstance(ref, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", ref):
                 raise ValueError(f"{ref_key} must be a stable registered identifier")
+            input_mapping = self.config.get("input_mapping")
+            if not isinstance(input_mapping, dict) or not input_mapping:
+                raise ValueError(f"{self.kind} requires a bounded input_mapping object")
+            allowed_mapping_keys = (
+                {"message", "language", "data_classification", "conversation_context"}
+                if self.kind == "agent.run"
+                else {"arguments", "tool_version"}
+            )
+            if set(input_mapping) - allowed_mapping_keys:
+                raise ValueError(f"{self.kind} input_mapping contains unsupported keys")
+            required_mapping_keys = (
+                {"message"} if self.kind == "agent.run" else {"arguments", "tool_version"}
+            )
+            if required_mapping_keys - set(input_mapping):
+                raise ValueError(f"{self.kind} input_mapping is missing required keys")
+            if self.kind == "agent.run" and not (
+                isinstance(input_mapping["message"], str)
+                or (
+                    isinstance(input_mapping["message"], dict)
+                    and set(input_mapping["message"]) == {"$ref"}
+                )
+            ):
+                raise ValueError("agent.run message must be a string or a safe reference")
+            if self.kind == "tool.execute" and not isinstance(
+                input_mapping["tool_version"], (str, dict)
+            ):
+                raise ValueError("tool.execute tool_version must be a string or safe reference")
+            if self.kind == "tool.execute" and not isinstance(
+                input_mapping["arguments"], (dict,)
+            ):
+                raise ValueError("tool.execute arguments must be an object or reference")
         elif self.kind == "transform":
             mapping = self.config["mapping"]
             if not isinstance(mapping, dict) or not mapping or len(mapping) > 32:
