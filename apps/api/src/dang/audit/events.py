@@ -29,10 +29,16 @@ ALLOWED_EVENT_TYPES = frozenset(
         "privacy.deletion.completed",
         "privacy.deletion.failed",
         "organization.permission.changed",
+        "workflow.definition.created",
+        "workflow.run.admitted",
+        "workflow.run.replayed",
     }
 )
 ALLOWED_TARGET_TYPES = frozenset(
-    {"agent_run", "tool", "approval", "subscription", "account", "user", "organization"}
+    {
+        "agent_run", "tool", "approval", "subscription", "account", "user",
+        "organization", "workflow", "workflow_run", "workflow_step",
+    }
 )
 ALLOWED_DETAIL_KEYS = frozenset(
     {
@@ -53,6 +59,11 @@ ALLOWED_DETAIL_KEYS = frozenset(
         "reason_code",
         "previous_role",
         "new_role",
+        "workflow_key",
+        "definition_version",
+        "trigger_kind",
+        "node_id",
+        "idempotency_key_hash",
     }
 )
 _SAFE_VALUE = re.compile(r"^[A-Za-z0-9._:/@+-]{1,160}$")
