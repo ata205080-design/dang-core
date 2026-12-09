@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Any
 from uuid import UUID
 
 from dang.workflows.engine import WorkflowEngine
@@ -70,6 +71,7 @@ class WorkflowTriggerService:
         request_id: UUID,
         idempotency_key: str,
         input_digest: str | None = None,
+        input_data: dict[str, Any] | None = None,
     ) -> UUID:
         if not isinstance(principal, TrustedWorkflowPrincipal):
             raise ValueError("manual triggers require a trusted principal")
@@ -92,6 +94,7 @@ class WorkflowTriggerService:
             actor_user_id=principal.actor_user_id,
             idempotency_key=idempotency_key,
             trigger_context_digest=input_digest,
+            **({"input_data": input_data} if input_data is not None else {}),
         )
 
     async def admit_internal_event(

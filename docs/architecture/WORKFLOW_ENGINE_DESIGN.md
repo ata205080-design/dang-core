@@ -116,6 +116,32 @@ Use the shared FastAPI runtime/dependency composition. Do not instantiate a seco
 - Audit metadata is allowlisted and bounded. Do not store prompts, secrets, credentials, raw tool arguments/results, or full business payloads in audit.
 - Credential references remain opaque references resolved only by existing secret/provider adapters.
 
+### Durable workflow context boundary
+
+- Only an explicitly composed trusted server runtime can supply the context
+  codec. Normal application startup does not inject it. Do not send customer
+  or staff payloads to this boundary until data classification, minimization,
+  retention/deletion policy and approved staging keys are in place.
+- Store only selected, bounded JSON objects; do not store credentials, access
+  tokens, raw provider/tool payloads, or unrelated conversation transcripts.
+- AES-256-GCM encrypts the data before any database call. Authenticated scope
+  binds an input to its tenant and idempotent admission key, and an output to
+  its tenant, workflow run, node and lease generation. A separate keyed
+  commitment stabilizes input identity across randomized encryption and
+  encryption-key rotations. Retain the old decryption keys securely only as
+  long as needed for rows in scope; commitment-key rotation requires a
+  separate versioned migration, not an in-place replacement.
+- Private tables and restricted server RPCs keep encrypted context out of the
+  browser, public schema tables and audit rows. Run admission and encrypted
+  input commit together. Fenced step completion, audit and encrypted output
+  commit together; a failed write rolls back the state change.
+- A digest-only historical run has no recoverable payload. Expired/ambiguous
+  effectful steps must still be quarantined and reconciled with approvals and
+  the Operations Ledger; possessing ciphertext never authorizes replay.
+- Gate before activation: verify deletion and backup retention, add worker-side
+  current membership/relevance enforcement, managed secret rotation and
+  independent staging crash/restart tests. No context routes or workers are enabled.
+
 ## 7. Trigger and scheduler rollout
 
 Initial release: manual trigger and trusted internal event trigger only.

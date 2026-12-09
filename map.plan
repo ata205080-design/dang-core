@@ -158,6 +158,7 @@ dang-core/
 │           │   ├── __init__.py
 │           │   ├── definitions.py
 │           │   ├── engine.py
+│           │   ├── context.py          # implemented: encrypted workflow input/output boundary
 │           │   ├── execution.py
 │           │   ├── persistence.py
 │           │   ├── runtime.py

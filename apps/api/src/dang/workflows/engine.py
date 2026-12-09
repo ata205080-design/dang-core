@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
+from dang.workflows.context import WorkflowContextCodec, WorkflowContextError
 from dang.workflows.definitions import (
     WorkflowDefinition,
     validate_workflow_definition,
@@ -41,8 +42,36 @@ class WorkflowEngine:
     separate phases. This class never executes Python, calls providers, or dispatches tools.
     """
 
-    def __init__(self, repository: SupabaseWorkflowRepository) -> None:
+    def __init__(
+        self, repository: SupabaseWorkflowRepository, *, context_codec: WorkflowContextCodec | None = None
+    ) -> None:
         self._repository = repository
+        self._context_codec = context_codec
+
+    def _require_context_codec(self) -> WorkflowContextCodec:
+        if self._context_codec is None:
+            raise WorkflowContextError("WORKFLOW_CONTEXT_DISABLED")
+        return self._context_codec
+
+    async def load_context(
+        self, *, organization_id: UUID, workflow_run_id: UUID, node_id: str | None = None
+    ) -> dict[str, Any]:
+        codec = self._require_context_codec()
+        record = await self._repository.load_context_record(
+            organization_id=organization_id, workflow_run_id=workflow_run_id, node_id=node_id
+        )
+        if node_id is None:
+            run_key = record.get("run_key")
+            if not isinstance(run_key, str) or not _SHA256.fullmatch(run_key):
+                raise WorkflowContextError("WORKFLOW_CONTEXT_UNAVAILABLE")
+            scope = ("input", str(organization_id), run_key)
+        else:
+            generation = record.get("generation")
+            if type(generation) is not int or generation < 1:
+                raise WorkflowContextError("WORKFLOW_CONTEXT_UNAVAILABLE")
+            scope = ("output", str(organization_id), str(workflow_run_id), node_id, str(generation))
+        return codec.open(record.get("envelope"), commitment=record.get("commitment"), scope=scope)
+
 
     async def publish_definition(
         self,
@@ -85,6 +114,7 @@ class WorkflowEngine:
         actor_user_id: UUID | None,
         idempotency_key: str,
         trigger_context_digest: str | None = None,
+        input_data: dict[str, Any] | None = None,
     ) -> UUID:
         _require_uuid(organization_id, "WORKFLOW_ORGANIZATION_ID_INVALID")
         _require_uuid(workflow_registry_id, "WORKFLOW_REGISTRY_ID_INVALID")
@@ -95,7 +125,7 @@ class WorkflowEngine:
             raise WorkflowAdmissionError("WORKFLOW_TRIGGER_UNSUPPORTED")
         if trigger_kind == "manual" and actor_user_id is None:
             raise WorkflowAdmissionError("WORKFLOW_ACTOR_REQUIRED")
-        if trigger_kind == "event" and trigger_context_digest is None:
+        if trigger_kind == "event" and trigger_context_digest is None and input_data is None:
             raise WorkflowAdmissionError("WORKFLOW_EVENT_CONTEXT_DIGEST_REQUIRED")
         if not isinstance(idempotency_key, str) or not idempotency_key.strip():
             raise WorkflowAdmissionError("WORKFLOW_IDEMPOTENCY_KEY_REQUIRED")
@@ -127,6 +157,13 @@ class WorkflowEngine:
                 ensure_ascii=True,
             ).encode("utf-8")
         ).hexdigest()
+        extra: dict[str, Any] = {}
+        if input_data is not None:
+            if trigger_context_digest is not None:
+                raise WorkflowContextError("WORKFLOW_CONTEXT_DIGEST_CONFLICT")
+            trigger_context_digest, extra["sealed_input"] = self._require_context_codec().seal(
+                input_data, scope=("input", str(organization_id), idempotency_hash)
+            )
         fingerprint_input = {
             "organization_id": str(organization_id),
             "workflow_registry_id": str(workflow_registry_id),
@@ -154,6 +191,7 @@ class WorkflowEngine:
             idempotency_key_hash=idempotency_hash,
             trigger_fingerprint=fingerprint,
             trigger_context_digest=trigger_context_digest,
+            **extra,
         )
 
     async def claim_step(
@@ -198,6 +236,7 @@ class WorkflowEngine:
         output_ref: str | None = None,
         error_code: str | None = None,
         resume_at: datetime | None = None,
+        output_data: dict[str, Any] | None = None,
     ) -> str:
         _require_uuid(organization_id, "WORKFLOW_ORGANIZATION_ID_INVALID")
         _require_uuid(workflow_run_id, "WORKFLOW_RUN_ID_INVALID")
@@ -232,6 +271,12 @@ class WorkflowEngine:
             or not re.fullmatch(r"[A-Z0-9_]{1,96}", error_code)
         ):
             raise WorkflowAdmissionError("WORKFLOW_ERROR_CODE_INVALID")
+        extra: dict[str, Any] = {}
+        if output_data is not None:
+            if status != "completed" or output_digest is not None:
+                raise WorkflowContextError("WORKFLOW_CONTEXT_OUTPUT_STATE_INVALID")
+            scope = ("output", str(organization_id), str(workflow_run_id), node_id, str(lease_generation))
+            output_digest, extra["sealed_output"] = self._require_context_codec().seal(output_data, scope=scope)
         return await self._repository.complete_step(
             organization_id=organization_id,
             workflow_run_id=workflow_run_id,
@@ -243,6 +288,7 @@ class WorkflowEngine:
             output_ref=output_ref,
             error_code=error_code,
             resume_at=resume_at,
+            **extra,
         )
 
     async def release_due_waits(self, *, limit: int = 100) -> int:

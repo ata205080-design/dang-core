@@ -124,6 +124,7 @@ class SupabaseWorkflowRepository:
         idempotency_key_hash: str,
         trigger_fingerprint: str,
         trigger_context_digest: str | None = None,
+        sealed_input: str | None = None,
     ) -> UUID:
         _require_uuid(organization_id, "organization_id")
         _require_uuid(workflow_registry_id, "workflow_registry_id")
@@ -150,21 +151,39 @@ class SupabaseWorkflowRepository:
             or not _DIGEST.fullmatch(trigger_context_digest)
         ):
             raise ValueError("trigger_context_digest must be a SHA-256 digest")
-        result = await self._client.rpc(
-            "create_workflow_run",
-            {
-                "p_organization_id": str(organization_id),
-                "p_workflow_registry_id": str(workflow_registry_id),
-                "p_definition_version_id": str(definition_version_id),
-                "p_trigger_kind": trigger_kind,
-                "p_trigger_ref": trigger_ref,
-                "p_actor_user_id": str(actor_user_id) if actor_user_id else None,
-                "p_idempotency_key_hash": idempotency_key_hash,
-                "p_trigger_fingerprint": trigger_fingerprint,
-                "p_trigger_context_digest": trigger_context_digest,
-            },
-        )
-        return _scalar_uuid(result, function_name="create_workflow_run")
+        rpc = "create_workflow_run"
+        payload = {
+            "p_organization_id": str(organization_id),
+            "p_workflow_registry_id": str(workflow_registry_id),
+            "p_definition_version_id": str(definition_version_id),
+            "p_trigger_kind": trigger_kind,
+            "p_trigger_ref": trigger_ref,
+            "p_actor_user_id": str(actor_user_id) if actor_user_id else None,
+            "p_idempotency_key_hash": idempotency_key_hash,
+            "p_trigger_fingerprint": trigger_fingerprint,
+            "p_trigger_context_digest": trigger_context_digest,
+        }
+        if sealed_input is not None:
+            rpc = "create_workflow_run_with_context"
+            payload["p_input_envelope"] = sealed_input
+        return _scalar_uuid(await self._client.rpc(rpc, payload), function_name=rpc)
+
+    async def load_context_record(
+        self, *, organization_id: UUID, workflow_run_id: UUID, node_id: str | None
+    ) -> dict[str, Any]:
+        _require_uuid(organization_id, "organization_id")
+        _require_uuid(workflow_run_id, "workflow_run_id")
+        if node_id is not None and not _NODE_ID.fullmatch(node_id):
+            raise ValueError("node_id is invalid")
+        rpc = "read_workflow_context"
+        value = await self._client.rpc(rpc, {
+            "p_organization_id": str(organization_id),
+            "p_workflow_run_id": str(workflow_run_id),
+            "p_node_id": node_id,
+        })
+        if not isinstance(value, dict):
+            raise WorkflowPersistenceError("WORKFLOW_CONTEXT_UNAVAILABLE")
+        return value
 
     async def claim_step(
         self,
@@ -226,6 +245,7 @@ class SupabaseWorkflowRepository:
         output_ref: str | None = None,
         error_code: str | None = None,
         resume_at: datetime | None = None,
+        sealed_output: str | None = None,
     ) -> str:
         _require_uuid(organization_id, "organization_id")
         _require_uuid(workflow_run_id, "workflow_run_id")
@@ -259,23 +279,25 @@ class SupabaseWorkflowRepository:
             not isinstance(error_code, str) or not _ERROR_CODE.fullmatch(error_code)
         ):
             raise ValueError("error_code is invalid")
-        result = await self._client.rpc(
-            "complete_workflow_step",
-            {
-                "p_organization_id": str(organization_id),
-                "p_workflow_run_id": str(workflow_run_id),
-                "p_node_id": node_id,
-                "p_lease_token": str(lease_token),
-                "p_lease_generation": lease_generation,
-                "p_status": status,
-                "p_output_digest": output_digest,
-                "p_output_ref": output_ref,
-                "p_error_code": error_code,
-                "p_resume_at": resume_at.isoformat() if resume_at is not None else None,
-            },
-        )
+        rpc = "complete_workflow_step"
+        payload = {
+            "p_organization_id": str(organization_id),
+            "p_workflow_run_id": str(workflow_run_id),
+            "p_node_id": node_id,
+            "p_lease_token": str(lease_token),
+            "p_lease_generation": lease_generation,
+            "p_status": status,
+            "p_output_digest": output_digest,
+            "p_output_ref": output_ref,
+            "p_error_code": error_code,
+            "p_resume_at": resume_at.isoformat() if resume_at is not None else None,
+        }
+        if sealed_output is not None:
+            rpc = "complete_workflow_step_with_context"
+            payload["p_output_envelope"] = sealed_output
+        result = await self._client.rpc(rpc, payload)
         if isinstance(result, dict):
-            result = result.get("complete_workflow_step")
+            result = result.get(rpc)
         if not isinstance(result, str) or result not in {
             "running", "waiting", "completed", "failed", "unknown_outcome", "quarantined"
         }:

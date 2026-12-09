@@ -1,12 +1,15 @@
+from dang.workflows.context import WorkflowContextCodec
 from dang.workflows.engine import WorkflowEngine
 from dang.workflows.persistence import SupabaseWorkflowRepository
 from dang.workflows.execution import WorkflowNodeExecutor
 from dang.workflows.triggers import WorkflowTriggerService
 
 
-def build_workflow_engine(client) -> WorkflowEngine:
+def build_workflow_engine(
+    client, *, context_codec: WorkflowContextCodec | None = None
+) -> WorkflowEngine:
     """Compose the coordinator over the shared trusted Supabase REST client."""
-    return WorkflowEngine(SupabaseWorkflowRepository(client))
+    return WorkflowEngine(SupabaseWorkflowRepository(client), context_codec=context_codec)
 
 
 def build_workflow_node_executor(agent_core, identity_provider) -> WorkflowNodeExecutor:
