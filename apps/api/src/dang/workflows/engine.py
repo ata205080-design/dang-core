@@ -221,6 +221,11 @@ class WorkflowEngine:
             raise WorkflowAdmissionError("WORKFLOW_OUTPUT_DIGEST_INVALID")
         if output_ref is not None and (
             not isinstance(output_ref, str)
+            or not re.fullmatch(r"[A-Za-z0-9._:/-]{1,512}", output_ref)
+        ):
+            raise WorkflowAdmissionError("WORKFLOW_OUTPUT_REF_INVALID")
+        if output_ref is not None and (
+            not isinstance(output_ref, str)
             or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,511}", output_ref)
         ):
             raise WorkflowAdmissionError("WORKFLOW_OUTPUT_REF_INVALID")
