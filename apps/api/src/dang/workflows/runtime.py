@@ -8,9 +8,9 @@ def build_workflow_engine(client) -> WorkflowEngine:
     return WorkflowEngine(SupabaseWorkflowRepository(client))
 
 
-def build_workflow_node_executor(agent_core) -> WorkflowNodeExecutor:
-    """Reuse the application's existing AgentCore for workflow agent/tool nodes."""
-    return WorkflowNodeExecutor(agent_core)
+def build_workflow_node_executor(agent_core, identity_provider) -> WorkflowNodeExecutor:
+    """Reuse AgentCore and the shared identity provider for privileged workflow nodes."""
+    return WorkflowNodeExecutor(agent_core, identity_provider=identity_provider)
 
 
 __all__ = ["build_workflow_engine", "build_workflow_node_executor"]
