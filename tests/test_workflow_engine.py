@@ -201,3 +201,50 @@ async def test_cancel_run_delegates_to_transactional_rpc_boundary():
 
     assert await engine.cancel_run(**ids) is True
     assert repository.cancel_calls == [ids]
+
+
+
+@pytest.mark.asyncio
+async def test_publish_definition_rejects_mismatched_version_before_persistence():
+    repository = WorkflowRepositoryFake()
+    engine = WorkflowEngine(repository)
+    payload = definition_payload()
+    payload["version"] = 2
+
+    with pytest.raises(WorkflowAdmissionError, match="VERSION_INVALID"):
+        await engine.publish_definition(
+            organization_id=uuid4(),
+            workflow_registry_id=uuid4(),
+            expected_workflow_key="orders.follow_up",
+            version=1,
+            actor_user_id=uuid4(),
+            payload=payload,
+        )
+    assert repository.definition_calls == []
+
+
+@pytest.mark.asyncio
+async def test_idempotency_hash_is_scoped_to_tenant_workflow_and_actor():
+    repository = WorkflowRepositoryFake()
+    engine = WorkflowEngine(repository)
+    organization_id = uuid4()
+    first_workflow = uuid4()
+    second_workflow = uuid4()
+    actor_id = uuid4()
+    version_id = uuid4()
+
+    for workflow_id in (first_workflow, second_workflow):
+        await engine.start_run(
+            organization_id=organization_id,
+            workflow_registry_id=workflow_id,
+            definition_version_id=version_id,
+            trigger_kind="manual",
+            trigger_ref="manual:scope-test",
+            actor_user_id=actor_id,
+            idempotency_key="shared-client-key",
+        )
+
+    assert (
+        repository.run_calls[0]["idempotency_key_hash"]
+        != repository.run_calls[1]["idempotency_key_hash"]
+    )
