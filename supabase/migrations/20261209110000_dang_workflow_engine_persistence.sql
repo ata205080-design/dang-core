@@ -77,6 +77,7 @@ create table public.workflow_step_runs (
     lease_expires_at timestamptz,
     output_digest text check (output_digest is null or output_digest ~ '^[0-9a-f]{64}$'),
     output_ref text check (output_ref is null or (length(output_ref) <= 512 and output_ref ~ '^[A-Za-z0-9][A-Za-z0-9._:/-]*$')),
+    resume_at timestamptz,
     error_code text check (error_code is null or error_code ~ '^[A-Z0-9_]{1,96}$'),
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
@@ -458,6 +459,8 @@ begin
 end;
 $function$;
 
+drop function if exists public.complete_workflow_step(uuid, uuid, text, uuid, bigint, text, text, text, text);
+
 create or replace function public.complete_workflow_step(
     p_organization_id uuid,
     p_workflow_run_id uuid,
@@ -467,7 +470,8 @@ create or replace function public.complete_workflow_step(
     p_status text,
     p_output_digest text default null,
     p_error_code text default null,
-    p_output_ref text default null
+    p_output_ref text default null,
+    p_resume_at timestamptz default null
 )
 returns text
 language plpgsql
@@ -489,7 +493,256 @@ begin
        or (p_output_digest is not null and p_output_digest !~ '^[0-9a-f]{64}$')
        or (p_output_ref is not null and (length(p_output_ref) > 512 or p_output_ref !~ '^[A-Za-z0-9][A-Za-z0-9._:/-]*$'))
        or (p_status in ('failed', 'unknown_outcome', 'quarantined')
-           and (p_error_code is null or p_error_code !~ '^[A-Z0-9_]{1,96}$')) then
+           and (p_error_code is null or p_error_code !~ '^[A-Z0-9_]{1,96}        raise exception 'WORKFLOW_COMPLETION_INPUT_INVALID' using errcode = '22023';
+    end if;
+
+    select * into v_run from public.workflow_runs
+     where organization_id = p_organization_id and id = p_workflow_run_id
+     for update;
+    if not found or v_run.status not in ('running', 'waiting') then
+        raise exception 'WORKFLOW_RUN_NOT_ACTIVE' using errcode = '55000';
+    end if;
+
+    select * into v_step from public.workflow_step_runs
+     where organization_id = p_organization_id
+       and workflow_run_id = p_workflow_run_id and node_id = p_node_id
+     for update;
+    if not found or v_step.status <> 'running'
+       or v_step.lease_token <> p_lease_token
+       or v_step.lease_generation <> p_lease_generation
+       or v_step.lease_expires_at <= now() then
+        raise exception 'WORKFLOW_STEP_LEASE_STALE' using errcode = '55000';
+    end if;
+
+    if p_status = 'waiting' and v_step.node_kind = 'wait' and p_resume_at is null then
+        raise exception 'WORKFLOW_WAIT_RESUME_TIME_REQUIRED' using errcode = '22023';
+    end if;
+    if p_resume_at is not null and v_step.node_kind <> 'wait' then
+        raise exception 'WORKFLOW_RESUME_TIME_NOT_ALLOWED' using errcode = '22023';
+    end if;
+
+    update public.workflow_step_runs
+       set status = p_status, output_digest = p_output_digest,
+           output_ref = p_output_ref, error_code = p_error_code,
+           resume_at = p_resume_at,
+           lease_token = null, lease_expires_at = null,
+           finished_at = case when p_status in (
+               'completed', 'failed', 'unknown_outcome', 'quarantined'
+           ) then now() else null end,
+           updated_at = now()
+     where id = v_step.id;
+
+    if p_status = 'failed' then
+        v_run_status := 'failed';
+    elsif p_status = 'unknown_outcome' then
+        v_run_status := 'unknown_outcome';
+    elsif p_status = 'quarantined' then
+        v_run_status := 'quarantined';
+    elsif p_status = 'waiting' then
+        v_run_status := 'waiting';
+    else
+        select definition into v_definition
+          from public.workflow_definition_versions
+         where organization_id = p_organization_id and id = v_run.definition_version_id;
+        select value into v_node from jsonb_array_elements(v_definition -> 'nodes')
+         where value ->> 'node_id' = p_node_id;
+        if v_node ->> 'kind' = 'terminal'
+           and v_node -> 'config' ->> 'outcome' = 'failure' then
+            v_run_status := 'failed';
+        elsif not exists (
+            select 1 from public.workflow_step_runs s
+             where s.organization_id = p_organization_id
+               and s.workflow_run_id = p_workflow_run_id and s.status <> 'completed'
+        ) then
+            v_run_status := 'completed';
+        else
+            v_run_status := 'running';
+        end if;
+    end if;
+
+    update public.workflow_runs
+       set status = v_run_status,
+           error_code = case when v_run_status in (
+               'failed', 'unknown_outcome', 'quarantined'
+           ) then p_error_code else null end,
+           finished_at = case when v_run_status in (
+               'completed', 'failed', 'unknown_outcome', 'quarantined'
+           ) then now() else null end,
+           updated_at = now()
+     where id = p_workflow_run_id;
+
+    insert into public.audit_events (
+        organization_id, actor_user_id, event_type, target_type, target_id, outcome, details
+    ) values (
+        p_organization_id, v_run.actor_user_id,
+        case when p_status = 'completed' then 'workflow.step.completed'
+             when p_status = 'failed' then 'workflow.step.failed'
+             else 'workflow.step.' || p_status end,
+        'workflow_step', p_workflow_run_id::text,
+        case when p_status in ('failed', 'unknown_outcome', 'quarantined')
+             then 'failure' else 'success' end,
+        jsonb_build_object(
+            'run_id', p_workflow_run_id::text, 'node_id', p_node_id,
+            'status', p_status, 'error_code', p_error_code
+        )
+    );
+
+    if v_run_status in ('completed', 'failed', 'unknown_outcome', 'quarantined') then
+        insert into public.audit_events (
+            organization_id, actor_user_id, event_type, target_type, target_id, outcome, details
+        ) values (
+            p_organization_id, v_run.actor_user_id,
+            case when v_run_status = 'completed' then 'workflow.run.completed'
+                 when v_run_status = 'failed' then 'workflow.run.failed'
+                 when v_run_status = 'quarantined' then 'workflow.run.quarantined'
+                 else 'workflow.run.unknown_outcome' end,
+            'workflow_run', p_workflow_run_id::text,
+            case when v_run_status = 'completed' then 'success' else 'failure' end,
+            jsonb_build_object('run_id', p_workflow_run_id::text, 'status', v_run_status)
+        );
+    end if;
+    return v_run_status;
+end;
+$function$;
+
+
+create or replace function public.release_due_workflow_waits(
+    p_limit integer default 100
+)
+returns integer
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+declare
+    v_count integer := 0;
+    v_step record;
+begin
+    if p_limit is null or p_limit not between 1 and 500 then
+        raise exception 'WORKFLOW_WAIT_RELEASE_LIMIT_INVALID' using errcode = '22023';
+    end if;
+
+    for v_step in
+        with due as (
+            select s.id, s.organization_id, s.workflow_run_id, s.node_id,
+                   r.actor_user_id
+              from public.workflow_step_runs s
+              join public.workflow_runs r
+                on r.organization_id = s.organization_id and r.id = s.workflow_run_id
+             where s.status = 'waiting'
+               and s.node_kind = 'wait'
+               and s.resume_at is not null
+               and s.resume_at <= now()
+               and r.status = 'waiting'
+             order by s.resume_at, s.created_at
+             for update of s skip locked
+             limit p_limit
+        )
+        update public.workflow_step_runs s
+           set status = 'pending', resume_at = null, updated_at = now()
+          from due
+         where s.id = due.id
+        returning due.organization_id, due.workflow_run_id, due.node_id, due.actor_user_id
+    loop
+        v_count := v_count + 1;
+        insert into public.audit_events (
+            organization_id, actor_user_id, event_type, target_type, target_id, outcome, details
+        ) values (
+            v_step.organization_id, v_step.actor_user_id, 'workflow.step.resumed',
+            'workflow_step', v_step.workflow_run_id::text, 'success',
+            jsonb_build_object('run_id', v_step.workflow_run_id::text, 'node_id', v_step.node_id)
+        );
+    end loop;
+    return v_count;
+end;
+$function$;
+
+create or replace function public.cancel_workflow_run(
+    p_organization_id uuid,
+    p_workflow_run_id uuid,
+    p_actor_user_id uuid
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+declare
+    v_run public.workflow_runs%rowtype;
+begin
+    if p_actor_user_id is null or not exists (
+        select 1 from public.organization_members m
+         where m.organization_id = p_organization_id and m.user_id = p_actor_user_id
+           and m.status = 'active' and m.role in ('owner', 'admin', 'manager')
+    ) then
+        raise exception 'WORKFLOW_CANCEL_FORBIDDEN' using errcode = '42501';
+    end if;
+
+    select * into v_run from public.workflow_runs
+     where organization_id = p_organization_id and id = p_workflow_run_id
+     for update;
+    if not found then
+        raise exception 'WORKFLOW_RUN_NOT_FOUND' using errcode = 'P0002';
+    end if;
+    if v_run.status in ('completed', 'failed', 'cancelled', 'unknown_outcome', 'quarantined') then
+        return false;
+    end if;
+    if exists (
+        select 1 from public.workflow_step_runs s
+         where s.organization_id = p_organization_id
+           and s.workflow_run_id = p_workflow_run_id and s.status = 'running'
+    ) then
+        raise exception 'WORKFLOW_CANCEL_REQUIRES_COOPERATIVE_STOP' using errcode = '55000';
+    end if;
+
+    update public.workflow_step_runs
+       set status = 'cancelled', finished_at = now(), updated_at = now()
+     where organization_id = p_organization_id
+       and workflow_run_id = p_workflow_run_id and status in ('pending', 'waiting');
+    update public.workflow_runs
+       set status = 'cancelled', finished_at = now(), updated_at = now()
+     where id = p_workflow_run_id;
+
+    insert into public.audit_events (
+        organization_id, actor_user_id, event_type, target_type, target_id, outcome, details
+    ) values (
+        p_organization_id, p_actor_user_id, 'workflow.run.cancelled',
+        'workflow_run', p_workflow_run_id::text, 'success',
+        jsonb_build_object('run_id', p_workflow_run_id::text, 'status', 'cancelled')
+    );
+    return true;
+end;
+$function$;
+
+revoke all on function public.create_workflow_definition_version(uuid, uuid, integer, jsonb, text, uuid)
+    from public, anon, authenticated, service_role;
+revoke all on function public.create_workflow_run(uuid, uuid, uuid, text, text, uuid, text, text, text)
+    from public, anon, authenticated, service_role;
+revoke all on function public.claim_workflow_step(uuid, uuid, text, uuid, integer)
+    from public, anon, authenticated, service_role;
+revoke all on function public.complete_workflow_step(uuid, uuid, text, uuid, bigint, text, text, text, text, timestamptz)
+    from public, anon, authenticated, service_role;
+revoke all on function public.release_due_workflow_waits(integer)
+    from public, anon, authenticated, service_role;
+revoke all on function public.cancel_workflow_run(uuid, uuid, uuid)
+    from public, anon, authenticated, service_role;
+
+grant execute on function public.create_workflow_definition_version(uuid, uuid, integer, jsonb, text, uuid)
+    to service_role;
+grant execute on function public.create_workflow_run(uuid, uuid, uuid, text, text, uuid, text, text, text)
+    to service_role;
+grant execute on function public.claim_workflow_step(uuid, uuid, text, uuid, integer)
+    to service_role;
+grant execute on function public.complete_workflow_step(uuid, uuid, text, uuid, bigint, text, text, text, text, timestamptz)
+    to service_role;
+grant execute on function public.release_due_workflow_waits(integer)
+    to service_role;
+grant execute on function public.cancel_workflow_run(uuid, uuid, uuid)
+    to service_role;
+
+commit;
+))
+       or (p_resume_at is not null and (p_status <> 'waiting' or p_resume_at <= now())) then
         raise exception 'WORKFLOW_COMPLETION_INPUT_INVALID' using errcode = '22023';
     end if;
 
