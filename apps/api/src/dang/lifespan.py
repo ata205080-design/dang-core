@@ -14,6 +14,7 @@ def build_lifespan(
     *,
     operation_scheduler: Any | None = None,
     knowledge_scheduler: Any | None = None,
+    workflow_scheduler: Any | None = None,
 ) -> Callable[[FastAPI], Any]:
     """Build the API lifespan while keeping scheduler ownership explicit."""
 
@@ -21,6 +22,7 @@ def build_lifespan(
     async def lifespan(_application: FastAPI) -> AsyncIterator[None]:
         started_operation = False
         started_knowledge = False
+        started_workflow = False
         try:
             if operation_scheduler is not None:
                 operation_scheduler.start()
@@ -30,16 +32,25 @@ def build_lifespan(
                 knowledge_scheduler.start()
                 started_knowledge = True
                 logger.info("DANG knowledge ingestion scheduler started")
+            if workflow_scheduler is not None:
+                workflow_scheduler.start()
+                started_workflow = True
+                logger.info("DANG workflow wait scheduler started")
             yield
         finally:
-            # A failure while stopping one scheduler must not skip the other.
+            # Stop in reverse startup order; a failure must not skip other schedulers.
             try:
-                if started_knowledge and knowledge_scheduler.running:
-                    knowledge_scheduler.shutdown(wait=False)
-                    logger.info("DANG knowledge ingestion scheduler stopped")
+                if started_workflow and workflow_scheduler.running:
+                    workflow_scheduler.shutdown(wait=False)
+                    logger.info("DANG workflow wait scheduler stopped")
             finally:
-                if started_operation and operation_scheduler.running:
-                    operation_scheduler.shutdown(wait=False)
-                    logger.info("DANG operation outbox scheduler stopped")
+                try:
+                    if started_knowledge and knowledge_scheduler.running:
+                        knowledge_scheduler.shutdown(wait=False)
+                        logger.info("DANG knowledge ingestion scheduler stopped")
+                finally:
+                    if started_operation and operation_scheduler.running:
+                        operation_scheduler.shutdown(wait=False)
+                        logger.info("DANG operation outbox scheduler stopped")
 
     return lifespan
