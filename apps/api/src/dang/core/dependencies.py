@@ -30,6 +30,7 @@ class RuntimeDependencies:
     operation_worker_webhook_key: str
     conversation_store: Any | None
     conversation_memory_service: Any | None
+    workflow_engine: Any | None
 
 
 def get_runtime(request: Request) -> RuntimeDependencies:
