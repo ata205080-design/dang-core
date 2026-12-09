@@ -120,12 +120,6 @@ def create_app(
             knowledge_runtime=knowledge_runtime,
         )
 
-    workflow_node_executor = (
-        build_workflow_node_executor(agent_core)
-        if workflow_engine is not None and agent_core is not None
-        else None
-    )
-
     conversation_enabled = (
         os.getenv("DANG_CONVERSATION_MEMORY_ENABLED", "").lower() == "true"
     )
@@ -143,6 +137,12 @@ def create_app(
 
     if identity_provider is None:
         identity_provider = SupabaseIdentityProvider(supabase_client)
+
+    workflow_node_executor = (
+        build_workflow_node_executor(agent_core, identity_provider)
+        if workflow_engine is not None and agent_core is not None
+        else None
+    )
 
     operation_worker = getattr(agent_core, "_operation_worker", None)
     operation_ledger = getattr(agent_core, "_operation_ledger", None)
