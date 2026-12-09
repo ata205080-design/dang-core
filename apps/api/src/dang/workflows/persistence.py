@@ -112,6 +112,7 @@ class SupabaseWorkflowRepository:
         actor_user_id: UUID | None,
         idempotency_key_hash: str,
         trigger_fingerprint: str,
+        trigger_context_digest: str | None = None,
     ) -> UUID:
         _require_uuid(organization_id, "organization_id")
         _require_uuid(workflow_registry_id, "workflow_registry_id")
@@ -126,8 +127,15 @@ class SupabaseWorkflowRepository:
             raise ValueError("trigger_ref is invalid")
         if not _DIGEST.fullmatch(idempotency_key_hash) or not _DIGEST.fullmatch(trigger_fingerprint):
             raise ValueError("idempotency and trigger fingerprints must be SHA-256 digests")
+        if trigger_kind == "event" and trigger_context_digest is None:
+            raise ValueError("event runs require a trigger context digest")
+        if trigger_context_digest is not None and (
+            not isinstance(trigger_context_digest, str)
+            or not _DIGEST.fullmatch(trigger_context_digest)
+        ):
+            raise ValueError("trigger_context_digest must be a SHA-256 digest")
         result = await self._client.rpc(
-            "create_workflow_run",
+            "create_workflow_run_with_context",
             {
                 "p_organization_id": str(organization_id),
                 "p_workflow_registry_id": str(workflow_registry_id),
@@ -137,6 +145,7 @@ class SupabaseWorkflowRepository:
                 "p_actor_user_id": str(actor_user_id) if actor_user_id else None,
                 "p_idempotency_key_hash": idempotency_key_hash,
                 "p_trigger_fingerprint": trigger_fingerprint,
+                "p_trigger_context_digest": trigger_context_digest,
             },
         )
         return _scalar_uuid(result, function_name="create_workflow_run")
@@ -198,6 +207,7 @@ class SupabaseWorkflowRepository:
         lease_generation: int,
         status: str,
         output_digest: str | None = None,
+        output_ref: str | None = None,
         error_code: str | None = None,
     ) -> str:
         _require_uuid(organization_id, "organization_id")
@@ -209,15 +219,22 @@ class SupabaseWorkflowRepository:
             raise ValueError("step status is invalid")
         if isinstance(lease_generation, bool) or not isinstance(lease_generation, int) or lease_generation < 1:
             raise ValueError("lease_generation must be positive")
-        if output_digest is not None and not _DIGEST.fullmatch(output_digest):
+        if output_digest is not None and (
+            not isinstance(output_digest, str) or not _DIGEST.fullmatch(output_digest)
+        ):
             raise ValueError("output_digest must be a SHA-256 digest")
+        if output_ref is not None and (
+            not isinstance(output_ref, str)
+            or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,511}", output_ref)
+        ):
+            raise ValueError("output_ref must be a bounded opaque reference")
         if status in _FAILURE_STATES:
             if error_code is None or not _ERROR_CODE.fullmatch(error_code):
                 raise ValueError("failure states require a bounded error_code")
         elif error_code is not None and not _ERROR_CODE.fullmatch(error_code):
             raise ValueError("error_code is invalid")
         result = await self._client.rpc(
-            "complete_workflow_step",
+            "complete_workflow_step_with_ref",
             {
                 "p_organization_id": str(organization_id),
                 "p_workflow_run_id": str(workflow_run_id),
@@ -226,6 +243,7 @@ class SupabaseWorkflowRepository:
                 "p_lease_generation": lease_generation,
                 "p_status": status,
                 "p_output_digest": output_digest,
+                "p_output_ref": output_ref,
                 "p_error_code": error_code,
             },
         )
