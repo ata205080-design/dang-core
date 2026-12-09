@@ -4,18 +4,19 @@ Private source repository for the DANG enterprise AI platform.
 
 ## Workflow Engine foundation
 
-The tenant-scoped workflow definition/admission coordinator is composed over the same
-Supabase client as the API runtime. It remains disabled by default:
+The tenant-scoped workflow coordinator and typed node adapters are composed over
+the existing shared Supabase client and AgentCore. The feature remains disabled by default:
 
 ```env
 DANG_WORKFLOW_ENGINE_ENABLED=false
 ```
 
-Enabling this flag only constructs the persistence/admission service. It does not
-start a scheduler, poll workflow runs, execute nodes, or activate external side effects.
-Workflow execution remains unavailable until the typed AgentCore/Harness and
-ToolDispatcher/approval/Operations Outbox adapters, recovery tests, and a separately
-gated worker are completed.
+When enabled, the API constructs the persistence/admission coordinator. If the existing
+AgentCore is also configured, it composes the typed executor adapters over that same
+instance. This flag does not start a scheduler, poll workflow runs, execute nodes, or
+activate external side effects. Trigger routes, durable wait/retry scheduling, approval
+and operation reconciliation, expired-lease recovery, and a separately gated worker
+remain required before workflow execution is available.
 
 ## Coordinated worker service
 
