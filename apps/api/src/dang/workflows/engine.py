@@ -24,6 +24,11 @@ class WorkflowAdmissionError(ValueError):
     """Raised when a workflow request fails trusted admission validation."""
 
 
+def _require_uuid(value: UUID, code: str) -> None:
+    if not isinstance(value, UUID) or value.int == 0:
+        raise WorkflowAdmissionError(code)
+
+
 class WorkflowEngine:
     """Coordinates definition validation and durable workflow state admission.
 
@@ -71,10 +76,17 @@ class WorkflowEngine:
         idempotency_key: str,
         trigger_context_digest: str | None = None,
     ) -> UUID:
+        _require_uuid(organization_id, "WORKFLOW_ORGANIZATION_ID_INVALID")
+        _require_uuid(workflow_registry_id, "WORKFLOW_REGISTRY_ID_INVALID")
+        _require_uuid(definition_version_id, "WORKFLOW_DEFINITION_VERSION_ID_INVALID")
+        if actor_user_id is not None:
+            _require_uuid(actor_user_id, "WORKFLOW_ACTOR_ID_INVALID")
         if trigger_kind not in {"manual", "event"}:
             raise WorkflowAdmissionError("WORKFLOW_TRIGGER_UNSUPPORTED")
         if trigger_kind == "manual" and actor_user_id is None:
             raise WorkflowAdmissionError("WORKFLOW_ACTOR_REQUIRED")
+        if trigger_kind == "event" and trigger_context_digest is None:
+            raise WorkflowAdmissionError("WORKFLOW_EVENT_CONTEXT_DIGEST_REQUIRED")
         if not isinstance(idempotency_key, str) or not idempotency_key.strip():
             raise WorkflowAdmissionError("DAG_IDEMPOTENCY_KEY_REQUIRED")
         if len(idempotency_key) > 512:
@@ -85,8 +97,9 @@ class WorkflowEngine:
             or not re.fullmatch(r"[A-Za-z0-9._:/@+-]{1,160}", trigger_ref)
         ):
             raise WorkflowAdmissionError("WORKFLOW_TRIGGER_REF_INVALID")
-        if trigger_context_digest is not None and not _SHA256.fullmatch(
-            trigger_context_digest
+        if trigger_context_digest is not None and (
+            not isinstance(trigger_context_digest, str)
+            or not _SHA256.fullmatch(trigger_context_digest)
         ):
             raise WorkflowAdmissionError("WORKFLOW_TRIGGER_DIGEST_INVALID")
 
@@ -167,14 +180,28 @@ class WorkflowEngine:
         output_digest: str | None = None,
         error_code: str | None = None,
     ) -> str:
+        _require_uuid(organization_id, "WORKFLOW_ORGANIZATION_ID_INVALID")
+        _require_uuid(workflow_run_id, "WORKFLOW_RUN_ID_INVALID")
+        _require_uuid(lease_token, "WORKFLOW_LEASE_TOKEN_INVALID")
+        if not isinstance(node_id, str) or not re.fullmatch(
+            r"[A-Za-z][A-Za-z0-9_-]{0,47}", node_id
+        ):
+            raise WorkflowAdmissionError("WORKFLOW_NODE_ID_INVALID")
         if status not in _STEP_COMPLETION_STATES:
             raise WorkflowAdmissionError("WORKFLOW_STEP_RESULT_INVALID")
-        if lease_generation < 1:
+        if (
+            isinstance(lease_generation, bool) or not isinstance(lease_generation, int)
+            or lease_generation < 1
+        ):
             raise WorkflowAdmissionError("WORKFLOW_LEASE_GENERATION_INVALID")
-        if output_digest is not None and not _SHA256.fullmatch(output_digest):
+        if output_digest is not None and (
+            not isinstance(output_digest, str) or not _SHA256.fullmatch(output_digest)
+        ):
             raise WorkflowAdmissionError("WORKFLOW_OUTPUT_DIGEST_INVALID")
         if status in {"failed", "unknown_outcome", "quarantined"}:
-            if error_code is None or not re.fullmatch(r"[A-Z0-9_]{1,96}", error_code):
+            if not isinstance(error_code, str) or not re.fullmatch(
+                r"[A-Z0-9_]{1,96}", error_code
+            ):
                 raise WorkflowAdmissionError("WORKFLOW_ERROR_CODE_REQUIRED")
         elif error_code is not None and not re.fullmatch(r"[A-Z0-9_]{1,96}", error_code):
             raise WorkflowAdmissionError("WORKFLOW_ERROR_CODE_INVALID")
@@ -196,6 +223,9 @@ class WorkflowEngine:
         workflow_run_id: UUID,
         actor_user_id: UUID,
     ) -> bool:
+        _require_uuid(organization_id, "WORKFLOW_ORGANIZATION_ID_INVALID")
+        _require_uuid(workflow_run_id, "WORKFLOW_RUN_ID_INVALID")
+        _require_uuid(actor_user_id, "WORKFLOW_ACTOR_ID_INVALID")
         return await self._repository.cancel_run(
             organization_id=organization_id,
             workflow_run_id=workflow_run_id,
