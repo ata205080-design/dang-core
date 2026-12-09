@@ -231,6 +231,8 @@ declare
     v_roles text[];
     v_definition jsonb;
     v_existing_id uuid;
+    v_existing_registry_id uuid;
+    v_existing_definition_id uuid;
     v_existing_fingerprint text;
     v_run_id uuid;
     v_node jsonb;
@@ -277,12 +279,15 @@ begin
         raise exception 'WORKFLOW_ACTOR_REQUIRED' using errcode = '42501';
     end if;
 
-    select id, trigger_fingerprint into v_existing_id, v_existing_fingerprint
+    select id, workflow_registry_id, definition_version_id, trigger_fingerprint
+      into v_existing_id, v_existing_registry_id, v_existing_definition_id, v_existing_fingerprint
       from public.workflow_runs
      where organization_id = p_organization_id
        and idempotency_key_hash = p_idempotency_key_hash;
     if found then
-        if v_existing_fingerprint <> p_trigger_fingerprint then
+        if v_existing_registry_id is distinct from p_workflow_registry_id
+           or v_existing_definition_id is distinct from p_definition_version_id
+           or v_existing_fingerprint is distinct from p_trigger_fingerprint then
             raise exception 'WORKFLOW_IDEMPOTENCY_CONFLICT' using errcode = '23505';
         end if;
         return v_existing_id;
@@ -300,11 +305,14 @@ begin
     returning id into v_run_id;
 
     if v_run_id is null then
-        select id, trigger_fingerprint into v_existing_id, v_existing_fingerprint
+        select id, workflow_registry_id, definition_version_id, trigger_fingerprint
+          into v_existing_id, v_existing_registry_id, v_existing_definition_id, v_existing_fingerprint
           from public.workflow_runs
          where organization_id = p_organization_id
            and idempotency_key_hash = p_idempotency_key_hash;
-        if v_existing_fingerprint <> p_trigger_fingerprint then
+        if v_existing_registry_id is distinct from p_workflow_registry_id
+           or v_existing_definition_id is distinct from p_definition_version_id
+           or v_existing_fingerprint is distinct from p_trigger_fingerprint then
             raise exception 'WORKFLOW_IDEMPOTENCY_CONFLICT' using errcode = '23505';
         end if;
         return v_existing_id;
