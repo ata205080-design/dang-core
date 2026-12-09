@@ -6,11 +6,18 @@ import re
 from collections.abc import Mapping
 from uuid import UUID
 
+from dang.audit.logger import AuditEventWriter
 from dang.core.agent import AgentCore
+from dang.core.durable_recovery import DurableHarnessRecoveryHandler
+from dang.core.durable_resume import DurableHarnessResumeCoordinator
+from dang.core.durable_run import DurableRunCoordinator
 from dang.core.harness import HarnessPolicy
+from dang.core.harness_persistence import SupabaseHarnessCheckpointStore
+from dang.core.durable_step_journal import DurableStepJournal
 from dang.core.harness_runtime import LoggingHarnessEventSink
 from dang.core.responder import LLMFinalResponseGenerator
 from dang.guardrails.engine import GuardrailEngine
+from dang.guardrails.prompt_security import GeminiPromptSecurityGuard
 from dang.integrations.supabase_identity import SupabaseIdentityProvider
 from dang.integrations.supabase_rest import SupabaseRestClient
 from dang.knowledge.runtime import KnowledgeRuntime
@@ -32,6 +39,7 @@ from dang.tools.operation_handler import SupabaseToolOperationHandler
 from dang.tools.operation_ledger import SupabaseOperationLedger
 from dang.tools.operation_worker import OperationOutboxWorker
 from dang.tools.registry import ToolRegistry
+from dang.tools.recovery import ExternalExecutionState, RunRecoveryCoordinator
 from dang.tools.supabase_execution_persistence import SupabaseExecutionPersistence
 from dang.tools.supabase_registry import SupabaseToolRegistry
 
@@ -41,6 +49,19 @@ class _UnavailableApprovalStore(ApprovalStore):
 
     async def get_valid(self, approval_id):
         return None
+
+
+class _UnverifiedExternalExecutionObserver:
+    """Fail-closed observer until provider-specific evidence adapters are configured.
+
+    Unknown external outcomes are quarantined for manual review by the recovery planner;
+    this observer never authorizes replay or fabricates successful execution evidence.
+    """
+
+    async def get_execution_state(
+        self, *, execution_target_ref: str, execution_id: str
+    ) -> ExternalExecutionState:
+        return ExternalExecutionState(status="unknown")
 
 
 def _csv_setting(name: str) -> frozenset[str]:
@@ -437,6 +458,71 @@ def build_model_router_from_environment() -> tuple[ModelRouter, ModelRoutingPoli
     return router, policy
 
 
+
+def build_security_classifier_from_environment() -> GeminiPromptSecurityGuard:
+    """Build an isolated, no-fallback Gemini security route."""
+    if _bool_setting("DANG_LLM_REQUIRE_LOCAL", False) or not _bool_setting(
+        "DANG_LLM_ALLOW_CLOUD", True
+    ):
+        raise RuntimeError(
+            "The dedicated Gemini security classifier requires DANG_LLM_ALLOW_CLOUD=true"
+        )
+
+    api_key = (
+        os.getenv("DANG_LLM_GEMINI_SECURITY_API_KEY", "").strip()
+        or os.getenv("DANG_LLM_GEMINI_API_KEY", "").strip()
+    )
+    if not api_key:
+        raise RuntimeError(
+            "DANG_LLM_GEMINI_API_KEY or DANG_LLM_GEMINI_SECURITY_API_KEY "
+            "is required for the fail-closed security classifier"
+        )
+
+    model = os.getenv(
+        "DANG_LLM_GEMINI_SECURITY_MODEL", "gemini-3.5-flash-lite"
+    ).strip()
+    if model != "gemini-3.5-flash-lite":
+        raise RuntimeError(
+            "DANG_LLM_GEMINI_SECURITY_MODEL is restricted to gemini-3.5-flash-lite"
+        )
+
+    capabilities = ProviderCapabilities(
+        provider_id="gemini_security",
+        model_id=model,
+        local=False,
+        supported_tasks=frozenset({"security"}),
+        supported_languages=_csv_setting("DANG_LLM_LANGUAGES"),
+        supports_json_schema=False,
+        max_output_tokens=16,
+        cost_rank=1,
+        latency_rank=1,
+        input_cost_microusd_per_1k_tokens=_optional_cost_setting(
+            "DANG_LLM_GEMINI_SECURITY_INPUT_COST_MICROUSD_PER_1K"
+        ),
+        output_cost_microusd_per_1k_tokens=_optional_cost_setting(
+            "DANG_LLM_GEMINI_SECURITY_OUTPUT_COST_MICROUSD_PER_1K"
+        ),
+    )
+    provider = GeminiProvider(
+        model=model,
+        api_key=api_key,
+        capabilities=capabilities,
+        provider_id="gemini_security",
+    )
+    router = ModelRouter({"gemini_security": provider})
+    policy = ModelRoutingPolicy(
+        preferred_provider_ids=("gemini_security",),
+        allowed_provider_ids=frozenset({"gemini_security"}),
+        allow_cloud=True,
+        require_local=False,
+        allow_fallback=False,
+    )
+    return GeminiPromptSecurityGuard(
+        model_router=router,
+        routing_policy=policy,
+    )
+
+
 def build_agent_core_runtime(
     *,
     supabase_client: SupabaseRestClient,
@@ -459,6 +545,7 @@ def build_agent_core_runtime(
         )
 
     model_router, routing_policy = build_model_router_from_environment()
+    security_classifier = build_security_classifier_from_environment()
     if tool_registry is None:
         registry = SupabaseToolRegistry(supabase_client)
         api_targets = build_api_targets_from_environment()
@@ -492,6 +579,7 @@ def build_agent_core_runtime(
         approvals=_UnavailableApprovalStore(),
         executor=executor,
         execution_persistence=persistence,
+        audit_writer=AuditEventWriter(supabase_client),
     )
     planner = Planner(
         model_router=model_router,
@@ -523,6 +611,44 @@ def build_agent_core_runtime(
         model_router=model_router,
         routing_policy=routing_policy,
     )
+
+    durable_dependencies = {}
+    if _bool_setting("DANG_DURABLE_HARNESS_ENABLED", False):
+        worker_id = os.getenv(
+            "DANG_DURABLE_HARNESS_WORKER_ID", "dang-agent-core"
+        ).strip()
+        if not worker_id or len(worker_id) > 128:
+            raise RuntimeError(
+                "DANG_DURABLE_HARNESS_WORKER_ID must contain 1 to 128 characters"
+            )
+        run_coordinator = DurableRunCoordinator(
+            store=persistence,
+            worker_id=worker_id,
+            lease_seconds=_bounded_int_setting(
+                "DANG_DURABLE_HARNESS_LEASE_SECONDS",
+                default=120,
+                minimum=15,
+                maximum=300,
+            ),
+        )
+        checkpoint_store = SupabaseHarnessCheckpointStore(persistence)
+        resume_coordinator = DurableHarnessResumeCoordinator(checkpoint_store)
+        recovery_coordinator = RunRecoveryCoordinator(
+            persistence=persistence,
+            observer=_UnverifiedExternalExecutionObserver(),
+        )
+        durable_dependencies = {
+            "durable_run_coordinator": run_coordinator,
+            "durable_step_journal": DurableStepJournal(persistence),
+            "durable_resume_coordinator": resume_coordinator,
+            "durable_recovery_handler": DurableHarnessRecoveryHandler(
+                run_coordinator=run_coordinator,
+                recovery_coordinator=recovery_coordinator,
+                resume_coordinator=resume_coordinator,
+                persistence=persistence,
+            ),
+        }
+
     return AgentCore(
         tool_registry=registry,
         planner=planner,
@@ -534,4 +660,7 @@ def build_agent_core_runtime(
         knowledge_search=knowledge_runtime.search,
         harness_policy=build_harness_policy_from_environment(),
         harness_observer=LoggingHarnessEventSink(),
+        security_classifier=security_classifier,
+        require_security_classifier=True,
+        **durable_dependencies,
     )

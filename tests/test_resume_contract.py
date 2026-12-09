@@ -544,3 +544,34 @@ def test_encoder_rejects_disabled_or_cross_tenant_plan_tools():
             actor_id=ACTOR_ID,
             request_id=REQUEST_ID,
         )
+
+def test_restore_accepts_only_the_reserved_response_step_id_for_respond_kind():
+    tool = make_tool()
+    payload = encode_resume_envelope(
+        plan=make_plan(tool),
+        organization_id=ORGANIZATION_ID,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
+    )
+    payload["plan"]["steps"][-1]["step_id"] = "respond"
+    restored_plan, _ = restore_resume_envelope(
+        payload,
+        current_tools=[tool],
+        organization_id=ORGANIZATION_ID,
+        actor_id=ACTOR_ID,
+        request_id=REQUEST_ID,
+        actor_role="manager",
+    )
+    assert restored_plan.steps[-1].kind == "respond"
+    assert restored_plan.steps[-1].step_id == "respond"
+
+    payload["plan"]["steps"][-1]["step_id"] = "arbitrary-response"
+    with pytest.raises(ResumeContractError, match="PLAN_STEP_ID_INVALID"):
+        restore_resume_envelope(
+            payload,
+            current_tools=[tool],
+            organization_id=ORGANIZATION_ID,
+            actor_id=ACTOR_ID,
+            request_id=REQUEST_ID,
+            actor_role="manager",
+        )

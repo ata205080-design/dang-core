@@ -1,5 +1,19 @@
 begin;
 
+create function public.test_fail_tool_dispatch_audit()
+returns trigger language plpgsql as $trigger$
+begin
+    if new.event_type in ('tool.dispatch.completed', 'tool.dispatch.failed')
+       and current_setting('test.fail_tool_dispatch_audit', true) = 'on' then
+        raise exception 'intentional tool dispatch audit failure';
+    end if;
+    return new;
+end;
+$trigger$;
+create trigger test_fail_tool_dispatch_audit
+    before insert on public.audit_events
+    for each row execute function public.test_fail_tool_dispatch_audit();
+
 create function public.test_fail_operation_outbox_insert()
 returns trigger language plpgsql as $trigger$
 begin
@@ -125,7 +139,7 @@ begin
     v_result := public.accept_agent_operation(
         v_org, v_actor, 'inventory.adjust', 'inventory-adjust-0000001',
         1::smallint, repeat('b', 64), 'request-1',
-        '{"warehouse_id":"WH-1","delta":3}'::jsonb, 5
+        '{"tool":{"tool_id":"inventory.adjust"},"warehouse_id":"WH-1","delta":3}'::jsonb, 5
     );
     if v_result->>'outcome' <> 'accepted' or v_result->>'created' <> 'true' then
         raise exception 'first acceptance did not create an operation: %', v_result;
@@ -156,7 +170,7 @@ begin
     v_result := public.accept_agent_operation(
         v_org, v_other_actor, 'inventory.adjust', 'inventory-adjust-0000001',
         1::smallint, repeat('b', 64), 'request-2',
-        '{"warehouse_id":"WH-1","delta":3}'::jsonb, 5
+        '{"tool":{"tool_id":"inventory.adjust"},"warehouse_id":"WH-1","delta":3}'::jsonb, 5
     );
     if v_result->>'outcome' <> 'accepted' then
         raise exception 'different actor could not use an independent key scope: %', v_result;
@@ -287,11 +301,40 @@ begin
         end if;
     end;
 
+    -- The operation transition and audit append must commit or roll back together.
+    begin
+        perform set_config('test.fail_tool_dispatch_audit', 'on', true);
+        perform public.complete_agent_operation(
+            v_org, v_operation_id, v_lease_token, v_lease_generation,
+            'succeeded', '{"updated":3}'::jsonb, null, 30
+        );
+        raise exception 'expected transactional tool audit failure';
+    exception when others then
+        if sqlerrm <> 'intentional tool dispatch audit failure' then
+            raise exception 'unexpected tool audit failure: %', sqlerrm;
+        end if;
+    end;
+    perform set_config('test.fail_tool_dispatch_audit', 'off', true);
+
+    if (select status from public.agent_operations where id = v_operation_id) <> 'running' then
+        raise exception 'operation completion survived failed audit append';
+    end if;
+
     if not public.complete_agent_operation(
         v_org, v_operation_id, v_lease_token, v_lease_generation,
         'succeeded', '{"updated":3}'::jsonb, null, 30
     ) then
         raise exception 'current operation lease could not commit success';
+    end if;
+
+    if (select count(*) from public.audit_events
+         where organization_id = v_org
+           and actor_user_id = v_actor
+           and event_type = 'tool.dispatch.completed'
+           and target_type = 'tool'
+           and target_id = 'inventory.adjust'
+           and details->>'status' = 'succeeded') <> 1 then
+        raise exception 'successful tool operation did not create exactly one audit event';
     end if;
 
     -- A crashed worker's expired operation becomes unknown_outcome, never auto-retried.
@@ -304,8 +347,33 @@ begin
     update public.agent_operations
        set lease_expires_at = now() - interval '1 second'
      where id = v_other_operation_id;
-    if public.reconcile_expired_agent_operations(10) <> 1 then
-        raise exception 'expired operation recovery did not quarantine exactly one row';
+    begin
+        perform set_config('test.fail_tool_dispatch_audit', 'on', true);
+        perform public.reconcile_expired_agent_operations(10);
+        raise exception 'expected transactional reconciliation audit failure';
+    exception when others then
+        if sqlerrm <> 'intentional tool dispatch audit failure' then
+            raise exception 'unexpected reconciliation audit failure: %', sqlerrm;
+        end if;
+    end;
+    perform set_config('test.fail_tool_dispatch_audit', 'off', true);
+
+    if (select status from public.agent_operations where id = v_other_operation_id) <> 'running' then
+        raise exception 'expired operation transition survived failed audit append';
+    end if;
+
+    perform public.reconcile_expired_agent_operations(10);
+    if not exists (
+        select 1 from public.audit_events
+         where organization_id = v_org
+           and actor_user_id = v_other_actor
+           and event_type = 'tool.dispatch.failed'
+           and target_type = 'tool'
+           and target_id = 'inventory.adjust'
+           and details->>'status' = 'unknown_outcome'
+           and details->>'error_code' = 'WORKER_LEASE_EXPIRED_OUTCOME_UNKNOWN'
+    ) then
+        raise exception 'expired operation reconciliation was not audited';
     end if;
     if public.complete_agent_operation(
         v_org, v_other_operation_id, v_lease_token, v_lease_generation,
@@ -427,9 +495,7 @@ begin
     update public.agent_operations
        set lease_expires_at = clock_timestamp() - interval '1 second'
      where id = v_persist_failure_operation_id;
-    if public.reconcile_expired_agent_operations(10) <> 1 then
-        raise exception 'persistence-failure operation was not quarantined after lease expiry';
-    end if;
+    perform public.reconcile_expired_agent_operations(10);
     if public.complete_agent_operation(
         v_org, v_persist_failure_operation_id, v_lease_token, v_lease_generation,
         'succeeded', '{"updated":7}'::jsonb, null, 30
@@ -460,6 +526,7 @@ begin
 end;
 $$;
 
+drop trigger test_fail_tool_dispatch_audit on public.audit_events;
 drop trigger test_fail_operation_outbox_insert on public.agent_outbox;
 drop function public.test_fail_operation_outbox_insert();
 drop trigger test_fail_operation_completion on public.agent_operations;

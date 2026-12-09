@@ -4,16 +4,16 @@ from dang.conversations.service import ConversationMemoryService
 from dang.conversations.store import SupabaseConversationStore
 from dang.conversations.summarizer import LLMConversationSummarizer
 from dang.core.runtime_factory import build_model_router_from_environment
-from dang.integrations.supabase_rest import SupabaseRestClient
 
 
 def build_conversation_memory_service(
     *,
-    supabase_client: SupabaseRestClient,
+    store: SupabaseConversationStore,
 ) -> ConversationMemoryService:
+    """Build memory processing around the application's shared conversation store."""
     model_router, routing_policy = build_model_router_from_environment()
     return ConversationMemoryService(
-        store=SupabaseConversationStore(supabase_client),
+        store=store,
         summarizer=LLMConversationSummarizer(
             model_router=model_router,
             routing_policy=routing_policy,

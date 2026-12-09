@@ -7,6 +7,7 @@ from dang.core.runtime_factory import (
     build_agent_core_runtime,
     build_harness_policy_from_environment,
     build_model_router_from_environment,
+    build_security_classifier_from_environment,
 )
 from dang.tools.adapters.api import ApiFunctionExecutor
 from dang.tools.adapters.local import LocalFunctionExecutor
@@ -384,3 +385,137 @@ def test_model_router_factory_rejects_unbounded_provider_pricing(monkeypatch):
     monkeypatch.setenv("DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K", "9999999999999999")
     with pytest.raises(RuntimeError, match="between 0 and"):
         build_model_router_from_environment()
+
+def test_durable_harness_runtime_is_disabled_by_default(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.delenv("DANG_DURABLE_HARNESS_ENABLED", raising=False)
+
+    runtime = build_agent_core_runtime(
+        supabase_client=object(),
+        knowledge_runtime=KnowledgeRuntimeFake(),
+    )
+
+    assert runtime.durable_harness_configured is False
+
+
+def test_durable_harness_runtime_wires_all_dependencies_only_when_enabled(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv("DANG_DURABLE_HARNESS_ENABLED", "true")
+    monkeypatch.setenv("DANG_DURABLE_HARNESS_WORKER_ID", "test-agent-worker")
+    monkeypatch.setenv("DANG_DURABLE_HARNESS_LEASE_SECONDS", "90")
+
+    runtime = build_agent_core_runtime(
+        supabase_client=object(),
+        knowledge_runtime=KnowledgeRuntimeFake(),
+    )
+
+    from dang.core.durable_recovery import DurableHarnessRecoveryHandler
+    from dang.core.durable_resume import DurableHarnessResumeCoordinator
+    from dang.core.durable_run import DurableRunCoordinator
+    from dang.core.durable_step_journal import DurableStepJournal
+
+    assert runtime.durable_harness_configured is True
+    assert isinstance(runtime._durable_recovery_handler, DurableHarnessRecoveryHandler)
+    assert isinstance(runtime._durable_run_coordinator, DurableRunCoordinator)
+    assert isinstance(runtime._durable_step_journal, DurableStepJournal)
+    assert isinstance(runtime._durable_resume_coordinator, DurableHarnessResumeCoordinator)
+    assert runtime._durable_run_coordinator._worker_id == "test-agent-worker"
+    assert runtime._durable_run_coordinator._lease_seconds == 90
+
+
+@pytest.mark.parametrize("value", ["", "worker-" + "x" * 130])
+def test_durable_harness_runtime_rejects_invalid_worker_identity(monkeypatch, value):
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv("DANG_DURABLE_HARNESS_ENABLED", "true")
+    monkeypatch.setenv("DANG_DURABLE_HARNESS_WORKER_ID", value)
+
+    with pytest.raises(RuntimeError, match="DANG_DURABLE_HARNESS_WORKER_ID"):
+        build_agent_core_runtime(
+            supabase_client=object(),
+            knowledge_runtime=KnowledgeRuntimeFake(),
+        )
+
+
+def test_durable_harness_runtime_rejects_invalid_lease_duration(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv("DANG_DURABLE_HARNESS_ENABLED", "true")
+    monkeypatch.setenv("DANG_DURABLE_HARNESS_LEASE_SECONDS", "10")
+
+    with pytest.raises(RuntimeError, match="between 15 and 300"):
+        build_agent_core_runtime(
+            supabase_client=object(),
+            knowledge_runtime=KnowledgeRuntimeFake(),
+        )
+
+
+def test_security_classifier_factory_uses_dedicated_gemini_flash_lite_without_fallback(monkeypatch):
+    configure_gemini(monkeypatch)
+    classifier = build_security_classifier_from_environment()
+    router = classifier._model_router
+    assert set(router._providers) == {"gemini_security"}
+    provider = router._providers["gemini_security"]
+    assert provider.capabilities.model_id == "gemini-3.5-flash-lite"
+    assert provider.capabilities.supported_tasks == frozenset({"security"})
+    assert classifier._routing_policy.allowed_provider_ids == frozenset({"gemini_security"})
+    assert classifier._routing_policy.allow_fallback is False
+
+
+def test_security_classifier_uses_its_own_pricing_metadata(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv("DANG_LLM_GEMINI_INPUT_COST_MICROUSD_PER_1K", "100")
+    monkeypatch.setenv("DANG_LLM_GEMINI_OUTPUT_COST_MICROUSD_PER_1K", "200")
+
+    classifier = build_security_classifier_from_environment()
+    capabilities = classifier._model_router._providers["gemini_security"].capabilities
+    assert capabilities.input_cost_microusd_per_1k_tokens is None
+    assert capabilities.output_cost_microusd_per_1k_tokens is None
+
+    monkeypatch.setenv("DANG_LLM_GEMINI_SECURITY_INPUT_COST_MICROUSD_PER_1K", "11")
+    monkeypatch.setenv("DANG_LLM_GEMINI_SECURITY_OUTPUT_COST_MICROUSD_PER_1K", "22")
+    classifier = build_security_classifier_from_environment()
+    capabilities = classifier._model_router._providers["gemini_security"].capabilities
+    assert capabilities.input_cost_microusd_per_1k_tokens == 11
+    assert capabilities.output_cost_microusd_per_1k_tokens == 22
+
+
+def test_security_classifier_factory_rejects_any_non_dedicated_model(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv("DANG_LLM_GEMINI_SECURITY_MODEL", "gemini-3.8-flash")
+    with pytest.raises(RuntimeError, match="restricted to gemini-3.5-flash-lite"):
+        build_security_classifier_from_environment()
+
+
+def test_security_classifier_factory_requires_gemini_key_and_cloud_policy(monkeypatch):
+    configure_gemini(monkeypatch)
+    monkeypatch.delenv("DANG_LLM_GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("DANG_LLM_GEMINI_SECURITY_API_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="required for the fail-closed security classifier"):
+        build_security_classifier_from_environment()
+
+    configure_gemini(monkeypatch)
+    monkeypatch.setenv("DANG_LLM_ALLOW_CLOUD", "false")
+    with pytest.raises(RuntimeError, match="requires DANG_LLM_ALLOW_CLOUD=true"):
+        build_security_classifier_from_environment()
+
+
+def test_agent_runtime_factory_requires_and_wires_prompt_security_classifier(monkeypatch):
+    configure_gemini(monkeypatch)
+    runtime = build_agent_core_runtime(
+        supabase_client=object(),
+        knowledge_runtime=KnowledgeRuntimeFake(),
+    )
+    assert runtime._require_security_classifier is True
+    assert runtime._security_classifier is not None
+
+
+
+def test_agent_runtime_factory_injects_shared_audit_writer(monkeypatch):
+    configure_gemini(monkeypatch)
+    from dang.audit.logger import AuditEventWriter
+
+    runtime = build_agent_core_runtime(
+        supabase_client=object(),
+        knowledge_runtime=KnowledgeRuntimeFake(),
+    )
+
+    assert isinstance(runtime._dispatcher._audit_writer, AuditEventWriter)

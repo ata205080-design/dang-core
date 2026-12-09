@@ -524,3 +524,140 @@ def test_knowledge_worker_scheduler_poll_uses_configured_batch_size(monkeypatch)
     assert job is not None
     asyncio.run(job.func())
     assert worker.calls == [7]
+
+
+
+def test_workflow_engine_coordinator_is_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("DANG_WORKFLOW_ENGINE_ENABLED", raising=False)
+
+    application = create_app(supabase_client=object())
+
+    assert application.state.runtime.workflow_engine is None
+    assert application.state.workflow_engine is None
+    assert application.state.runtime.workflow_node_executor is None
+    assert application.state.workflow_node_executor is None
+    assert application.state.runtime.workflow_trigger_service is None
+    assert application.state.workflow_trigger_service is None
+
+
+def test_workflow_engine_coordinator_reuses_the_shared_supabase_client(monkeypatch):
+    class RpcClientFake:
+        async def rpc(self, function_name, payload):
+            raise AssertionError("Runtime composition must not call RPCs")
+
+    client = RpcClientFake()
+    monkeypatch.setenv("DANG_WORKFLOW_ENGINE_ENABLED", "true")
+
+    application = create_app(supabase_client=client)
+    engine = application.state.runtime.workflow_engine
+
+    assert engine is not None
+    assert application.state.workflow_engine is engine
+    assert engine._repository._client is client
+    assert application.state.runtime.workflow_node_executor is None
+
+
+def test_workflow_trigger_service_is_composed_over_the_shared_engine(monkeypatch):
+    class RpcClientFake:
+        async def rpc(self, function_name, payload):
+            raise AssertionError("Runtime composition must not call RPCs")
+
+    client = RpcClientFake()
+    monkeypatch.setenv("DANG_WORKFLOW_ENGINE_ENABLED", "true")
+    application = create_app(supabase_client=client)
+
+    engine = application.state.runtime.workflow_engine
+    trigger_service = application.state.runtime.workflow_trigger_service
+
+    assert trigger_service is not None
+    assert application.state.workflow_trigger_service is trigger_service
+    assert trigger_service._engine is engine
+
+
+def test_workflow_engine_gate_rejects_invalid_values(monkeypatch):
+    monkeypatch.setenv("DANG_WORKFLOW_ENGINE_ENABLED", "yes")
+
+    with pytest.raises(RuntimeError, match="DANG_WORKFLOW_ENGINE_ENABLED"):
+        create_app(supabase_client=object())
+
+
+
+def test_workflow_node_executor_reuses_the_existing_agent_core(monkeypatch):
+    class RpcClientFake:
+        async def rpc(self, function_name, payload):
+            raise AssertionError("Runtime composition must not call RPCs")
+
+    client = RpcClientFake()
+    agent_core = object()
+    monkeypatch.setenv("DANG_WORKFLOW_ENGINE_ENABLED", "true")
+
+    application = create_app(supabase_client=client, agent_core=agent_core)
+    executor = application.state.runtime.workflow_node_executor
+
+    assert executor is not None
+    assert executor._agent_core is agent_core
+    assert application.state.workflow_node_executor is executor
+
+
+class WorkflowWaitEngineFake:
+    def __init__(self):
+        self.calls = []
+
+    async def release_due_waits(self, *, limit=100):
+        self.calls.append(limit)
+        return 2
+
+
+def test_workflow_wait_scheduler_is_disabled_by_default(monkeypatch):
+    monkeypatch.delenv("DANG_WORKFLOW_ENGINE_ENABLED", raising=False)
+    monkeypatch.delenv("DANG_WORKFLOW_SCHEDULER_ENABLED", raising=False)
+    application = create_app(supabase_client=object())
+    assert application.state.runtime.workflow_scheduler is None
+    assert application.state.workflow_scheduler is None
+
+
+def test_workflow_wait_scheduler_requires_workflow_engine(monkeypatch):
+    monkeypatch.setenv("DANG_WORKFLOW_SCHEDULER_ENABLED", "true")
+    monkeypatch.setenv("DANG_WORKFLOW_ENGINE_ENABLED", "false")
+    with pytest.raises(RuntimeError, match="requires DANG_WORKFLOW_ENGINE_ENABLED"):
+        create_app(supabase_client=object())
+
+
+def test_workflow_wait_scheduler_starts_and_stops_with_fastapi_lifespan(monkeypatch):
+    monkeypatch.setenv("DANG_WORKFLOW_ENGINE_ENABLED", "true")
+    monkeypatch.setenv("DANG_WORKFLOW_SCHEDULER_ENABLED", "true")
+    monkeypatch.setenv("DANG_WORKFLOW_SCHEDULER_INTERVAL_SECONDS", "45")
+    monkeypatch.setenv("DANG_WORKFLOW_SCHEDULER_BATCH_SIZE", "9")
+    application = create_app(supabase_client=object())
+    scheduler = application.state.workflow_scheduler
+    assert scheduler is not None
+
+    with TestClient(application):
+        assert scheduler.running
+        job = scheduler.get_job("dang-workflow-due-wait-release")
+        assert job is not None
+        assert job.trigger.interval.total_seconds() == 45
+
+    assert not scheduler.running
+
+
+def test_workflow_wait_scheduler_polls_due_waits_with_bounded_batch(monkeypatch):
+    import asyncio
+    from dang.workflows.scheduler import build_workflow_scheduler
+
+    monkeypatch.setenv("DANG_WORKFLOW_SCHEDULER_BATCH_SIZE", "11")
+    engine = WorkflowWaitEngineFake()
+    scheduler = build_workflow_scheduler(engine=engine, enabled=True)
+    job = scheduler.get_job("dang-workflow-due-wait-release")
+
+    assert job is not None
+    asyncio.run(job.func())
+    assert engine.calls == [11]
+
+
+def test_workflow_wait_scheduler_rejects_invalid_interval(monkeypatch):
+    monkeypatch.setenv("DANG_WORKFLOW_SCHEDULER_INTERVAL_SECONDS", "0")
+    from dang.workflows.scheduler import build_workflow_scheduler
+
+    with pytest.raises(RuntimeError, match="DANG_WORKFLOW_SCHEDULER_INTERVAL_SECONDS"):
+        build_workflow_scheduler(engine=WorkflowWaitEngineFake(), enabled=True)

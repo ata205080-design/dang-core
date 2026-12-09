@@ -1,0 +1,336 @@
+dang-core/
+├── apps/
+│   └── api/
+│       ├── pyproject.toml
+│       └── src/dang/
+│           ├── main.py
+│           ├── lifespan.py
+│           ├── core/
+│           │   ├── config.py
+│           │   ├── security.py
+│           │   ├── tenant.py
+│           │   ├── permissions.py
+│           │   ├── exceptions.py
+│           │   ├── logging.py
+│           │   ├── tracing.py
+│           │   └── dependencies.py
+│           ├── api/
+│           │   └── v1/
+│           │       ├── router.py
+│           │       ├── chat.py
+│           │       ├── customer_chat.py    # implemented: isolated customer text route; off by default
+│           │       ├── voice.py
+│           │       ├── knowledge.py
+│           │       ├── actions.py
+│           │       ├── agents.py
+│           │       ├── runs.py
+│           │       ├── handoffs.py
+│           │       ├── integrations.py
+│           │       ├── billing.py
+│           │       ├── webhooks.py
+│           │       └── health.py
+│           ├── agents/
+│           │   ├── core.py
+│           │   ├── planner.py
+│           │   ├── loop_controller.py
+│           │   ├── executor.py
+│           │   ├── observer.py
+│           │   ├── evaluator.py
+│           │   ├── state.py
+│           │   └── termination.py
+│           ├── harness/
+│           │   ├── engine.py
+│           │   ├── context.py
+│           │   ├── lifecycle.py
+│           │   ├── run_manager.py
+│           │   ├── checkpoint.py
+│           │   ├── resume.py
+│           │   ├── budget.py
+│           │   ├── policies.py
+│           │   ├── handoff.py
+│           │   ├── state.py
+│           │   ├── events.py
+│           │   ├── sandbox/
+│           │   │   ├── manager.py
+│           │   │   ├── runtime.py
+│           │   │   ├── isolation.py
+│           │   │   ├── filesystem.py
+│           │   │   ├── network.py
+│           │   │   ├── resource_limits.py
+│           │   │   └── cleanup.py
+│           │   ├── loop/
+│           │   │   ├── controller.py
+│           │   │   ├── iteration.py
+│           │   │   ├── termination.py
+│           │   │   ├── repetition_detector.py
+│           │   │   └── step_tracker.py
+│           │   ├── errors/
+│           │   │   ├── manager.py
+│           │   │   ├── classifier.py
+│           │   │   ├── retry.py
+│           │   │   ├── timeout.py
+│           │   │   ├── circuit_breaker.py
+│           │   │   └── recovery.py
+│           │   ├── observability/
+│           │   │   ├── observer.py
+│           │   │   ├── metrics.py
+│           │   │   ├── tracing.py
+│           │   │   ├── execution_log.py
+│           │   │   └── diagnostics.py
+│           │   ├── context_management/
+│           │   │   ├── manager.py
+│           │   │   ├── builder.py
+│           │   │   ├── window_manager.py
+│           │   │   ├── summarizer.py
+│           │   │   ├── compaction.py
+│           │   │   ├── token_tracker.py
+│           │   │   └── context_policy.py
+│           │   └── interfaces/
+│           │       ├── sandbox.py
+│           │       ├── persistence.py
+│           │       ├── observer.py
+│           │       └── recovery.py
+│           ├── guardrails/
+│           │   ├── input_filter.py
+│           │   ├── prompt_injection.py
+│           │   ├── output_filter.py
+│           │   ├── pii.py
+│           │   ├── permissions.py
+│           │   ├── tool_policy.py
+│           │   ├── tenant_isolation.py
+│           │   └── security_classifier.py
+│           ├── models/
+│           │   ├── catalog.py
+│           │   ├── router.py
+│           │   ├── registry.py
+│           │   ├── providers/
+│           │   │   ├── base.py
+│           │   │   └── gemini.py
+│           │   ├── llm/
+│           │   │   ├── runtime.py
+│           │   │   └── generation.py
+│           │   ├── audio/
+│           │   │   ├── stt.py
+│           │   │   ├── tts.py
+│           │   │   ├── live.py
+│           │   │   └── audio_runtime.py
+│           │   └── embeddings/
+│           │       ├── provider.py
+│           │       └── gemini.py
+│           ├── knowledge/
+│           │   ├── ingestion.py
+│           │   ├── extraction.py
+│           │   ├── ocr.py
+│           │   ├── chunking.py
+│           │   ├── tokenizer.py
+│           │   ├── language.py
+│           │   ├── embedding.py
+│           │   ├── retrieval.py
+│           │   ├── hybrid_search.py
+│           │   ├── reranker.py
+│           │   └── citations.py
+│           ├── memory/
+│           │   ├── manager.py
+│           │   ├── conversation.py
+│           │   ├── user_memory.py
+│           │   ├── organization_memory.py
+│           │   └── retention.py
+│           ├── tools/
+│           │   ├── registry.py
+│           │   ├── executor.py
+│           │   ├── permissions.py
+│           │   ├── approval.py
+│           │   ├── idempotency.py
+│           │   ├── mcp/
+│           │   │   ├── client.py
+│           │   │   ├── discovery.py
+│           │   │   └── security.py
+│           │   └── integrations/
+│           │       ├── github.py
+│           │       ├── slack.py
+│           │       ├── discord.py
+│           │       └── calendar.py
+│           ├── customer_responder/       # first slice: isolated read-only customer scope
+│           │   ├── policy.py              # server-resolved business/channel and permissions
+│           │   ├── service.py             # answers, permitted lookups and human handoff
+│           │   └── knowledge.py           # customer-visible knowledge only; no staff memory
+│           ├── workflows/
+│           │   ├── __init__.py
+│           │   ├── definitions.py
+│           │   ├── engine.py
+│           │   ├── context.py          # implemented: encrypted workflow input/output boundary
+│           │   ├── execution.py
+│           │   ├── persistence.py
+│           │   ├── runtime.py
+│           │   ├── scheduler.py        # implemented: gated durable wait polling
+│           │   └── triggers.py         # implemented: trusted manual + internal event admission
+│           ├── operations/
+│           │   ├── ledger.py
+│           │   ├── outbox.py
+│           │   ├── dispatcher.py
+│           │   └── reconciliation.py
+│           ├── billing/
+│           │   ├── plans.py
+│           │   ├── subscriptions.py
+│           │   ├── metering.py
+│           │   ├── limits.py
+│           │   └── google_play.py
+│           ├── audit/
+│           │   ├── logger.py
+│           │   ├── events.py
+│           │   ├── immutable_log.py
+│           │   └── access_history.py
+│           ├── db/
+│           │   ├── client.py
+│           │   └── repositories/
+│           │       ├── users.py
+│           │       ├── organizations.py
+│           │       ├── memberships.py
+│           │       ├── conversations.py
+│           │       ├── agent_runs.py
+│           │       ├── checkpoints.py
+│           │       ├── knowledge.py
+│           │       └── usage.py
+│           ├── schemas/
+│           │   ├── common.py
+│           │   ├── user.py
+│           │   ├── organization.py
+│           │   ├── chat.py
+│           │   ├── voice.py
+│           │   ├── knowledge.py
+│           │   ├── agent.py
+│           │   ├── tools.py
+│           │   └── billing.py
+│           └── utils/
+│               ├── ids.py
+│               ├── dates.py
+│               ├── validation.py
+│               └── hashing.py
+├── worker/
+│   ├── main.py
+│   ├── tasks/
+│   │   ├── document_processing.py
+│   │   ├── embedding.py
+│   │   ├── workflow_execution.py
+│   │   ├── outbox_dispatch.py
+│   │   └── scheduled_jobs.py
+│   └── scheduler.py
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   ├── security/
+│   ├── customer_responder/               # target: expand pilot coverage and live handoff tests
+│   └── fixtures/
+├── infra/
+│   ├── cloud/
+│   │   └── render/
+│   ├── redis/
+│   ├── deployment/
+│   └── monitoring/
+├── deploy/
+│   └── egress-proxy/
+│       ├── squid.conf
+│       └── allowed_domains.example.txt
+├── scripts/
+│   ├── check_env.py
+│   ├── validate_config.py
+│   ├── run_tests.py
+│   └── validate_egress_proxy.sh
+├── docs/
+│   ├── architecture/
+│   ├── api/
+│   ├── security/
+│   ├── database/
+│   └── operations/
+│       └── RENDER_GITHUB_DEPLOYMENT.md
+├── .github/
+│   └── workflows/
+├── .env.example
+├── .gitignore
+├── pyproject.toml
+├── README.md
+└── render.yaml
+
+# Product scope: customer responder (first slice implemented; off by default)
+# - DANG serves businesses with two distinct entry points: customer text and the
+#   existing in-app voice/text assistant for owners and staff. Reuse AgentCore,
+#   guardrails and tool policy; keep identity, data access and sessions separate.
+# - First pilot: one business, one text channel, one authoritative inventory/order
+#   source. Answer approved FAQs, prices and hours; read current availability.
+#   Provide order status only after verifying the customer may see that order.
+# - Default deny access to internal documents, employee chats and memory, costs,
+#   margins, staff tools and other businesses' data. Route unanswerable requests
+#   to a person instead of inventing an answer.
+# - Read-only in the initial pilot. Later customer-facing changes must use the
+#   existing confirmation, idempotency and audit boundaries. Inbound telephone
+#   answering is later scope; no outbound calling in the pilot.
+# - Acceptance: prove customer/staff and cross-business isolation, order ownership,
+#   accurate live lookups, and handoff when the answer is unknown or data is unavailable.
+
+# Thin Android boundary (target architecture)
+# - Android: microphone capture, playback, display, sign-in/token handling and
+#   local UI state only. Preserve the current interface and crystal orb.
+# - FastAPI owns STT/TTS, model inference, RAG, identity and authorization,
+#   approvals, integrations, workflow execution, retries and audit.
+# - Do not ship model provider credentials or a direct-provider fallback in Android.
+# - Staff voice: authenticated, bounded PCM/WAV turns reuse the staff AgentCore and
+#   keep approval state in the response. The provider and model are server-selected.
+# - The isolated customer text endpoint and staff voice endpoint have initial
+#   server-side implementations, off by default. The Android cutover, actual
+#   speech provider, live shop data adapter and end-to-end rollout gates remain open.
+
+# Gemini model catalog (discovery implemented; off by default)
+# - FastAPI lists all Gemini-family entries reported by the configured Google
+#   Gemini Developer API credential; no list or provider key ships in Android.
+# - Only verified organization operators can read model metadata. Discovery is
+#   not proof of generation access, role compatibility, or free-tier availability.
+# - Keep existing default/fallback model routing and the dedicated security model.
+# - Keep Live, speech, image, embedding and text paths distinct. Before exposing
+#   a selector, validate adapter compatibility, region/quota, tenant/role policy,
+#   pricing permissions and actual availability. Never enable billing from discovery.
+# - Android consumes the server list; the final UI and per-task model selection
+#   still require integration; do not allow arbitrary client model IDs to route.
+
+# Gemini 4 live voice tracks (pilot transport implemented; deployment pending)
+# - gemini-4-live: live in-app assistant audio in a dedicated session. Staff
+#   tools, when wired, must pass through the existing AgentCore approval boundary.
+# - gemini-3.8-live: additional in-app voice option, only while supported by
+#   the configured account; never silently reroute a live session.
+# - gemini-4-live-translate: independent speech-to-speech interpreter with an
+#   explicit output language; first validate fa/en/ar/tr. No staff tools or RAG.
+# - Android only streams audio to/from FastAPI; no Google WebSocket or key
+#   on-device. Keep the existing turn-based path as a separate fallback.
+# - Both require authenticated streaming, per-tenant limits, consent,
+#   account availability and staging audio tests before activation.
+# - Pilot WebSocket is disabled by default; allowlisted organization, verified
+#   operator and consent required.
+#   No tools/RAG or durable storage; small per-process stream and byte limits.
+# - Production needs distributed admission and quotas, transport-size caps at the
+#   edge, account/cost approval, and Android audio/background/reconnect tests.
+
+# Staff messenger (private one-to-one text backend; disabled by default)
+# - Reuse the Android Messages screen. Use FastAPI for same-organization
+#   staff message send and inbox/thread history; no direct client database access.
+# - Only active staff can send; only sender/recipient can read. Managers cannot
+#   read other pairs' messages. No visibility from customers, the agent or RAG.
+# - Durable storage, request idempotency, and bounded paginated history.
+# - Server provides the staff contact directory, unread count and recipient-only
+#   read acknowledgment. Android sign-in, screen wiring, notifications, media,
+#   groups and voice dictation require separate staged integration.
+
+# Android staff session cutover (verification endpoint; disabled by default)
+# - Probe FastAPI with a backend-compatible identity before offering staff modules.
+#   Verify active server-side membership and the exact chosen organization.
+# - Supabase access token and Firebase ID token are not interchangeable. Use the
+#   separately reviewed linking flow if continuing with the legacy Android login.
+#   Server can require both credentials and their existing reviewed mapping.
+#   Provisioning the mapping, credential issuance, real staging sign-in and device test are open.
+
+### Model routing: free text and separate live modes (2026-12-09)
+- Use `gemini-3.5-flash-lite` for the opt-in, plain public/synthetic text channel, behind
+  server route `POST /v1/chat/free`. Do not silently downgrade/upgrade or route confidential
+  org chat, files, tools, or knowledge through that key. No paid fallback.
+- Conversation choices stay `gemini-4-live` and `gemini-3.8-live`; verify each before live rollout.
+- Use `gemini-4-live-translate` only for speech translation with an explicit target language.
+- Activate any use on a separately verified billing-disabled Gemini project before live testing.
+  Keep customer demo on synthetic data; no provisioning or provider calls are implied here.

@@ -29,6 +29,15 @@ class ApprovalRepo:
         return self.record if self.record and self.record.approval_id == approval_id else None
 
 
+class AuditWriterFake:
+    def __init__(self):
+        self.events = []
+
+    async def record(self, event, *, required=False):
+        self.events.append((event, required))
+        return True
+
+
 class FakeExecutor:
     def __init__(self):
         self.calls = 0
@@ -482,3 +491,86 @@ async def test_durable_acceptance_enforces_sandbox_before_ledger_write(setup):
     assert result.error_code == "SANDBOX_REQUEST_REJECTED"
     assert ledger.calls == 0
     assert executor.calls == 0
+
+
+
+@pytest.mark.asyncio
+async def test_dispatch_writes_bounded_success_audit_event(setup):
+    context, dispatcher, request, _ = setup
+    audit_writer = AuditWriterFake()
+    dispatcher._audit_writer = audit_writer
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.SUCCEEDED
+    assert len(audit_writer.events) == 1
+    event, required = audit_writer.events[0]
+    assert event.event_type == "tool.dispatch.completed"
+    assert event.outcome == "success"
+    assert event.organization_id == context.organization_id
+    assert event.actor_user_id == context.user_id
+    assert event.target_type == "tool"
+    assert event.target_id == request.tool_id
+    assert event.details == {
+        "request_id": str(context.request_id),
+        "tool_name": request.tool_id,
+        "status": "succeeded",
+    }
+    assert required is False
+
+
+@pytest.mark.asyncio
+async def test_dispatch_writes_denied_audit_event_without_arguments(setup):
+    context, dispatcher, request, _ = setup
+    audit_writer = AuditWriterFake()
+    dispatcher._audit_writer = audit_writer
+    denied_context = context.model_copy(update={"permissions": set()})
+
+    result = await dispatcher.dispatch(request, denied_context)
+
+    assert result.status == ExecutionStatus.REJECTED
+    event, required = audit_writer.events[0]
+    assert event.event_type == "tool.dispatch.denied"
+    assert event.outcome == "denied"
+    assert event.details["error_code"] == "POLICY_DENIED"
+    assert "arguments" not in event.details
+    assert required is False
+
+
+
+@pytest.mark.asyncio
+async def test_dispatch_does_not_audit_awaiting_approval_as_completed(setup):
+    context, dispatcher, request, _ = setup
+    audit_writer = AuditWriterFake()
+    dispatcher._audit_writer = audit_writer
+    tool = ToolDefinition(
+        tool_id="inventory.read",
+        version="1.0.0",
+        description="Read inventory",
+        organization_id=context.organization_id,
+        allowed_roles={"operator"},
+        risk_level=RiskLevel.MEDIUM,
+        approval_required=True,
+        execution_target_ref="local.inventory.read",
+        input_schema={
+            "type": "object",
+            "properties": {"warehouse_id": {"type": "string"}},
+            "required": ["warehouse_id"],
+            "additionalProperties": False,
+        },
+    )
+    dispatcher._registry = InMemoryToolRegistry([tool])
+
+    class ApprovalPersistence:
+        async def get_approval(self, **kwargs):
+            return None
+
+        async def create_approval_request(self, **kwargs):
+            return uuid4()
+
+    dispatcher._execution_persistence = ApprovalPersistence()
+
+    result = await dispatcher.dispatch(request, context)
+
+    assert result.status == ExecutionStatus.AWAITING_APPROVAL
+    assert audit_writer.events == []

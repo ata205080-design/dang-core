@@ -46,8 +46,8 @@ class DispatcherFake:
         self.result = result
         self.calls = []
 
-    async def dispatch(self, request, context):
-        self.calls.append((request, context))
+    async def dispatch(self, request, context, *, audit=True):
+        self.calls.append((request, context, audit))
         return self.result
 
 
@@ -132,7 +132,8 @@ async def test_handler_rebuilds_trusted_context_from_ledger_and_live_membership(
     assert result.status == "succeeded"
     assert result.result == {"updated": 1}
     assert identity_provider.calls == [(operation.organization_id, operation.actor_user_id)]
-    request, context = dispatcher.calls[0]
+    request, context, audit = dispatcher.calls[0]
+    assert audit is False
     assert request.tool_id == "inventory.adjust"
     assert request.tool_version == "2.1.0"
     assert request.arguments == {"sku": "SKU-1"}
@@ -253,6 +254,7 @@ async def test_handler_accepts_matching_provider_target_ref():
 
     assert result.status == "succeeded"
     assert len(dispatcher.calls) == 1
+    assert dispatcher.calls[0][2] is False
 
 
 @pytest.mark.asyncio

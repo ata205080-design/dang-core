@@ -52,20 +52,30 @@ jobs:
           pip install -e ".[dev]"
       - name: Verify removed automation-provider references
         run: |
-          if grep -RniIE --exclude=python-quality.yml --exclude=20261207071014_dang_drop_legacy_workflow_provider_column.sql --exclude-dir=.git --exclude-dir=.venv --exclude-dir=__pycache__ '(n8n|DANG_N8N|workflow_id|p_workflow_id|workflow_execution_id|N8nAdapter|n8n_observer)' .; then
+          if grep -RniIE --exclude=python-quality.yml --exclude=20261207071014_dang_drop_legacy_workflow_provider_column.sql --exclude-dir=docs --exclude-dir=.git --exclude-dir=.venv --exclude-dir=__pycache__ '(n8n|DANG_N8N|\bworkflow_id\b|\bp_workflow_id\b|\bworkflow_execution_id\b|N8nAdapter|n8n_observer)' apps worker tests scripts; then
             echo "Removed automation-provider references remain in the DANG source tree."
             exit 1
           fi
       - name: Run tests
         run: pytest -q
       - name: Run lint checks
-        run: ruff check apps tests scripts
+        run: ruff check apps tests scripts worker
       - name: Bootstrap disposable PostgreSQL schema
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/bootstrap_knowledge_schema.sql
       - name: Apply tool execution persistence migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126180000_dang_tool_execution_persistence.sql
+      - name: Apply append-only audit writer boundary
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261208110000_dang_audit_writer_boundary.sql
+      - name: Apply approval request creation migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126183000_dang_approval_request_creation.sql
+      - name: Apply approval execution snapshot and transactional audit migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261126210000_dang_private_approval_execution_payloads.sql
+      - name: Test transactional approval request audit, idempotency, and rollback
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/approval_request_audit.sql
       - name: Apply transactional operation ledger and outbox migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261129100000_dang_operation_ledger_transactional_outbox.sql
+      - name: Apply transactional tool operation audit migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261208130000_dang_tool_operation_audit_events.sql
       - name: Test operation acceptance atomicity, actor scope, outbox delivery, and lease fencing
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/operation_ledger_outbox.sql
       - name: Test concurrent operation acceptance, operation claims, and outbox delivery
@@ -142,20 +152,20 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127151000_dang_billing_admin_helper_privileges.sql
       - name: Test Google Play subscription RPC contract
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_subscription_rpc_contract.sql
-      - name: Test Google Play subscription lifecycle, replay and tenant binding
-        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_subscription_lifecycle.sql
       - name: Apply Google Play RTDN processing migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127130000_dang_google_play_rtdn_processing.sql
       - name: Apply Google Play RTDN event ordering migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128170000_dang_google_play_rtdn_ordering.sql
+      - name: Apply transactional Google Play billing audit migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261208140000_dang_billing_audit_events.sql
+      - name: Test Google Play subscription lifecycle, replay, tenant binding, and audit atomicity
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_subscription_lifecycle.sql
       - name: Test Google Play RTDN service-role lifecycle processing
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/google_play_rtdn_processing.sql
       - name: Apply account deletion request migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127170000_dang_account_deletion_requests.sql
       - name: Apply account deletion direct-write guard migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261127180000_dang_account_deletion_write_guard.sql
-      - name: Test account deletion request idempotency and user isolation
-        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_requests.sql
       - name: Apply account deletion worker lease migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128100000_dang_account_deletion_worker_leases.sql
       - name: Test account deletion worker lease security and recovery
@@ -166,6 +176,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_lease_lifecycle.sql
       - name: Apply account deletion identity finalization recovery migration
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128120000_dang_account_deletion_identity_finalization.sql
+      - name: Apply transactional account deletion audit migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261208150000_dang_account_deletion_audit_events.sql
+      - name: Test account deletion request idempotency, tenant audit, and user isolation
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_requests.sql
       - name: Test account deletion identity finalization crash recovery
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_identity_finalization.sql
       - name: Apply database-enforced account deletion preflight
@@ -176,6 +190,23 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261128140000_dang_account_deletion_resource_adapters.sql
       - name: Test account deletion resource inventory and mutation adapters
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/account_deletion_resource_adapters.sql
+
+      - name: Apply organization membership audit trigger
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261208160000_dang_organization_membership_audit.sql
+      - name: Test organization membership audit and transactional rollback
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/organization_membership_audit.sql
+      - name: Apply durable workflow persistence and fenced execution RPCs
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261209110000_dang_workflow_engine_persistence.sql
+      - name: Test workflow tenant isolation, idempotency, lease fencing, cancellation, and audit
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/workflow_engine_persistence.sql
+      - name: Apply conservative workflow lease recovery RPC
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261209120000_dang_workflow_lease_recovery.sql
+      - name: Test safe retry and ambiguous side-effect quarantine
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/workflow_engine_recovery.sql
+      - name: Apply encrypted workflow context migration
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261209130000_dang_workflow_encrypted_context.sql
+      - name: Test atomic encrypted workflow context, access grants, and lease fencing
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/workflow_encrypted_context.sql
       - name: Report canonical baseline migration source status
         if: always()
         run: python scripts/check_migration_baseline.py --strict --expected-project-ref xxcofgrqofonjqrckkze

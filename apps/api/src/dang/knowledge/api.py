@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 
+from dang.core.dependencies import get_runtime
 from dang.knowledge.runtime import KnowledgeRuntime
 
 logger = logging.getLogger(__name__)
@@ -28,7 +29,7 @@ class KnowledgeSearchBody(BaseModel):
 
 
 def get_knowledge_runtime(request: Request) -> KnowledgeRuntime:
-    runtime = getattr(request.app.state, "knowledge_runtime", None)
+    runtime = get_runtime(request).knowledge_runtime
     if not isinstance(runtime, KnowledgeRuntime):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

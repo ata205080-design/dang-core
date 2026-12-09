@@ -157,6 +157,60 @@ class SupabaseRestClient:
             raise ValueError("Supabase returned an invalid or oversized row set")
         return rows
 
+    async def insert_audit_event(self, record: dict[str, Any]) -> None:
+        """Insert one validated audit record using the server-only credential.
+
+        This deliberately has no access_token argument: user-scoped clients must
+        never be able to write immutable audit history directly.
+        """
+        from dang.audit.events import AuditEvent
+
+        required_fields = {
+            "organization_id",
+            "actor_user_id",
+            "event_type",
+            "target_type",
+            "target_id",
+            "outcome",
+            "trace_id",
+            "details",
+        }
+        if not isinstance(record, dict) or set(record) != required_fields:
+            raise ValueError("Audit record does not match the fixed persistence contract")
+        try:
+            validated_record = AuditEvent(
+                organization_id=UUID(record["organization_id"]),
+                actor_user_id=(
+                    UUID(record["actor_user_id"])
+                    if record["actor_user_id"] is not None
+                    else None
+                ),
+                event_type=record["event_type"],
+                outcome=record["outcome"],
+                target_type=record["target_type"],
+                target_id=record["target_id"],
+                trace_id=record["trace_id"],
+                details=record["details"],
+            ).to_record()
+        except (TypeError, ValueError, AttributeError) as exc:
+            raise ValueError("Audit record failed the canonical event contract") from exc
+        if validated_record != record:
+            raise ValueError("Audit record failed canonical normalization")
+
+        url = urljoin(self._base_url, "rest/v1/audit_events")
+        headers = {
+            **self._headers,
+            "Content-Type": "application/json",
+            "Prefer": "return=minimal",
+        }
+        async with httpx.AsyncClient(
+            timeout=self._timeout,
+            transport=self._transport,
+            follow_redirects=False,
+        ) as client:
+            response = await client.post(url, json=validated_record, headers=headers)
+            response.raise_for_status()
+
     async def rpc(
         self,
         function_name: str,
@@ -232,6 +286,32 @@ class SupabaseRestClient:
             content_type=content_type,
         )
         headers["x-upsert"] = "false"
+        async with httpx.AsyncClient(
+            timeout=self._storage_timeout,
+            transport=self._transport,
+            follow_redirects=False,
+        ) as client:
+            response = await client.post(url, content=content, headers=headers)
+            response.raise_for_status()
+        return response.json()
+
+    async def upload_private_workflow_context(
+        self,
+        *,
+        object_path: str,
+        content: bytes,
+    ) -> Any:
+        """Upload bounded JSON context with the trusted server credential only."""
+        if not isinstance(content, bytes) or not content or len(content) > 1024 * 1024:
+            raise ValueError("Workflow context must be between 1 byte and 1 MiB")
+        url = self._storage_url(
+            self._base_url, "dang-workflow-context", object_path
+        )
+        headers = {
+            **self._headers,
+            "Content-Type": "application/json",
+            "x-upsert": "false",
+        }
         async with httpx.AsyncClient(
             timeout=self._storage_timeout,
             transport=self._transport,

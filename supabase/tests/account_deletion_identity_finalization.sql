@@ -3,14 +3,37 @@ begin;
 insert into auth.users (id) values
     ('11111111-1111-4111-8111-111111111111'),
     ('22222222-2222-4222-8222-222222222222'),
-    ('33333333-3333-4333-8333-333333333333')
+    ('33333333-3333-4333-8333-333333333333'),
+    ('44444444-4444-4444-8444-444444444444')
 on conflict (id) do nothing;
+
+insert into public.organizations (id, created_by)
+values ('11111111-aaaa-4aaa-8aaa-111111111111', '44444444-4444-4444-8444-444444444444');
 
 insert into public.account_deletion_requests (user_id, status, requested_at, processed_at)
 values
     ('11111111-1111-4111-8111-111111111111', 'requested', now(), null),
     ('22222222-2222-4222-8222-222222222222', 'requested', now(), null),
     ('33333333-3333-4333-8333-333333333333', 'requested', now(), null);
+
+insert into public.account_deletion_audit_scopes (request_id, organization_id)
+select id, '11111111-aaaa-4aaa-8aaa-111111111111'
+  from public.account_deletion_requests
+ where user_id in ('11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222');
+
+create function public.test_fail_privacy_completion_audit()
+returns trigger language plpgsql as $trigger$
+begin
+    if new.event_type = 'privacy.deletion.completed'
+       and current_setting('test.fail_privacy_completion_audit', true) = 'on' then
+        raise exception 'intentional privacy completion audit failure';
+    end if;
+    return new;
+end;
+$trigger$;
+create trigger test_fail_privacy_completion_audit
+    before insert on public.audit_events
+    for each row execute function public.test_fail_privacy_completion_audit();
 
 set local role service_role;
 do $finalization_recovery$
@@ -35,6 +58,19 @@ begin
     reset role;
     delete from auth.users where id = first_job.user_id;
     set local role service_role;
+    begin
+        perform set_config('test.fail_privacy_completion_audit', 'on', true);
+        perform public.complete_account_deletion_finalization(first_job.request_id, first_job.lease_token);
+        raise exception 'expected transactional privacy completion audit failure';
+    exception when others then
+        if sqlerrm <> 'intentional privacy completion audit failure' then
+            raise exception 'unexpected privacy completion audit failure: %', sqlerrm;
+        end if;
+    end;
+    perform set_config('test.fail_privacy_completion_audit', 'off', true);
+    if (select status from public.account_deletion_requests where id = first_job.request_id) <> 'processing' then
+        raise exception 'deletion completion survived failed audit append';
+    end if;
     completed := public.complete_account_deletion_finalization(first_job.request_id, first_job.lease_token);
     if completed is not true then raise exception 'Normal finalization did not complete'; end if;
 
@@ -71,4 +107,5 @@ end;
 $finalization_recovery$;
 
 reset role;
+drop trigger test_fail_privacy_completion_audit on public.audit_events;
 rollback;

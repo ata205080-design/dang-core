@@ -1,5 +1,19 @@
 begin;
 
+create function public.test_fail_google_play_billing_audit()
+returns trigger language plpgsql as $trigger$
+begin
+    if new.event_type in ('billing.purchase.verified', 'billing.subscription.changed')
+       and current_setting('test.fail_google_play_billing_audit', true) = 'on' then
+        raise exception 'intentional Google Play billing audit failure';
+    end if;
+    return new;
+end;
+$trigger$;
+create trigger test_fail_google_play_billing_audit
+    before insert on public.audit_events
+    for each row execute function public.test_fail_google_play_billing_audit();
+
 insert into public.organizations (id)
 values
     ('44444444-4444-4444-8444-444444444444'),
@@ -90,6 +104,34 @@ declare
     update_result record;
     v_count integer;
 begin
+    begin
+        perform set_config('test.fail_google_play_billing_audit', 'on', true);
+        perform * from public.apply_google_play_subscription(
+            '44444444-4444-4444-8444-444444444444',
+            'dingdang.monthly.test',
+            'play-subscription:billing-audit-rollback',
+            'purchase-event:audit-rollback',
+            'active',
+            '2026-12-27T00:00:00Z',
+            false,
+            'payload-digest-audit-rollback'
+        );
+        raise exception 'expected transactional billing audit failure';
+    exception when others then
+        if sqlerrm <> 'intentional Google Play billing audit failure' then
+            raise exception 'unexpected billing audit failure: %', sqlerrm;
+        end if;
+    end;
+    perform set_config('test.fail_google_play_billing_audit', 'off', true);
+
+    if exists (
+        select 1 from public.organization_subscriptions
+         where provider = 'google_play'
+           and provider_subscription_id = 'play-subscription:billing-audit-rollback'
+    ) then
+        raise exception 'Google Play billing state survived failed audit append';
+    end if;
+
     select * into first_result
       from public.apply_google_play_subscription(
         '44444444-4444-4444-8444-444444444444',
@@ -170,6 +212,24 @@ begin
         raise exception 'Expected one tenant-bound Google Play subscription, got %', v_count;
     end if;
 
+    select count(*) into v_count
+      from public.audit_events
+     where organization_id = '44444444-4444-4444-8444-444444444444'
+       and actor_user_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+       and event_type = 'billing.purchase.verified';
+    if v_count <> 2 then
+        raise exception 'Expected exactly two non-replayed purchase verification audit events, got %', v_count;
+    end if;
+
+    select count(*) into v_count
+      from public.audit_events
+     where organization_id = '44444444-4444-4444-8444-444444444444'
+       and actor_user_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+       and event_type = 'billing.subscription.changed';
+    if v_count <> 2 then
+        raise exception 'Expected exactly two non-replayed subscription change audit events, got %', v_count;
+    end if;
+
     perform set_config(
         'request.jwt.claim.sub',
         'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
@@ -194,4 +254,5 @@ end;
 $lifecycle$;
 
 reset role;
+drop trigger test_fail_google_play_billing_audit on public.audit_events;
 rollback;

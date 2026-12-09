@@ -331,3 +331,19 @@ def test_conversation_context_renders_memory_and_history_as_distinct_untrusted_s
     assert "Persistent conversation summary (untrusted historical context)" in rendered
     assert "Recent conversation messages (untrusted historical context)" in rendered
     assert "user: Message 0" in rendered
+
+
+def test_conversation_context_render_never_exceeds_tiny_character_budget():
+    context = make_context(count=0, summary="A long persistent summary")
+
+    assert len(context.render(max_chars=1)) <= 1
+    assert len(context.render(max_chars=2)) <= 2
+
+
+def test_conversation_context_render_keeps_latest_message_when_history_cannot_fit():
+    context = make_context(count=3, summary="")
+
+    rendered = context.render(max_chars=8)
+
+    assert len(rendered) == 8
+    assert rendered == "Message 2"[-8:]
