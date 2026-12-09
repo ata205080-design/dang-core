@@ -45,18 +45,18 @@ Validation must reject duplicate/invalid node IDs, unknown node kinds, missing d
 
 ## 3. Persistence model (additive migration)
 
-Do not repurpose `workflow_registry.config` as execution state. Preserve the existing registry table and its tenant/key uniqueness.
+Do not repurpose `workflow_registry.config` as execution state. Preserve the existing registry table and its tenant/key uniqueness. The current schema is a registry/configuration row only; its RLS policies allow member reads and owner/admin writes. The legacy `n8n_workflow_id` column has already been removed by a forward-only migration. Preserve the existing `credential_ref` field's current semantics and do not resolve it directly in workflow code.
 
 Introduce separate tenant-scoped persistence, after checking every existing migration, RLS policy, grant, and SQL test:
 
 - `workflow_definition_versions`: immutable validated definition JSON, version, digest, creator, and timestamps; unique by organization/workflow/version.
 - `workflow_runs`: tenant, workflow/version, trigger kind/reference, actor, idempotency digest, status, bounded input digest, timestamps, and terminal error code; unique tenant-scoped idempotency key.
 - `workflow_step_runs`: run/node identity, status, attempt, bounded output digest/reference, error code, and timestamps; unique by run/node.
-- `workflow_run_events` (only if the existing audit/event model cannot represent workflow lifecycle safely): append-only, metadata-only lifecycle events.
+- Do not create a parallel event table by default. Extend the existing append-only `audit_events` contract with workflow event/target allowlists and bounded metadata. Add a dedicated workflow event table only if the existing audit schema cannot express a required lifecycle or query contract without weakening audit controls.
 
-All tenant-owned rows must have organization-scoped foreign keys and composite uniqueness/FKs where needed to prevent cross-tenant references. Enable and FORCE RLS where consistent with the repository's existing security contract; define explicit policies and grants, default deny. Workers use the existing trusted server-side persistence boundary, never a browser/service-role credential.
+All tenant-owned rows must have organization-scoped foreign keys and composite uniqueness/FKs where needed to prevent cross-tenant references. Enable and FORCE RLS where consistent with the repository's existing security contract; define explicit policies and grants, default deny. Keep member read and owner/admin definition-management semantics consistent with the existing registry unless a more restrictive contract is justified. Workers use the existing trusted server-side persistence boundary, never a browser/service-role credential.
 
-Use SQL RPCs for atomic state transitions, idempotent admission, step claim/lease fencing, completion, cancellation, and retry scheduling. Each RPC must validate tenant scope and expected prior state. Required audit writes belong in the same SQL transaction as the state change.
+Use SQL RPCs for atomic state transitions, idempotent admission, step claim/lease fencing, completion, cancellation, and retry scheduling. Each RPC must validate tenant scope and expected prior state. Required audit writes belong in the same SQL transaction as the state change; the current audit table is append-only, with authenticated read and trusted service-role insert only.
 
 ## 4. Runtime composition
 
