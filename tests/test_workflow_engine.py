@@ -157,6 +157,7 @@ async def test_run_fingerprint_is_deterministic_for_same_trusted_context():
 
     assert repository.run_calls[0]["idempotency_key_hash"] == repository.run_calls[1]["idempotency_key_hash"]
     assert repository.run_calls[0]["trigger_fingerprint"] == repository.run_calls[1]["trigger_fingerprint"]
+    assert repository.run_calls[0]["trigger_context_digest"] == "b" * 64
 
 
 @pytest.mark.asyncio
@@ -186,7 +187,9 @@ async def test_claim_and_completion_validate_fenced_lease_contract():
         lease_generation=lease.lease_generation,
         status="completed",
         output_digest="c" * 64,
+        output_ref="workflow-output:run/step_one",
     ) == "completed"
+    assert repository.complete_calls[0]["output_ref"] == "workflow-output:run/step_one"
 
 
 @pytest.mark.asyncio
