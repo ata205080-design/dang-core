@@ -10,7 +10,7 @@ create table public.workflow_definition_versions (
     organization_id uuid not null,
     workflow_registry_id uuid not null,
     version integer not null check (version > 0),
-    definition jsonb not null check (jsonb_typeof(definition) = 'object'),
+    definition jsonb not null check (jsonb_typeof(definition) = 'object' and octet_length(definition::text) <= 65536),
     definition_digest text not null check (definition_digest ~ '^[0-9a-f]{64}$'),
     created_by uuid references auth.users(id) on delete set null,
     created_at timestamptz not null default now(),
@@ -135,6 +135,7 @@ declare
     v_workflow_key text;
     v_existing_id uuid;
     v_existing_digest text;
+    v_existing_definition jsonb;
     v_id uuid;
 begin
     if p_organization_id is null or p_workflow_registry_id is null
@@ -142,12 +143,8 @@ begin
        or p_definition is null or jsonb_typeof(p_definition) <> 'object'
        or octet_length(p_definition::text) > 65536
        or p_definition_digest is null
-       or p_definition_digest !~ '^[0-9a-f]{64}$'
-       or jsonb_typeof(p_definition -> 'nodes') is distinct from 'array' then
+       or p_definition_digest !~ '^[0-9a-f]{64}$' then
         raise exception 'WORKFLOW_DEFINITION_INVALID' using errcode = '22023';
-    end if;
-    if jsonb_array_length(p_definition -> 'nodes') not between 2 and 50 then
-        raise exception 'WORKFLOW_DEFINITION_NODE_COUNT_INVALID' using errcode = '22023';
     end if;
 
     select workflow_key into v_workflow_key
@@ -157,6 +154,11 @@ begin
     if not found then
         raise exception 'WORKFLOW_NOT_FOUND' using errcode = 'P0002';
     end if;
+
+    if p_definition ->> 'workflow_key' is distinct from v_workflow_key then
+        raise exception 'WORKFLOW_DEFINITION_KEY_MISMATCH' using errcode = '22023';
+    end if;
+
     if not exists (
         select 1 from public.organization_members m
          where m.organization_id = p_organization_id
@@ -166,12 +168,16 @@ begin
         raise exception 'WORKFLOW_DEFINITION_FORBIDDEN' using errcode = '42501';
     end if;
 
-    select id, definition_digest into v_existing_id, v_existing_digest
+    select id, definition_digest, definition
+      into v_existing_id, v_existing_digest, v_existing_definition
       from public.workflow_definition_versions
      where organization_id = p_organization_id
-       and workflow_registry_id = p_workflow_registry_id and version = p_version;
+       and workflow_registry_id = p_workflow_registry_id
+       and version = p_version
+     for update;
     if found then
-        if v_existing_digest <> p_definition_digest then
+        if v_existing_digest is distinct from p_definition_digest
+           or v_existing_definition is distinct from p_definition then
             raise exception 'WORKFLOW_VERSION_IMMUTABLE' using errcode = '23505';
         end if;
         return v_existing_id;
@@ -188,18 +194,23 @@ begin
     returning id into v_id;
 
     if v_id is null then
-        select id, definition_digest into v_existing_id, v_existing_digest
+        select id, definition_digest, definition
+          into v_existing_id, v_existing_digest, v_existing_definition
           from public.workflow_definition_versions
          where organization_id = p_organization_id
-           and workflow_registry_id = p_workflow_registry_id and version = p_version;
-        if v_existing_digest <> p_definition_digest then
+           and workflow_registry_id = p_workflow_registry_id
+           and version = p_version
+         for update;
+        if v_existing_digest is distinct from p_definition_digest
+           or v_existing_definition is distinct from p_definition then
             raise exception 'WORKFLOW_VERSION_IMMUTABLE' using errcode = '23505';
         end if;
         return v_existing_id;
     end if;
 
     insert into public.audit_events (
-        organization_id, actor_user_id, event_type, target_type, target_id, outcome, details
+        organization_id, actor_user_id, event_type, target_type,
+        target_id, outcome, details
     ) values (
         p_organization_id, p_actor_user_id, 'workflow.definition.created',
         'workflow', v_workflow_key, 'success',
@@ -343,7 +354,7 @@ begin
     );
     return v_run_id;
 end;
-$function$;
+$function$
 
 create or replace function public.claim_workflow_step(
     p_organization_id uuid,
@@ -434,7 +445,7 @@ begin
     );
     return query select v_step.lease_generation, v_step.attempt, v_step.lease_expires_at;
 end;
-$function$;
+$function$
 
 create or replace function public.complete_workflow_step(
     p_organization_id uuid,
@@ -567,7 +578,7 @@ begin
     end if;
     return v_run_status;
 end;
-$function$;
+$function$
 
 create or replace function public.cancel_workflow_run(
     p_organization_id uuid,
@@ -624,16 +635,8 @@ begin
     );
     return true;
 end;
-$function$;
+$function$
 
-revoke all on function public.create_workflow_definition_version(uuid, uuid, integer, jsonb, text, uuid)
-    from public, anon, authenticated, service_role;
-revoke all on function public.create_workflow_run(uuid, uuid, uuid, text, text, uuid, text, text)
-    from public, anon, authenticated, service_role;
-revoke all on function public.claim_workflow_step(uuid, uuid, text, uuid, integer)
-    from public, anon, authenticated, service_role;
-revoke all on function public.complete_workflow_step(uuid, uuid, text, uuid, bigint, text, text, text)
-    from public, anon, authenticated, service_role;
 revoke all on function public.cancel_workflow_run(uuid, uuid, uuid)
     from public, anon, authenticated, service_role;
 
