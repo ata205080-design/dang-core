@@ -58,7 +58,7 @@ create table public.workflow_runs (
         references public.workflow_registry (organization_id, id) on delete cascade,
     foreign key (organization_id, workflow_registry_id, definition_version_id)
         references public.workflow_definition_versions
-            (organization_id, workflow_registry_id, id) on delete restrict
+            (organization_id, workflow_registry_id, id) on delete cascade
 );
 
 create table public.workflow_step_runs (
