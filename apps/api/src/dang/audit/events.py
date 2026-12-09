@@ -32,6 +32,17 @@ ALLOWED_EVENT_TYPES = frozenset(
         "workflow.definition.created",
         "workflow.run.admitted",
         "workflow.run.replayed",
+        "workflow.run.completed",
+        "workflow.run.failed",
+        "workflow.run.cancelled",
+        "workflow.run.unknown_outcome",
+        "workflow.run.quarantined",
+        "workflow.step.started",
+        "workflow.step.completed",
+        "workflow.step.failed",
+        "workflow.step.waiting",
+        "workflow.step.unknown_outcome",
+        "workflow.step.quarantined",
     }
 )
 ALLOWED_TARGET_TYPES = frozenset(
