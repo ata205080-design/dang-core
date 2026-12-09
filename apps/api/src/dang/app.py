@@ -30,7 +30,7 @@ from dang.tools.recovery_batch import RecoveryBatchRunner
 from dang.tools.recovery_runtime import build_recovery_batch_runner
 from dang.tools.recovery_verifiers import ToolEffectVerifierRegistry
 from dang.tools.operation_scheduler import build_operation_scheduler
-from dang.workflows.runtime import build_workflow_engine
+from dang.workflows.runtime import build_workflow_engine, build_workflow_node_executor
 
 __all__ = ["AgentRunBody", "OperationAcceptBody", "OperationResolveBody", "create_app"]
 
@@ -103,6 +103,11 @@ def create_app(
     workflow_engine = (
         build_workflow_engine(supabase_client)
         if workflow_engine_enabled_raw == "true"
+        else None
+    )
+    workflow_node_executor = (
+        build_workflow_node_executor(agent_core)
+        if workflow_engine is not None and agent_core is not None
         else None
     )
 
@@ -196,6 +201,7 @@ def create_app(
         conversation_store=conversation_store,
         conversation_memory_service=conversation_memory_service,
         workflow_engine=workflow_engine,
+        workflow_node_executor=workflow_node_executor,
     )
     application.state.runtime = runtime
 
@@ -215,6 +221,7 @@ def create_app(
     application.state.conversation_store = runtime.conversation_store
     application.state.conversation_memory_service = runtime.conversation_memory_service
     application.state.workflow_engine = runtime.workflow_engine
+    application.state.workflow_node_executor = runtime.workflow_node_executor
     application.include_router(v1_router)
     application.include_router(agent_router)
     application.include_router(operations_router)
