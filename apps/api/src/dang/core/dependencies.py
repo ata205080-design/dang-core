@@ -31,7 +31,6 @@ class RuntimeDependencies:
     conversation_store: Any | None
     conversation_memory_service: Any | None
     workflow_engine: Any | None
-    workflow_node_executor: Any | None
     workflow_node_executor: Any | None = None
 
 
