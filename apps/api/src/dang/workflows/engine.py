@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -192,6 +193,7 @@ class WorkflowEngine:
         output_digest: str | None = None,
         output_ref: str | None = None,
         error_code: str | None = None,
+        resume_at: datetime | None = None,
     ) -> str:
         _require_uuid(organization_id, "WORKFLOW_ORGANIZATION_ID_INVALID")
         _require_uuid(workflow_run_id, "WORKFLOW_RUN_ID_INVALID")
@@ -236,7 +238,11 @@ class WorkflowEngine:
             output_digest=output_digest,
             output_ref=output_ref,
             error_code=error_code,
+            resume_at=resume_at,
         )
+
+    async def release_due_waits(self, *, limit: int = 100) -> int:
+        return await self._repository.release_due_waits(limit=limit)
 
     async def cancel_run(
         self,
