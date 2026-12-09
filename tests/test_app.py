@@ -536,6 +536,8 @@ def test_workflow_engine_coordinator_is_disabled_by_default(monkeypatch):
     assert application.state.workflow_engine is None
     assert application.state.runtime.workflow_node_executor is None
     assert application.state.workflow_node_executor is None
+    assert application.state.runtime.workflow_trigger_service is None
+    assert application.state.workflow_trigger_service is None
 
 
 def test_workflow_engine_coordinator_reuses_the_shared_supabase_client(monkeypatch):
@@ -553,6 +555,23 @@ def test_workflow_engine_coordinator_reuses_the_shared_supabase_client(monkeypat
     assert application.state.workflow_engine is engine
     assert engine._repository._client is client
     assert application.state.runtime.workflow_node_executor is None
+
+
+def test_workflow_trigger_service_is_composed_over_the_shared_engine(monkeypatch):
+    class RpcClientFake:
+        async def rpc(self, function_name, payload):
+            raise AssertionError("Runtime composition must not call RPCs")
+
+    client = RpcClientFake()
+    monkeypatch.setenv("DANG_WORKFLOW_ENGINE_ENABLED", "true")
+    application = create_app(supabase_client=client)
+
+    engine = application.state.runtime.workflow_engine
+    trigger_service = application.state.runtime.workflow_trigger_service
+
+    assert trigger_service is not None
+    assert application.state.workflow_trigger_service is trigger_service
+    assert trigger_service._engine is engine
 
 
 def test_workflow_engine_gate_rejects_invalid_values(monkeypatch):
