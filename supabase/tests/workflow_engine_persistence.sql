@@ -17,6 +17,7 @@ declare
       ]
     }'::jsonb;
     v_version_id uuid;
+    v_version2_id uuid;
     v_run_id uuid;
     v_replay_id uuid;
     v_claim record;
@@ -62,6 +63,10 @@ begin
         raise exception 'WORKFLOW_TEST_VERSION_MUTATION_WAS_ACCEPTED';
     end if;
 
+    v_version2_id := public.create_workflow_definition_version(
+        v_org, v_registry, 2, v_definition, repeat('b', 64), v_actor
+    );
+
     v_failed := false;
     begin
         perform public.create_workflow_definition_version(
@@ -87,6 +92,19 @@ begin
     );
     if v_replay_id <> v_run_id then
         raise exception 'WORKFLOW_TEST_RUN_REPLAY_NOT_IDEMPOTENT';
+    end if;
+
+    v_failed := false;
+    begin
+        perform public.create_workflow_run(
+            v_org, v_registry, v_version2_id, 'manual', 'manual:test-version-conflict',
+            v_actor, repeat('d', 64), repeat('e', 64)
+        );
+    exception when unique_violation then
+        v_failed := true;
+    end;
+    if not v_failed then
+        raise exception 'WORKFLOW_TEST_IDEMPOTENCY_VERSION_CONFLICT_NOT_REJECTED';
     end if;
 
     v_failed := false;
@@ -204,7 +222,7 @@ begin
            'workflow.step.started', 'workflow.step.completed',
            'workflow.run.completed', 'workflow.run.cancelled'
        );
-    if v_count <> 9 then
+    if v_count <> 10 then
         raise exception 'WORKFLOW_TEST_AUDIT_EVENT_COUNT_MISMATCH: %', v_count;
     end if;
 
