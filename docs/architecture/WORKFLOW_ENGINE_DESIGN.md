@@ -9,7 +9,7 @@ Target branch: `feat/dang-durable-runtime-wiring`
 Implemented and covered by tests:
 - Bounded immutable definition models, allowlisted node kinds, safe reference grammar, graph validation, deterministic topological ordering, and canonical digest.
 - Additive tenant-scoped definition-version, workflow-run, and step-run tables with forced RLS and composite tenant foreign keys; run context digests and bounded step output references are persisted.
-- Server-only RPCs for immutable definition admission, tenant/actor/version-bound idempotent run admission, dependency-aware step claim, fenced completion, and cooperative cancellation.
+- Server-only RPCs for immutable definition admission, tenant/actor/version-bound idempotent run admission, dependency-aware step claim, fenced completion, cooperative cancellation, and conservative expired-lease recovery.
 - Supabase RPC repository adapter and a coordinator for definition publication, trusted trigger admission, lease claim, completion, and cancellation.
 - Typed node adapters for condition, transform, wait result, terminal, `agent.run`, and `tool.execute`; agent/tool nodes reuse the existing AgentCore and its Harness, approval, ToolDispatcher, and Operations Ledger boundaries.
 - Shared FastAPI runtime composition reuses the existing Supabase client, AgentCore, and identity provider. The manual/trusted-event trigger service is composed over the same coordinator and exposed in `RuntimeDependencies`; `DANG_WORKFLOW_ENGINE_ENABLED` defaults to false.
@@ -20,9 +20,9 @@ Implemented and covered by tests:
 
 Not implemented or enabled yet:
 - Public/API trigger routes and trusted internal event subscriptions. The trigger service itself is implemented and composed; HTTP route contracts remain gated on durable input-context persistence.
-- Workflow worker polling, scheduler, operation/approval reconciliation, durable wait release, bounded retry scheduling, and expired-lease recovery.
+- Workflow worker polling, scheduler-driven node execution, approval/operation reconciliation, and end-to-end recovery execution.
 - The durable wait deadline and transactional due-release transition are implemented. `workflows/scheduler.py` now provides a separate opt-in APScheduler poller, wired into the shared FastAPI lifespan and runtime; `DANG_WORKFLOW_SCHEDULER_ENABLED=false` by default. It releases due waits only and does not execute downstream workflow nodes. The standalone workflow execution worker and production activation remain unimplemented/disabled.
-- Expired running steps fail closed and require a reconciliation path; side-effect nodes are never blindly replayed.
+- Expired-lease recovery is implemented as a bounded service-role RPC: deterministic condition/transform/wait/terminal nodes retry within a fixed attempt budget; expired `agent.run` or `tool.execute` nodes quarantine the whole run as `unknown_outcome`, fence sibling steps, and are never replayed.
 - No live migration, deployment, worker activation, or merge has occurred.
 
 
