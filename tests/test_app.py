@@ -534,6 +534,8 @@ def test_workflow_engine_coordinator_is_disabled_by_default(monkeypatch):
 
     assert application.state.runtime.workflow_engine is None
     assert application.state.workflow_engine is None
+    assert application.state.runtime.workflow_node_executor is None
+    assert application.state.workflow_node_executor is None
 
 
 def test_workflow_engine_coordinator_reuses_the_shared_supabase_client(monkeypatch):
@@ -550,6 +552,7 @@ def test_workflow_engine_coordinator_reuses_the_shared_supabase_client(monkeypat
     assert engine is not None
     assert application.state.workflow_engine is engine
     assert engine._repository._client is client
+    assert application.state.runtime.workflow_node_executor is None
 
 
 def test_workflow_engine_gate_rejects_invalid_values(monkeypatch):
@@ -557,3 +560,21 @@ def test_workflow_engine_gate_rejects_invalid_values(monkeypatch):
 
     with pytest.raises(RuntimeError, match="DANG_WORKFLOW_ENGINE_ENABLED"):
         create_app(supabase_client=object())
+
+
+
+def test_workflow_node_executor_reuses_the_existing_agent_core(monkeypatch):
+    class RpcClientFake:
+        async def rpc(self, function_name, payload):
+            raise AssertionError("Runtime composition must not call RPCs")
+
+    client = RpcClientFake()
+    agent_core = object()
+    monkeypatch.setenv("DANG_WORKFLOW_ENGINE_ENABLED", "true")
+
+    application = create_app(supabase_client=client, agent_core=agent_core)
+    executor = application.state.runtime.workflow_node_executor
+
+    assert executor is not None
+    assert executor._agent_core is agent_core
+    assert application.state.workflow_node_executor is executor
