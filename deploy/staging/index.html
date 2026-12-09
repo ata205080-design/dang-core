@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>آزمایشگاه دَنگ</title>
+<style>
+body{background:#101827;color:#e6eeff;font:18px system-ui;margin:0;padding:24px}
+main{max-width:36rem;margin:10vh auto;background:#19263c;padding:22px;border-radius:20px}
+p{line-height:1.75}a{color:#a7cdff}button,input{font:inherit;border-radius:9px;padding:10px}
+input{box-sizing:border-box;width:100%;margin:8px 0}button{background:#acd1ff;color:#10243f;border:0}
+output{display:block;color:#d0ffd8;padding-block:12px;min-height:1.5em}
+</style>
+<main>
+<h1>آزمایشگاه دَنگ</h1>
+<p>این محیط فقط دادهٔ ساختگی دارد. به حساب یا مدل گوگل وصل نیست. اطلاعات واقعی وارد نکن.</p>
+<form id="test">
+<label for="question">پاسخ‌گوی مشتری</label>
+<input id="question" value="چای موجوده؟" required maxlength="1200">
+<button>آزمودن پاسخ</button>
+</form>
+<output id="result" aria-live="polite"></output>
+<p><a href="/health">سلامت API</a> · <a href="/staging">وضعیت آزمایشگاه</a> · <a href="/docs">مستندات API</a></p>
+</main>
+<script src="/staging-ui.js"></script>
+</html>

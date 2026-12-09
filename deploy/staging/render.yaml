@@ -1,0 +1,15 @@
+# Select this Blueprint path explicitly: deploy/staging/render.yaml.
+# Do not replace the default deployment or connect production credentials.
+services:
+  - type: web
+    name: dang-staging
+    runtime: python
+    plan: free
+    branch: feat/dang-durable-runtime-wiring
+    autoDeployTrigger: 'off'
+    buildCommand: pip install '.[live]'
+    startCommand: uvicorn deploy.staging.app:create_staging_app --factory --host 0.0.0.0 --port "$PORT" --ws websockets-sansio --ws-max-size 16384 --no-access-log
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.12
