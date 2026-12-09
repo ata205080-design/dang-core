@@ -364,3 +364,62 @@ def test_definition_version_rejects_boolean_values():
 
     with pytest.raises(WorkflowDefinitionError):
         validate_workflow_definition(data)
+
+
+def test_conditional_branch_run_if_must_reference_an_ancestor():
+    data = valid_definition()
+    data["nodes"] = [
+        {
+            "node_id": "start",
+            "kind": "transform",
+            "config": {"mapping": {"status": "paid"}},
+        },
+        {
+            "node_id": "check",
+            "kind": "condition",
+            "depends_on": ["start"],
+            "config": {
+                "operator": "eq",
+                "left": {"$ref": "steps.start.status"},
+                "right": "paid",
+            },
+        },
+        {
+            "node_id": "paid_branch",
+            "kind": "transform",
+            "depends_on": ["check"],
+            "run_if": {"$ref": "steps.check.matched"},
+            "config": {"mapping": {"result": "paid"}},
+        },
+        {
+            "node_id": "unpaid_branch",
+            "kind": "transform",
+            "depends_on": ["check"],
+            "run_if": {"$ref": "steps.check.not_matched"},
+            "config": {"mapping": {"result": "unpaid"}},
+        },
+        {
+            "node_id": "done",
+            "kind": "terminal",
+            "depends_on": ["paid_branch", "unpaid_branch"],
+            "config": {"outcome": "success"},
+        },
+    ]
+
+    definition = validate_workflow_definition(data)
+    assert definition.topological_order() == (
+        "start", "check", "paid_branch", "unpaid_branch", "done"
+    )
+
+
+def test_run_if_rejects_forward_or_non_boolean_expression_shapes():
+    data = valid_definition()
+    data["nodes"][1]["run_if"] = {"$ref": "steps.done.outcome"}
+
+    with pytest.raises(WorkflowDefinitionError, match="dependency ancestor"):
+        validate_workflow_definition(data)
+
+    data = valid_definition()
+    data["nodes"][1]["run_if"] = "yes"
+    with pytest.raises(WorkflowDefinitionError):
+        validate_workflow_definition(data)
