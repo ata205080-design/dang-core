@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 from fastapi import HTTPException, Request, status
 
 if TYPE_CHECKING:
+    from dang.audio.live_gateway import LiveGateway
     from dang.audio.runtime import StaffVoiceRuntime
     from dang.customer_responder.service import CustomerResponder
     from dang.providers.gemini_catalog import GeminiCatalog
@@ -42,6 +43,7 @@ class RuntimeDependencies:
     customer_responder: CustomerResponder | None = None
     staff_voice: StaffVoiceRuntime | None = None
     gemini_catalog: GeminiCatalog | None = None
+    live_gateway: LiveGateway | None = None
 
 
 def get_runtime(request: Request) -> RuntimeDependencies:

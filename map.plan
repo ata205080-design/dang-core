@@ -291,7 +291,7 @@ dang-core/
 # - Android consumes the server list; the final UI and per-task model selection
 #   still require integration; do not allow arbitrary client model IDs to route.
 
-# Gemini 4 live voice tracks (setup contract implemented; integration pending)
+# Gemini 4 live voice tracks (pilot transport implemented; deployment pending)
 # - gemini-4-live: live in-app assistant audio in a dedicated session. Staff
 #   tools, when wired, must pass through the existing AgentCore approval boundary.
 # - gemini-3.8-live: additional in-app voice option, only while supported by
@@ -302,3 +302,8 @@ dang-core/
 #   on-device. Keep the existing turn-based path as a separate fallback.
 # - Both require authenticated streaming, per-tenant limits, consent,
 #   account availability and staging audio tests before activation.
+# - Pilot WebSocket is disabled by default; allowlisted organization, verified
+#   operator and consent required.
+#   No tools/RAG or durable storage; small per-process stream and byte limits.
+# - Production needs distributed admission and quotas, transport-size caps at the
+#   edge, account/cost approval, and Android audio/background/reconnect tests.
