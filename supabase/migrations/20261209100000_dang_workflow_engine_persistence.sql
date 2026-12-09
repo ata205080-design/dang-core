@@ -232,9 +232,9 @@ begin
         organization_id, actor_user_id, event_type, target_type,
         target_id, outcome, details
     ) values (
-        p_organization_id, p_actor_user_id, 'workflow.definition.versioned',
+        p_organization_id, p_actor_user_id, 'workflow.definition.created',
         'workflow', v_workflow_key, 'success',
-        jsonb_build_object('workflow_key', v_workflow_key, 'version', p_version)
+        jsonb_build_object('workflow_key', v_workflow_key, 'definition_version', p_version)
     );
     return v_id;
 end;
@@ -362,7 +362,7 @@ begin
         target_id, outcome, details
     ) values (
         p_organization_id, p_actor_user_id, 'workflow.run.admitted',
-        'workflow', v_run_id::text, 'success',
+        'workflow_run', v_run_id::text, 'success',
         jsonb_build_object('workflow_key', v_workflow_key, 'status', 'queued')
     );
     return v_run_id;
@@ -467,7 +467,7 @@ begin
         target_id, outcome, details
     ) values (
         p_organization_id, v_run.actor_user_id, 'workflow.step.started',
-        'workflow', p_workflow_run_id::text, 'success',
+        'workflow_step', p_workflow_run_id::text, 'success',
         jsonb_build_object('run_id', p_workflow_run_id::text, 'node_id', p_node_id)
     );
 
@@ -592,7 +592,7 @@ begin
             when p_status = 'failed' then 'workflow.step.failed'
             else 'workflow.step.' || p_status
         end,
-        'workflow', p_workflow_run_id::text,
+        'workflow_step', p_workflow_run_id::text,
         case when p_status = 'failed' then 'failure'
              when p_status in ('unknown_outcome', 'quarantined') then 'failure'
              else 'success' end,
@@ -615,7 +615,7 @@ begin
                 when v_run_status = 'quarantined' then 'workflow.run.quarantined'
                 else 'workflow.run.unknown_outcome'
             end,
-            'workflow', p_workflow_run_id::text,
+            'workflow_run', p_workflow_run_id::text,
             case when v_run_status = 'completed' then 'success' else 'failure' end,
             jsonb_build_object('run_id', p_workflow_run_id::text, 'status', v_run_status)
         );
@@ -681,7 +681,7 @@ begin
         target_id, outcome, details
     ) values (
         p_organization_id, p_actor_user_id, 'workflow.run.cancelled',
-        'workflow', p_workflow_run_id::text, 'success',
+        'workflow_run', p_workflow_run_id::text, 'success',
         jsonb_build_object('run_id', p_workflow_run_id::text, 'status', 'cancelled')
     );
     return true;
@@ -783,7 +783,7 @@ commit;
         organization_id, actor_user_id, event_type, target_type,
         target_id, outcome, details
     ) values (
-        p_organization_id, p_actor_user_id, 'workflow.definition.versioned',
+        p_organization_id, p_actor_user_id, 'workflow.definition.created',
         'workflow', v_workflow_key, 'success',
         jsonb_build_object('workflow_key', v_workflow_key, 'version', p_version)
     );
@@ -1776,7 +1776,7 @@ commit;
         organization_id, actor_user_id, event_type, target_type,
         target_id, outcome, details
     ) values (
-        p_organization_id, p_actor_user_id, 'workflow.definition.versioned',
+        p_organization_id, p_actor_user_id, 'workflow.definition.created',
         'workflow', v_workflow_key, 'success',
         jsonb_build_object('workflow_key', v_workflow_key, 'version', p_version)
     );
@@ -2767,7 +2767,7 @@ commit;
         organization_id, actor_user_id, event_type, target_type,
         target_id, outcome, details
     ) values (
-        p_organization_id, p_actor_user_id, 'workflow.definition.versioned',
+        p_organization_id, p_actor_user_id, 'workflow.definition.created',
         'workflow', v_workflow_key, 'success',
         jsonb_build_object('workflow_key', v_workflow_key, 'version', p_version)
     );
