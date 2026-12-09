@@ -11,6 +11,13 @@ class WorkflowRpcClient(Protocol):
     async def rpc(self, function_name: str, payload: dict[str, Any]) -> Any: ...
 
 
+@dataclass(frozen=True, slots=True)
+class WorkflowRecoveryReport:
+    retried_steps: int
+    failed_steps: int
+    quarantined_runs: int
+
+
 _DIGEST = re.compile(r"^[0-9a-f]{64}$")
 _NODE_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,47}$")
 _TRIGGER_REF = re.compile(r"^[A-Za-z0-9._:/@+-]{1,160}$")
@@ -287,6 +294,32 @@ class SupabaseWorkflowRepository:
             raise WorkflowPersistenceError("release_due_workflow_waits returned an invalid count")
         return result
 
+    async def reconcile_expired_steps(
+        self, *, limit: int = 100, max_attempts: int = 3
+    ) -> WorkflowRecoveryReport:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        if isinstance(max_attempts, bool) or not isinstance(max_attempts, int) or not 1 <= max_attempts <= 10:
+            raise ValueError("max_attempts must be between 1 and 10")
+        result = await self._client.rpc(
+            "reconcile_expired_workflow_steps",
+            {"p_limit": limit, "p_max_attempts": max_attempts},
+        )
+        row = _one_row(result, function_name="reconcile_expired_workflow_steps")
+        values = {}
+        for field in ("retried_steps", "failed_steps", "quarantined_runs"):
+            value = row.get(field)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise WorkflowPersistenceError(
+                    "reconcile_expired_workflow_steps returned invalid counters"
+                )
+            values[field] = value
+        if values["quarantined_runs"] > limit:
+            raise WorkflowPersistenceError(
+                "reconcile_expired_workflow_steps exceeded run limit"
+            )
+        return WorkflowRecoveryReport(**values)
+
     async def cancel_run(
         self,
         *,
@@ -317,4 +350,5 @@ __all__ = [
     "WorkflowPersistenceError",
     "WorkflowRpcClient",
     "WorkflowStepLease",
+    "WorkflowRecoveryReport",
 ]
