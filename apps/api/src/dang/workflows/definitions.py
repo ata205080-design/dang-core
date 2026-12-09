@@ -114,6 +114,7 @@ class WorkflowNode(BaseModel):
     node_id: str = Field(min_length=1, max_length=48)
     kind: WorkflowNodeKind
     depends_on: tuple[str, ...] = Field(default_factory=tuple, max_length=50)
+    run_if: bool | dict[str, str] | None = None
     config: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("node_id")
@@ -130,6 +131,16 @@ class WorkflowNode(BaseModel):
             raise ValueError("Workflow node dependencies must be unique")
         if any(not _NODE_ID.fullmatch(item) for item in value):
             raise ValueError("Workflow dependency ID is invalid")
+        return value
+
+    @field_validator("run_if", mode="before")
+    @classmethod
+    def validate_run_if(cls, value: Any) -> Any:
+        if value is None or isinstance(value, bool):
+            return value
+        if not isinstance(value, dict) or set(value) != {"$ref"}:
+            raise ValueError("Workflow run_if must be a boolean or a safe reference")
+        _validate_reference_syntax(value)
         return value
 
     @field_validator("config")
@@ -314,7 +325,11 @@ class WorkflowDefinition(BaseModel):
                 ancestor_ids.add(dependency)
                 ancestor_ids.update(ancestors[dependency])
             ancestors[node_id] = ancestor_ids
-            for reference_id in _step_reference_ids(nodes[node_id].config):
+            reference_source = {
+                "config": nodes[node_id].config,
+                "run_if": nodes[node_id].run_if,
+            }
+            for reference_id in _step_reference_ids(reference_source):
                 if reference_id not in ancestor_ids:
                     raise ValueError(
                         "Workflow step references must target a dependency ancestor"
