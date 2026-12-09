@@ -61,12 +61,14 @@ async def test_create_run_sends_only_hashed_idempotency_and_trigger_fingerprints
         actor_user_id=None,
         idempotency_key_hash="b" * 64,
         trigger_fingerprint="c" * 64,
+        trigger_context_digest="f" * 64,
     )
 
     assert result == run_id
     _, payload = client.calls[0]
     assert payload["p_actor_user_id"] is None
     assert payload["p_idempotency_key_hash"] == "b" * 64
+    assert payload["p_trigger_context_digest"] == "f" * 64
     assert "idempotency_key" not in payload
 
 
@@ -116,7 +118,7 @@ async def test_claim_step_rejects_boolean_fencing_counters():
 @pytest.mark.asyncio
 async def test_complete_and_cancel_preserve_rpc_results():
     client = RpcClientFake({
-        "complete_workflow_step": "completed",
+        "complete_workflow_step_with_ref": "completed",
         "cancel_workflow_run": True,
     })
     repository = SupabaseWorkflowRepository(client)
@@ -130,6 +132,7 @@ async def test_complete_and_cancel_preserve_rpc_results():
         lease_generation=2,
         status="completed",
         output_digest="d" * 64,
+        output_ref="workflow-output:run/step_one",
     )
     cancelled = await repository.cancel_run(
         organization_id=organization_id,
@@ -140,7 +143,7 @@ async def test_complete_and_cancel_preserve_rpc_results():
     assert state == "completed"
     assert cancelled is True
     assert [call[0] for call in client.calls] == [
-        "complete_workflow_step",
+        "complete_workflow_step_with_ref",
         "cancel_workflow_run",
     ]
 
@@ -160,5 +163,6 @@ async def test_repository_rejects_malformed_identifiers_and_digests_before_rpc()
             actor_user_id=uuid4(),
             idempotency_key_hash="not-a-digest",
             trigger_fingerprint="e" * 64,
+            trigger_context_digest=None,
         )
     assert client.calls == []
