@@ -25,19 +25,24 @@ class SchedulerFake:
 async def test_lifespan_starts_and_stops_both_schedulers():
     operation = SchedulerFake()
     knowledge = SchedulerFake()
+    workflow = SchedulerFake()
     app = FastAPI(lifespan=build_lifespan(
         operation_scheduler=operation,
         knowledge_scheduler=knowledge,
+        workflow_scheduler=workflow,
     ))
 
     async with app.router.lifespan_context(app):
         assert operation.running
         assert knowledge.running
+        assert workflow.running
 
     assert operation.started == 1
     assert knowledge.started == 1
-    assert operation.stopped == 1
+    assert workflow.started == 1
+    assert workflow.stopped == 1
     assert knowledge.stopped == 1
+    assert operation.stopped == 1
 
 
 async def test_lifespan_does_not_stop_scheduler_that_failed_to_start():
@@ -88,3 +93,28 @@ async def test_lifespan_stops_operation_scheduler_even_if_knowledge_shutdown_fai
     assert knowledge.stopped == 1
     assert operation.stopped == 1
     assert operation.running is False
+
+
+async def test_lifespan_stops_workflow_scheduler_when_later_shutdown_fails():
+    workflow = SchedulerFake()
+    knowledge = SchedulerFake()
+    original_shutdown = knowledge.shutdown
+
+    def failing_shutdown(*, wait: bool):
+        original_shutdown(wait=wait)
+        raise RuntimeError("knowledge shutdown failed")
+
+    knowledge.shutdown = failing_shutdown
+    app = FastAPI(lifespan=build_lifespan(
+        workflow_scheduler=workflow,
+        knowledge_scheduler=knowledge,
+    ))
+
+    try:
+        async with app.router.lifespan_context(app):
+            pass
+    except RuntimeError as exc:
+        assert "knowledge shutdown failed" in str(exc)
+
+    assert workflow.stopped == 1
+    assert workflow.running is False
