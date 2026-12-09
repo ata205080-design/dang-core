@@ -1,0 +1,93 @@
+import copy
+
+import pytest
+
+from dang.workflows.definitions import (
+    WorkflowDefinitionError,
+    validate_workflow_definition,
+)
+
+
+def valid_definition():
+    return {
+        "schema_version": 1,
+        "workflow_key": "order.follow_up",
+        "display_name": "Order follow up",
+        "trigger": "manual",
+        "risk_level": "low",
+        "required_roles": ["owner", "admin"],
+        "nodes": [
+            {"node_id": "start", "kind": "transform", "config": {"mapping": {"status": "new"}}},
+            {
+                "node_id": "check",
+                "kind": "condition",
+                "depends_on": ["start"],
+                "config": {"operator": "eq", "left": "status", "right": "new"},
+            },
+            {
+                "node_id": "done",
+                "kind": "terminal",
+                "depends_on": ["check"],
+                "config": {"outcome": "success"},
+            },
+        ],
+    }
+
+
+def test_definition_has_stable_topological_order_and_digest():
+    first = validate_workflow_definition(valid_definition())
+    reordered = valid_definition()
+    reordered["nodes"] = list(reversed(reordered["nodes"]))
+    second = validate_workflow_definition(reordered)
+
+    assert first.topological_order() == ("start", "check", "done")
+    assert second.topological_order() == first.topological_order()
+    assert second.definition_digest() == first.definition_digest()
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda data: data["nodes"].append(copy.deepcopy(data["nodes"][0])),
+        lambda data: data["nodes"][1].update(depends_on=["missing"]),
+        lambda data: data["nodes"][0].update(depends_on=["done"]),
+        lambda data: data["nodes"][1].update(depends_on=["done"]),
+        lambda data: data["nodes"][0].update(config={"mapping": {"x": "y"}, "python": "print(1)"}),
+        lambda data: data["nodes"][0].update(config={"mapping": {"x": "y"}, "api_key": "secret"}),
+        lambda data: data["nodes"][2].update(config={"outcome": "success", "sql": "select 1"}),
+        lambda data: data["nodes"][0].update(kind="http"),
+        lambda data: data["nodes"][1].update(config={"operator": "eval", "left": "x", "right": "y"}),
+    ],
+)
+def test_invalid_or_unsafe_definitions_are_rejected(mutate):
+    data = valid_definition()
+    mutate(data)
+    with pytest.raises(WorkflowDefinitionError):
+        validate_workflow_definition(data)
+
+
+def test_wait_delay_is_bounded():
+    data = valid_definition()
+    data["nodes"][0] = {
+        "node_id": "start",
+        "kind": "wait",
+        "config": {"delay_seconds": 86401},
+    }
+    with pytest.raises(WorkflowDefinitionError):
+        validate_workflow_definition(data)
+
+
+def test_definition_rejects_multiple_entry_nodes():
+    data = valid_definition()
+    data["nodes"].append(
+        {"node_id": "other", "kind": "terminal", "config": {"outcome": "success"}}
+    )
+    with pytest.raises(WorkflowDefinitionError):
+        validate_workflow_definition(data)
+
+
+def test_definition_size_is_bounded():
+    data = valid_definition()
+    data["display_name"] = "x" * 70_000
+    with pytest.raises(WorkflowDefinitionError):
+        validate_workflow_definition(data)
