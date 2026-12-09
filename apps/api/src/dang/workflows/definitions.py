@@ -23,6 +23,7 @@ _BLOCKED_CONFIG_KEYS = frozenset(
         "code", "script", "python", "shell", "command", "sql", "query",
         "password", "secret", "token", "credential", "credential_ref",
         "authorization", "access_token", "api_key", "url", "webhook_url",
+        "eval", "exec", "expression", "http_url", "endpoint",
     }
 )
 _CONFIG_KEYS: dict[str, frozenset[str]] = {
@@ -163,8 +164,8 @@ class WorkflowDefinition(BaseModel):
     version: int = Field(default=1, ge=1, le=2_147_483_647)
     trigger: WorkflowTriggerKind
     risk_level: WorkflowRiskLevel = "low"
-    required_roles: tuple[Literal["owner", "admin", "manager", "operator"], ...] = (
-        "owner", "admin"
+    required_roles: tuple[Literal["owner", "admin", "manager", "operator"], ...] = Field(
+        default=("owner", "admin"), min_length=1, max_length=4
     )
     nodes: tuple[WorkflowNode, ...] = Field(min_length=2, max_length=50)
 
