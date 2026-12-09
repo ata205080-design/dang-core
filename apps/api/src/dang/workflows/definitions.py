@@ -206,10 +206,12 @@ class WorkflowDefinition(BaseModel):
                 outgoing[dependency].add(node.node_id)
                 indegree[node.node_id] += 1
                 edge_count += 1
-            if node.kind == "terminal" and outgoing[node.node_id]:
-                raise ValueError("Terminal nodes cannot have dependants")
         if edge_count > 200:
+
             raise ValueError("Workflow graph exceeds 200 dependency edges")
+
+        if any(node.kind == "terminal" and outgoing[node.node_id] for node in self.nodes):
+            raise ValueError("Terminal nodes cannot have dependants")
 
         roots = sorted(node_id for node_id, degree in indegree.items() if degree == 0)
         if len(roots) != 1:
