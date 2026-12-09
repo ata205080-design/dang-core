@@ -233,10 +233,10 @@ async def test_idempotency_hash_is_scoped_to_tenant_workflow_and_actor():
     actor_id = uuid4()
     version_id = uuid4()
 
-    for workflow_id in (first_workflow, second_workflow):
+    for workflow_registry_id in (first_workflow, second_workflow):
         await engine.start_run(
             organization_id=organization_id,
-            workflow_registry_id=workflow_id,
+            workflow_registry_id=workflow_registry_id,
             definition_version_id=version_id,
             trigger_kind="manual",
             trigger_ref="manual:scope-test",
