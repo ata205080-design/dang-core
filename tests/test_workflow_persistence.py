@@ -121,6 +121,7 @@ async def test_complete_and_cancel_preserve_rpc_results():
     client = RpcClientFake({
         "complete_workflow_step": "completed",
         "cancel_workflow_run": True,
+        "release_due_workflow_waits": 0,
     })
     repository = SupabaseWorkflowRepository(client)
     organization_id, run_id, token, actor_id = uuid4(), uuid4(), uuid4(), uuid4()
@@ -135,6 +136,7 @@ async def test_complete_and_cancel_preserve_rpc_results():
         output_digest="d" * 64,
         output_ref="workflow-output:run/step_one",
     )
+    released = await repository.release_due_waits(limit=12)
     cancelled = await repository.cancel_run(
         organization_id=organization_id,
         workflow_run_id=run_id,
@@ -142,9 +144,11 @@ async def test_complete_and_cancel_preserve_rpc_results():
     )
 
     assert state == "completed"
+    assert released == 0
     assert cancelled is True
     assert [call[0] for call in client.calls] == [
         "complete_workflow_step",
+        "release_due_workflow_waits",
         "cancel_workflow_run",
     ]
 
@@ -227,3 +231,33 @@ async def test_complete_step_unwraps_context_aware_rpc_object_response():
     )
 
     assert result == "running"
+
+
+@pytest.mark.asyncio
+async def test_complete_wait_step_persists_timezone_aware_resume_at():
+    client = RpcClientFake({"complete_workflow_step": "waiting"})
+    repository = SupabaseWorkflowRepository(client)
+    resume_at = datetime.now(UTC)
+
+    result = await repository.complete_step(
+        organization_id=uuid4(),
+        workflow_run_id=uuid4(),
+        node_id="wait_step",
+        lease_token=uuid4(),
+        lease_generation=1,
+        status="waiting",
+        resume_at=resume_at,
+    )
+
+    assert result == "waiting"
+    assert client.calls[0][1]["p_resume_at"] == resume_at.isoformat()
+
+
+@pytest.mark.asyncio
+async def test_release_due_waits_rejects_unbounded_batch_size():
+    client = RpcClientFake({})
+    repository = SupabaseWorkflowRepository(client)
+
+    with pytest.raises(ValueError, match="between 1 and 500"):
+        await repository.release_due_waits(limit=501)
+    assert client.calls == []
